@@ -1,0 +1,356 @@
+# Holds the numbers of a study against numbers that were agreed before, line by line, with R alone.
+#
+#   Rscript accept.R pack expected.csv [thesis.docx] [--sha256=...] [--pack-sha256=...] [--details=file.csv]
+#
+# pack          the evidence pack of the app, unpacked. Each of its files is held against its list of files first, and a copy
+#               of it calculates every number again. Nothing in the pack itself is changed.
+# expected.csv  one line for each number that the chapter needs; docs/CHAPTER-REHEARSAL.md says what the columns mean.
+# thesis.docx   the written chapter: the text in the column "claim" has to be in it.
+# --sha256      the fingerprint that expected.csv had when it was agreed. With another one nothing is compared.
+# --pack-sha256 the fingerprint that manifest-sha256.txt had when the pack was saved. Without it nobody can tell whether
+#               somebody changed the pack and its list of files together.
+# --details     where to write what came of each line, with its numbers. Without it only counts are said.
+#
+# What it prints has no number, name or path of the study, so it can be shown to others. It sends nothing anywhere.
+# Ends with 0 when every line passed, 1 when something is wrong, 2 when nothing is wrong but not every line could be judged.
+
+if (!l10n_info()[["UTF-8"]]) invisible(suppressWarnings(Sys.setlocale("LC_CTYPE", "C.UTF-8")))
+# An error of R would write the path of a file on the screen.
+options(warn = -1, show.error.messages = FALSE, error = quote({
+  cat("A file could not be read or written. Nothing was accepted.\n")
+  quit(status = 1)
+}))
+given <- enc2utf8(commandArgs(TRUE))
+option <- function(name) sub("^[^=]*=", "", grep(paste0("^--", name, "="), given, value = TRUE))
+files <- given[!startsWith(given, "--")]
+stop_with <- function(text) {
+  cat(text, "\n", sep = "")
+  quit(status = 1)
+}
+if (!length(files) %in% 2:3) stop_with("Give the folder of the unpacked pack, the file with the expected numbers and, if you like, the thesis.")
+unknown <- given[startsWith(given, "--") & !grepl("^--(sha256|pack-sha256|details)=.", given)]
+if (length(unknown) > 0) stop_with("An option is not known. There are --sha256=..., --pack-sha256=... and --details=...")
+pack <- files[1]
+if (!file.exists(file.path(pack, "results.csv")) || !file.exists(file.path(pack, "run-all.R"))) stop_with("This folder is no unpacked evidence pack.")
+if (!all(file.exists(files))) stop_with("A file is not there.")
+if (any(lengths(lapply(c("sha256", "pack-sha256", "details"), option)) > 1)) stop_with("An option is given twice.")
+
+real <- function(path) normalizePath(path, "/", mustWork = FALSE)
+details <- option("details")
+if (length(details) > 0) {
+  if (!dir.exists(dirname(details)) || dir.exists(details)) stop_with("The place for the details is not there.")
+  place <- file.path(real(dirname(details)), basename(details))
+  same <- if (.Platform$OS.type == "windows") tolower else identity
+  if (same(place) %in% same(real(files)) || startsWith(same(place), paste0(same(real(pack)), "/"))) stop_with("The details would be written over the pack, the expected numbers or the thesis. Name another file.")
+  if (file.exists(details) && !grepl("^\"id\",.*\"state\",\"got\"$", readLines(details, 1, warn = FALSE, encoding = "UTF-8"))) stop_with("There is another file at the place for the details. Name a new one.")
+}
+
+sha256 <- function(file) {
+  if (exists("sha256sum", asNamespace("tools"))) return(unname(getExportedValue("tools", "sha256sum")(file)))
+  tool <- c("sha256sum", "shasum", "certutil")
+  tool <- tool[nzchar(Sys.which(tool))][1]
+  if (is.na(tool)) return(NA_character_)
+  name <- shQuote(normalizePath(file))
+  said <- suppressWarnings(system2(tool, switch(tool, sha256sum = name, shasum = c("-a", "256", name), certutil = c("-hashfile", name, "SHA256")), stdout = TRUE))
+  found <- regmatches(said, regexpr("(?<![0-9a-fA-F])[0-9a-fA-F]{64}(?![0-9a-fA-F])", said, perl = TRUE))
+  if (length(found) > 0) tolower(found[1]) else NA_character_
+}
+# A file that cannot be read to its end must not look like a shorter one, so a warning stops here too.
+read <- function(file) {
+  tryCatch({
+    text <- readLines(file, encoding = "UTF-8", warn = FALSE)
+    text[1] <- sub("^\ufeff", "", text[1])
+    d <- read.csv(text = text, colClasses = "character", na.strings = character(), encoding = "UTF-8", check.names = FALSE, blank.lines.skip = TRUE, fill = FALSE)
+    if (anyDuplicated(names(d))) stop()
+    d[] <- lapply(d, function(x) trimws(enc2utf8(x)))
+    names(d) <- enc2utf8(names(d))
+    # Excel leaves lines that are only commas.
+    d[rowSums(d != "") > 0, , drop = FALSE]
+  }, warning = function(w) stop_with("A table could not be read to its end. It has to be a CSV file in UTF-8."), error = function(e) stop_with("A table could not be read. It has to be a CSV file in UTF-8, with every column once and in every line."))
+}
+print_of <- sha256(files[2])
+agreed <- option("sha256")
+if (length(agreed) > 0 && !identical(tolower(agreed), print_of)) stop_with("The file with the expected numbers is not the one that was agreed. Nothing was compared.")
+
+lines <- read(files[2])
+NEEDED <- c("id", "label", "cover", "analysis", "title", "settings", "table", "row", "column", "expected", "tolerance", "source", "claim")
+if (length(missing <- setdiff(NEEDED, names(lines))) > 0) stop_with(paste("The file with the expected numbers has no column", paste(missing, collapse = ", ")))
+if (nrow(lines) == 0) stop_with("The file with the expected numbers has no lines.")
+if (anyDuplicated(lines$id) || any(lines$id == "")) stop_with("Every line needs an id of its own.")
+LABELS <- c("confirmatory", "exploratory", "supplementary")
+COVERS <- c("app", "script", "none")
+if (!all(lines$label %in% LABELS)) stop_with(paste("The label of a line is one of:", paste(LABELS, collapse = ", ")))
+if (!all(lines$cover %in% COVERS)) stop_with(paste("The cover of a line is one of:", paste(COVERS, collapse = ", ")))
+
+# "1,5", "0x1" and "Inf" are no numbers here.
+number <- function(x) ifelse(grepl("^[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)([eE][-+]?[0-9]+)?$", x), suppressWarnings(as.numeric(x)), NA_real_)
+
+# 1. The pack is as the app saved it, before any code of it runs, and a clean R calculates its numbers again.
+manifest <- file.path(pack, "manifest-sha256.txt")
+if (!file.exists(manifest)) stop_with("The pack has no list of its files, so nothing was run or compared.")
+pack_print <- sha256(manifest)
+if (is.na(pack_print)) {
+  cat("INCOMPLETE: this computer has no tool for SHA-256, so nothing was run or compared.\n")
+  quit(status = 2)
+}
+kept <- option("pack-sha256")
+if (length(kept) > 0 && !identical(tolower(kept), pack_print)) stop_with("The pack is not the one that was saved. Nothing was run or compared.")
+listed <- sub("\r$", "", readLines(manifest, encoding = "UTF-8", warn = FALSE))
+listed[1] <- sub("^\ufeff", "", listed[1])
+paths <- substring(listed, 67)
+if (!all(grepl("^[0-9A-Fa-f]{64} [ *][^/]", listed)) || any(grepl("(^|[/\\\\])\\.\\.([/\\\\]|$)|^[A-Za-z]:", paths)) || !all(c("run-all.R", "results.csv") %in% paths)) stop_with("The list of files in the pack is damaged. Nothing was run or compared.")
+there <- enc2utf8(list.files(pack, recursive = TRUE, all.files = TRUE))
+# What the computer itself puts into a folder that somebody opens.
+there <- there[!tolower(basename(there)) %in% c(".ds_store", "desktop.ini", "thumbs.db")]
+# "again" is what run-all.R wrote before. Answers that were added have their fingerprint in results.csv, and run-all.R looks at it.
+others <- setdiff(there, c(paths, "manifest-sha256.txt"))
+others <- others[!grepl("^again/|^results/[^/]+/data\\.csv$", others)]
+if (length(others) > 0 || !all(paths %in% there) || !identical(unname(vapply(file.path(pack, paths), sha256, "")), tolower(substr(listed, 1, 64)))) stop_with("NOT ACCEPTED: the files of the pack are not as the app saved them. Nothing was run or compared.")
+
+# In a copy, because run-all.R writes what it calculated beside the pack's own files.
+copy <- tempfile("pack")
+dir.create(copy)
+finish <- function(status) {
+  unlink(copy, recursive = TRUE)
+  quit(status = status)
+}
+for (file in setdiff(there[!startsWith(there, "again/")], "")) {
+  dir.create(dirname(file.path(copy, file)), recursive = TRUE, showWarnings = FALSE)
+  if (!file.copy(file.path(pack, file), file.path(copy, file))) stop()
+}
+here <- setwd(copy)
+again <- system2(file.path(R.home("bin"), "Rscript"), c("--vanilla", "run-all.R"), stdout = FALSE, stderr = FALSE)
+setwd(here)
+
+# 2. What the pack has.
+results <- read(file.path(pack, "results.csv"))
+# The numbers that the clean R gave again.
+sure <- lapply(results$result, function(n) {
+  file <- file.path(copy, "again", paste0(n, ".csv"))
+  if (!file.exists(file)) return(NULL)
+  d <- read(file)
+  d[d$same == "TRUE", ]
+})
+unlink(copy, recursive = TRUE)
+tables <- lapply(results$result, function(n) read(file.path(pack, "results", n, "tables.csv")))
+# The app writes one key on each line, and the space before it says how deep it stands.
+settings <- lapply(results$result, function(n) {
+  path <- character()
+  found <- character()
+  for (line in readLines(file.path(pack, "results", n, "settings.json"), encoding = "UTF-8", warn = FALSE)) {
+    depth <- nchar(sub("^( *).*$", "\\1", line))
+    text <- sub(",$", "", trimws(line))
+    path <- path[seq_len(max(0, min(length(path), depth - 1)))]
+    if (grepl("^\"[^\"]+\": ", text)) {
+      path[depth] <- sub("^\"([^\"]+)\": .*$", "\\1", text)
+      text <- sub("^\"[^\"]+\": ", "", text)
+    }
+    if (grepl("^[][{}]+$", text)) next
+    key <- paste(path[!is.na(path)], collapse = ".")
+    value <- gsub("^\"|\"$", "", text)
+    found[key] <- if (is.na(found[key])) value else paste(found[key], value, sep = "+")
+  }
+  mine <- results[results$result == n, ]
+  c(people = mine$people, plan = mine$plan, old = mine$old, found)
+})
+
+# One way of writing for spaces, minus signs and digits. "٠٫٣٧", "0,37" and "0.37" are the same.
+plain <- function(text) {
+  text <- gsub("[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u00ad]", "", text)
+  text <- gsub("[\u2212\u2010\u2011\u2013\u2014]", "-", text)
+  text <- chartr("\u066b\u066c\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u06f0\u06f1\u06f2\u06f3\u06f4\u06f5\u06f6\u06f7\u06f8\u06f9\u066a", ".,01234567890123456789%", text)
+  text <- gsub("(?<![0-9.,])0,(?=[0-9])", "0.", text, perl = TRUE)
+  text <- trimws(gsub("[[:space:]\u00a0\u202f\u2009]+", " ", text))
+  # "= - 0.254" is "= -0.254".
+  gsub("(^|[=:(<>\u2264\u2265]) ?- (?=[.0-9])", "\\1 -", text, perl = TRUE)
+}
+thesis <- NULL
+if (length(files) == 3) {
+  part <- tryCatch({
+    # As bytes: read as text, a letter that the computer does not know would end the thesis there without a word.
+    from <- unz(files[3], "word/document.xml", "rb")
+    bytes <- raw()
+    while (length(more <- readBin(from, "raw", 1e6)) > 0) bytes <- c(bytes, more)
+    close(from)
+    text <- rawToChar(bytes)
+    Encoding(text) <- "UTF-8"
+    if (!validUTF8(text) || !grepl("</w:document>", text, fixed = TRUE)) stop()
+    text
+  }, error = function(e) stop_with("The thesis could not be read as a Word file."))
+  # What was deleted or moved away is no text of the thesis any more. A mark such as <w:del/> holds nothing.
+  part <- gsub("(?s)<w:(del|moveFrom|instrText)(\\s[^>]*)?/>", "", part, perl = TRUE)
+  part <- gsub("(?s)<w:(del|moveFrom|instrText)(\\s[^>]*)?>.*?</w:\\1>", "", part, perl = TRUE)
+  runs <- strsplit(part, "</w:r>", fixed = TRUE)[[1]]
+  hidden <- grepl("<w:vanish(\\s*/>|\\s+w:val=\"(1|true|on)\")", sub("(?s)^.*(?=<w:r[\\s>])", "", runs, perl = TRUE), perl = TRUE)
+  runs[hidden] <- sub("(?s)<w:r(\\s[^>]*)?>(?:(?!<w:r[\\s>]).)*$", "", runs[hidden], perl = TRUE)
+  part <- gsub("<w:noBreakHyphen\\s*/>", "-", runs, perl = TRUE)
+  part <- gsub("</w:p>|<w:tab\\s*/>|<w:br[^>]*/>|<w:cr\\s*/>", " ", part, perl = TRUE)
+  part <- paste(gsub("<[^>]+>", "", part), collapse = "")
+  for (sign in list(c("&lt;", "<"), c("&gt;", ">"), c("&quot;", "\""), c("&apos;", "'"), c("&amp;", "&"))) part <- gsub(sign[1], sign[2], part, fixed = TRUE)
+  thesis <- plain(part)
+}
+NUMBER <- "(?<![0-9.,])(?:(?<![0-9] )(?<![0-9)%])[-+])?(?:[0-9]{1,3}(?:,[0-9]{3})+(?:\\.[0-9]+)?|[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)(?:[eE][-+]?[0-9]+)?(?![0-9])"
+# The words of the thesis stand there as a whole: "r = .36" is not in "r = .363", "0.37" not in "-0.37", "186" not in "1,186".
+in_thesis <- function(claim) {
+  at <- gregexpr(claim, thesis, fixed = TRUE)[[1]]
+  if (at[1] < 0) return(FALSE)
+  before <- substring(thesis, pmax(1, at - 4), at - 1)
+  after <- substring(thesis, at + nchar(claim), at + nchar(claim) + 3)
+  cut <- grepl("[0-9]$", claim) & grepl("^([0-9%]|[.,][0-9]|[eE][-+]?[0-9]|\\)?-([^0-9]|$))", after)
+  cut <- cut | (grepl("^[.0-9]", claim) & grepl("[0-9.,]$", before))
+  # A minus before the words, also with a space or a bracket between: "0.12-0.45" and "0.12 - 0.45" are ranges.
+  cut <- cut | (grepl("^\\(?[.0-9]", claim) & grepl("- ?\\(?$", before) & !grepl("[0-9)%]( - |-)$", before))
+  cut <- cut | (grepl("^[-+]", claim) & grepl("[0-9]$", before)) | (grepl("^[A-Za-z]", claim) & grepl("[A-Za-z]$", before))
+  # "significant at .05" is not what "was not significant at .05" says.
+  if (grepl("^\\(?(\u062f\u0627\u0644|(statistically )?significant)", claim, ignore.case = TRUE)) {
+    clause <- sub("^.*[.\u061b;](?![0-9])", "", letters_of(substring(thesis, pmax(1, at - 400), at - 1)), perl = TRUE)
+    cut <- cut | grepl(DENIED, clause, perl = TRUE, ignore.case = TRUE)
+  }
+  any(!cut)
+}
+# What the one number of a claim says of the expected one. The whole claim has to have one of the forms below: the name of a
+# statistic and its number, or a limit of a p. Any other word makes it "unclear", which is never passed, because a word can turn
+# the sentence round ("not", "negative"). With two numbers nobody could say which one is meant: a "p < .001" fits every estimate
+# below zero, and the 1 of "H1" fits 1.2.
+NAME <- paste0("(x|(partial |adjusted |adj\\.? |\u03b7|\u0394)x|partial r|(cronbach['\u2019]s )?alpha|b|beta|\u03b2|r|t|f|z|u|h|w|v|q|g|d|cohen['\u2019]s d|hedges['\u2019] g|n|m|mean|sd|s\\.d\\.|se|s\\.e\\.|or|hr|df|omega|\u03b1|\u03c9|\u03c1|\u03c4|\u03ba|\u03bb|\u03c6|\u03b7|\u03c7|icc|cfi|tli|rmsea|srmr|aic|bic|cr|ave|vif|htmt|",
+  "\u062a|\u0641|\u0631|\u0628|\u0646|\u0645|\u0639|\u0628\u064a\u062a\u0627|\u0627\u0644\u0641\u0627( \u0643\u0631\u0648\u0646\u0628\u0627\u062e)?|(\u0645\u0639\u0627\u0645\u0644 )?\u0627\u0631\u062a\u0628\u0627\u0637( \u0628\u064a\u0631\u0633\u0648\u0646)?|\u0645\u0639\u0627\u0645\u0644 \u0627\u0644\u0627\u0631\u062a\u0628\u0627\u0637|\u0645\u0631\u0628\u0639 \u0643\u0627\u064a|\u0627\u0648\u0645\u064a\u063a\u0627|(\u0627\u0644)?\u0645\u062a\u0648\u0633\u0637( \u0627\u0644\u062d\u0633\u0627\u0628\u064a)?|\u0627\u0644\u0627\u0646\u062d\u0631\u0627\u0641 \u0627\u0644\u0645\u0639\u064a\u0627\u0631\u064a|\u0642\u064a\u0645\u0629 (\u062a|\u0641|\u0631|\u0628|z|t|f|r|b))")
+P_NAME <- "(p([ -]?value)?|sig\\.?|(\u0627\u0644)?\u0642\u064a\u0645\u0629 (\u0627\u0644)?\u0627\u062d\u062a\u0645\u0627\u0644\u064a\u0629|\u0642\u064a\u0645\u0629 (\u0627\u0644\u062f\u0644\u0627\u0644\u0629|p)|\u0645\u0633\u062a\u0648\u0649 \u0627\u0644\u062f\u0644\u0627\u0644\u0629|\u0627\u0644\u062f\u0644\u0627\u0644\u0629|\u062d)"
+BELOW <- "(<=?|\u2264|( is| was)? ?(less|smaller|lower) than|( is| was)? ?below| ?(\u0627\u0642\u0644|\u0627\u0635\u063a\u0631) \u0645\u0646)"
+ABOVE <- "(>=?|\u2265|( is| was)? ?(greater|larger|higher|more) than|( is| was)? ?above| ?(\u0627\u0643\u0628\u0631|\u0627\u0639\u0644\u0649|\u0627\u0643\u062b\u0631) \u0645\u0646)"
+LEVEL <- "^\\(?(((statistically )?significant at( the)?) \\(?#\\)?( level)?|\u062f\u0627\u0644\u0647?( \u0627\u062d\u0635\u0627\u0626\u064a\u0627)? \u0639\u0646\u062f( \u0645\u0633\u062a\u0648\u0649)?( (\u0627\u0644)?(\u062f\u0644\u0627\u0644\u0647|\u0645\u0639\u0646\u0648\u064a\u0647))? ?\\(?#\\)?)\\)?\\.?$"
+DENIED <- "(?<!\\p{L})(no|not|non|none|never|neither|nor|without|cannot|\\p{L}+n['\u2019]t|[\u0648\u0641]?(\u0644\u0627|\u0644\u0645|\u0644\u0646|\u0645\u0627|\u063a\u064a\u0631|\u0644\u064a\u0633\\p{L}*|\u0639\u062f\u0645|\u0628\u062f\u0648\u0646|\u062f\u0648\u0646))(?!\\p{L})|(?<!\\p{L})[\u0648\u0641]?\u0644\u0627\u062a\u0648\u062c\u062f"
+PERCENT <- " ?(%|per ?cent|(\u0628\u0627\u0644|\u0641\u064a \u0627\u0644)\u0645(\u0627)?\u0626[\u0647\u0629])"
+# The names of numbers that hold a digit, and degrees of freedom behind the letter of a test: "R2", "t(184)", "F(1, 184)".
+NAMES <- "(?<![\\p{L}])(?:[\u0394\u03b7](?=[R\u03b7]?p?\u00b2|R))?(R|Q|f|X|\u03c7|\u03b7p?|\u0643\u0627)[2\u00b2](?= ?[=(])"
+FREEDOM <- "(?<!\\p{L})(t|F|r|x|z|H|W|\u062a|\u0641|\u0631) ?\\( ?[1-9][0-9]*(\\.[0-9]+)?( ?, ?(N ?= ?)?[1-9][0-9]*(\\.[0-9]+)?)? ?\\)(?= ?[=<>\u2264\u2265])"
+# One spelling of Arabic letters, without vowel marks.
+letters_of <- function(text) chartr("\u0623\u0625\u0622\u0629", "\u0627\u0627\u0627\u0647", gsub("[\u064b-\u0652\u0640]", "", text))
+says <- function(claim, expected, column) {
+  has <- function(pattern, text) grepl(pattern, text, perl = TRUE, ignore.case = TRUE)
+  is_p <- has("(^|_)p($|_)|^p[ -]?value|^sig($|[^a-z])", column)
+  claim <- letters_of(gsub(FREEDOM, "x", gsub(NAMES, "x", claim, perl = TRUE), perl = TRUE))
+  at <- gregexpr(NUMBER, claim, perl = TRUE)[[1]]
+  if (length(at) != 1 || at < 0) return("unclear")
+  text <- substring(claim, at, at + attr(at, "match.length") - 1)
+  before <- substring(claim, 1, at - 1)
+  after <- substring(claim, at + attr(at, "match.length"))
+  value <- as.numeric(gsub(",", "", text, fixed = TRUE))
+  # In an Arabic file the minus can stand behind the number.
+  if (value > 0 && has("^\\)?-($|[ ).])", after)) {
+    value <- -value
+    after <- sub("-", "", after, fixed = TRUE)
+  }
+  form <- paste0(before, "#", after)
+  p_name <- letters_of(P_NAME)
+  whole <- function(...) has(paste0("^\\(?", ..., "\\)?\\.?$"), form)
+  is_below <- whole("(", p_name, " ?)?", BELOW, " ?\\(?#\\)?\\*{0,3}") || whole("# ?(>=?|\u2265) ?", p_name, "?") || has(LEVEL, form)
+  is_above <- whole("(", p_name, " ?)?", ABOVE, " ?\\(?#\\)?\\*{0,3}") || whole("# ?(<=?|\u2264) ?", p_name, "?")
+  if (is_below || is_above) {
+    if (!is_p || value < 0) return("unclear")
+    return(if (if (is_above) expected >= value else expected <= value) "same" else "other")
+  }
+  percent <- whole("(", letters_of(NAME), " ?[=:]? ?)?\\(?(#\\)?", PERCENT, "|% ?#)")
+  if (!percent && !whole("((", letters_of(NAME), "|", p_name, ") ?[=:]? ?)?\\(?#\\)? ?\\*{0,3}")) return("unclear")
+  digits <- nchar(sub("^[^.]*\\.?", "", sub("[eE].*$", "", text)))
+  power <- if (grepl("[eE]", text)) as.numeric(sub("^.*[eE]", "", text)) else 0
+  if (percent) {
+    # 27.1% is .271 of R squared, and 27.1 of a column of percentages. Of another number below 1 nobody could say.
+    if (has("(^|_)r_?(2|sq)", column)) {
+      expected <- 100 * expected
+    } else if (abs(expected) <= 1 && !has("percent|%", column)) {
+      return("unclear")
+    }
+  } else if (digits == 0 && power == 0 && abs(expected - round(expected)) > 1e-9) {
+    return("unclear")
+  }
+  if (abs(value - expected) <= 0.5 * 10^(power - digits) * (1 + 1e-9) + 1e-14) "same" else "other"
+}
+
+# 3. Each line by itself. The first thing that is wrong decides what is said of it.
+cells_of <- function(line) {
+  if (line$cover == "script") {
+    file <- file.path(dirname(files[2]), line$title)
+    if (!file.exists(file) || identical(real(file), real(files[2]))) return(list(state = "NOT FOUND"))
+    if (line$settings != "") return(list(state = "SETTINGS NOT CHECKED"))
+    d <- read(file)
+    if (!line$column %in% names(d)) return(list(state = "NOT FOUND"))
+    return(list(values = d[d[[1]] == line$row, line$column], name = line$column))
+  }
+  mine <- which(results$analysis == line$analysis & (line$title == "" | results$title == line$title))
+  if (length(mine) == 0) return(list(state = "NOT FOUND"))
+  if (length(mine) > 1) return(list(state = "AMBIGUOUS"))
+  asked <- strsplit(line$settings, ";", fixed = TRUE)[[1]]
+  for (one in trimws(asked[nzchar(trimws(asked))])) {
+    key <- sub("=.*$", "", one)
+    if (!grepl("=", one, fixed = TRUE) || !identical(unname(settings[[mine]][key]), sub("^[^=]*=", "", one))) return(list(state = "OTHER SETTINGS"))
+  }
+  d <- tables[[mine]]
+  d <- d[(d$row_key == line$row | d$row == line$row) & (d$column_key == line$column | d$column == line$column) & (line$table == "" | d$title == line$table), ]
+  # The number of this cell came out again, and not only others of the same result.
+  again <- sure[[mine]]
+  value <- number(d$number)
+  known <- nrow(d) == 1 && !is.na(value) && !is.null(again) && any((again$column == d$column_key | grepl("^[0-9]+$", again$column)) & abs(number(again$value) - value) <= 1e-9 * max(1e-300, abs(value)))
+  list(values = d$number, known = known, name = d$column_key[1])
+}
+judge <- function(line) {
+  said <- function(state, got = NA_real_) list(state = state, got = got)
+  if (line$cover == "none") return(said("NOT COVERED"))
+  found <- cells_of(line)
+  if (!is.null(found$state)) return(said(found$state))
+  if (length(found$values) > 1) return(said("AMBIGUOUS"))
+  got <- number(found$values)
+  if (length(got) == 0 || is.na(got)) return(said("NOT FOUND"))
+  if (line$expected == "" || line$source == "") return(said("NO REFERENCE", got))
+  expected <- number(line$expected)
+  tolerance <- number(line$tolerance)
+  if (is.na(expected) || is.na(tolerance) || tolerance < 0) return(said("NO REFERENCE", got))
+  # The computer writes 0.3 + 0.0005 a little lower or higher than it is.
+  if (abs(got - expected) > tolerance * (1 + 1e-9) + 1e-14) return(said("DIFFERS", got))
+  if (line$claim != "") {
+    claim <- plain(line$claim)
+    told <- says(claim, expected, found$name)
+    if (told == "other") return(said("CLAIM HAS ANOTHER NUMBER", got))
+    if (told == "unclear") return(said("CLAIM NOT UNDERSTOOD", got))
+    if (is.null(thesis)) return(said("CLAIM NOT CHECKED", got))
+    if (!in_thesis(claim)) return(said("CLAIM NOT IN THESIS", got))
+  }
+  if (identical(found$known, FALSE)) return(said("NOT CALCULATED AGAIN", got))
+  said("PASS", got)
+}
+came <- lapply(seq_len(nrow(lines)), function(i) judge(lines[i, ]))
+lines$state <- vapply(came, `[[`, "", "state")
+lines$got <- vapply(came, `[[`, 0, "got")
+if (length(details) > 0) {
+  to <- file(details, "w", encoding = "UTF-8")
+  write.csv(lines, to, row.names = FALSE, na = "")
+  close(to)
+}
+
+# 4. What can be shown to others: counts, and the fingerprints that say what was compared.
+WRONG <- c("DIFFERS", "OTHER SETTINGS", "AMBIGUOUS", "NOT FOUND", "CLAIM HAS ANOTHER NUMBER", "CLAIM NOT IN THESIS")
+OPEN <- c("NO REFERENCE", "NOT COVERED", "CLAIM NOT UNDERSTOOD", "CLAIM NOT CHECKED", "SETTINGS NOT CHECKED", "NOT CALCULATED AGAIN")
+cat("Expected numbers: ", nrow(lines), " lines, sha256 ", print_of, if (length(agreed) == 0) " (not held against an agreed one)" else " (as agreed)", "\n", sep = "")
+cat("Pack: ", nrow(results), " results, sha256 of its list of files ", pack_print, if (length(kept) == 0) " (not held against an agreed one)" else " (as agreed)", "\n", sep = "")
+if (length(files) == 3) cat("Thesis: sha256 ", sha256(files[3]), "\n", sep = "")
+cat("R: ", as.character(getRversion()), "\n", sep = "")
+cat("Calculated again by R alone: ", if (again == 0) "every number that the pack has code for is the same" else if (again == 2) "NOT RUN, the pack has no answers or R has no tool for it" else "SOMETHING IS WRONG, see run-all.R", "\n\n", sep = "")
+for (cover in COVERS) for (label in LABELS) {
+  some <- lines[lines$cover == cover & lines$label == label, ]
+  if (nrow(some) == 0) next
+  counted <- table(factor(some$state, c("PASS", WRONG, OPEN)))
+  counted <- counted[counted > 0]
+  cat(switch(cover, app = "In the app", script = "By a script", none = "Not covered"), ", ", label, ": ", paste(names(counted), counted, collapse = ", "), "\n", sep = "")
+}
+used <- vapply(seq_len(nrow(lines)), function(i) {
+  mine <- which(lines$cover[i] == "app" & results$analysis == lines$analysis[i] & (lines$title[i] == "" | results$title == lines$title[i]))
+  if (length(mine) == 1) mine else NA_integer_
+}, 0L)
+notice <- function(count, text) if (count > 0) cat("To look at: ", count, " ", text, "\n", sep = "")
+notice(sum(results$old[used] != "", na.rm = TRUE), "lines rest on a result that the app marks as old")
+notice(sum(results$plan[used] %in% c("changed", "late", "before", "broken")), "lines rest on a result that is not as planned")
+notice(sum(number(lines$tolerance) > abs(number(lines$expected)) / 10, na.rm = TRUE), "lines have a tolerance of more than a tenth of their number")
+notice(sum(lines$claim == "" & lines$cover != "none"), "lines name no words of the thesis")
+wrong <- again == 1 || !again %in% 0:2 || any(lines$state %in% WRONG)
+open <- again == 2 || any(lines$state %in% OPEN)
+cat("\n", if (wrong) "NOT ACCEPTED" else if (open) "INCOMPLETE: nothing is wrong, but not every line could be judged" else "ACCEPTED: every line passed", "\n", sep = "")
+quit(status = if (wrong) 1 else if (open) 2 else 0)

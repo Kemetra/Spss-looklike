@@ -16,6 +16,15 @@ import { isCited, spelled, type Said } from "./thesisSentences";
  * sentence that leaves open whose number it gives is one that could not be checked.
  */
 
+/** Numbers of a sentence that fit, each with every place of the results that it can come from. */
+export interface NumberFit {
+  said: Said;
+  numbers: { statistic: Statistic; text: string; places: Place[] }[];
+}
+export interface Checked {
+  remarks: NumberRemark[];
+  fits: NumberFit[];
+}
 export interface NumberRemark {
   said: Said;
   /** Where the number stands in the sentence. */
@@ -855,11 +864,11 @@ interface Context {
   textOf: (heading: string) => string | null;
 }
 
-export function checkNumbers(sentences: Said[], items: AnalysisItem[], stale: ReadonlySet<string>, textOf: (heading: string) => string | null): { remarks: NumberRemark[]; fits: number } {
+export function checkNumbers(sentences: Said[], items: AnalysisItem[], stale: ReadonlySet<string>, textOf: (heading: string) => string | null): Checked {
   const today = items.filter((i) => !stale.has(i.id)).flatMap((i) => placesOf(i, i.result));
   const past = items.flatMap((i) => [...(i.earlier ?? []).map((e) => e.result), ...(stale.has(i.id) ? [i.result] : [])].flatMap((r) => placesOf(i, r)));
   const names = namesIn(items.flatMap((i) => [i.result, ...(i.earlier ?? []).map((e) => e.result)]));
-  const out: { remarks: NumberRemark[]; fits: number } = { remarks: [], fits: 0 };
+  const out: Checked = { remarks: [], fits: [] };
   if (items.length === 0) return out;
   const cells = items.filter((i) => !stale.has(i.id)).flatMap((i) => cellsOf(i.result));
   /** The answers of the columns that some result compares, and of those with two answers in a model: the line "Male" is that of gender. */
@@ -872,7 +881,7 @@ export function checkNumbers(sentences: Said[], items: AnalysisItem[], stale: Re
     const equations = equationsIn(said.read);
     if (equations.length === 0) return;
     const found = checkSentence(said, equations, nearestAbove(sentences, i, context), context);
-    out.fits += found.fits;
+    out.fits.push(...found.fits);
     out.remarks.push(...found.remarks);
   });
   return out;
@@ -913,7 +922,7 @@ function nearestAbove(sentences: Said[], at: number, { read, acting, textOf }: C
 
 const LONGEST = 220;
 
-function checkSentence(said: Said, equations: Equation[], last: Above | null, context: Context): { remarks: NumberRemark[]; fits: number } {
+function checkSentence(said: Said, equations: Equation[], last: Above | null, context: Context): Checked {
   const { names, cells } = context;
   const words = context.read(said.read);
   const isOpen = words.strange.length > 0 || words.dividing.length > 0;
@@ -934,7 +943,7 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
     (e, n) => context.now.some((p) => has(e, p) && (p.outcome.includes(n) || (p.ways[0].length > 1 && p.ways[0].includes(n)))),
     (e, n) => context.now.some((p) => has(e, p) && p.ways.some((w) => w.includes(n))),
   );
-  const out: { remarks: NumberRemark[]; fits: number } = { remarks: [], fits: 0 };
+  const out: Checked = { remarks: [], fits: [] };
   const unsure: NumberRemark[] = [];
   const right: Right[] = [];
   const remarkOf = (from: number, text: string, now: Owned, claim?: Claim): NumberRemark => ({ said, text: cutAround(said.text, from, LONGEST), state: "differs", about: { kind: "number", said: text, now: now.shown, ...(claim && { claim }) }, itemId: now.item.id });
@@ -1012,7 +1021,13 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
       const wrong = otherDf(block, fits, now);
       if (wrong) out.remarks.push(remarkOf(wrong.e.from, wrong.e.text, wrong.now));
       else {
-        out.fits++;
+        // A p that many tests share by chance is that of the row in which the other numbers stand.
+        const standing = (e: Equation) => {
+          const rows = new Set(anchors.filter((a) => a !== e).flatMap((a) => fits.get(a)!.map(rowOf)));
+          const inRow = now.filter((p) => rows.has(rowOf(p)) && has(e, p));
+          return inRow.length > 0 ? inRow : fits.get(e)!;
+        };
+        out.fits.push({ said, numbers: block.map((e) => ({ statistic: e.statistic, text: e.text, places: standing(e) })) });
         right.push({ block, places: [...new Set(block.flatMap((e) => fits.get(e)!))], fits, now });
       }
       continue;
@@ -1040,8 +1055,8 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
   if (out.remarks.length === 0 && unsure.length === 0 && !isOpen && !nearAssumption && right.length === groups.length) {
     const against = saidAgainst();
     if (against) {
-      out.remarks.push(against);
-      out.fits--;
+      out.remarks.push(against.remark);
+      out.fits.splice(right.findIndex((r) => r.block === against.block), 1);
     }
   }
   // What could not be checked in one sentence is one entry.
@@ -1049,7 +1064,7 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
   else if (unsure.length > 1) out.remarks.push({ ...unsure[0], about: { kind: "number", said: unsure.map((u) => u.about.said).join(", "), now: null, ...(unsure.some((u) => u.about.owner) && { owner: [] }) }, itemId: null });
   return out;
 
-  function saidAgainst(): NumberRemark | null {
+  function saidAgainst(): { remark: NumberRemark; block: Equation[] } | null {
     // "Negative affect" is a name.
     const bare = words.mentions.reduce((text, m) => text.slice(0, m.from) + "_".repeat(m.to - m.from) + text.slice(m.to), said.read.replace(QUOTED, (q) => "#".repeat(q.length)));
     /** With another name in the sentence, its words may be said of that one. */
@@ -1063,9 +1078,9 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
       // A sentence about a factor with several answers is no sentence about the number of one of them.
       if (plain && one.block.some((e) => BY_TIE[plain.tie].includes(e.statistic)) && !one.places.some((p) => plain.tie === "effect" && p.row.includes("="))) {
         const { significance, direction } = plain;
-        if (significance && one.tests.every((p) => (significance === "significant" ? p.value > LOOSEST : p.value < STRICTEST))) return remarkOf(from, text, one.tests[0], significance);
+        if (significance && one.tests.every((p) => (significance === "significant" ? p.value > LOOSEST : p.value < STRICTEST))) return { remark: remarkOf(from, text, one.tests[0], significance), block: one.block };
         const signed = one.places.filter((p) => SIGNED.has(p.statistic));
-        if (direction && signed.length > 0 && signed.every((p) => (direction === "positive" ? p.value < 0 : p.value > 0))) return remarkOf(from, text, signed[0], direction);
+        if (direction && signed.length > 0 && signed.every((p) => (direction === "positive" ? p.value < 0 : p.value > 0))) return { remark: remarkOf(from, text, signed[0], direction), block: one.block };
       }
       const number = one.block.find((e) => ["b", "r", "t"].includes(e.statistic));
       const interval = number ? intervalIn(said.read, number.to) : null;
@@ -1073,14 +1088,14 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
       const saved = measured.flatMap((p) => intervalsOf(p).mine.map((ends) => ({ p, ends })));
       if (interval && saved.length > 0 && !measured.some((p) => intervalsOf(p).others.some((ends) => isInterval(interval, ends, p.statistic === "t")))) {
         const [{ p, ends }] = saved;
-        return remarkOf(from, interval.text, { ...p, shown: `${p.shown}, 95% CI [${ends.map((x) => formatNumber("b", x)).join(", ")}]` });
+        return { remark: remarkOf(from, interval.text, { ...p, shown: `${p.shown}, 95% CI [${ends.map((x) => formatNumber("b", x)).join(", ")}]` }), block: one.block };
       }
     }
-    const mean = right.flatMap(({ block, fits }) => block.filter((e) => e.statistic === "mean").map((e) => ({ e, place: fits.get(e)![0] })))[0];
+    const mean = right.flatMap(({ block, fits }) => block.filter((e) => e.statistic === "mean").map((e) => ({ e, block, place: fits.get(e)![0] })))[0];
     const compared = mean?.place && orderIn(bare, mean.e);
     if (compared && (compared.order === "higher" ? mean.e.value < compared.than.value : mean.e.value > compared.than.value)) {
       const other = context.now.find((p) => p.item === mean.place.item && p.statistic === "mean" && isNumber(compared.than, p.value));
-      if (other) return remarkOf(mean.e.from, `${mean.e.text}, ${compared.than.text}`, { ...mean.place, shown: `${mean.place.shown}, ${other.shown}` }, compared.order);
+      if (other) return { remark: remarkOf(mean.e.from, `${mean.e.text}, ${compared.than.text}`, { ...mean.place, shown: `${mean.place.shown}, ${other.shown}` }, compared.order), block: mean.block };
     }
     return null;
   }

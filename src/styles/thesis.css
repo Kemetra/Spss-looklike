@@ -28,7 +28,8 @@
 }
 
 .th-old,
-.th-wide {
+.th-wide,
+.th-withheld {
   background: var(--state-warn-bg);
   color: var(--state-warn-fg);
   font-weight: 600;
