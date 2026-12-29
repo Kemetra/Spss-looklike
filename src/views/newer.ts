@@ -12,7 +12,15 @@ export interface Older {
   changes: VersionChanges | null;
   /** Its people are in the new file too, with other answers: how many of them, and the column that says so. */
   again: { people: number; by: string } | null;
+  /** Its file is no longer in its place, and the person showed this one instead: the columns that this one does not have. */
+  missing?: string[];
 }
+
+/** The same question about a file that the person shows for one that is gone, whatever its columns are. */
+export const insteadOf = (entry: DataEntry, seen: DatasetSummary): Older => {
+  const here = new Set(fileColumnNames(seen).map(plain));
+  return { entry, changes: null, again: null, missing: entry.work.columns.filter((n) => !here.has(plain(n))) };
+};
 
 
 /** The data of the thesis that have the columns of a file from a place that the thesis does not know. */

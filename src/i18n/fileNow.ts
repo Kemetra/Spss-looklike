@@ -49,6 +49,9 @@ const en = {
   isNewer: (file: string) => `Is this a newer version of “${file}”?`,
   sameColumns: "It has the same columns.",
   sameAnswers: "It has the same columns and exactly the same answers.",
+  /** The file of the work is gone, and the person showed another one. `gone`: how many of `all` columns this one lacks. */
+  shownInstead: (gone: number, all: number, names: string) => `It does not hold the same answers as the file that is no longer in its place. ${gone === 0 ? "It has all of its columns." : `Columns that it does not have: ${gone} of ${all} (${names}).`}`,
+  whatInstead: "A newer version takes the place of the older file with all your decisions, and one button then calculates the saved results again. Another file stands beside it on its own, and the older one stays in the list until you find it. Your saved results keep their numbers either way.",
   found: (had: number, here: number, added: number, changed: number) => `Rows in the older file: ${had}. Of these here: ${here}${changed > 0 ? `, with ${changed} answers changed` : ""}. New: ${added}.`,
   likely: (isNewer: boolean): string => (isNewer ? "So it is most likely a newer version." : "So it is most likely another file."),
   sameAgain: (n: number, by: string) => `By “${by}”, ${n} people are in both files, with other answers. So these are most likely the same people, measured again.`,
@@ -107,6 +110,8 @@ const ar: Texts = {
   keptNumbers: (words) => `الأرقام التي كتبتها من قبل في مكانها. الجديد: ${words}.`,
   isNewer: (file) => `هل هذا نسخة أحدث من «${file}»؟`,
   sameColumns: "أعمدة الملفين واحدة.",
+  shownInstead: (gone, all, names) => `إجاباته ليست نفس إجابات الملف الذي لم يعد في مكانه. ${gone === 0 ? "وفيه كل أعمدته." : `أعمدة ليست فيه: ${gone} من ${all} (${names}).`}`,
+  whatInstead: "النسخة الأحدث تأخذ مكان الملف القديم ومعها كل قراراتك، ثم تعيد حساب النتائج المحفوظة بزر واحد. أما الملف الآخر فيبقى وحده بجانب القديم، ويبقى القديم في القائمة حتى تجده. وفي الحالتين تبقى أرقام نتائجك المحفوظة كما هي.",
   sameAnswers: "أعمدة الملفين واحدة، والإجابات هي نفسها تمامًا.",
   found: (had, here, added, changed) => `صفوف الملف القديم: ${had}. الموجود منها هنا: ${here}${changed > 0 ? `، وعدد ما تغيّر من إجاباتها: ${changed}` : ""}. الجديد: ${added}.`,
   likely: (isNewer) => (isNewer ? "فالأغلب أنه نسخة أحدث." : "فالأغلب أنه ملف آخر."),

@@ -33,7 +33,7 @@ import {
 import { NO_PUBLISHED, type PublishedDraft } from "./publishedNumbers";
 
 import { carry, keptOf, measuringOf, timeOf, type Left, type Measuring } from "./measurements";
-import { lookForOlder, movedTo, readingOf, type Older } from "./newer";
+import { insteadOf, lookForOlder, movedTo, readingOf, type Older } from "./newer";
 import { calledAs, otherNames } from "./otherNames";
 import type { DraftWriter } from "./outputs";
 import { withoutToken, type Asked } from "./planRecord";
@@ -739,7 +739,14 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const restore = (path?: string, stay = false) =>
     opening(async () => {
       if (!offer) return;
-      await resume(offer, { path, into: entryFor(shelf(), offer) });
+      const into = entryFor(shelf(), offer);
+      // The file is not in its place. Only the person knows whether another one is its newer version.
+      if (path && into && offer.source.type === "file" && !samePlace(path, offer.source.path)) {
+        // Without the sheet or the row of the names that it had, it is shown as a file that the app does not know.
+        const summary = await readAsBefore((reading) => api.previewDataset(path, { sheet: offer.sheet, encoding: offer.encoding, reading }), offer).catch(() => previewOf(path, {}));
+        if (!sameContents(offer, summary)) return setLook({ path, summary, older: insteadOf(into, summary) });
+      }
+      await resume(offer, { path, into });
     }, stay);
 
   /** Opens a file that saved work was made from, as it was read then. A thesis can have moved together with its data, so they are looked for beside it. */
