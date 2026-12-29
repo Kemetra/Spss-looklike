@@ -113,12 +113,15 @@ export interface CoverageSays {
   patch: FromSheet;
   /** Columns of the sheet where another one was chosen. */
   otherwise: string[];
-  /** The two people of the sheet, where the file (`chosen` is false) or the person has named others. */
-  people: { name: string; said: [string, string]; found: string[]; chosen: boolean } | null;
+  /** The two people of the sheet, where the person has `chosen` others, or the file has others (null). Whom the file has is not told, because it can be a name. */
+  people: { name: string; said: string[]; chosen: [string, string] | null } | null;
 }
 
+/** The two people of the sheet, to be looked for in the file. */
+export const sheetRoles = (form: SheetForm | null, library: Scale[] | null): string[] => sheetColumns(form, library)?.find((c) => c.holds === "role")?.answers.map((a) => a.text) ?? [];
+
 /** What the count of whole pairs can take from the sheet. null: nothing to say, or the file is not the sheet of this study. */
-export function sheetForCoverage(form: SheetForm | null, library: Scale[] | null, f: CoverageForm, now: Pick<Coverage, "columns" | "pairColumns" | "roleColumns" | "roleTexts" | "groupColumns">): CoverageSays | null {
+export function sheetForCoverage(form: SheetForm | null, library: Scale[] | null, f: CoverageForm, now: Pick<Coverage, "columns" | "pairColumns" | "roleColumns" | "roleFits" | "groupColumns">): CoverageSays | null {
   const columns = sheetColumns(form, library);
   if (!columns || !ofThisStudy(columns, (c) => now.columns.some((name) => plain(name) === plain(c.name)))) return null;
   const named = (holds: Meaning["holds"], all: string[]) => {
@@ -138,15 +141,14 @@ export function sheetForCoverage(form: SheetForm | null, library: Scale[] | null
   if (pair && (f.pair === "" || f.pair === pair)) {
     take("role", role);
     if (role && (f.role === "" || f.role === role)) {
-      const [first = "", second = ""] = columns.find((c) => c.holds === "role")!.answers.map((a) => a.text);
-      const said: [string, string] = [first, second];
-      const found = now.roleTexts[now.roleColumns.indexOf(role)] ?? [];
-      const known = (all: string[]) => all.every((a) => said.some((s) => plain(s) === plain(a)));
+      const said = sheetRoles(form, library);
+      const fit = now.roleFits[now.roleColumns.indexOf(role)];
+      const known = f.roles.every((a) => said.some((s) => plain(s) === plain(a)));
       if (f.roles.every((r) => r.trim() === "")) {
         // One of the two may not have answered yet. Somebody else in the file is no person of the sheet.
-        if (known(found)) says.patch.roles = [found.find((a) => plain(a) === plain(first)) ?? first, found.find((a) => plain(a) === plain(second)) ?? second];
-        else says.people = { name: role, said, found, chosen: false };
-      } else if (f.roles.every((r) => r.trim() !== "") && !known(f.roles)) says.people = { name: role, said, found: f.roles, chosen: true };
+        if (fit && !fit.others) says.patch.roles = [fit.found[0] ?? said[0], fit.found[1] ?? said[1]];
+        else says.people = { name: role, said, chosen: null };
+      } else if (f.roles.every((r) => r.trim() !== "") && !known) says.people = { name: role, said, chosen: f.roles };
     }
   }
   take("group", named("place", now.groupColumns));

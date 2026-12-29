@@ -40,10 +40,10 @@ const en = {
   coverage: "The sheet for the answers of this study already says how people answer:",
   coverageTake: "Use what the sheet says",
   coverageOther: (names: string[]) => `The sheet for the answers names another column than you chose here: ${quoted(names)}.`,
-  coveragePeople: (name: string, said: string[], found: string[], chosen: boolean) =>
+  coveragePeople: (name: string, said: string[], chosen: string[] | null) =>
     chosen
-      ? `In “${name}” the sheet for the answers knows ${quoted(said)}, and you wrote ${quoted(found)}.`
-      : `In “${name}” the sheet for the answers knows ${quoted(said)}, and this file has ${quoted(found)}. So the app does not fill in the two people for you.`,
+      ? `In “${name}” the sheet for the answers knows ${quoted(said)}, and you wrote ${quoted(chosen)}.`
+      : `In “${name}” the sheet for the answers knows ${quoted(said)}, and this file has other answers there. So the app does not fill in the two people for you.`,
 };
 
 const quotedAr = (all: string[]) => all.map((x) => `«${x}»`).join("، ");
@@ -81,10 +81,10 @@ const ar: typeof en = {
   coverage: "ورقة الإجابات لهذه الدراسة تبين كيف يجيب الناس:",
   coverageTake: "استخدم ما في الورقة",
   coverageOther: (names) => `في ورقة الإجابات عمود غير الذي اخترته هنا: ${quotedAr(names)}.`,
-  coveragePeople: (name, said, found, chosen) =>
+  coveragePeople: (name, said, chosen) =>
     chosen
-      ? `في «${name}» تعرف ورقة الإجابات ${quotedAr(said)}، وأنت كتبت ${quotedAr(found)}.`
-      : `في «${name}» تعرف ورقة الإجابات ${quotedAr(said)}، وفي هذا الملف ${quotedAr(found)}. لذلك لن يكتب البرنامج الشخصين بدلًا منك.`,
+      ? `في «${name}» تعرف ورقة الإجابات ${quotedAr(said)}، وأنت كتبت ${quotedAr(chosen)}.`
+      : `في «${name}» تعرف ورقة الإجابات ${quotedAr(said)}، وفي هذا الملف إجابات أخرى هناك. لذلك لن يكتب البرنامج الشخصين بدلًا منك.`,
 };
 
 export const sheetDesignText = { en, ar };

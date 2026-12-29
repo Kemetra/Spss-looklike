@@ -6,10 +6,10 @@ import { useI18n } from "../i18n";
 import { coverageText } from "../i18n/coverage";
 import { isolated } from "../i18n/direction";
 import { explainResponsesError } from "../i18n/responses";
-import type { Coverage, CoverageForm } from "../types/coverage";
+import type { Coverage, CoverageForm, Frame } from "../types/coverage";
 import type { Following } from "../types/responses";
 import { sheetDesignText } from "../i18n/sheetDesign";
-import { sheetForCoverage } from "./sheetDesign";
+import { sheetForCoverage, sheetRoles } from "./sheetDesign";
 import type { Planning } from "./usePlanning";
 import { askedIn, frameOf, judge, NO_COVERAGE, percent, readCount, withAsked, withoutGroup } from "./coverage";
 
@@ -22,7 +22,7 @@ export const CoveragePanel: React.FC<{ following: Following; sha256: string; /**
   const t = coverageText[locale];
   const quote = (text: string) => isolated(text, locale);
   const f = following.coverage ?? NO_COVERAGE;
-  const frame = JSON.stringify(frameOf(f, following.person));
+  const frame = JSON.stringify({ ...frameOf(f, following.person), expected: sheetRoles(planning.sheet, planning.library) } satisfies Frame);
   /** `frame` tells which choices the counts belong to. */
   const [found, setFound] = useState<{ frame: string; now: Coverage } | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -91,7 +91,7 @@ export const CoveragePanel: React.FC<{ following: Following; sha256: string; /**
         <div className={`callout ${fromSheet.otherwise.length > 0 || fromSheet.people ? "callout-warn" : "callout-info"}`} data-from="sheet">
           <div className="callout-lines">
             {fromSheet.otherwise.length > 0 && <p>{s.coverageOther(fromSheet.otherwise)}</p>}
-            {fromSheet.people && <p>{s.coveragePeople(fromSheet.people.name, fromSheet.people.said, fromSheet.people.found, fromSheet.people.chosen)}</p>}
+            {fromSheet.people && <p>{s.coveragePeople(fromSheet.people.name, fromSheet.people.said, fromSheet.people.chosen)}</p>}
             {Object.keys(fromSheet.patch).length > 0 && (
               <>
                 <p>

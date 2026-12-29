@@ -10,7 +10,7 @@ const found = (patch: Partial<Coverage> = {}): Coverage => ({
   pairColumns: [],
   columns: [],
   roleColumns: [],
-  roleTexts: [],
+  roleFits: [],
   groupColumns: [],
   refused: [],
   roleAnswers: [],

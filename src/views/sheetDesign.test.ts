@@ -89,7 +89,7 @@ const now = {
   columns: ["Participant code", "Pair code", "Role", "Sex", "School", "Mood", "Sleep"],
   pairColumns: ["Participant code", "Pair code"],
   roleColumns: ["Role", "Sex"],
-  roleTexts: [["father", "mother"], ["f", "m"]],
+  roleFits: [{ found: ["mother", "father"], others: false }, { found: [null, null], others: true }],
   groupColumns: ["School"],
 };
 describe("the count of whole pairs", () => {
@@ -110,13 +110,13 @@ describe("the count of whole pairs", () => {
   });
   it("shows other people than the two of the sheet, and never writes them over", () => {
     const said = ["mother", "father"];
-    const found = (...texts: string[]) => ({ ...now, roleTexts: [texts, []] });
-    expect(sheetForCoverage(pairs(), [], NO_COVERAGE, found("pupil", "teacher"))).toEqual({ patch: { pair: "Pair code", role: "Role" }, otherwise: [], people: { name: "Role", said, found: ["pupil", "teacher"], chosen: false } });
-    expect(sheetForCoverage(pairs(), [], NO_COVERAGE, found("father", "mother", "son"))?.patch.roles).toBeUndefined();
+    const file = (found: (string | null)[], others: boolean) => ({ ...now, roleFits: [{ found, others }] });
+    expect(sheetForCoverage(pairs(), [], NO_COVERAGE, file([null, null], true))).toEqual({ patch: { pair: "Pair code", role: "Role" }, otherwise: [], people: { name: "Role", said, chosen: null } });
+    expect(sheetForCoverage(pairs(), [], NO_COVERAGE, file(["mother", "father"], true))?.patch.roles).toBeUndefined();
     // Only one of the two has answered so far. The file writes it in its own way.
-    expect(sheetForCoverage(pairs(), [], NO_COVERAGE, found("MOTHER"))?.patch.roles).toEqual(["MOTHER", "father"]);
+    expect(sheetForCoverage(pairs(), [], NO_COVERAGE, file(["MOTHER", null], false))?.patch.roles).toEqual(["MOTHER", "father"]);
     const chose = (roles: [string, string]) => sheetForCoverage(pairs(), [], { ...NO_COVERAGE, pair: "Pair code", role: "Role", roles }, now);
-    expect(chose(["son", "aunt"])).toEqual({ patch: {}, otherwise: [], people: { name: "Role", said, found: ["son", "aunt"], chosen: true } });
+    expect(chose(["son", "aunt"])).toEqual({ patch: {}, otherwise: [], people: { name: "Role", said, chosen: ["son", "aunt"] } });
     // The order of the two changes no count.
     expect(chose(["father", " Mother"])).toBeNull();
   });

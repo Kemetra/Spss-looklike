@@ -33,7 +33,7 @@ The sheet says who answers: single people, pairs with a role for each of the two
 
 - **Nothing is taken over before a press.** No answer is marked, and the questions stay below the offer.
 - **Only for the file of this study.** At least half of the questions of the sheet have to be in the file, by their names. With less, nothing is said, and also when a scale of the sheet is no longer in the library, because its questions are not known then. In an SPSS file the short name or the name beside it counts. A sheet with few questions is a weak sign: another study with the same names gets the offer too.
-- **What does not fit is shown:** a column that is gone, codes that no two rows share, one code in all rows, more than two rows for each pair on average, other people than the two of the sheet, one person in several rows, or rows that seem to go together although the sheet names no pairs. The app then offers only what can still be so.
+- **What does not fit is shown:** a column that is gone, codes that no two rows share, one code in all rows, more than two rows for each pair on average, other people than the two of the sheet, one person in several rows, or rows that seem to go together although the sheet names no pairs. "Who has answered so far?" names nobody, so it says only that the file has others there, not whom. The app then offers only what can still be so.
 - **An answer that differs from the sheet stays as it was given**, and the page says what the sheet said. The same two people in the other order are no difference for the count of pairs.
 - **Pairs and places at once:** an answer holds one of the two, so both are offered and neither is suggested.
 - A sheet of single people only did not ask about places, so it contradicts no answer.

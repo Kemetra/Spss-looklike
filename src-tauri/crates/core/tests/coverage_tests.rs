@@ -31,6 +31,7 @@ fn frame() -> Frame {
         roles: ["Mother".into(), "Father".into()],
         group: Some("Region".into()),
         person: None,
+        expected: vec![],
     }
 }
 
@@ -166,8 +167,9 @@ fn without_roles_two_answers_are_a_pair_and_the_side_of_a_half_is_not_known() {
     assert_eq!(now.pairs.unwrap().halves, [0, 0, 2]);
     assert_eq!(now.role_answers, ["Father", "Mother"]);
     let at = now.role_columns.iter().position(|c| c == "Role").unwrap();
-    assert_eq!(now.role_texts[at], now.role_answers);
-    assert_eq!(now.role_texts.len(), now.role_columns.len());
+    assert_eq!(now.role_fits.len(), now.role_columns.len());
+    // No sheet names anybody, so everybody is somebody else.
+    assert!(now.role_fits[at].found.is_empty() && now.role_fits[at].others);
 }
 
 #[test]
@@ -202,6 +204,7 @@ fn a_column_that_could_name_people_is_neither_offered_nor_shown() {
         roles: Default::default(),
         group: None,
         person: Some("region".into()),
+        expected: vec![],
     };
     let now = study.look(&plain).unwrap();
     assert_eq!(now.group_columns, ["q"]);
@@ -228,11 +231,6 @@ fn a_column_that_could_name_people_is_neither_offered_nor_shown() {
         assert_eq!(now.refused.is_empty(), name != "gone", "{name}");
         assert!(now.role_answers.is_empty());
         assert!(now.columns.iter().any(|c| c == "phone"));
-        assert!(!now
-            .role_texts
-            .iter()
-            .flatten()
-            .any(|t| t.contains('@') || t.starts_with("01")));
     }
     // The code of the pair is no place either.
     let same = study
@@ -283,4 +281,40 @@ fn a_cell_that_says_no_answer_is_empty() {
         (1, 1, 3, 4)
     );
     assert_eq!(now.groups.last().unwrap().text, "");
+}
+
+#[test]
+fn of_the_people_in_a_role_column_only_those_of_the_sheet_are_named() {
+    let expected = Frame {
+        expected: vec!["mother ".into(), "FATHER".into()],
+        ..frame()
+    };
+    let fit = |study: &Study| {
+        let now = study.look(&expected).unwrap();
+        let at = now.role_columns.iter().position(|c| c == "Role").unwrap();
+        // Not a word of anybody else, whoever it is.
+        let told = serde_json::to_string(&now.role_fits).unwrap();
+        assert!(!told.contains("Sara") && !told.contains("North"), "{told}");
+        now.role_fits[at].clone()
+    };
+    let both = fit(&study(&PLAIN));
+    assert_eq!(both.found, [Some("Mother".into()), Some("Father".into())]);
+    assert!(!both.others);
+    let stray: Vec<[&str; 4]> = vec![
+        ["V5", "Sara 0100", "South", "1"],
+        ["V5", "Mother", "South", "1"],
+        ["V6", "Father", "South", "1"],
+    ];
+    let stray = fit(&with(&stray));
+    assert_eq!(stray.found, both.found);
+    assert!(stray.others);
+    let one = study(&[
+        ["V1", "Mother", "North", "4"],
+        ["V2", "Mother", "North", "4"],
+        ["V3", "Mother", "North", "4"],
+    ]);
+    assert_eq!(
+        (fit(&one).found, fit(&one).others),
+        (vec![Some("Mother".into()), None], false)
+    );
 }
