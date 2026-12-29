@@ -335,7 +335,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
                   <ItemBox {...box} />
                   <text x={wide ? box.x + (rtl ? 1 : -1) * (box.w / 2 - 9) : box.x} y={box.y + 4.5} textAnchor={wide ? "start" : "middle"} direction={dir} fontSize={13} fill="var(--text-primary)">
                     {numbersInPlace(itemWords[i][k])}
-                    <title>{view.axes[i].items[k].name}</title>
+                    <title>{numbersInPlace(view.axes[i].items[k].name)}</title>
                   </text>
                 </g>
               );
@@ -399,7 +399,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
                     {`R² = ${a.r2}`}
                   </text>
                 )}
-                <title>{a.name}</title>
+                <title>{numbersInPlace(a.name)}</title>
               </g>
             );
           })}

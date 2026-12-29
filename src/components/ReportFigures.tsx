@@ -372,7 +372,7 @@ const ProfileFigure: React.FC<{ figure: Profiles }> = ({ figure: { lines, column
           <polyline points={l.values.map((v, j) => `${x(j)},${y(v)}`).join(" ")} fill="none" stroke={SEPARATE[i]} strokeWidth={2.5} strokeDasharray={DASHES[i]} />
           {l.values.map((v, j) => (
             <circle key={j} cx={x(j)} cy={y(v)} r={5} fill={SEPARATE[i]}>
-              <title>{`${l.name}, ${columns[j]}: ${v.toFixed(2)}`}</title>
+              <title>{withNumbers(`${l.name}, ${columns[j]}`, v.toFixed(2))}</title>
             </circle>
           ))}
         </g>
@@ -486,7 +486,7 @@ const GuessFigure: React.FC<{ figure: Guesses }> = ({ figure: { groups, caption,
           {g.low !== null && g.high !== null && <line x1={x(g.guess)} x2={x(g.guess)} y1={y(g.low)} y2={y(g.high)} stroke="var(--mark)" strokeWidth={2} opacity={0.45} />}
           <circle cx={x(g.guess)} cy={y(g.real)} r={6} fill="var(--mark)" />
           <circle cx={x(g.guess)} cy={y(g.real)} r={14} fill="transparent">
-            <title>{g.text}</title>
+            <title>{numbersInPlace(g.text)}</title>
           </circle>
         </g>
       ))}
@@ -696,7 +696,7 @@ const WaitingFigure: React.FC<{ figure: Extract<ReportFigure, { type: "waiting" 
       ))}
       {lines.map((l, i) => (
         <path key={l.name} d={`M${x(0)} ${y(100)}${l.points.map(([t, p]) => `H${x(t)}V${y(p)}`).join("")}`} fill="none" stroke={SEPARATE[i]} strokeWidth={2.5} strokeDasharray={DASHES[i]}>
-          <title>{l.name}</title>
+          <title>{numbersInPlace(l.name)}</title>
         </path>
       ))}
     </Chart>
@@ -740,7 +740,7 @@ const WaysFigure: React.FC<{ figure: Extract<ReportFigure, { type: "ways" }> }> 
             {v.heading !== null && (
               <text {...line} y={v.heading} className="ways-group">
                 {numbersInPlace(short(v.group ?? "", 52))}
-                <title>{v.group}</title>
+                <title>{numbersInPlace(v.group ?? "")}</title>
               </text>
             )}
             <text {...line} y={v.middle + 4} className={i === 0 ? "ways-main" : undefined}>

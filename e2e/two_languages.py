@@ -70,6 +70,11 @@ def in_order(page, *wanted):
     assert not turned, turned
     seen = {(tag, number) for tag, number, _ in found}
     assert set(wanted) <= seen, (set(wanted) - seen, seen)
+    # A number that is kept in its order looks like the words around it: no rule for a "span" takes it for something else.
+    odd = page.evaluate("""() => [...document.querySelectorAll('.from-right')].map((m) => m.previousElementSibling).filter((n) => {
+      const [own, around] = [getComputedStyle(n), getComputedStyle(n.parentElement)];
+      return own.display !== 'inline' || ['color', 'fontSize', 'fontWeight'].some((k) => own[k] !== around[k]); }).map((n) => n.parentElement.outerHTML)""")
+    assert not odd, ascii(odd)
 
 
 def words_of(file):
@@ -316,6 +321,11 @@ def main():
                 shot(f"ranges-{language}")
                 everywhere = [(tag, n) for tag in ("p", "th", "text") for n in names]
                 in_order(page, *everywhere, ("h3", "[0.5,9.5]"), ("text", "[0.5,9.5]"))
+                page.locator(".main-content .fig-tool[aria-label*='0.5']").first.click()
+                page.locator(".large-drawing[open]").wait_for()
+                in_order(page, ("h2", "[0.5,9.5]"))
+                shot(f"ranges-large-{language}")
+                page.keyboard.press("Escape")
                 if language == "en":
                     copied = page.evaluate("""() => { const r = document.createRange(); r.selectNodeContents([...document.querySelectorAll('.main-content th')].find((t) => t.textContent.includes('18-25'))); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return s.toString(); }""")
                     assert copied.strip() == "العمر 18-25", ascii(copied)

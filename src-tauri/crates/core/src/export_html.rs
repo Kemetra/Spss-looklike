@@ -81,7 +81,7 @@ fn placed(raw: &str) -> String {
             (false, _) => text(&part.text),
             (_, false) => format!("<span dir=\"ltr\">{}</span>", text(&part.text)),
             _ => format!(
-                "<span dir=\"ltr\">{}</span><i class=\"from-right\"></i>",
+                "<span dir=\"ltr\">{}</span><span class=\"from-right\"></span>",
                 text(&part.text)
             ),
         })

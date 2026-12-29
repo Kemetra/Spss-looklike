@@ -26,7 +26,7 @@
   color: var(--accent);
 }
 
-.top-file span {
+.top-file > span {
   font-weight: 400;
   color: var(--shell-soft);
   font-size: var(--text-xs);
@@ -2090,7 +2090,7 @@ ul.prose {
 
 /* The name of the thesis and the File menu need the room more than the counts and the name of the app do. */
 @media (max-width: 1500px) {
-  .top-file span {
+  .top-file > span {
     display: none;
   }
 

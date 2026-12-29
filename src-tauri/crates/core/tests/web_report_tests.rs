@@ -407,10 +407,12 @@ fn numbers_beside_arabic_names_keep_their_order_in_every_line_of_the_page() {
                 "heading": {"name": name, "about": ""},
                 "paragraphs": [format!("{name}، 18-25")],
                 "tables": [{"title": name, "headers": ["", name], "rows": [["b", "1"]]}],
+                "blocks": [{"type": "bars", "caption": name, "max": 100.0, "bars": [{"name": name, "value": 50.0, "text": "50%"}]}],
             }))],
             "",
         );
-        let kept = "العمر <span dir=\"ltr\">[0.066, 0.934]</span><i class=\"from-right\"></i>";
+        let kept =
+            "العمر <span dir=\"ltr\">[0.066, 0.934]</span><span class=\"from-right\"></span>";
         for (open, close) in [
             ("<h1>", "</h1>"),
             ("<h3>", "</h3>"),
@@ -429,5 +431,15 @@ fn numbers_beside_arabic_names_keep_their_order_in_every_line_of_the_page() {
             );
         }
         assert!(body(&html).contains("<span dir=\"ltr\">18-25</span>"));
+        // Every "i" beside a bar is drawn as a bar: its name must bring none.
+        let bar = body(&html).split("class=\"bars\"").nth(1).unwrap();
+        // On an Arabic page a name has marks instead, as before.
+        let shown = if locale == "en" { kept } else { "]\u{200e}" };
+        assert!(
+            bar.contains(&format!("{shown}</bdi><span><i style")),
+            "{bar}"
+        );
+        let bars = body(&html).matches("<i ").count();
+        assert_eq!(bars, 1);
     }
 }

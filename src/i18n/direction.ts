@@ -20,10 +20,10 @@ export const directionOn = (page: "rtl" | "ltr", text: string): "rtl" | "ltr" | 
   return SMALL_WORD.test(text) || ENGLISH_END.test(text) ? "ltr" : "auto";
 };
 
-const LETTER_FROM_RIGHT = /[ـ\p{Script=Arabic}\p{Script=Hebrew}]/u;
-const LAST_LETTER = /[\p{L}\u200e\u200f](?=[^\p{L}\u200e\u200f]*$)/u;
+/** `\p{Alphabetic}` takes the vowel marks of Arabic with the letters, as `is_alphabetic` does in table_shape.rs. */
+const LAST_LETTER = /[\p{Alphabetic}\u200e\u200f](?=[^\p{Alphabetic}\u200e\u200f]*$)/u;
 /** A dash that touches a word is no minus, but "و-0.5" is "and -0.5": Arabic writes these words of one letter without a space. */
-const NUMBER = String.raw`(?:(?<!(?!ـ)[\p{L}\p{N}]|[\p{N}%]\s)[-−+]|(?<=(?<!\p{L})[وفبكل])[-−+])?\.?\d(?:[\d.,:/]*\d)?%?`;
+const NUMBER = String.raw`(?:(?<!(?!ـ)[\p{Alphabetic}\p{N}]|[\p{N}%]\s)[-−+]|(?<=(?<!\p{Alphabetic})[وفبكل])[-−+])?\.?\d(?:[\d.,:/]*\d)?%?`;
 /** A range, a date or a difference, such as "18-25" and "-0.2 - -0.1", or the two ends of an interval in their brackets. What is marked already stays as it is. */
 /** Between two marks with an Arabic word there, each mark belongs to something else: “ذكور”\u200e and “إناث”\u200e. */
 const MARKED = String.raw`\u2066[^\u2069]*\u2069|\u200e[^\u200e\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]*\u200e`;
@@ -36,7 +36,7 @@ const PAIR_OR_SIGNED = new RegExp(`${MARKED}|${PAIRS}|(?=[-−+])${NUMBER}(?!%?\
 const isTurned = (numbers: string, textBefore: string): boolean => {
   if (/^[\u2066\u200e]/.test(numbers)) return false;
   const before = textBefore.match(LAST_LETTER)?.[0];
-  return before ? before === "\u200f" || LETTER_FROM_RIGHT.test(before) : !/^\d[\d.,:/-]*$/.test(numbers);
+  return before ? before === "\u200f" || FROM_RIGHT.test(before) : !/^\d[\d.,:/-]*$/.test(numbers);
 };
 
 /**
