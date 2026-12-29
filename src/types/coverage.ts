@@ -6,6 +6,8 @@ export interface Frame {
   roles: [string, string];
   group: string | null;
   person: string | null;
+  /** The two people whom the sheet for the answers names, or nothing. */
+  expected: string[];
 }
 
 /** Every code is in exactly one of `whole`, `halves`, `sameRole`, `tooMany` and `unclearRole`. */
@@ -26,8 +28,12 @@ export interface Pairs {
 export interface Coverage {
   rows: number;
   onlyCodes: number;
+  /** The names of all columns of the file. */
+  columns: string[];
   pairColumns: string[];
   roleColumns: string[];
+  /** For each of the role columns: those of the two people of the sheet that are there, as the file writes them, and whether others are. */
+  roleFits: { found: (string | null)[]; others: boolean }[];
   groupColumns: string[];
   refused: ("pair" | "role" | "group")[];
   roleAnswers: string[];

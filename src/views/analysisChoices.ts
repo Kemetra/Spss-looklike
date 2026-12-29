@@ -537,6 +537,13 @@ export function readFactorCount({ factorCount }: Pick<Choices, "factorCount">, i
   return Number.isInteger(count) && count > 0 && count < items ? count : "wrong";
 }
 
+/**
+ * Whoever said of a file that its rows are other people was not asked whether two groups are. Where that answer does not go along,
+ * such as to other data, the question about the groups keeps it. After pairs or times it stays open, because then they are not.
+ */
+export const withGroupsAnswered = (choices: Choices, design: Design | undefined): Choices =>
+  choices.paired === null && (design?.rows === "apart" || design?.rows === "places") ? { ...choices, paired: false } : choices;
+
 /** What the form shows for these choices, and the request they make once nothing is left to answer. */
 export function readChoices(data: DatasetSummary, choices: Choices) {
   const { kind, chosen, method, completeRows, roles, noAnswer } = choices;

@@ -6,20 +6,23 @@ import { useI18n } from "../i18n";
 import { coverageText } from "../i18n/coverage";
 import { isolated } from "../i18n/direction";
 import { explainResponsesError } from "../i18n/responses";
-import type { Coverage, CoverageForm } from "../types/coverage";
+import type { Coverage, CoverageForm, Frame } from "../types/coverage";
 import type { Following } from "../types/responses";
+import { sheetDesignText } from "../i18n/sheetDesign";
+import { sheetForCoverage, sheetRoles } from "./sheetDesign";
+import type { Planning } from "./usePlanning";
 import { askedIn, frameOf, judge, NO_COVERAGE, percent, readCount, withAsked, withoutGroup } from "./coverage";
 
 const WAIT = 250;
 const badCount = (written: string) => written.trim() !== "" && readCount(written) === null;
 
 /** Whole pairs, single halves and places, beside the people who were asked. Shows numbers, and names nobody. */
-export const CoveragePanel: React.FC<{ following: Following; sha256: string; onChange: (coverage: CoverageForm) => void }> = ({ following, sha256, onChange }) => {
+export const CoveragePanel: React.FC<{ following: Following; sha256: string; /** Holds the sheet for the answers, which says how people answer. */ planning: Pick<Planning, "sheet" | "library">; onChange: (coverage: CoverageForm) => void }> = ({ following, sha256, planning, onChange }) => {
   const { locale } = useI18n();
   const t = coverageText[locale];
   const quote = (text: string) => isolated(text, locale);
   const f = following.coverage ?? NO_COVERAGE;
-  const frame = JSON.stringify(frameOf(f, following.person));
+  const frame = JSON.stringify({ ...frameOf(f, following.person), expected: sheetRoles(planning.sheet, planning.library) } satisfies Frame);
   /** `frame` tells which choices the counts belong to. */
   const [found, setFound] = useState<{ frame: string; now: Coverage } | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -72,6 +75,9 @@ export const CoveragePanel: React.FC<{ following: Following; sha256: string; onC
   );
   const others = (current?.roleAnswers ?? []).length === 2 && f.roles.every((r) => r.trim() === "") ? (current!.roleAnswers as [string, string]) : null;
 
+  const fromSheet = now && sheetForCoverage(planning.sheet, planning.library, f, now);
+  const s = sheetDesignText[locale];
+
   return (
     <section className="sheet stack" aria-label={t.title}>
       <h2 className="sheet-title">{t.title}</h2>
@@ -80,6 +86,33 @@ export const CoveragePanel: React.FC<{ following: Following; sha256: string; onC
         <p className="callout callout-err" role="alert">
           {explainResponsesError(error, locale)}
         </p>
+      )}
+      {fromSheet && (
+        <div className={`callout ${fromSheet.otherwise.length > 0 || fromSheet.people ? "callout-warn" : "callout-info"}`} data-from="sheet">
+          <div className="callout-lines">
+            {fromSheet.otherwise.length > 0 && <p>{s.coverageOther(fromSheet.otherwise)}</p>}
+            {fromSheet.people && <p>{s.coveragePeople(fromSheet.people.name, fromSheet.people.said, fromSheet.people.chosen)}</p>}
+            {Object.keys(fromSheet.patch).length > 0 && (
+              <>
+                <p>
+                  {s.coverage} {fromSheet.patch.pair && s.says.pairs(fromSheet.patch.pair)} {fromSheet.patch.roles && s.role(fromSheet.patch.role ?? f.role, fromSheet.patch.roles)}{" "}
+                  {fromSheet.patch.group && s.says.places(fromSheet.patch.group)}
+                </p>
+                <div>
+                  <button type="button" className="btn btn-sm btn-primary"
+                    onClick={() => {
+                      change(fromSheet.patch);
+                      // The button goes away with the offer, so the keyboard goes on where its answers now stand.
+                      document.getElementById(fromSheet.patch.group && !fromSheet.patch.pair ? "cv-group" : "cv-pair")?.focus();
+                    }}
+                  >
+                    {s.coverageTake}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
       )}
       {choice("pair", t.pair, t.noPair, now?.pairColumns ?? [])}
       {f.pair !== "" && choice("role", t.role, t.noRole, now?.roleColumns ?? [])}
