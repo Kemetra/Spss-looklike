@@ -14,6 +14,8 @@ export interface Older {
   again: { people: number; by: string } | null;
   /** Its file could not be opened, and the person showed this one instead: the columns that this one does not have. */
   missing?: string[];
+  /** Read by the rules of the older one, because its columns are found by them. As another file it is read anew. */
+  asOlder?: boolean;
 }
 
 /** The names of the columns, each as it is and as it was called whole. Names that the app shortens today were whole when an earlier version of the app read them. */

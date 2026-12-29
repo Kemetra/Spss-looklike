@@ -3,6 +3,7 @@ import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { fileNowText } from "../i18n/fileNow";
 import { measurementsText } from "../i18n/measurements";
+import { sameContents } from "../views/analysisChoices";
 import { nameOf } from "../views/dataShelf";
 import { seemsNewer } from "../views/newer";
 import type { useDataAnalysis } from "../views/useDataAnalysis";
@@ -20,6 +21,7 @@ export const NewerFile: React.FC<{ session: ReturnType<typeof useDataAnalysis> }
   if (!look?.older) return null;
   const { entry, changes, again, missing } = look.older;
   const cells = changes?.changed.reduce((n, c) => n + c.cells, 0) ?? 0;
+  const isFound = Boolean(missing) && sameContents(entry.work, look.summary);
   const isSame = changes !== null && cells === 0 && changes.matched === changes.old.rows && changes.matched === changes.new.rows;
   const isNewer = seemsNewer(look.older);
   const off = busy !== null;
@@ -27,7 +29,7 @@ export const NewerFile: React.FC<{ session: ReturnType<typeof useDataAnalysis> }
     <div className="callout callout-warn stack newer-file" role="group" aria-label={t.isNewer(nameOf(entry))}>
       <strong>{t.isNewer(isolated(nameOf(entry), locale))}</strong>
       <p>
-        {missing ? t.shownInstead(missing.length, entry.work.columns.length, shortList(missing.map((n) => quoted(n, locale)), locale)) : isSame ? t.sameAnswers : t.sameColumns} {again ? t.sameAgain(again.people, isolated(again.by, locale)) : changes && !isSame && `${t.found(changes.old.rows, changes.matched, changes.rowsAddedTotal, cells)} ${t.likely(isNewer)}`}
+        {isFound ? t.sameAnswers : missing ? t.shownInstead(missing.length, entry.work.columns.length, shortList(missing.map((n) => quoted(n, locale)), locale)) : isSame ? t.sameAnswers : t.sameColumns} {again ? t.sameAgain(again.people, isolated(again.by, locale)) : changes && !isSame && `${t.found(changes.old.rows, changes.matched, changes.rowsAddedTotal, cells)} ${t.likely(isNewer)}`}
       </p>
       <p className="sheet-meta">{missing ? t.whatInstead : t.whatNewer}</p>
       <div className="row-wrap">

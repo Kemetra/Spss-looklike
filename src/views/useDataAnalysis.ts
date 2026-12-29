@@ -464,15 +464,34 @@ export function useDataAnalysis(outputs?: ResultSink) {
     return before ? readAsBefore(read, before.work) : read(NEW_FILE);
   };
   const olderThan = (path: string, seen: DatasetLook) => lookForOlder(shelf(), path, seen, (work) => farPlace(work) === null);
+  /** The work whose file is gone, while the page asks what `path` is. */
+  const goneFor = (path: string) => (look?.path === path && look.older?.missing ? look.older.entry : null);
+  /**
+   * A file that is shown for one that is gone. The names, the side of the table and the commas stand where they stood in the older one, if its
+   * columns are found that way. Its letters are its own.
+   */
+  const shownFor = async (entry: DataEntry, path: string, sheet?: string | null): Promise<{ path: string; summary: DatasetLook; older: Older }> => {
+    const anew = await previewOf(path, sheet ? { sheet } : {});
+    const asOlder = await readAsBefore((reading) => api.previewDataset(path, { sheet: anew.sheet, encoding: anew.encoding, reading }), entry.work).catch(() => null);
+    const [a, b] = [asOlder && insteadOf(entry, asOlder), insteadOf(entry, anew)];
+    const found = asOlder !== null && a!.missing!.length < entry.work.columns.length && a!.missing!.length <= b.missing!.length;
+    if (found) return { path, summary: asOlder, older: { ...a!, asOlder: true } };
+    // The core opens only what was looked at last.
+    return { path, summary: asOlder ? await previewOf(path, { sheet: anew.sheet }) : anew, older: b };
+  };
   const showing = (path: string, read: () => Promise<DatasetLook>) =>
     opening(async () => {
       const summary = await read();
-      // Another sheet or other letters of the same file: the question stays about the same work.
-      const gone = look?.path === path && look.older?.missing ? look.older.entry : null;
+      // Other letters or another row of the same file: the question stays about the same work.
+      const gone = goneFor(path);
       setLook({ path, summary, older: gone ? insteadOf(gone, summary) : await olderThan(path, summary) });
     });
   /** Shows a file before it is used. */
-  const lookAt = (path: string, as: ReadAs = {}) => showing(path, () => previewOf(path, as));
+  const lookAt = (path: string, as: ReadAs = {}) => {
+    const gone = goneFor(path);
+    if (gone && as.encoding === undefined && as.reading === undefined) return opening(async () => setLook(await shownFor(gone, path, as.sheet)));
+    return showing(path, () => previewOf(path, as));
+  };
   /** Shows the table on its other side: as it was read when it stood so before, or as a new one, whose names are looked for again. */
   const turnRound = (path: string, { sheet, encoding, reading }: Pick<DatasetSummary, "sheet" | "encoding" | "reading">) =>
     showing(path, () => {
@@ -499,24 +518,25 @@ export function useDataAnalysis(outputs?: ResultSink) {
 
   const openLooked = () =>
     opening(async () => {
-      if (look) await openOrReturn(look.path, look.summary);
+      if (look) await openOrReturn(look.path, look.older?.asOlder ? await previewOf(look.path, { sheet: look.summary.sheet }) : look.summary);
     }, true);
 
   /** The file that is looked at takes the place of the older one, with every decision and result that belongs to it. */
   const openAsNewer = () =>
     opening(async () => {
-      const id = look?.older?.entry.id;
-      const entry = park().all.find((e) => e.id === id);
-      if (!look || !entry) return;
-      const { path, summary } = look;
-      const { sheet, encoding } = summary;
-      await resume({ ...entry.work, source: { type: "file", path }, sheet, encoding, reading: readingOf(entry.work, summary), showResult: false }, { into: entry });
-      const now = openOf(shelf())?.work;
-      if (!now) return;
-      const move = movedTo(entry.work, now, summary.sheets);
-      shelf((s) => ({ ...s, all: s.all.map((e) => (move(e.work) === e.work ? e : { ...e, work: { ...move(e.work), fileName: now.fileName } })) }));
-      sink.current?.onNewer?.(move, path);
+      if (look?.older) await takeOver(look.older.entry.id, look.path, look.summary);
     }, true);
+  const takeOver = async (id: string, path: string, summary: DatasetLook) => {
+    const entry = park().all.find((e) => e.id === id);
+    if (!entry) return;
+    const { sheet, encoding } = summary;
+    await resume({ ...entry.work, source: { type: "file", path }, sheet, encoding, reading: readingOf(entry.work, summary), showResult: false }, { into: entry });
+    const now = openOf(shelf())?.work;
+    if (!now) return;
+    const move = movedTo(entry.work, now, summary.sheets);
+    shelf((s) => ({ ...s, all: s.all.map((e) => (move(e.work) === e.work ? e : { ...e, work: { ...move(e.work), fileName: now.fileName } })) }));
+    sink.current?.onNewer?.(move, path);
+  };
 
   /** Opens a file at once. One with several sheets, or with something that only the person can decide, waits to be looked at first. */
   const openAt = async (path: string): Promise<"opened" | "look" | "failed"> => {
@@ -747,9 +767,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
         // Read as the older one was, it can be the same table. If not, those rules say nothing about it, and it is read as any file.
         const before = await readAsBefore((reading) => api.previewDataset(path, { sheet: offer.sheet, encoding: offer.encoding, reading }), offer).catch(() => null);
         if (!before || !sameContents(offer, before)) {
-          const summary = await previewOf(path, before?.sheet ? { sheet: before.sheet } : {});
-          if (!sameContents(offer, summary)) return setLook({ path, summary, older: insteadOf(into, summary) });
-          return resume({ ...offer, sheet: summary.sheet, encoding: summary.encoding }, { path, into });
+          const shown = await shownFor(into, path, before?.sheet);
+          // The same table with other letters or under another sheet name: everything that was read from the older file follows it.
+          return sameContents(offer, shown.summary) ? takeOver(into.id, path, shown.summary) : setLook(shown);
         }
       }
       await resume(offer, { path, into });

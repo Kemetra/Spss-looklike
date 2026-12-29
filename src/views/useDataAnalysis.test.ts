@@ -680,6 +680,7 @@ it("keeps a copy apart from its original when the file cannot be found", async (
 });
 
 it("asks before another file takes the place of one that is gone", async () => {
+  const usual = vi.mocked(api.previewDataset).getMockImplementation();
   const onNewer = vi.fn();
   const { s, openFile, list } = await withList(true, { onNewer });
   await openFile("/f.csv", "one");
@@ -690,7 +691,7 @@ it("asks before another file takes the place of one that is gone", async () => {
   const show = async (summary: ReturnType<typeof file>) => {
     open.mockRejectedValueOnce("data_error|file_not_found|");
     await act(async () => void (await s.current.openEntry(id)));
-    vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...summary, noticed: PLAIN }).mockResolvedValueOnce({ ...summary, noticed: PLAIN });
+    vi.mocked(api.previewDataset).mockResolvedValue({ ...summary, noticed: PLAIN });
     await act(async () => void (await s.current.restore("/wrong.csv")));
   };
   const other = file("wrong", ["a", "b"], "three");
@@ -704,9 +705,12 @@ it("asks before another file takes the place of one that is gone", async () => {
   open.mockResolvedValueOnce(other);
   await act(async () => void (await s.current.openLooked()));
   expect([places(), list().all[0].work.preparation, s.current.source, onNewer.mock.calls.length]).toEqual([["/f.csv", "/f.csv", "/wrong.csv"], nine, { type: "file", path: "/wrong.csv" }, 0]);
+  vi.mocked(api.previewDataset).mockReset();
+  if (usual) vi.mocked(api.previewDataset).mockImplementation(usual);
 });
 
 it("lets a newer version take the place of a file that is gone, once the person says that it is one", async () => {
+  const usual = vi.mocked(api.previewDataset).getMockImplementation();
   const onNewer = vi.fn();
   const { s, openFile, list } = await withList(true, { onNewer });
   await openFile("/f.csv", "one");
@@ -716,7 +720,7 @@ it("lets a newer version take the place of a file that is gone, once the person 
   open.mockRejectedValueOnce("data_error|file_not_found|");
   await act(async () => void (await s.current.openEntry(id)));
   const newer = file("newer", undefined, "two");
-  vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...newer, noticed: PLAIN }).mockResolvedValueOnce({ ...newer, noticed: PLAIN });
+  vi.mocked(api.previewDataset).mockResolvedValue({ ...newer, noticed: PLAIN });
   await act(async () => void (await s.current.restore("/new.csv")));
   expect(s.current.look?.older?.missing).toEqual([]);
   open.mockResolvedValueOnce(newer);
@@ -724,6 +728,8 @@ it("lets a newer version take the place of a file that is gone, once the person 
   const moved = { source: { type: "file", path: "/new.csv" }, preparation: { missing: nine.missing } };
   expect(list().all.map((e) => e.work)).toMatchObject([moved, moved]);
   expect([list().open, onNewer.mock.calls.length]).toEqual([id, 1]);
+  vi.mocked(api.previewDataset).mockReset();
+  if (usual) vi.mocked(api.previewDataset).mockImplementation(usual);
 });
 
 it("never opens data on another computer that this one did not use before, until the person says so", async () => {

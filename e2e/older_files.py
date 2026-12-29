@@ -82,8 +82,8 @@ class App:
     def pick(self, **files):
         self.page.evaluate("(p) => Object.assign(window.pick, p)", {k: str(v) for k, v in files.items()})
 
-    def ask(self, command):
-        ask = urllib.request.Request(f"http://127.0.0.1:{BRIDGE}/rpc", json.dumps({"cmd": command, "args": {}}).encode(), {"Content-Type": "application/json"})
+    def ask(self, command, **args):
+        ask = urllib.request.Request(f"http://127.0.0.1:{BRIDGE}/rpc", json.dumps({"cmd": command, "args": args}).encode(), {"Content-Type": "application/json"})
         return json.load(urllib.request.urlopen(ask))["data"]
 
     def close(self):
