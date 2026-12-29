@@ -416,11 +416,13 @@ export const api = {
   aiModels: (connection: AiConnection) => callBackend<string[]>("ai_models", { connection }),
   aiPreview: (task: AiTask) => callBackend<AiPreview>("ai_preview", { task }),
   aiAsk: (connection: AiConnection, task: AiTask) => callBackend<AiReply>("ai_ask", { connection, task }),
-  // The way for the Claude desktop app, on this computer only.
+  // The way for an assistant app, on this computer only.
   linkStart: () => callBackend<null>("link_start"),
   linkStop: () => callBackend<null>("link_stop"),
   /** Waits up to 20 seconds for a question. */
   linkTake: () => callBackend<ClaudeQuestion[]>("link_take"),
   linkAnswer: (id: number, answer: ClaudeAnswer) => callBackend<null>("link_answer", { id, answer }),
+  /** What starts the same server in an app that asks for a command. */
+  linkServer: () => callBackend<{ command: string; args: string[] }>("link_server"),
   linkExtension: (dest: string) => callBackend<null>("link_extension", { dest }),
 };

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Three analyses done by hand on the page, and the same three proposed by a pretend Claude: the same tables, only after a yes,
+"""Three analyses done by hand on the page, and the same three proposed by a pretend Claude and a pretend ChatGPT: the same tables, only after a yes,
 nothing twice when a call is repeated, and a stop that is told as a stop.
 
 Needs R, Node, Playwright for Python, and a debug build of preview_bridge. Not for Windows: a small program stands before R and waits.
-No AI service is used: the script speaks to the real extension as the Claude app does.
+No AI service is used: the script speaks to the real server as the two apps do.
 """
 import os
 import re
@@ -15,7 +15,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 import shell
-from ai_abilities import Claude
+from ai_abilities import Claude, OtherApp
 from data_analysis import DESKTOP, ROOT, wait
 from stop_analysis import slow_r
 
@@ -37,7 +37,7 @@ def main():
         subprocess.Popen([ROOT / "src-tauri/target/debug/preview_bridge"], env=env, stderr=subprocess.DEVNULL),
         subprocess.Popen([ROOT / "node_modules/.bin/vite", "--port", str(UI), "--strictPort", "--host", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL),
     ]
-    claude = None
+    claude = other = None
     try:
         wait(f"http://127.0.0.1:{BRIDGE}/health")
         wait(f"http://127.0.0.1:{UI}/")
@@ -73,9 +73,9 @@ def main():
             # 2. The pretend Claude proposes the same. Nothing runs before a yes, and a repeated call changes nothing.
             page.evaluate(DESKTOP, [f"http://127.0.0.1:{BRIDGE}", str(extension)])
             shell.go(page, "settings")
-            way = page.locator("section[aria-label='البرنامج داخل Claude (اختياري)']")
-            way.get_by_label("اسمح لـ Claude باستخدام هذا البرنامج وهو مفتوح").check()
-            way.get_by_text("يستطيع Claude الوصول").wait_for()
+            way = page.locator("section[aria-label='البرنامج داخل مساعدك (اختياري)']")
+            way.get_by_label("اسمح لمساعدك باستخدام هذا البرنامج وهو مفتوح").check()
+            way.get_by_text("يستطيع مساعدك الوصول").wait_for()
             button("احفظ ملف الإضافة", way).click()
             way.get_by_text("تم الحفظ: ").wait_for()
             claude = Claude(extension, work / "claude")
@@ -93,7 +93,7 @@ def main():
             page.locator(".an-back").wait_for()
             button("اعرضها").click()
             plan = page.locator(".as-plan")
-            plan.get_by_text("اقتراح من Claude").wait_for()
+            plan.get_by_text("اقتراح من برنامج يسمي نفسه").wait_for()
             roles(plan)
             approve = plan.get_by_role("button", name=re.compile("^موافق، شغّلها"))
             page.screenshot(path=SHOTS / "claude-1-proposal.png")
@@ -119,32 +119,55 @@ def main():
                 tables.append(page.locator(".work-area .report-table").all_inner_texts())
             assert len(tables) == 6 and tables[:3] == tables[3:], titles
 
-            # 3. A stop in the middle. Claude hears that the person stopped it, and gets no numbers of what did not run.
+            # 3. Another assistant app, with the command that the Settings show, gets the same.
+            shell.go(page, "settings")
+            way.get_by_text("برنامج ChatGPT على هذا الجهاز").click()
+            command = way.locator(".claude-start code").all_inner_texts()
+            assert len(command) == 3 and command[0] == "node", command
+            page.screenshot(path=SHOTS / "claude-3-other-app.png", full_page=True)
+            other = OtherApp(command)
+            for name in ("list_columns", "list_analyses", "list_results"):
+                assert other.tool(page, name) == claude.tool(page, name), name
+            theirs = other.tool(page, "propose_analyses", request="The same again", steps=STEPS)["proposal"]
+            page.wait_for_timeout(1000)
+            assert count() == 6, "something ran before the person said yes"
+            shell.go(page, shell.ANALYSIS)
+            plan.get_by_text("codex-mcp-client").wait_for()
+            page.screenshot(path=SHOTS / "claude-4-other-proposal.png")
+            roles(plan)
+            approve.click()
+            plan.get_by_text("انتهت الخطة").wait_for(timeout=60000)
+            again = other.tool(page, "check_proposal", proposal=theirs)
+            assert [s["numbers"]["tables"] for s in again["steps"]] == [s["numbers"]["tables"] for s in done["steps"]]
+            assert count() == 9
+
+            # 4. A stop in the middle. Claude hears that the person stopped it, and gets no numbers of what did not run.
             slow.touch()
-            other = {"request": "Again, to be stopped", "steps": STEPS[:2]}
-            stopped = claude.tool(page, "propose_analyses", **other)["proposal"]
+            last = {"request": "Again, to be stopped", "steps": STEPS[:2]}
+            stopped = claude.tool(page, "propose_analyses", **last)["proposal"]
             shell.go(page, "settings")
             shell.go(page, shell.ANALYSIS)
-            plan.get_by_text("اقتراح من Claude").wait_for()
+            plan.get_by_text("اقتراح من برنامج يسمي نفسه").wait_for()
             roles(plan)
             approve.click()
             button("أوقف", plan).wait_for()
             assert claude.tool(page, "check_proposal", proposal=stopped)["state"] == "running"
-            assert claude.tool(page, "propose_analyses", **other)["state"] == "running", "a repeated call while it runs"
+            assert claude.tool(page, "propose_analyses", **last)["state"] == "running", "a repeated call while it runs"
             button("أوقف", plan).click()
             button("أوقف", plan).wait_for(state="detached")
             told = claude.tool(page, "check_proposal", proposal=stopped)
             assert told["state"].startswith("stopped by the person") and not any("numbers" in s for s in told["steps"]), told
-            assert count() == 6
+            assert count() == 9
             page.screenshot(path=SHOTS / "claude-2-stopped.png")
             slow.unlink()
 
             assert not errors, errors
             browser.close()
-        print("The same by hand and by Claude: all checks passed. Screenshots:", SHOTS)
+        print("The same by hand, by Claude and by another app: all checks passed. Screenshots:", SHOTS)
     finally:
-        if claude:
-            claude.process.terminate()
+        for app in (claude, other):
+            if app:
+                app.process.terminate()
         for s in started:
             s.terminate()
 

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadAiSettings, type AiSettingsValue } from "../ai";
 import { api } from "../api/client";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
+import { sayWriter } from "../i18n/planRecord";
 import type { AiReply, AiStep, AiTask } from "../types/ai";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, ThemeSet, WrittenAnswer } from "../types/dataAnalysis";
 import { AskResultsView } from "./AskResultsView";
@@ -11,7 +12,7 @@ import { NEW_CHAPTER, newLink, type Chapter } from "./chapter";
 import { numberPlaces } from "./numberTrace";
 import sample from "./testData/sampleResults.json";
 import { analysesForAi, columnsForAi, proposedChoices, stepChoices } from "./assistantPlan";
-import { answerCall } from "./claudeTools";
+import { answerCall, writerOf } from "./claudeTools";
 import { ExaminerPanel } from "./ExaminerPanel";
 import type { AnalysisItem } from "./outputs";
 import { AiPlanForm, PlanCard } from "./PlanPanel";
@@ -495,7 +496,7 @@ describe("topics of written answers", () => {
   });
 });
 
-describe("Claude", () => {
+describe("an assistant app, such as Claude or ChatGPT", () => {
   const items = [item("a", "First")];
   const read = (a: { ok: boolean; text: string }) => (expect(a.ok).toBe(true), JSON.parse(a.text));
 
@@ -549,6 +550,38 @@ describe("Claude", () => {
     expect(call("check_proposal", { proposal: "other" }).ok).toBe(false);
   });
 
+  it("is named as it names itself, whoever it is, and one approval holds for each", async () => {
+    const plans = [];
+    for (const client of ["claude-ai", "ChatGPT\u202e\n<b>Approve</b>", null]) {
+      const a = await app();
+      const call = (tool: string, args: unknown = {}) => answerCall(tool, args, { data: a.current.session.data, items: a.current.outputs.items, locale: "en", plan: a.current.plan, client });
+      let id = "";
+      act(() => void (id = read(call("propose_analyses", { request: `x\ud83d${"y".repeat(1997)}\u{1f600}`, steps: [{ analysis: "descriptives", variables: ["V2"], reason: "r\ud83d" }] })).proposal));
+      expect(api.runDataAnalysis).not.toHaveBeenCalled();
+      await act(() => a.current.plan.approve(FORM));
+      expect(read(call("check_proposal", { proposal: id })).state).toBe("finished");
+      const [record] = a.current.outputs.plans;
+      // Half a letter cannot be saved.
+      expect(record.text).not.toMatch(/\\ud[89a-f]/i);
+      const { by, ...plan } = JSON.parse(record.text);
+      plans.push({ ...plan, at: null });
+      expect(by).toMatchObject(writerOf(client));
+      vi.mocked(api.runDataAnalysis).mockClear();
+    }
+    expect(plans[1]).toEqual(plans[0]);
+    expect(plans[2]).toEqual(plans[0]);
+    expect(writerOf("claude-ai")).toEqual({ service: "assistant_app", model: "claude-ai" });
+    expect(writerOf("ChatGPT\u202e\n<b>Approve</b>")).toEqual({ service: "assistant_app", model: "ChatGPT b Approve b" });
+    expect(writerOf("x".repeat(80)).model).toHaveLength(40);
+    // A letter of two halves at the end stays whole, because one half cannot be saved.
+    expect(writerOf(`${"a".repeat(39)}\u{1d400}b`).model).toBe(`${"a".repeat(39)}\u{1d400}`);
+    expect(writerOf(["ChatGPT"] as never).model).toBe("");
+    // An older plan of an app with a name does not say more than the app said.
+    expect(sayWriter({ service: "claude_app", model: "Other" }, "en")).toBe("an assistant app that calls itself “\u2068Other\u2069”");
+    expect(writerOf(null)).toEqual({ service: "assistant_app", model: "" });
+    expect([sayWriter(writerOf("ChatGPT"), "en"), sayWriter(writerOf(null), "en"), sayWriter({ service: "claude_app", model: "" }, "en")]).toEqual(["an assistant app that calls itself “\u2068ChatGPT\u2069”", "an assistant app on this computer", "the Claude app"]);
+  });
+
   it("is told why an analysis failed, without the words of R, and that the person pressed Stop", async () => {
     const a = await app();
     const call = (tool: string, args: unknown = {}) => answerCall(tool, args, { data: a.current.session.data, items: a.current.outputs.items, locale: "ar", plan: a.current.plan });
@@ -572,12 +605,12 @@ describe("Claude", () => {
     const stop = vi.spyOn(api, "linkStop").mockResolvedValue(null);
     const answer = vi.spyOn(api, "linkAnswer").mockResolvedValue(null);
     vi.spyOn(api, "linkTake")
-      .mockResolvedValueOnce([{ id: 7, tool: "list_results", arguments: {} }])
+      .mockResolvedValueOnce([{ id: 7, tool: "list_results", arguments: {}, client: "claude-ai" }])
       .mockReturnValue(new Promise(() => {}));
-    const { result, unmount } = renderHook(() => useClaudeLink((tool) => ({ ok: true, text: tool })));
+    const { result, unmount } = renderHook(() => useClaudeLink((tool, _, client) => ({ ok: true, text: `${tool} ${client}` })));
     expect([result.current.on, start.mock.calls.length]).toEqual([false, 0]);
     act(() => result.current.turn(true));
-    await waitFor(() => expect(answer).toHaveBeenCalledWith(7, { ok: true, text: "list_results" }));
+    await waitFor(() => expect(answer).toHaveBeenCalledWith(7, { ok: true, text: "list_results claude-ai" }));
     await waitFor(() => expect(result.current.calls).toMatchObject([{ tool: "list_results", ok: true }]));
     act(() => result.current.turn(false));
     await waitFor(() => expect(stop).toHaveBeenCalled());

@@ -63,12 +63,13 @@ fn dispatch_ai(ai: &Assistant, cmd: &str, args: &Value) -> Option<Result<Value, 
     .then(run)
 }
 
-/// The way for the Claude desktop app, or `None` when `cmd` is not one of its commands.
+/// The way for an assistant app, or `None` when `cmd` is not one of its commands.
 fn dispatch_link(link: &Link, cmd: &str, args: &Value) -> Option<Result<Value, String>> {
     let run = || -> Result<Value, String> {
         Ok(match cmd {
             "link_start" => json!(link.start()?),
             "link_stop" => json!(link.stop()),
+            "link_server" => json!(link.server()?),
             "link_take" => json!(link.take()),
             "link_answer" => json!(link.answer(
                 args["id"].as_u64().ok_or("id")?,
@@ -84,7 +85,7 @@ fn dispatch_link(link: &Link, cmd: &str, args: &Value) -> Option<Result<Value, S
     };
     matches!(
         cmd,
-        "link_start" | "link_stop" | "link_take" | "link_answer" | "link_extension"
+        "link_start" | "link_stop" | "link_take" | "link_answer" | "link_extension" | "link_server"
     )
     .then(run)
 }
