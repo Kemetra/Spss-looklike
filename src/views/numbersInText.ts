@@ -1,7 +1,7 @@
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { formatNumber } from "./analysisReport";
 import { cutAround } from "./planText";
-import { intervalIn, intervalsOf, isInterval, orderIn, saidIn, type Claim, type Tie } from "./numberClaims";
+import { besideP, intervalIn, intervalsOf, isInterval, orderIn, saidIn, type Claim, type Tie } from "./numberClaims";
 import { equationsIn, isLevel, isNumber, QUOTED, sameDf, type Equation, type Statistic } from "./equations";
 import { cellsOf, levelsOf, placesOf, type Place } from "./numberPlaces";
 import { findingsOf } from "./findings";
@@ -743,7 +743,7 @@ const REPORTS = only(
 );
 /** The sentence with the number goes on with the name before, or with another model: "it was predicted by trust", "in the second model, trust was significant". */
 const TAKES_UP =
-  /\b(?:it|this|latter|outcome|model|analysis|regression|equation|step|second|next|other(?! hand)|another|last|then|turn|again)\b|(?<!\p{L})[وف]?(?:(?:به|فيه|عليه)ا?|هذا|هذه|ثم|بدورها?|(?:فسر|توقع)ت?ه|(?:ال|لل)?(?:نموذج|تحليل|انحدار|تابع|ثاني|تالي|اخر))(?!\p{L})/u;
+  /\b(?:it|this|latter|outcome|model|analysis|regression|equation|step|second|next|other(?! hand)|another|last|then|turn|again|models|its (?:\p{L}+ ){0,2}(?:predictors?|determinants?|source|explanation)|(?:explains|explained|predicts|predicted) that)\b|(?<!\p{L})[وف]?(?:(?:به|فيه|عليه)ا?|هذا|هذه|ثم|بدورها?|(?:ال)?(?:منبئ|متنبئ|محدد)ه|(?:فسر|توقع)ت?ه|(?:ال|لل)?(?:نموذج|تحليل|انحدار|تابع|ثاني|تالي|اخر))(?!\p{L})/u;
 /** A sentence before that with the number. */
 interface Heard {
   read: string;
@@ -1059,10 +1059,23 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
       out.fits.splice(right.findIndex((r) => r.block === against.block), 1);
     }
   }
+  // Whatever a p is told of, "significant, p = .925" does not hold.
+  const ownP = out.remarks.length > 0 ? undefined : againstItsP();
+  if (ownP) return { remarks: [ownP.remark], fits: out.fits.filter((f) => !f.numbers.some((n) => n.text === ownP.e.text)) };
   // What could not be checked in one sentence is one entry.
   if (unsure.length === 1) out.remarks.push({ ...unsure[0], itemId: null });
   else if (unsure.length > 1) out.remarks.push({ ...unsure[0], about: { kind: "number", said: unsure.map((u) => u.about.said).join(", "), now: null, ...(unsure.some((u) => u.about.owner) && { owner: [] }) }, itemId: null });
   return out;
+
+  function againstItsP(): { remark: NumberRemark; e: Equation } | undefined {
+    for (const e of equations) {
+      if (e.statistic !== "p" || ONE_SIDED.test(said.read)) continue;
+      const claim = besideP(said.read, e);
+      const isAgainst = claim === "significant" ? e.value >= LOOSEST && e.bound !== "<" && !isLevel(e) : claim === "not" && (e.bound === "<" ? e.value <= STRICTEST : e.bound === null && e.value < STRICTEST);
+      const place = isAgainst && context.now.find((p) => has(e, p));
+      if (claim && place) return { remark: remarkOf(e.from, e.text, { ...place, shown: e.text }, claim), e };
+    }
+  }
 
   function saidAgainst(): { remark: NumberRemark; block: Equation[] } | null {
     // "Negative affect" is a name.

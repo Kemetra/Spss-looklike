@@ -104,4 +104,39 @@ describe("what a sentence says of a right number", () => {
   ])("blames no right sentence, %s: %s", (ids, text) => {
     expect(read(ids, text)).toEqual([]);
   });
+
+  it.each([
+    ["significant", "logistic", "The logistic model was statistically significant, χ²(2) = 0.155, p = .925, and fitted the data well."],
+    ["significant", "welch", "Levene's test was significant (F = 0.199, p = .656), so the Welch row is reported."],
+    ["significant", "welch", "For women and men, p = .831, which is significant."],
+    ["not", "correlation", "The test was not significant (p < .001)."],
+    ["significant", "welch", "أشارت النتائج إلى أن الفرق بين الجنسين دال إحصائيًا (ت = -0.213، مستوى الدلالة = 0.831)."],
+    ["significant", "welch", "بلغ مستوى الدلالة 0.831، وهي قيمة دالة إحصائيًا."],
+  ])("goes against the p beside it (%s), %s: %s", (claim, ids, text) => {
+    expect(read(ids, text).map((r) => [r.state, r.about.kind === "number" && r.about.claim])).toContainEqual(["differs", claim]);
+  });
+
+  it.each([
+    ["welch", "The difference was not significant, p = .831."],
+    ["welch", "None of the differences was significant (p = .831)."],
+    ["welch", "Neither test was significant, p = .831 and p = .656."],
+    ["welch", "The difference would be significant only in a far larger sample (p = .831)."],
+    ["welch", "It is wrong to say that the difference was significant (p = .831)."],
+    ["welch", "We expected that the difference was significant, p = .831."],
+    ["welch", "Was the difference significant (p = .831)?"],
+    ["welch", "The difference was significant in an earlier study; here it was p = .831."],
+    ["welch", "The difference was anything but significant (p = .831)."],
+    ["regression", "Trust was significant and workload was not, p = .126."],
+    ["regression", "Trust was significant (p < .001), workload (p = .126) and gender (p = .742) were not."],
+    ["regression", "Trust was not significant at the .0001 level alone (p < .001)."],
+    ["mediation", "The effect of workload was marginally significant at best (p = .123)."],
+    ["anova", "After the correction the second pair was not significant, p = .020."],
+    ["welch", "لم يكن الفرق دالا إحصائيًا، مستوى الدلالة = 0.831."],
+    ["welch", "بلغ مستوى الدلالة 0.831، وهي قيمة غير دالة إحصائيًا."],
+    ["welch", "لا توجد فروق دالة إحصائيًا (مستوى الدلالة = 0.831)."],
+    ["welch", "الفرق دال إحصائيًا عند مستوى دلالة 0.831."],
+    ["regression", "الثقة غير دالة عند مستوى دلالة 0.0001 (ب = 0.476)."],
+  ])("does not read a p against words that can turn, %s: %s", (ids, text) => {
+    expect(read(ids, text).filter((r) => r.state === "differs")).toEqual([]);
+  });
 });

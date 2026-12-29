@@ -115,6 +115,13 @@ function named(r: DataAnalysisResult, t: ResultTable, names: string[]): About {
 }
 const structureOf = (r: DataAnalysisResult) => [...(r.structure?.constructs.map((c) => c.name) ?? []), ...some(r.model?.focal, r.model?.moderator, ...(r.model?.mediators ?? []))];
 
+/** In an analysis of variance the second degrees of freedom of an F stand in the row of what is left. */
+function errorDf(t: DataAnalysisResult["tables"][number], own: number | null): number[] | null {
+  const at = t.columns.findIndex((c) => c.key === "df");
+  const left = t.rows.find((r) => /^(?:within|residual|error)$/.test(r.label.key))?.cells[at];
+  return typeof own === "number" && typeof left === "number" ? [own, left] : null;
+}
+
 function fromTables(item: AnalysisItem, r: DataAnalysisResult): Place[] {
   return r.tables.flatMap((t) =>
     t.rows.flatMap((row) => {
@@ -129,7 +136,8 @@ function fromTables(item: AnalysisItem, r: DataAnalysisResult): Place[] {
         const own = statisticIn(t.id, key, column.key);
         if (typeof value !== "number" || !own) return [];
         const df = (DF[own] ?? []).map((keys) => keys.map(cell)).find((d) => d.every((x) => typeof x === "number")) as number[] | undefined;
-        return [{ item, key: `${at}|${column.key}`, cell: { table: t.id, subject: t.subject?.key ?? "", row: key, column: column.key }, row: at, statistic: own, value, df: df ?? [], ...about, to: endOf(at, about), shown: `${SIGNS[own]} ${withSign(formatNumber(column.key, value))}`, ranks: isOfRanks(r), kind: kindOf(at) }];
+        const ofError = own === "f" && !df ? errorDf(t, cell("df")) : null;
+        return [{ item, key: `${at}|${column.key}`, cell: { table: t.id, subject: t.subject?.key ?? "", row: key, column: column.key }, row: at, statistic: own, value, df: df ?? ofError ?? [], ...about, to: endOf(at, about), shown: `${SIGNS[own]}${ofError ? `(${ofError.map((x) => formatNumber("df", x)).join(", ")})` : ""} ${withSign(formatNumber(column.key, value))}`, ranks: isOfRanks(r), kind: kindOf(at) }];
       });
     }),
   );
