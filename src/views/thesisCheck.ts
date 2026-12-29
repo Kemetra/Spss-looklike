@@ -563,8 +563,8 @@ function settle(f: Fit, saved: Saved) {
     slot.done = true;
     const from = newer?.cells.has(key) ? newer : line;
     const right = from === line ? hit : agreesAt(slot, from, key);
-    // An earlier number whose place is not in the result of today has no new value.
-    const lost = from === line && line.isEarlier;
+    // An earlier number whose place is not in the result of today has no new value, also when that result came from a newer file.
+    const lost = from === line && (line.isEarlier || newer !== undefined);
     const old = lost || (hit && (from === line ? saved.stale.has(line.item.id) : !right));
     slot.cell.numbers[slot.index] = {
       ...slot.cell.numbers[slot.index],

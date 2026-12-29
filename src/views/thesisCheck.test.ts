@@ -485,4 +485,16 @@ describe("an interval that the page leaves out", () => {
     icc.rows[1].cells[icc.columns.findIndex((c) => c.key === "ci_low")] = 23.7475;
     expect(states(id, -1.0921, 23.7612, 0.9078, turned)[1]).not.toContain("match");
   });
+
+  it("is old too when a newer file under the same name has one that is left out", () => {
+    const before = structuredClone(kept.raters_amounts);
+    const today = { ...structuredClone(before), ranAt: "2030-01-01T00:00:00Z", fileSha256: "another" };
+    const icc = today.tables.find((t) => t.id === "icc")!;
+    const at = (key: string) => icc.columns.findIndex((c) => c.key === key);
+    [icc.rows[0].cells[at("ci_low")], icc.rows[1].cells[at("ci_low")]] = [-1.0921, 23.7612];
+    const printed = buildReport(before, "en").tables.find((t) => t.of?.id === "icc")!;
+    const items: AnalysisItem[] = [{ ...saved({}), id: "before", result: before }, { ...saved({}), id: "today", result: today }];
+    const rows = checkThesis({ fileName: "a.docx", sha256: "s", tables: [word([printed.headers, ...printed.rows], printed.title)], paragraphs: [] }, items, NONE)[0].rows.slice(1, 3);
+    expect(rows.map((r) => r.slice(2, 4).flatMap((c) => c.numbers.map((n) => n.state)))).toEqual(Array(2).fill(["old", "old"]));
+  });
 });
