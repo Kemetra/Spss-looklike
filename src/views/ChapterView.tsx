@@ -377,7 +377,7 @@ const ChapterReview: React.FC<{ settings: AiSettingsValue; chapter: Chapter; ite
   const report = useMemo(() => (chapter.hypotheses.length > 0 ? chapterForAi(chapter, items, words, look, locale, beside) : null), [chapter, items, words, look, locale, beside]);
   const results = useMemo(() => {
     const own = items.filter((i) => isLinked(chapter, i.id));
-    return resultsForAi(itemsIn(own.length > 0 ? own : items, words, locale), locale);
+    return resultsForAi(itemsIn(own.length > 0 ? own : items, words, locale), locale, words.names);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- The numbers in it are written as the look says.
   }, [chapter, items, words, locale, look]);
   const [texts, sources] = useMemo(() => [results.map((r) => r.text), results.map((r) => r.item)], [results]);

@@ -944,3 +944,17 @@ describe("what the person said stands in the thesis", () => {
     expect(o.current.reported).toEqual({});
   });
 });
+
+it("teaches an entry of an older version which people stand alone in it, and changes nothing else", async () => {
+  const o = await started();
+  const old = answer("A", { saidByOne: [{ key: "V1", names: ["Imam"] }] });
+  const looked = [{ key: "V1", names: ["Imam"] }, { key: "|", names: [] }, { key: "V1|V2", names: [] }];
+  const first = () => o.current.items[0] as Extract<(typeof o.current.items)[number], { kind: "analysis" }>;
+  act(() => o.current.add(old, "new", made));
+  act(() => o.current.add(answer("A", { saidByOne: looked, ranAt: "2026-02-02T00:00:00Z" }), "new", made));
+  expect(o.current.items).toHaveLength(1);
+  expect(first().result).toEqual({ ...old, saidByOne: looked });
+  // One that did not look for them takes nothing away.
+  act(() => o.current.add(old, "new", made));
+  expect(first().result.saidByOne).toEqual(looked);
+});

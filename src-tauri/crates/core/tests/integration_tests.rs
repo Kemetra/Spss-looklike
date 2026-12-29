@@ -1275,6 +1275,24 @@ fn t21_advisory_explainer_offline_en_ar_and_privacy_guard() {
         err_ext.is_err(),
         "Explainer must block non-loopback LLM URLs"
     );
+
+    // Ollama passes such a model on to its own servers, so it is not a model on this computer.
+    for model in ["gpt-oss:120b-cloud", "kimi-k3:Cloud ", "x:cloud-preview"] {
+        let cloud = svc.generate_advisory_explanation(ExplainerRequest {
+            workspace_id: ov.workspace.id.clone(),
+            target_type: "workspace".into(),
+            target_id: None,
+            locale: "en".into(),
+            mode: "local_ollama_http".into(),
+            local_llm_url: None,
+            local_llm_model: Some(model.into()),
+            opt_in_acknowledged: true,
+        });
+        assert!(
+            cloud.unwrap_err().to_string().contains("servers of Ollama"),
+            "{model}"
+        );
+    }
 }
 
 /// Register a copy of the custom fixture whose `study_config.json` was edited and re-frozen.
