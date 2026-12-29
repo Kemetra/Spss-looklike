@@ -651,7 +651,7 @@ const WorkspaceApp: React.FC = () => {
         rAvailable={runtime?.rAvailable ?? null}
         sidebar={
           activeSection === "outputs" && outputs.items.length > 0
-            ? { label: outputsText[locale].listTitle, content: <OutputsList outputs={told} theses={theses} code={code} /> }
+            ? { label: outputsText[locale].listTitle, content: <OutputsList outputs={told} theses={theses} code={code} data={dataAnalysis.data} /> }
             : undefined
         }
         onOpenMonitor={() =>

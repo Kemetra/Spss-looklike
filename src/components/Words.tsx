@@ -1,5 +1,5 @@
 import React from "react";
-import { directionOf } from "../i18n/direction";
+import { directionOf, numbersInPlace } from "../i18n/direction";
 
 let pen: CanvasRenderingContext2D | null | undefined;
 let letters = "sans-serif";
@@ -78,10 +78,10 @@ export const Words: React.FC<{
     <text className={className} direction={direction} textAnchor={side === "middle" ? "middle" : (side === "left") === (direction === "ltr") ? "start" : "end"} style={{ fontSize: size, fontWeight: weight }}>
       {lines.map((line, i) => (
         <tspan key={i} x={x} y={first + i * step}>
-          {line}
+          {numbersInPlace(line, direction)}
         </tspan>
       ))}
-      <title>{text}</title>
+      <title>{numbersInPlace(text)}</title>
     </text>
   );
 };

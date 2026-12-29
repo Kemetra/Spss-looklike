@@ -6,7 +6,7 @@ import { ChapterNeeds, countNeeds } from "../components/ChapterNeeds";
 import { Disclosure } from "../components/Disclosure";
 import { LookFrame } from "../components/LookFrame";
 import { MiniResult } from "../components/MiniResult";
-import { Mixed } from "../components/Mixed";
+import { Mixed, PiecesInOrder } from "../components/Mixed";
 import { NumberRoad, PressNumber } from "../components/NumberRoad";
 import { PageHeader } from "../components/PageHeader";
 import { RequestBar } from "../components/RequestBar";
@@ -204,7 +204,7 @@ export const MapResults: React.FC<{
                   <span className="tm-hypothesis">
                     <Mixed>{e.h.text}</Mixed>
                     {e.linked.map((l) => (
-                      <OldMark key={l.item.id} item={l.item} />
+                      <OldMark key={l.item.id} item={l.item} data={data} />
                     ))}
                     {later.has(e.h.id) && <small>{c.last.later}</small>}
                     {first && <small>{dataAnalysisText[locale].kinds[first.item.result.analysis as keyof (typeof dataAnalysisText)["ar"]["kinds"]]?.[0]}</small>}
@@ -242,13 +242,15 @@ export const MapResults: React.FC<{
                 // The sentence is ours: it goes the way of the page, also where it begins with a name that does not.
                 const content = (
                   <bdi dir={locale === "ar" ? "rtl" : "ltr"}>
-                    {block.pieces.map((piece, p) =>
-                      piece.place ? (
-                        <PressNumber key={p} text={piece.text} label={t.source(piece.text)} pressed={piece === now} onPress={() => press(b, p)} />
-                      ) : (
-                        <React.Fragment key={p}>{piece.text}</React.Fragment>
-                      ),
-                    )}
+                    <PiecesInOrder of={block.pieces} whole={(p) => !!p.place}>
+                      {(piece, text, p) =>
+                        piece.place ? (
+                          <PressNumber text={text} label={t.source(piece.text)} pressed={piece === now} onPress={() => press(b, p)} />
+                        ) : (
+                          text
+                        )
+                      }
+                    </PiecesInOrder>
                   </bdi>
                 );
                 return (

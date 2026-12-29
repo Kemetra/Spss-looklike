@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Mixed } from "./Mixed";
+import { InOrder, Mixed } from "./Mixed";
 import type { ParsedTable, WorkspaceOverview } from "../types/domain";
 import { useI18n, type Locale } from "../i18n";
 import { formatNumber } from "../study/findings";
@@ -212,7 +212,7 @@ export const HypothesisFigure: React.FC<{ data: HypothesisData; outcome: string 
               <div key={r.termId}>
                 <strong>
                   {r.hypothesis && <Mixed className="hyp-code">{r.hypothesis}</Mixed>}
-                  {r.label}
+                  <InOrder>{r.label}</InOrder>
                 </strong>
                 <small>
                   {r.expected
@@ -312,7 +312,7 @@ export const HypothesisFigure: React.FC<{ data: HypothesisData; outcome: string 
                     <td>
                       <strong>
                         {r.hypothesis && <Mixed className="hyp-code">{r.hypothesis}</Mixed>}
-                        {r.label}
+                        <InOrder>{r.label}</InOrder>
                       </strong>
                     </td>
                     <td className="tabular">

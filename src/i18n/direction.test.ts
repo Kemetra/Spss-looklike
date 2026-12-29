@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import directions from "./directions.json";
-import { directionOn, isolated, signsInPlace, withNumbers } from "./direction";
+import ranges from "./ranges.json";
+import { directionOn, isolated, numbersApart, numbersInPlace, signsInPlace, withNumbers } from "./direction";
 
 const code = import.meta.glob(["../**/*.{ts,tsx}", "!../**/*.test.*", "!./direction.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
@@ -55,6 +56,17 @@ it("keeps the two ends of a range, a date and a difference in their order after 
   // Before the first Arabic letter a plain range is not turned round.
   for (const text of ["18-25، 26-35، 36-45 سنة", "2-3 (30%) سنة", "18-25", "متوسط 3.5 من 5", "الأول - الثاني", "من -0.2 إلى 0.3", "بتاريخ \u200e2026-12-29\u200e", "نموذج Q1-Q5", "إصدار 4.3.3"]) expect(signsInPlace(text)).toBe(text);
   for (const text of ["من −2 - 3 - 4 هنا", "العمر 18-25"]) expect(signsInPlace(signsInPlace(text))).toBe(signsInPlace(text));
+});
+
+it("keeps ranges, intervals and signs in their order on a page of either language, as the page for a browser does", () => {
+  for (const [text, shown] of ranges) {
+    const parts = numbersApart(text);
+    expect(parts.map((p) => (p.turned ? `{${p.text}}${p.behind ? ">" : ""}` : p.text)).join("")).toBe(shown);
+    // What a person copies is what stands in the file.
+    expect(parts.map((p) => p.text).join("")).toBe(text);
+    expect(numbersInPlace(numbersInPlace(text))).toBe(numbersInPlace(text));
+  }
+  expect(isolated("العمر 18-25", "en")).toBe("\u2068العمر \u206618-25\u2069\u200f\u2069");
 });
 
 it("keeps the numbers of a drawing in their order after an Arabic name", () => {
