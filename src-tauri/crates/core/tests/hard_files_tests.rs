@@ -473,3 +473,303 @@ fn a_damaged_old_excel_file_gives_a_message() {
     // The reader of such files stops with a panic when there are fewer merged places than the file says.
     assert_eq!(refused("xls", &old_excel(257), None).0, "file_damaged");
 }
+
+const COLUMNS: [&str; 11] = [
+    "x1", "x2", "y", "g2", "g3", "i1", "i2", "i3", "i4", "yes", "before",
+];
+
+/// Forty-eight people with every kind of column that the common analyses need.
+fn healthy() -> Vec<Vec<f64>> {
+    let mut chance = chance(29);
+    (0..48)
+        .map(|i| {
+            let (g2, g3) = (f64::from(i % 2 + 1), f64::from(i / 2 % 3 + 1));
+            let (x1, x2) = (10.0 * chance(), 10.0 * chance());
+            let y = 20.0 + x1 + 0.5 * x2 + g2 + 6.0 * chance();
+            let tone = 3.0 * chance();
+            let mut item = || (1.0 + tone + 2.0 * chance()).round();
+            let items = [item(), item(), item(), item()];
+            let yes = f64::from(x1 + 8.0 * chance() > 9.0);
+            let before = y - 1.0 + 3.0 * chance();
+            let mut row = vec![x1, x2, y, g2, g3];
+            row.extend(items);
+            row.extend([yes, before]);
+            row
+        })
+        .collect()
+}
+
+/// Is `v` between the ends, but for rounding?
+fn within(low: f64, v: f64, high: f64) -> bool {
+    let little = 1e-12 * low.abs().max(high.abs());
+    low - little <= v && v <= high + little
+}
+
+/// What a result says that cannot be: a chance, a correlation or a share beyond its limits, an
+/// interval that is turned round, has one end or does not hold its own number.
+fn nonsense(result: &DataAnalysisResult) -> Vec<String> {
+    let mut found = Vec::new();
+    for t in &result.tables {
+        let place = |key: &str| t.columns.iter().position(|c| c.key == key);
+        for row in &t.rows {
+            let mut say = |what: &str| found.push(format!("{} {} {what}", t.id, row.label.key));
+            for (c, cell) in t.columns.iter().zip(&row.cells) {
+                let Some(value) = *cell else { continue };
+                if (c.key == "p" || c.key.starts_with("p_")) && !(0.0..=1.0).contains(&value) {
+                    say(&c.key);
+                }
+                if matches!(c.key.as_str(), "se" | "sd") && value < 0.0 {
+                    say(&c.key);
+                }
+                let limits = match c.key.as_str() {
+                    "r" => -1.0..=1.0,
+                    "r2" | "partial_eta2" => 0.0..=1.0,
+                    "alpha" => f64::NEG_INFINITY..=1.0,
+                    _ => continue,
+                };
+                if value < limits.start() - 1e-12 || value > limits.end() + 1e-12 {
+                    say(&c.key);
+                }
+            }
+            let own = ["diff", "b", "r", "mean", "alpha"].into_iter();
+            let own = own.filter_map(place).find_map(|c| row.cells[c]);
+            for (low, high) in [("ci_low", "ci_high"), ("effect_low", "effect_high")] {
+                if let (Some(low), Some(high)) = (place(low), place(high)) {
+                    match (row.cells[low], row.cells[high]) {
+                        (None, None) => {}
+                        (Some(a), Some(b)) if a <= b && own.is_none_or(|v| within(a, v, b)) => {}
+                        _ => say("interval"),
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Every chance (p) of a result, with its place. The start of a model is left out: it moves
+/// with the zero of the outcome.
+fn chances(result: &DataAnalysisResult) -> Vec<(String, f64)> {
+    let mut found = Vec::new();
+    for t in &result.tables {
+        for row in t
+            .rows
+            .iter()
+            .filter(|r| !matches!(r.label.key.as_str(), "intercept" | "constant"))
+        {
+            for (c, cell) in t.columns.iter().zip(&row.cells) {
+                if let (true, Some(p)) = (c.key == "p", *cell) {
+                    found.push((format!("{} {}", t.id, row.label.key), p));
+                }
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn a_damaged_file_gets_a_reason_or_numbers_that_can_be() {
+    if !has_r() {
+        return;
+    }
+    let analyses = [
+        (
+            "describe",
+            json!({ "analysis": "descriptives", "variables": ["V1", "V3"] }),
+        ),
+        (
+            "groups",
+            json!({ "analysis": "compare_groups", "outcome": "V3", "group": "V5", "variables": [] }),
+        ),
+        (
+            "paired",
+            json!({ "analysis": "repeated", "variables": ["V3", "V11"] }),
+        ),
+        (
+            "together",
+            json!({ "analysis": "correlation", "variables": ["V1", "V2", "V3"] }),
+        ),
+        (
+            "regression",
+            json!({ "analysis": "regression", "outcome": "V3", "variables": ["V1", "V2"] }),
+        ),
+        (
+            "two way",
+            json!({ "analysis": "factorial", "outcome": "V3", "group": "V4", "second": "V5", "variables": [] }),
+        ),
+        (
+            "yes or no",
+            json!({ "analysis": "logistic", "outcome": "V10", "event": 1, "variables": ["V1", "V2"] }),
+        ),
+        (
+            "items",
+            json!({ "analysis": "reliability", "variables": ["V6", "V7", "V8", "V9"] }),
+        ),
+    ];
+    type Damage = fn(usize, &mut Vec<f64>);
+    type Case<'a> = (&'a str, usize, Damage, &'a [(&'a str, &'a str)]);
+    // What each analysis has to say of the damage: a reason, or "" for a result.
+    let cases: [Case; 10] = [
+        (
+            "a factor twice",
+            48,
+            |_, r| r[1] = r[0],
+            &[
+                ("together", ""),
+                ("regression", "overlapping_predictors x2"),
+                ("yes or no", "overlapping_predictors x2"),
+            ],
+        ),
+        (
+            "a factor nearly twice",
+            48,
+            |i, r| r[1] = r[0] + (i % 7) as f64 * 1e-9,
+            &[
+                ("together", ""),
+                ("regression", "overlapping_predictors x2"),
+                ("yes or no", "overlapping_predictors x2"),
+            ],
+        ),
+        (
+            "a factor without spread",
+            48,
+            |_, r| r[0] = 5.0,
+            &[
+                ("describe", ""),
+                ("together", "constant_column x1"),
+                ("regression", "constant_column x1"),
+                ("yes or no", "constant_column x1"),
+            ],
+        ),
+        (
+            "an outcome without spread",
+            48,
+            |_, r| r[2] = 3.0,
+            &[
+                ("describe", ""),
+                ("groups", "constant_column y"),
+                ("paired", ""),
+                ("together", "constant_column y"),
+                ("regression", "constant_column y"),
+                ("two way", "constant_column y"),
+            ],
+        ),
+        (
+            "an outcome that is a factor",
+            48,
+            |_, r| r[2] = r[0],
+            &[("together", ""), ("regression", "perfect_fit ")],
+        ),
+        (
+            "a second time that is the first",
+            48,
+            |_, r| r[10] = r[2],
+            &[("paired", "no_differences ")],
+        ),
+        (
+            "a group of one person",
+            48,
+            |i, r| {
+                r[4] = if i == 0 {
+                    3.0
+                } else {
+                    f64::from(i as u32 / 2 % 2 + 1)
+                }
+            },
+            &[
+                ("groups", "group_too_small 3"),
+                ("two way", "empty_cell 2 - 3"),
+            ],
+        ),
+        (
+            "one item four times",
+            48,
+            |_, r| (6..9).for_each(|k| r[k] = r[5]),
+            &[("items", "")],
+        ),
+        (
+            "an item without spread",
+            48,
+            |_, r| r[7] = 4.0,
+            &[("items", "constant_column i3")],
+        ),
+        (
+            "four people",
+            4,
+            |_, _| {},
+            &[
+                ("describe", ""),
+                ("groups", ""),
+                ("paired", ""),
+                ("together", ""),
+                ("regression", ""),
+                ("two way", "too_few_rows "),
+                ("yes or no", "separated x1"),
+                ("items", "constant_column i4"),
+            ],
+        ),
+    ];
+    // Without this number a result says nothing, however sound the rest of it is.
+    let main = |what: &str, result: &DataAnalysisResult| match what {
+        "describe" => {
+            cell(result, "descriptives", "V1", "mean") + cell(result, "descriptives", "V3", "mean")
+        }
+        "groups" if result.tables.iter().any(|t| t.id == "t_test") => {
+            cell(result, "t_test", "welch", "p")
+        }
+        "groups" => cell(result, "anova", "between", "p"),
+        "paired" => cell(result, "paired_test", "V3|V11", "p"),
+        "together" => {
+            cell(result, "correlation_pairs", "V1|V2", "r")
+                + cell(result, "correlation_pairs", "V1|V3", "r")
+        }
+        "regression" => cell(result, "coefficients", "V1", "b"),
+        "two way" => cell(result, "between_effects", "V4", "p"),
+        "items" => cell(result, "reliability", "scale", "alpha"),
+        other => panic!("no main number for {other}"),
+    };
+    let request = |what: &str| analyses.iter().find(|a| a.0 == what).unwrap().1.clone();
+    let mut wrong = Vec::new();
+    for (name, people, damage, answers) in cases {
+        let mut rows = healthy();
+        rows.truncate(people);
+        rows.iter_mut().enumerate().for_each(|(i, r)| damage(i, r));
+        let data = csv(&COLUMNS, rows.into_iter());
+        for (what, answer) in answers {
+            let (said, odd) = match ask(&data, request(what)) {
+                Ok(result) => {
+                    main(what, &result);
+                    (String::new(), nonsense(&result))
+                }
+                Err((code, detail)) => (format!("{code} {detail}"), Vec::new()),
+            };
+            if said != *answer || !odd.is_empty() {
+                wrong.push(format!("{name}, {what}: {said:?} {odd:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+
+    // The same outcome in other units is the same finding.
+    let told = |units: fn(f64) -> f64| {
+        let mut rows = healthy();
+        rows.iter_mut().for_each(|r| r[2] = units(r[2]));
+        let data = csv(&COLUMNS, rows.into_iter());
+        ["groups", "together", "regression", "two way"].map(|what| {
+            let result = ask(&data, request(what)).unwrap();
+            assert_eq!(nonsense(&result), Vec::<String>::new(), "{what}");
+            chances(&result)
+        })
+    };
+    let plain = told(|y| y);
+    assert!(plain.iter().all(|p| !p.is_empty()));
+    for units in [|y: f64| y * 1e9 + 1e12, |y: f64| y * 1e-9] {
+        for (now, before) in told(units).iter().zip(&plain) {
+            assert_eq!(now.len(), before.len());
+            for (a, b) in now.iter().zip(before) {
+                assert_eq!(a.0, b.0);
+                assert!((a.1 / b.1 - 1.0).abs() < 1e-3, "{a:?} {b:?}");
+            }
+        }
+    }
+}
