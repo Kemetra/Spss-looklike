@@ -31,13 +31,13 @@ const field = (from: unknown, name: string): unknown => (typeof from === "object
 /** The last list that Claude sent, as it sent it, and the proposal that came of it. */
 let sent: { list: string; id: string } | null = null;
 
-/** Why an analysis failed, in the words of the page. The words of R itself could hold a value of the file, so they stay out. */
+/** Why an analysis failed, in the words of the page. What the page adds to them can be an answer of one person, so it stays out. */
 function whyFailed(error: unknown): string {
   const [marker, code] = (error instanceof Error ? error.message : String(error)).split("|");
   if (isStopped(error)) return "The person stopped it.";
-  const known = dataAnalysisText.en.errors[code];
-  if (marker !== "data_error" || !known) return "Thesis Studio shows the reason to the person.";
-  return code === "r_failed" ? known : explainError(error, "en");
+  if (marker !== "data_error" || !dataAnalysisText.en.errors[code]) return "Thesis Studio shows the reason to the person.";
+  const why = explainError(`data_error|${code}`, "en");
+  return why.endsWith(":") ? `${why.slice(0, -1)}. Thesis Studio shows the person where.` : why;
 }
 
 const words = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");

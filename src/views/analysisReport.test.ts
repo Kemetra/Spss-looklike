@@ -381,6 +381,11 @@ describe("models fitted to covariances", () => {
         expect(limitsOf(bad, locale)).toContain(paragraphs[1]);
       }
     }
+    // Where the fit cannot be tested, nothing says that the rest can be read.
+    const full = sem([1, 1, 0, 0], [[0, 1]], [{ code: "negative_variance", detail: { key: "", names: ["X1"] } }]);
+    full.tables[0].rows[0].cells = [0, 0, null];
+    expect(text(full)).toContain("its fit says nothing");
+    expect(text(full)).not.toContain("can be read");
     // The page for the family or the workplace has no room for a doubt, so it says no finding at all.
     const plain = (notes: DataAnalysisResult["notes"]) => explain(sem([0.99, 0.99, 0.03, 0.03], [[0, 1]], notes), "en").say.join(" ");
     expect(plain([{ code: "negative_variance", detail: { key: "", names: ["X1"] } }])).toBe("This result cannot answer the question yet. The calculation ended at numbers that cannot be right together, so nothing is said here from it.");

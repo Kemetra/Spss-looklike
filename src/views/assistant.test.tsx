@@ -542,18 +542,18 @@ describe("Claude", () => {
   it("is told why an analysis failed, without the words of R, and that the person pressed Stop", async () => {
     const a = await app();
     const call = (tool: string, args: unknown = {}) => answerCall(tool, args, { data: a.current.session.data, items: a.current.outputs.items, locale: "ar", plan: a.current.plan });
-    const steps = [1, 2, 3].map(() => ({ analysis: "descriptives", variables: ["V2"], reason: "r" }));
+    const steps = [1, 2, 3, 4].map(() => ({ analysis: "descriptives", variables: ["V2"], reason: "r" }));
     let id = "";
     act(() => void (id = read(call("propose_analyses", { request: "x", steps })).proposal));
-    vi.mocked(api.runDataAnalysis).mockRejectedValueOnce("data_error|too_few_rows|").mockRejectedValueOnce("data_error|r_failed|Error: ROW-MARKER").mockImplementationOnce(async () => {
+    vi.mocked(api.runDataAnalysis).mockRejectedValueOnce("data_error|too_few_rows|").mockRejectedValueOnce("data_error|r_failed|Error: ROW-MARKER").mockRejectedValueOnce("data_error|group_too_small|ROW-MARKER").mockImplementationOnce(async () => {
       a.current.plan.stop();
       throw "data_error|stopped|";
     });
     await act(() => a.current.plan.approve(FORM));
     const told = read(call("check_proposal", { proposal: id }));
     expect(told.state).toMatch(/^stopped by the person/);
-    expect(told.steps).toMatchObject([{ state: "failed", why: "There are too few complete rows for this analysis." }, { state: "failed", why: "R could not finish the calculation." }, { state: "not run" }]);
-    expect(told.steps[2]).not.toHaveProperty("why");
+    expect(told.steps).toMatchObject([{ state: "failed", why: "There are too few complete rows for this analysis." }, { state: "failed", why: "R could not finish the calculation." }, { state: "failed", why: "This group has fewer than two people. Thesis Studio shows the person where." }, { state: "not run" }]);
+    expect(told.steps[3]).not.toHaveProperty("why");
     expect(JSON.stringify(told)).not.toContain("ROW-MARKER");
   });
 

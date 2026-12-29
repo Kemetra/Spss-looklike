@@ -153,6 +153,10 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
 
   const test = find("sem_test");
   const [chi, df, p] = ["chi2", "df", "p"].map((c) => at(test, 0, c));
+  if (df === 0 && hasImpossibleSolution(result)) {
+    say("This model has as many unknowns as the data can answer, so it always fits, and its fit says nothing.", "عدد القيم المطلوبة في هذا النموذج يساوي ما تستطيع البيانات أن تجيب عنه، فهو يطابقها دائمًا، ومطابقته لا تدل على شيء.");
+    return out;
+  }
   if (df === 0) {
     say(
       "This model has as many unknowns as the data can answer, so it always fits. Its loadings and relationships can be read, but its fit cannot be tested.",
