@@ -394,7 +394,7 @@ export function formatP(p: number): string {
 
 /** How the reports of models and theories begin a sentence about a result that does not hold yet. */
 const NOT_YET =
-  /^(Do not rely on this|The model does not fit well enough|Whether the model fits stays open|This answer is not steady|A group has fewer than 10 people, so|لا تعتمد على هذه النتيجة|النموذج لا يطابق البيانات بقدر كافٍ|لا يمكن الحكم على مطابقة النموذج|هذه الإجابة غير ثابتة|توجد مجموعة فيها أقل من 10 أشخاص، ف)/;
+  /^(Do not rely on this|The model does not fit well enough|Whether the model fits stays open|This answer is not steady|A group has fewer than 10 people, so|لا تعتمد على هذه النتيجة|النموذج لا يطابق البيانات بقدر كافٍ|لا يمكن الحكم على مطابقة النموذج|هذه الإجابة غير ثابتة|توجد مجموعة فيها أقل من 10 أشخاص، ف|The measurement model alone, the same axes|نموذج القياس وحده، أي نفس المحاور)/;
 const STARS: Pair = ["* p < .05, ** p < .01. The value itself is written beside the star.", "\u200e* p < .05\u200e، \u200e** p < .01\u200e. والقيمة نفسها مكتوبة بجانب النجمة."];
 /** Probabilities that are not the p-value of one test, and never get a star. */
 const NO_STARS = new Set(["cvm_p", "same_p", "mean_p", "spread_p", "p_low", "p_high", "p_lowest", "p_highest", "reported_p"]);

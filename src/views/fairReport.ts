@@ -1,6 +1,6 @@
 import type { DataAnalysisResult, ResultLabel, ResultTable } from "../types/dataAnalysis";
 
-import { hasImpossibleSolution } from "./semReport";
+import { hasImpossibleSolution, impossibleSteps } from "./semReport";
 
 /** Words and sentences for "is the comparison fair?": does a questionnaire measure the same in every group (measurement invariance)? */
 type Pair = readonly [en: string, ar: string];
@@ -133,7 +133,7 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
   };
 
   // The first step that came to such a solution; a result from before the app looked at every step has the note for the first alone.
-  const failed = result.notes.filter((n) => n.code === "impossible_step").map((n) => n.detail.key);
+  const failed = impossibleSteps(result);
   const [at, atAr] = failed[0] === "loadings" ? [" when the loadings are held equal", " عند تثبيت تساوي التشبعات"] : failed[0] === "intercepts" ? [" when the starting points of the items are held equal", " عند تثبيت تساوي نقاط بداية الفقرات"] : ["", ""];
   const negative = noted("negative_variance");
   if (negative) {
@@ -181,7 +181,18 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
   if (noted("pattern_not_tested")) {
     say("With so few items the first step always fits, so it was not tested.", "مع هذا العدد القليل من الفقرات تطابق الخطوة الأولى البيانات دائمًا، فلم تُختبر.");
   }
-  if (state.loadings !== null) {
+  const names: Record<Step, readonly [string, string]> = { loadings: ["Equal loadings", "تساوي التشبعات"], intercepts: ["Equal starting points of the items", "تساوي نقاط بداية الفقرات"], errors: ["Equal errors", "تساوي الأخطاء"] };
+  const spare = [" Comparing the averages of the axes does not need it.", " ومقارنة متوسطات المحاور لا تحتاج إليها."];
+  /** A step is judged by what it costs beside the one before, so it says nothing when either of the two is impossible. */
+  const saysNothing = (step: Step, before: string): boolean => {
+    const [name, arabic] = names[step];
+    const [more, moreAr] = step === "errors" ? spare : ["", ""];
+    if (failed.includes(step)) warn(`${name}: this step came to numbers that cannot be right together, so it says nothing.${more}`, `${arabic}: انتهت هذه الخطوة إلى أرقام لا يمكن أن تكون صحيحة معًا، فلا تدل على شيء.${moreAr}`);
+    else if (failed.includes(before)) warn(`${name}: this step is compared with the one before it, whose numbers cannot be right together, so it says nothing.${more}`, `${arabic}: تُقارن هذه الخطوة بالخطوة السابقة لها، وأرقام السابقة لا يمكن أن تكون صحيحة معًا، فلا تدل على شيء.${moreAr}`);
+    else return false;
+    return true;
+  };
+  if (state.loadings !== null && !saysNothing("loadings", "pattern")) {
     if (state.loadings === "open") {
       unclear("loadings", "Equal loadings", "تساوي التشبعات");
       standOut("loadings");
@@ -191,7 +202,7 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
       standOut("loadings");
     }
   }
-  if (state.intercepts !== null) {
+  if (state.intercepts !== null && !saysNothing("intercepts", "loadings")) {
     if (state.intercepts === "open") {
       unclear("intercepts", "Equal starting points of the items", "تساوي نقاط بداية الفقرات");
       if (state.loadings === true) standOut("intercepts");
@@ -204,9 +215,8 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
       if (state.loadings === true) standOut("intercepts");
     }
   }
-  if (state.errors !== null) {
-    if (failed.includes("errors")) say("Equal errors: this step came to numbers that cannot be right together, so it says nothing. Comparing the averages of the axes does not need it.", "تساوي الأخطاء: انتهت هذه الخطوة إلى أرقام لا يمكن أن تكون صحيحة معًا، فلا تدل على شيء. ومقارنة متوسطات المحاور لا تحتاج إليها.");
-    else if (state.errors === "open") unclear("errors", "Equal errors", "تساوي الأخطاء");
+  if (state.errors !== null && !saysNothing("errors", "intercepts")) {
+    if (state.errors === "open") unclear("errors", "Equal errors", "تساوي الأخطاء");
     else if (state.errors && state.intercepts !== true) {
       say(
         `Equal errors: making them equal costs little more (${cost("errors")}), but this step stands on one that has no clear support, so it says nothing by itself.`,

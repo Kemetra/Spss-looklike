@@ -8,7 +8,8 @@ import { canDiffer, canProveImpossible, numbersCanDiffer } from "./engineRules";
 import { fairSteps } from "./fairReport";
 import { findingsOf } from "./findings";
 import type { AnalysisItem } from "./outputs";
-import { hasImpossibleSolution } from "./semReport";
+import { hasImpossibleSolution, isImpossiblePart } from "./semReport";
+import { whyWithheld } from "./textEvidence";
 import samples from "./testData/sampleResults.json";
 
 const results = samples as unknown as Record<string, DataAnalysisResult>;
@@ -36,6 +37,17 @@ describe("a comparison of groups that came to an impossible solution", () => {
       expect(plain(failed)).toContain(words);
       expect(plain(failed)).not.toMatch(/the comparison is fair|standard deviations \(/);
       expect(plain(failed, "ar")).not.toContain("المقارنة عادلة:");
+      // Neither the step itself nor the one that is compared with it is called supported.
+      const all = ["pattern", "loadings", "intercepts", "errors"];
+      const at = all.indexOf(step);
+      const [en, ar] = [plain(failed), plain(failed, "ar")];
+      const [names, arabic] = [["", "Equal loadings", "Equal starting points of the items", "Equal errors"], ["", "تساوي التشبعات", "تساوي نقاط بداية الفقرات", "تساوي الأخطاء"]];
+      for (const i of [at, at + 1].filter((x) => x > 0)) {
+        expect(en).toMatch(new RegExp(`${names[i]}: this step [^.]*so it says nothing`));
+        expect(en).not.toMatch(new RegExp(`${names[i]}: (not )?supported`));
+        expect(ar).not.toMatch(new RegExp(`${arabic[i]}: (غير )?مدعوم`));
+      }
+      expect(buildReport(failed, "en").cautions?.join(" ")).toContain("so it says nothing");
     }
     for (const code of ["constructs_not_apart", "axes_impossible_together", "errors_impossible_together"]) {
       const failed = saying(FAIR, [code], ["impossible_step", "intercepts"]);
@@ -50,6 +62,26 @@ describe("a comparison of groups that came to an impossible solution", () => {
     expect(plain(last)).toContain("Equal errors: this step came to numbers that cannot be right together");
     expect(plain(last)).not.toMatch(/Equal errors: (not )?supported/);
     expect(plain(last, "ar")).toContain("تساوي الأخطاء: انتهت هذه الخطوة");
+  });
+});
+
+describe("a comparison of groups that stops before the averages", () => {
+  it("cannot be judged either when a step was impossible, and stays untested when none was", () => {
+    const text = "The groups differ in trust";
+    const stopped = (r: DataAnalysisResult) => ({ ...r, tables: r.tables.filter((t) => t.id !== "fair_means") });
+    expect(decision(stopped(saying(FAIR, ["negative_variance", "V1", ["Item one"]], ["impossible_step", "pattern"], ["fair_step_missing", "intercepts"])), text)).toMatchObject({ kind: "withheld", why: "impossible" });
+    expect(decision(stopped(saying(FAIR, ["fair_step_missing", "intercepts"])), text).kind).toBe("untested");
+  });
+});
+
+describe("a part of a result that is impossible while the rest is sound", () => {
+  it("is told apart, for the checker of the thesis", () => {
+    const measures = saying("sem", ["measures_impossible"]);
+    expect([isImpossiblePart(measures, "fornell_larcker", "A"), isImpossiblePart(measures, "sem_measurement", "measurement"), isImpossiblePart(measures, "sem_paths", "A|B"), isImpossiblePart(results.sem, "fornell_larcker", "A")]).toEqual([true, true, false, false]);
+    const errors = saying(FAIR, ["impossible_step", "errors"]);
+    expect([isImpossiblePart(errors, "fair_changes", "errors"), isImpossiblePart(errors, "fair_changes", "loadings"), isImpossiblePart(errors, "fair_means", "A")]).toEqual([true, false, false]);
+    const place = (r: DataAnalysisResult, table: string, row: string) => ({ item: { id: "i", kind: "analysis", result: r }, names: [[]], implied: [], around: [], statistic: "cfi", cell: { table, row, column: "cfi" } }) as unknown as Parameters<typeof whyWithheld>[0];
+    expect([whyWithheld(place(measures, "sem_measurement", "measurement")), whyWithheld(place(measures, "sem_fit", "cfi")), whyWithheld(place(errors, "fair_steps", "errors")), whyWithheld(place(errors, "fair_steps", "loadings"))]).toEqual(["impossible", null, "impossible", null]);
   });
 });
 
@@ -68,6 +100,8 @@ describe("a model of axes", () => {
     expect(hasImpossibleSolution(failed)).toBe(false);
     expect(findingsOf(failed, "en")).toEqual(findingsOf(results.sem, "en"));
     expect(plain(failed)).toContain("The arrows do not come from it");
+    // It stays where a saved file leaves the sentences out.
+    for (const locale of ["en", "ar"] as const) expect(buildReport(failed, locale).cautions?.some((c) => /^(The measurement model alone|نموذج القياس وحده)/.test(c))).toBe(true);
     expect(plain(failed)).not.toContain("each axis shares more with its own items");
     const marks = (r: DataAnalysisResult) => buildReport(r, "en").tables.find((t) => t.of?.id === "fornell_larcker")?.marks;
     expect(marks(failed)).toBeUndefined();

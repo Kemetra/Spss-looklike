@@ -113,6 +113,14 @@ const IMPOSSIBLE = ["negative_variance", "constructs_not_apart", "axes_impossibl
 /** The calculation came to an end, but at numbers that cannot be, or that make two axes one. */
 export const hasImpossibleSolution = ({ analysis, notes }: Pick<DataAnalysisResult, "analysis" | "notes">) =>
   (analysis === "sem" || analysis === "fairness") && notes.some((n) => IMPOSSIBLE.includes(n.code));
+/** The steps of a comparison of groups that came to such numbers. A result from before the app looked at every step knows it of the first alone. */
+export const impossibleSteps = (result: Pick<DataAnalysisResult, "analysis" | "notes">): string[] => {
+  const steps = result.notes.filter((n) => n.code === "impossible_step").map((n) => n.detail.key);
+  return steps.length === 0 && result.analysis === "fairness" && hasImpossibleSolution(result) ? ["pattern"] : steps;
+};
+/** Whether a row stands on such numbers although the result as a whole does not: the measures alone, or a step that the averages do not need. */
+export const isImpossiblePart = (result: DataAnalysisResult, table: string, row: string) =>
+  (["sem_measurement", "fornell_larcker"].includes(table) && result.notes.some((n) => n.code === "measures_impossible")) || (["fair_steps", "fair_changes"].includes(table) && impossibleSteps(result).includes(row));
 
 /** What makes the rest doubtful, then whether the model fits. */
 export function semOpening(result: DataAnalysisResult, { locale, format, pText, ltr }: SemTools): string[] {

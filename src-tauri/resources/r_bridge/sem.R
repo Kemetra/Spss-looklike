@@ -406,7 +406,7 @@ sem_fit_of <- function(fit, R, n, free) {
 
 # Can the numbers of a solution be right together? lavaan asks the same of the axes and of the errors, and takes a smallest
 # eigenvalue below -1.8e-12 for impossible, however close its search came. Here the search stops within 3e-8 standard errors of
-# the best point (`close` in sem_fit), so the sign of a smaller number means nothing. The matrix is turned into
+# the best point (`close` in sem_fit), and within 1e-5 where no step goes further, so the sign of a smaller number means nothing. The matrix is turned into
 # correlations first, so that the units of the items do not count.
 NO_SIGN <- 1e-7
 sem_impossible_together <- function(C) {

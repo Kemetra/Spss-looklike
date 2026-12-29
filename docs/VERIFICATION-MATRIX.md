@@ -245,7 +245,7 @@ A solution can fit well and still hold numbers that cannot be right together: a 
 | They differ | 0 |
 | Only one of the two found a solution, or neither did, so nothing could be compared | 14 |
 
-`lavaan` calls a smallest eigenvalue below -1.8e-12 impossible, however near its search came to the best point. The app takes -1e-7, because its own search ends within 3e-8 standard errors of that point and the sign of a smaller number means nothing. In these files the value nearest to zero is .0001, so no judgement hangs on the difference. The run used 60 bootstrap samples for each result instead of 5,000: they are not part of the solution that is judged. Five of these solutions, one for each kind of warning, stand in `impossible_solution_tests`.
+`lavaan` calls a smallest eigenvalue below -1.8e-12 impossible, however near its search came to the best point. The app takes -1e-7, because its own search ends within 3e-8 standard errors of that point (within 1e-5 in the few cases where no step goes further) and the sign of a smaller number means nothing. In these files the value nearest to zero is .0001, so no judgement hangs on the difference. The run used 60 bootstrap samples for each result instead of 5,000: they are not part of the solution that is judged. Four solutions with a warning, from these files and one more, and a sound one near the border stand in `impossible_solution_tests`.
 
 ## Does the bootstrap interval of the ICC hold what it promises?
 
