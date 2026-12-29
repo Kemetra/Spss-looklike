@@ -17,13 +17,40 @@ const HEAD = 30;
 const FOOT = 34;
 /** The marks of one row stand below each other. */
 const STEP = 12;
-const rowsHeight = (rows: number, series: number) => Math.max(rows, 1) * Math.max(30, STEP * series + 8);
-const heightOf = (rows: number, series: number) => HEAD + rowsHeight(rows, series) + FOOT;
+const LINE = 14;
+/** Letters that surely fit beside the drawing in one line. */
+const LETTERS = 26;
 
-export const panelsHeight = (panels: number, rows: number, series = 1) => TOP + panels * heightOf(rows, series);
+/** A name in lines. The lines are made here and not by ECharts, so that the row can be as high as its name: ECharts leaves out a name that finds no room. */
+export function inLines(name: string, most = LETTERS): string {
+  const lines: string[] = [];
+  for (const part of name.split("\n")) {
+    let line = "";
+    for (const whole of part.split(" ")) {
+      let word = whole;
+      if (line && `${line} ${word}`.length > most) {
+        lines.push(line);
+        line = "";
+      }
+      for (; word.length > most; word = word.slice(most)) lines.push(word.slice(0, most));
+      line = line ? `${line} ${word}` : word;
+    }
+    lines.push(line);
+  }
+  return lines.join("\n");
+}
+
+function heights(rows: string[], series: number) {
+  const lines = Math.max(1, ...rows.map((r) => inLines(r).split("\n").length));
+  const all = Math.max(rows.length, 1) * Math.max(30, STEP * series + 8, LINE * lines + 8);
+  return { all, each: HEAD + all + FOOT };
+}
+
+export const panelsHeight = (panels: number, rows: string[], series = 1) => TOP + panels * heights(rows, series).each;
 
 /** A short form of a number beside its mark. A number that is not zero is never written as zero. */
 export function shortNumber(value: number): string {
+  if (Math.abs(value) >= 1e9) return value.toExponential(2);
   if (value !== 0 && Math.abs(value) < 0.001) return String(Number(value.toPrecision(2)));
   return String(Number(value.toFixed(3)));
 }
@@ -38,20 +65,24 @@ export function rangeOf(values: (number | null)[], usual?: [number, number]): [n
   return [low < usual[0] ? low - room : usual[0], high > usual[1] ? high + room : usual[1]];
 }
 
-const SYMBOLS = ["circle", "emptyCircle", "diamond", "triangle"];
+const SYMBOLS = ["circle", "emptyCircle", "diamond", "emptyTriangle", "rect", "emptyDiamond"];
+/** Six symbols and four colours, so that no two of the first twelve series look alike. */
+const colourOf = (s: number) => CHART_SERIES[(s + Math.floor(s / SYMBOLS.length)) % CHART_SERIES.length];
+/** The whole name of a column is in the table. */
+const cut = (name: string) => (name.length > 80 ? `${name.slice(0, 79)}…` : name);
 
 /**
  * A panel for each measure, each with an axis of its own, and a dot for each number. Measures of different size do not hide each other, and since
  * a dot is read by its place and not by its length, the axis can begin where the numbers are.
  */
 export function dotPanels(rows: string[], series: string[], panels: Panel[]): echarts.EChartsOption {
-  const each = heightOf(rows.length, series.length);
+  const { all, each } = heights(rows, series.length);
   return {
     animation: false,
     tooltip: { trigger: "item" },
     legend: series.length > 1 ? { top: 4, data: series, textStyle: CHART_TEXT } : undefined,
-    title: panels.map((p, i) => ({ text: p.name, left: 12, top: TOP + i * each, textStyle: { ...CHART_TEXT, fontSize: 13, fontWeight: 600 } })),
-    grid: panels.map((_, i) => ({ left: 220, right: 64, top: TOP + i * each + HEAD, height: rowsHeight(rows.length, series.length) })),
+    title: panels.map((p, i) => ({ text: cut(p.name), left: 12, top: TOP + i * each, textStyle: { ...CHART_TEXT, fontSize: 13, fontWeight: 600 } })),
+    grid: panels.map((_, i) => ({ left: 220, right: 64, top: TOP + i * each + HEAD, height: all })),
     xAxis: panels.map((p, i) => {
       const [min, max] = rangeOf(p.values.flat(), p.usual);
       return {
@@ -62,16 +93,16 @@ export function dotPanels(rows: string[], series: string[], panels: Panel[]): ec
         splitNumber: 4,
         splitLine: { ...CHART_SPLIT_LINE, showMinLine: false, showMaxLine: false },
         // The two ends say nothing where they are not round numbers.
-        axisLabel: { ...CHART_AXIS_LABEL, color: CHART.muted, showMinLabel: min === p.usual?.[0], showMaxLabel: max === p.usual?.[1], formatter: (v: number) => String(Number(v.toPrecision(4))) },
+        axisLabel: { ...CHART_AXIS_LABEL, color: CHART.muted, showMinLabel: min === p.usual?.[0], showMaxLabel: max === p.usual?.[1], formatter: (v: number) => (Math.abs(v) >= 1e9 ? v.toExponential(2) : String(Number(v.toPrecision(4)))) },
       };
     }),
     yAxis: panels.map((_, i) => ({
       type: "category",
       gridIndex: i,
       inverse: true,
-      data: rows,
+      data: rows.map((r) => inLines(r)),
       axisTick: { show: false },
-      axisLabel: { ...CHART_AXIS_LABEL, width: 200, overflow: "break", lineHeight: 14 },
+      axisLabel: { ...CHART_AXIS_LABEL, interval: 0, lineHeight: LINE },
     })),
     series: panels.flatMap((p, i) =>
       series.map((name, s) => ({
@@ -83,7 +114,7 @@ export function dotPanels(rows: string[], series: string[], panels: Panel[]): ec
         symbolSize: 10,
         // Two numbers of one row that are nearly equal stand one above the other.
         symbolOffset: [0, series.length > 1 ? (s - (series.length - 1) / 2) * STEP : 0] as [number, number],
-        itemStyle: { color: CHART_SERIES[s % CHART_SERIES.length], borderWidth: 2, opacity: 1 },
+        itemStyle: { color: colourOf(s), borderWidth: 2, opacity: 1 },
         label: { ...CHART_TEXT, fontSize: 11, show: true, position: "right" as const, formatter: (d: { value: unknown }) => shortNumber((d.value as number[])[0]) },
         data: p.values[s].flatMap((v, row) => (v === null ? [] : [[v, row]])),
       })),

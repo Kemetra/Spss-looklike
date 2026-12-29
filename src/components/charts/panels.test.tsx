@@ -2,11 +2,12 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import type { ParsedTable } from "../../types/domain";
-import { MOST_PANELS, dotPanels, rangeOf, shortNumber } from "./panels";
+import * as echarts from "echarts";
+import { MOST_PANELS, dotPanels, inLines, panelsHeight, rangeOf, shortNumber } from "./panels";
 
 /** What a drawing leaves out or cuts off looks like a number that does not exist. */
 
-type Seen = { option: { xAxis: unknown; yAxis: { data?: string[]; min?: number; max?: number }[] & { min: number; max: number }; series: { name: string; data: unknown[] }[]; title: { text: string }[] }; caveat: string };
+type Seen = { option: { xAxis: unknown; yAxis: { data?: string[]; min?: number; max?: number }[] & { min: number; max: number }; series: { name: string; data: unknown[] }[]; title: { text: string }[] }; caveat: string; height: number };
 const seen = vi.hoisted(() => ({ last: null as unknown }));
 vi.mock("./ChartFrame", () => ({ ChartFrame: (props: unknown) => ((seen.last = props), null) }));
 
@@ -35,6 +36,14 @@ function drawn(chart: React.ReactElement): Seen {
   act(() => root.unmount());
   return seen.last as Seen;
 }
+/** The words that ECharts really writes. It leaves out a name for which it finds no room. */
+function wordsOf(s: Seen): string {
+  const chart = echarts.init(null, undefined, { renderer: "svg", ssr: true, width: 900, height: s.height ?? 320 });
+  chart.setOption(s.option as unknown as echarts.EChartsOption);
+  const svg = chart.renderToSVGString();
+  chart.dispose();
+  return [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]).join("|");
+}
 const axes = (s: Seen) => s.option.xAxis as { min: number; max: number }[];
 
 describe("the axis of a panel", () => {
@@ -56,6 +65,7 @@ describe("the axis of a panel", () => {
   });
 
   it("does not write a small number as zero", () => {
+    expect(shortNumber(1e20)).toBe("1.00e+20");
     expect([0.00012, -0.00012, 0, 0.0036, 107.283].map(shortNumber)).toEqual(["0.00012", "-0.00012", "0", "0.004", "107.283"]);
   });
 
@@ -84,6 +94,38 @@ describe("the fit of models", () => {
   });
 });
 
+describe("names and rows", () => {
+  const headers = ["model_id", "fit_type", "cfi", "rmsea", "admissible"];
+  const fit = (rows: string[][], heads = headers) => drawn(<FitComparisonChart table={table("cfa_fit", heads, rows)} />);
+
+  it("writes every long name and every warning", () => {
+    const names = ["Eight factor model, original items kept", "Five factor model, weak items removed", "One factor", "نموذج من خمسة محاور بعد حذف الفقرات الضعيفة من كل محور"];
+    const words = wordsOf(fit(names.map((n) => [n, "Scaled", "0.95", "0.05", "FALSE"])));
+    for (const n of names) for (const line of inLines(n).split("\n")) expect(words.split(line).length - 1, line).toBeGreaterThanOrEqual(2);
+    expect(words.match(/\(not acceptable\)|\(غير مقبول\)/g)).toHaveLength(2 * names.length);
+  });
+
+  it("gives a model that is there twice a row of its own each time", () => {
+    const s = fit([["a", "Scaled", "0.95", "0.05", "TRUE"], ["a", "Scaled", "0.62", "0.21", "FALSE"]]);
+    expect(s.option.series[0].data).toEqual([[0.95, 0], [0.62, 1]]);
+    expect(s.option.yAxis[0].data?.[0]).toBe("a");
+    expect(s.option.yAxis[0].data?.[1]).toMatch(/^a \(2\)\n\(/);
+    // Without a column of models the first column names the rows.
+    expect(fit([["x", "0.95", "0.05"], ["y", "0.62", "0.21"]], ["model", "cfi", "rmsea"]).option.yAxis[0].data).toEqual(["x", "y"]);
+  });
+
+  it("names a type that the file leaves empty, and gives six types six marks", () => {
+    expect(fit([["a", "", "0.9", "0.1", "TRUE"], ["a", "Scaled", "0.9", "0.1", "TRUE"]]).option.series[0].name).not.toBe("");
+    const { series } = dotPanels(["m"], ["1", "2", "3", "4", "5", "6", "7"], [{ name: "p", values: Array(7).fill([1]) }]) as { series: { symbol: string; itemStyle: { color: string } }[] };
+    expect(new Set(series.map((x) => x.symbol + x.itemStyle.color)).size).toBe(7);
+  });
+
+  it("breaks a word that is longer than the line, and counts the lines", () => {
+    expect(inLines("a".repeat(60)).split("\n").map((l) => l.length)).toEqual([26, 26, 8]);
+    expect(panelsHeight(1, ["a ".repeat(80)])).toBeGreaterThan(panelsHeight(1, ["a"]));
+  });
+});
+
 it("agreement below zero stays in the drawing", () => {
   const s = drawn(<ReliabilityProfileChart table={table("icc", ["construct", "statistic_type", "estimate", "ci_lower", "ci_upper"], [["x", "ICC", "-0.31", "-0.52", "-0.12"], ["y", "ICC", "0.8", "0.7", "0.9"]])} />);
   expect(s.option.yAxis.min).toBeLessThanOrEqual(-0.52);
@@ -100,10 +142,24 @@ describe("a table of several numbers", () => {
     expect(s.option.series[1].data).toEqual([[0.0036, 0]]);
   });
 
+  it("names the counts that it does not draw", () => {
+    const s = drawn(<DiagnosticOverviewChart table={table("diagnostics", ["scale", "n_missing", "df", "share"], [["a", "45", "12", "0.2"]])} />);
+    expect(s.option.title.map((t) => t.text)).toEqual(["share"]);
+    expect(s.caveat).toMatch(/n_missing(, |، )df/);
+  });
+
   it("names what is only in the table", () => {
     const headers = ["scale", ...Array.from({ length: MOST_PANELS + 2 }, (_, i) => `measure${i}`), "mean_age"];
     const s = drawn(<DiagnosticOverviewChart table={table("diagnostics", headers, [headers.map((_, i) => (i ? String(i) : "a"))])} />);
     expect(s.option.title.map((t) => t.text)).toEqual(headers.slice(1, MOST_PANELS + 1));
     for (const name of headers.slice(MOST_PANELS + 1)) expect(s.caveat).toContain(name);
   });
+});
+
+it("draws the end of an interval that the file has when it lacks the other", () => {
+  const s = drawn(<ReliabilityProfileChart table={table("icc", ["construct", "statistic_type", "estimate", "ci_lower", "ci_upper"], [["x", "ICC", "0.5", "0.2", "NA"], ["y", "ICC", "0.8", "NA", "NA"]])} />);
+  const { renderItem } = s.option.series[1] as unknown as { renderItem: (p: unknown, api: unknown) => { children: { shape: object }[] } | null };
+  const at = (row: unknown) => renderItem(null, { value: (k: number) => (row as number[])[k], coord: ([x, y]: number[]) => [x, y] });
+  expect(at(s.option.series[1].data[0])?.children.map((c) => c.shape)).toEqual([{ x1: 0, y1: 0.2, x2: 0, y2: 0.5 }, { x1: -6, y1: 0.2, x2: 6, y2: 0.2 }]);
+  expect(at(s.option.series[1].data[1])).toBeNull();
 });

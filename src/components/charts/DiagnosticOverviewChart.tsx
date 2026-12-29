@@ -15,14 +15,13 @@ export const DiagnosticOverviewChart: React.FC<{
   const { locale, tx } = useI18n();
   const { labels, seriesCols, left } = useMemo(() => {
     const labelIdx = 0;
-    const candidateCols = table.headers
+    const numbers = table.headers
       .map((h, i) => ({ name: h, idx: i }))
-      .filter((c) => {
-        if (c.idx === labelIdx) return false;
-        const low = c.name.toLowerCase();
-        if (low.startsWith("n_") || low === "df" || low.includes("step")) return false;
-        return table.rows.some((r) => r[c.idx]?.numeric !== null && r[c.idx]?.numeric !== undefined);
-      });
+      .filter((c) => c.idx !== labelIdx && table.rows.some((r) => r[c.idx]?.numeric !== null && r[c.idx]?.numeric !== undefined));
+    // Counts, degrees of freedom and the numbers of steps are read in the table. The caption names them.
+    const isCount = (name: string) => name.startsWith("n_") || name === "df" || name.includes("step");
+    const candidateCols = numbers.filter((c) => !isCount(c.name.toLowerCase()));
+    const drawn = candidateCols.slice(0, MOST_PANELS);
 
     const lbls = table.rows.map((r) => {
       const a = nameOf(r[0]?.raw ?? "");
@@ -31,7 +30,7 @@ export const DiagnosticOverviewChart: React.FC<{
         : "";
       return `${a}${b}`;
     });
-    return { labels: lbls, seriesCols: candidateCols.slice(0, MOST_PANELS), left: candidateCols.slice(MOST_PANELS).map((c) => c.name) };
+    return { labels: lbls, seriesCols: drawn, left: numbers.filter((c) => !drawn.includes(c)).map((c) => c.name) };
   }, [table, nameOf]);
 
   const option = useMemo(
@@ -53,7 +52,7 @@ export const DiagnosticOverviewChart: React.FC<{
       title={titleMap[table.schemaKind] ?? fileLabel(table.relativePath, locale)}
       sourcePath={table.relativePath}
       option={option}
-      height={panelsHeight(seriesCols.length, labels.length)}
+      height={panelsHeight(seriesCols.length, labels)}
       table={table}
       caveat={[
         tx(

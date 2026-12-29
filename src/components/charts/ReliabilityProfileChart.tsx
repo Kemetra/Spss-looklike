@@ -65,21 +65,23 @@ export const ReliabilityProfileChart: React.FC<{
           name: tx("Confidence interval", "فترة الثقة"),
           type: "custom",
           renderItem: (_params, api) => {
-            const lo = api.value(1);
-            const hi = api.value(2);
-            if (lo === null || hi === null || Number.isNaN(lo) || Number.isNaN(hi)) return null;
-            const pLo = api.coord([api.value(0), lo]);
-            const pHi = api.coord([api.value(0), hi]);
+            // An end that the file does not have is not drawn; the line then goes from the estimate to the other end.
+            const [lo, hi, est] = [1, 2, 3].map((k) => api.value(k)).map((v) => (typeof v === "number" && Number.isFinite(v) ? v : null));
+            const from = lo ?? est ?? hi;
+            const to = hi ?? est ?? lo;
+            if ((lo === null && hi === null) || from === null || to === null) return null;
+            const at = (v: number) => api.coord([api.value(0), v]);
+            const style = { stroke: CHART.ink, lineWidth: 1.8 };
+            const cap = (v: number) => ({ type: "line" as const, shape: { x1: at(v)[0] - 6, y1: at(v)[1], x2: at(v)[0] + 6, y2: at(v)[1] }, style });
             return {
               type: "group",
               children: [
-                { type: "line", shape: { x1: pLo[0], y1: pLo[1], x2: pHi[0], y2: pHi[1] }, style: { stroke: CHART.ink, lineWidth: 1.8 } },
-                { type: "line", shape: { x1: pLo[0] - 6, y1: pLo[1], x2: pLo[0] + 6, y2: pLo[1] }, style: { stroke: CHART.ink, lineWidth: 1.8 } },
-                { type: "line", shape: { x1: pHi[0] - 6, y1: pHi[1], x2: pHi[0] + 6, y2: pHi[1] }, style: { stroke: CHART.ink, lineWidth: 1.8 } },
+                { type: "line" as const, shape: { x1: at(from)[0], y1: at(from)[1], x2: at(to)[0], y2: at(to)[1] }, style },
+                ...[lo, hi].filter((v) => v !== null).map(cap),
               ],
             };
           },
-          data: items.map((it, i) => [i, it.lo, it.hi]),
+          data: items.map((it, i) => [i, it.lo, it.hi, it.est]),
           z: 4,
         },
       ],

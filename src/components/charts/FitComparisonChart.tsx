@@ -17,19 +17,29 @@ export const FitComparisonChart: React.FC<{ table: ParsedTable; onTraceSource?: 
   const admIdx = idx(table.headers, "admissible");
 
   const { option, height } = useMemo(() => {
-    const models = Array.from(new Set(table.rows.map((r) => r[mIdx]?.raw ?? "")));
-    // Every type that the file has, so that none is left out in silence.
-    const types = Array.from(new Set(table.rows.map((r) => r[ftIdx]?.raw ?? "")));
-    const pick = (metricIdx: number) =>
-      types.map((type) => models.map((m) => table.rows.find((r) => (r[mIdx]?.raw ?? "") === m && (r[ftIdx]?.raw ?? "") === type)?.[metricIdx]?.numeric ?? null));
-    const labels = models.map((m) =>
-      table.rows.some((r) => r[mIdx]?.raw === m && r[admIdx]?.raw.toUpperCase() === "FALSE") ? `${m}\n(${tx("not acceptable", "غير مقبول")})` : m,
-    );
+    // One row of the drawing for each model. When a file has a model twice with the same type, the second one gets a row of its own.
+    const models: { name: string; notAcceptable: boolean; byType: Map<string, ParsedTable["rows"][number]> }[] = [];
+    const types: string[] = [];
+    for (const r of table.rows) {
+      const name = r[mIdx < 0 ? 0 : mIdx]?.raw ?? "";
+      const type = r[ftIdx]?.raw || tx("type not given", "النوع غير مذكور");
+      if (!types.includes(type)) types.push(type);
+      let model = models.find((m) => m.name === name && !m.byType.has(type));
+      if (!model) models.push((model = { name, notAcceptable: false, byType: new Map() }));
+      model.byType.set(type, r);
+      if (r[admIdx]?.raw.toUpperCase() === "FALSE") model.notAcceptable = true;
+    }
+    const pick = (metricIdx: number) => types.map((type) => models.map((m) => m.byType.get(type)?.[metricIdx]?.numeric ?? null));
+    const labels = models.map((m, i) => {
+      const before = models.slice(0, i).filter((x) => x.name === m.name).length;
+      const name = before > 0 ? `${m.name} (${before + 1})` : m.name;
+      return m.notAcceptable ? `${name}\n(${tx("not acceptable", "غير مقبول")})` : name;
+    });
     const panels = [
       { name: tx("CFI (higher is a better fit)", "CFI (الأعلى مطابقة أفضل)"), values: pick(cfiIdx), usual: [0.8, 1] as [number, number] },
       { name: tx("RMSEA (lower is a better fit)", "RMSEA (الأقل مطابقة أفضل)"), values: pick(rmseaIdx), usual: [0, 0.12] as [number, number] },
     ].filter((p) => p.values.flat().some((v) => v !== null));
-    return { option: dotPanels(labels, types, panels), height: panelsHeight(panels.length, models.length, types.length) };
+    return { option: dotPanels(labels, types, panels), height: panelsHeight(panels.length, labels, types.length) };
   }, [table, mIdx, ftIdx, cfiIdx, rmseaIdx, admIdx, tx]);
 
   return (
