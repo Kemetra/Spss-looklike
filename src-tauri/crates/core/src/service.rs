@@ -1251,6 +1251,14 @@ impl AppService {
         if missing {
             notes.push("One or more manifest files are missing.".into());
         }
+        if parsed
+            .get("adapter_id")
+            .and_then(|v| v.as_str())
+            .is_some_and(AdapterRegistry::is_retired)
+            && !root.join("study_config.json").exists()
+        {
+            notes.push("Prepared with an earlier version. The files and tables open as they are; study_config.json can list the analyses again.".into());
+        }
         if let Some(error) = configuration_error {
             notes.push(format!("CONFIGURATION HOLD: {error}"));
         }
@@ -1300,7 +1308,7 @@ impl AppService {
         let adapter_id = manifest_opt
             .as_ref()
             .and_then(|m| m.get("adapter_id").and_then(|v| v.as_str()))
-            .unwrap_or("thesis_v38")
+            .unwrap_or("custom_r_study")
             .to_string();
 
         let adapter = self.registry.get(&adapter_id).ok_or_else(|| {

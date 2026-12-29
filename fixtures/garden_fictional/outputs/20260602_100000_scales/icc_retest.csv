@@ -1,0 +1,4 @@
+construct,icc_model,statistic_type,estimate,ci_lower,ci_upper,n_people,warning
+KNOWHOW,"ICC(2,1)",absolute_agreement,0.83120000,0.77210000,0.87610000,140,none
+SHARING,"ICC(2,1)",absolute_agreement,0.71450000,0.62240000,0.78740000,140,none
+CALM,"ICC(2,1)",absolute_agreement,0.54370000,0.41540000,0.65090000,140,Evening calm moves within two fictional weeks; review before use

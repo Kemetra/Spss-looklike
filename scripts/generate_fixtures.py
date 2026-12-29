@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from statistics import NormalDist
 
 ROOT = Path(__file__).resolve().parent.parent / "fixtures"
 
@@ -23,299 +24,285 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def build_v38_fictional() -> None:
-    base = ROOT / "v38_fictional"
+def _coefficient_rows(rows: list, n: int, unit: str, scale: str) -> str:
+    """Invented estimates with their intervals and p-values (normal approximation, Holm within each kind of error)."""
+    head = "model_id,term_id,term_label,se_type,estimator,estimate,std_error,ci_lower,ci_upper,p_value,p_holm,n_obs,unit,scale,ci_level,warning"
+    p = [2 * (1 - NormalDist().cdf(abs(r[5] / r[6]))) if r[5] is not None else None for r in rows]
+    holm = [None] * len(rows)
+    for kind in {r[3] for r in rows}:
+        order = sorted((i for i, r in enumerate(rows) if r[3] == kind and p[i] is not None), key=lambda i: p[i])
+        worst = 0.0
+        for place, i in enumerate(order):
+            worst = max(worst, min(1.0, p[i] * (len(order) - place)))
+            holm[i] = worst
+    lines = [head]
+    for i, (model, term, label, se_type, estimator, estimate, error, note) in enumerate(rows):
+        if estimate is None:
+            numbers = "NA,NA,NA,NA,NA,NA"
+        else:
+            half = 1.959964 * error
+            adjusted = f"{holm[i]:.8f}" if estimator == "OLS" else "NA"
+            numbers = f"{estimate:.10f},{error:.10f},{estimate - half:.10f},{estimate + half:.10f},{p[i]:.8f},{adjusted}"
+        lines.append(f"{model},{term},{label},{se_type},{estimator},{numbers},{n},{unit},{scale},0.95,{note}")
+    return "\n".join(lines) + "\n"
+
+
+def build_garden_fictional() -> None:
+    base = ROOT / "garden_fictional"
+    out = base / "outputs"
     write_text(
         base / "R" / "config.R",
-        """# FICTIONAL FIXTURE ONLY — NOT REAL THESIS V38 CONFIG
+        """# FICTIONAL FIXTURE ONLY - an invented study of home gardening
 # Never edited by Thesis Studio.
 cfg <- list(
-  study_id = "v38_fictional_logistics",
+  study_id = "garden_fictional_people",
   synthetic_fixture = TRUE,
-  seed = 20261201L,
-  approval_measurement_review = FALSE,
-  approval_stage06 = FALSE,
-  approval_stage07 = FALSE,
-  approval_stage08_exploratory = FALSE,
-  approval_stage08_cv = FALSE,
-  allow_independent_errors = FALSE,
-  expected_branches_total = 410L,
-  expected_branches_eligible = 380L,
-  expected_branches_participating = 362L,
-  expected_individual_responses = 610L,
-  expected_matched_pairs = 248L
+  seed = 20260601L,
+  approval_age_groups = FALSE,
+  approval_main_model = FALSE,
+  approval_season_check = FALSE,
+  approval_forecast = FALSE,
+  expected_invited_people = 2400L,
+  expected_eligible_people = 2150L,
+  expected_participating_people = 1184L,
+  expected_retest_people = 140L
 )
 """,
     )
     write_text(
-        base / "R" / "run_parallel.R",
-        """# FICTIONAL FIXTURE ONLY — Stub R entrypoints matching V38 adapter contract
-parallel_preflight <- function() {
-  cat("START parallel_preflight synthetic_fixture=TRUE\\n")
-  cat("BLOCK JOINT6 status=OK\\n")
-  cat("BLOCK LSQ5 status=OK\\n")
-  cat("BLOCK OP1 status=OK\\n")
-  cat("CHECKPOINT count=1/1 label=preflight_smoke\\n")
-  cat("COMPLETED_STAGE parallel_preflight\\n")
+        base / "R" / "run_garden.R",
+        """# FICTIONAL FIXTURE ONLY - stub R entrypoints of the home gardening example
+garden_ready <- function() {
+  cat("START garden_ready synthetic_fixture=TRUE\\n")
+  cat("BLOCK KNOWHOW status=OK\\n")
+  cat("BLOCK SHARING status=OK\\n")
+  cat("BLOCK CALM status=OK\\n")
+  cat("CHECKPOINT count=1/1 label=garden_smoke\\n")
+  cat("COMPLETED_STAGE garden_ready\\n")
   invisible(list(status = "COMPLETED_STAGE", synthetic = TRUE))
 }
 
-run_parallel_mi01 <- function(previous, workers = 3L) {
-  stop("Disabled in fictional fixture; real MI01 runs require owner approval and R runtime.")
+garden_ages <- function(previous, workers = 3L) {
+  stop("Disabled in fictional fixture; the age group check needs a recorded approval and R runtime.")
 }
 
-run_parallel_stage <- function(stage, workers = 4L, resume_from = NULL) {
+garden_stage <- function(stage, workers = 4L, resume_from = NULL) {
   stop("Disabled in fictional fixture; inferential stages never run during development.")
 }
 """,
     )
     write_text(
-        base / "docs" / "Fictional_SAP_v1.md",
-        """# Fictional Statistical Analysis Plan — Logistics Service Quality (SYNTHETIC v1.0)
+        base / "docs" / "Garden_Plan_v1.md",
+        """# Home Gardening and Evening Calm: Analysis Plan (SYNTHETIC v1.0)
 
-> **SYNTHETIC FIXTURE:** All sample counts, hypotheses, and outputs in this directory are fictional demonstration artifacts created solely for Thesis Studio software verification.
+> **SYNTHETIC FIXTURE:** All sample counts, hypotheses, and outputs in this directory are invented to try out Thesis Studio.
+
+One online questionnaire, answered once by adults who grow plants at home. A small group answered it again two weeks later.
 
 ## Research Questions
-- **RQ1:** How strongly do dimensions of fictional logistics service quality (LSQ) associate with operational performance (OP) across paired branch respondents?
-- **RQ2:** Do manager and deputy assessments show acceptable inter-rater agreement and ordinal measurement invariance prior to aggregation?
+- **RQ1:** Do weekly gardening hours and sharing the harvest go with a calmer evening?
+- **RQ2:** Does growing know-how change what the hours go with?
+- **RQ3:** Do people of three age groups understand the questions in the same way?
 
 ## Hypotheses
-- **H1:** Perceived timeliness (`LSQ_TIME`) positively associates with operational reliability (`OP_REL`).
-- **H2:** Information accuracy (`LSQ_INFO`) positively associates with operational reliability (`OP_REL`).
-- **H3:** Order discrepancy handling (`LSQ_DISC`) positively associates with operational reliability (`OP_REL`).
-- **H4:** Personnel contact quality (`LSQ_CONT`) relates to operational reliability (`OP_REL`) under robust HC3 inference.
+- **H1:** Weekly gardening hours (`HOURS`) are positively related to evening calm (`CALM`).
+- **H2:** The relationship of weekly gardening hours with evening calm (`CALM`) is stronger with more growing know-how (`HOURS_X_KNOWHOW`).
+- **H3:** Sharing the harvest (`SHARING`) is positively related to evening calm (`CALM`).
+- **H4:** The evening calm scale (`CALM`) measures the same thing in people under 35, from 35 to 59, and from 60.
 """,
     )
     write_text(
-        base / "docs" / "Fictional_Freeze_Record.md",
-        """# Fictional Data Freeze Record (SYNTHETIC)
+        base / "docs" / "Garden_Freeze_Record.md",
+        """# Data Freeze Record (SYNTHETIC)
 
-- **Freeze ID:** `FRZ-SYNTH-2026-12-01`
-- **Fieldwork window (fictional):** 2026-10-01 to 2026-11-10
-- **Total fictional branches:** 410
-- **Eligible fictional branches:** 380
-- **Participating fictional branches:** 362
-- **Individual responses:** 610
-- **Matched manager/deputy pairs:** 248
-- **Status:** Frozen synthetic fixture (no individual-level observations included in Git).
+- **Freeze ID:** `FRZ-GARDEN-2026-05`
+- **Fieldwork window (fictional):** 2026-04-06 to 2026-05-17
+- **Invited people:** 2400
+- **Eligible people:** 2150
+- **People who took part:** 1184
+- **People who answered twice:** 140
+- **Status:** Frozen synthetic fixture (no answers of single people included in Git).
+""",
+    )
+    write_text(
+        base / "renv.lock",
+        json.dumps(
+            {
+                "R": {"Version": "4.6.2", "Repositories": [{"Name": "CRAN", "URL": "https://cloud.r-project.org"}]},
+                "Packages": {
+                    name: {"Package": name, "Version": version, "Source": "Repository"}
+                    for name, version in (
+                        ("lavaan", "0.6-19"),
+                        ("semTools", "0.5-7"),
+                        ("sandwich", "3.1-1"),
+                        ("lmtest", "0.9-40"),
+                        ("future.apply", "1.11.3"),
+                    )
+                },
+            },
+            indent=2,
+        )
+        + "\n",
+    )
+
+    write_text(
+        out / "20260601_090000_sample" / "sample_overview.csv",
+        """metric,expected_count,observed_count,unit,source_note
+invited_people,2400,2400,people,fictional metadata
+eligible_people,2150,2150,people,fictional metadata
+participating_people,1184,1184,people,fictional metadata
+retest_people,140,140,people,fictional metadata
+""",
+    )
+    write_text(
+        out / "20260601_090000_sample" / "stage_status.csv",
+        """stage,label,process_status,scientific_status,n_people,warnings
+invited,Invitations,finished,verified,2400,none
+eligible,Eligibility Screening,finished,verified,2150,250 fictional people without a growing space excluded
+answered,Completed Questionnaires,finished,verified,1184,140 of them answered again after two weeks
 """,
     )
 
-    # Outputs: Stage 00-02 completed
-    s00 = base / "outputs" / "20261201_090000_stage00_02_completed"
+    scales = out / "20260602_100000_scales"
     write_text(
-        s00 / "stage_status.csv",
-        "stage,label,process_status,scientific_status,n_branches,n_responses,warnings\n"
-        "stage_00,Data Freeze Audit,finished,verified,410,610,none\n"
-        "stage_01,Exclusion Screening,finished,verified,380,610,30 fictional ineligible branches excluded\n"
-        "stage_02,Participation & Pairing,finished,verified,362,610,248 matched pairs identified\n",
+        scales / "icc_retest.csv",
+        """construct,icc_model,statistic_type,estimate,ci_lower,ci_upper,n_people,warning
+KNOWHOW,"ICC(2,1)",absolute_agreement,0.83120000,0.77210000,0.87610000,140,none
+SHARING,"ICC(2,1)",absolute_agreement,0.71450000,0.62240000,0.78740000,140,none
+CALM,"ICC(2,1)",absolute_agreement,0.54370000,0.41540000,0.65090000,140,Evening calm moves within two fictional weeks; review before use
+""",
     )
     write_text(
-        s00 / "sample_overview.csv",
-        "metric,expected_count,observed_count,unit,source_note\n"
-        "total_branches,410,410,branches,fictional metadata\n"
-        "eligible_branches,380,380,branches,fictional metadata\n"
-        "participating_branches,362,362,branches,fictional metadata\n"
-        "individual_responses,610,610,responses,fictional metadata\n"
-        "matched_pairs,248,248,pairs,fictional metadata\n",
+        scales / "reliability_omega_alpha.csv",
+        """construct,statistic_type,estimate,ci_lower,ci_upper,n_people,scale,warning
+KNOWHOW,McDonald_Omega_t,0.81260000,0.79540000,0.82870000,1184,score_0_10,none
+KNOWHOW,Cronbach_Alpha,0.80430000,0.78640000,0.82120000,1184,score_0_10,none
+SHARING,McDonald_Omega_t,0.76890000,0.74680000,0.78950000,1184,score_0_10,none
+SHARING,Cronbach_Alpha,0.76120000,0.73840000,0.78250000,1184,score_0_10,none
+CALM,McDonald_Omega_t,0.92340000,0.91660000,0.92980000,1184,score_0_10,Two parts of the calm scale overlap in fictional data
+CALM,Cronbach_Alpha,0.91870000,0.91150000,0.92550000,1184,score_0_10,none
+""",
     )
     write_text(
-        s00 / "run.log",
-        "2026-12-01T09:00:00Z START stage=00_02 synthetic=TRUE\n"
-        "2026-12-01T09:00:03Z CHECKPOINT count=3/3\n"
-        "2026-12-01T09:00:04Z COMPLETED_STAGE stage_00_02\n",
-    )
-
-    # Stage 03 weak inter-rater agreement
-    s03 = base / "outputs" / "20261202_101500_stage03_agreement"
-    write_text(
-        s03 / "icc_agreement.csv",
-        "construct,icc_model,statistic_type,estimate,ci_lower,ci_upper,n_pairs,warning\n"
-        'LSQ_TIME,"ICC(2,1)",absolute_agreement,0.41250000,0.31200000,0.50480000,248,Weak inter-rater agreement observed in fictional pair fixture\n'
-        'LSQ_INFO,"ICC(2,1)",absolute_agreement,0.38810000,0.28520000,0.48340000,248,Weak inter-rater agreement observed in fictional pair fixture\n'
-        'LSQ_DISC,"ICC(2,1)",absolute_agreement,0.45190000,0.35410000,0.54010000,248,Review aggregation assumption before Stage 06\n'
-        'LSQ_CONT,"ICC(2,1)",absolute_agreement,0.36940000,0.26400000,0.46710000,248,Weak inter-rater agreement observed\n'
-        'OP_REL,"ICC(2,1)",absolute_agreement,0.49320000,0.39900000,0.57740000,248,Moderate-low agreement; review required\n',
-    )
-    write_text(
-        s03 / "run.log",
-        "2026-12-02T10:15:00Z START stage=03 synthetic=TRUE\n"
-        "2026-12-02T10:15:05Z WARNING: Weak manager/deputy ICC(2,1) agreement on multiple fictional constructs.\n"
-        "2026-12-02T10:15:06Z ADMISSIBLE_REVIEW_REQUIRED stage_03\n",
+        scales / "htmt2_overlap.csv",
+        """pair_a,pair_b,htmt2,n_people,note
+CALM_BODY,CALM_MIND,0.95730000,1184,Elevated fictional overlap; diagnostic review needed
+KNOWHOW,SHARING,0.41280000,1184,none
+SHARING,CALM,0.33650000,1184,none
+""",
     )
 
-    # Stage 04 reliability & facet overlap
-    s04 = base / "outputs" / "20261203_110000_stage04_reliability"
+    fit_head = "model_id,fit_type,estimator,chisq,df,cfi,tli,rmsea,srmr,n_obs,admissible,warning\n"
     write_text(
-        s04 / "reliability_omega_alpha.csv",
-        "construct,statistic_type,estimate,ci_lower,ci_upper,n_responses,scale,warning\n"
-        "LSQ_TIME,McDonald_Omega_t,0.88410000,0.86120000,0.90450000,610,ordinal_1_5,none\n"
-        "LSQ_TIME,Cronbach_Alpha,0.87120000,0.84810000,0.89200000,610,ordinal_1_5,none\n"
-        "LSQ_INFO,McDonald_Omega_t,0.85900000,0.83420000,0.88100000,610,ordinal_1_5,none\n"
-        "LSQ_DISC,McDonald_Omega_t,0.84220000,0.81510000,0.86690000,610,ordinal_1_5,none\n"
-        "LSQ_CONT,McDonald_Omega_t,0.83150000,0.80280000,0.85780000,610,ordinal_1_5,none\n"
-        "OP_REL,McDonald_Omega_t,0.90120000,0.88200000,0.91810000,610,ordinal_1_5,High overlap reported among fictional OP facets\n",
+        out / "20260603_110000_original_factors" / "cfa_fit_summary.csv",
+        fit_head
+        + """FOUR_SCALES,Scaled,MLR,290.20000000,84,0.96110000,0.95140000,0.04560000,0.03470000,1184,FALSE,Heywood case: negative residual variance on CALM_ITEM2 (-0.067)
+FOUR_SCALES,Robust,MLR,302.70000000,84,0.95880000,0.94850000,0.04690000,0.03470000,1184,FALSE,Non-positive definite latent covariance matrix (fictional)
+""",
+    )
+    shorter = out / "20260604_120000_short_factors"
+    write_text(
+        shorter / "models_fit_comparison.csv",
+        fit_head
+        + """THREE_SCALES,Scaled,MLR,298.40000000,87,0.96010000,0.95180000,0.04530000,0.03520000,1184,TRUE,Technical screen passed; academic review pending
+THREE_SCALES,Robust,MLR,311.90000000,87,0.95780000,0.94910000,0.04670000,0.03520000,1184,TRUE,Technical screen passed; academic review pending
+THREE_SHORT,Scaled,MLR,171.60000000,62,0.97640000,0.97030000,0.03870000,0.02910000,1184,TRUE,Technical screen passed; academic review pending
+THREE_SHORT,Robust,MLR,180.30000000,62,0.97450000,0.96790000,0.04020000,0.02910000,1184,TRUE,Technical screen passed; academic review pending
+ONE_SCALE,Scaled,MLR,1412.90000000,90,0.75040000,0.70880000,0.11150000,0.10830000,1184,TRUE,Fits poorly in fictional data
+ONE_SCALE,Robust,MLR,1466.20000000,90,0.74160000,0.69850000,0.11370000,0.10830000,1184,TRUE,Fits poorly in fictional data
+""",
     )
     write_text(
-        s04 / "htmt2_overlap.csv",
-        "pair_a,pair_b,htmt2,n_responses,note\n"
-        "OP_FACET1,OP_FACET2,0.93410000,610,Elevated fictional overlap; diagnostic review needed\n"
-        "LSQ_TIME,LSQ_INFO,0.68450000,610,none\n"
-        "LSQ_DISC,LSQ_CONT,0.64120000,610,none\n",
-    )
-    write_text(
-        s04 / "run.log",
-        "2026-12-03T11:00:00Z START stage=04 synthetic=TRUE\n"
-        "2026-12-03T11:00:09Z WARNING: OP_FACET1 / OP_FACET2 HTMT2=0.9341 in fictional fixture.\n"
-        "2026-12-03T11:00:10Z ADMISSIBLE_REVIEW_REQUIRED stage_04\n",
-    )
-
-    # Stage 05 CFA inadmissible
-    s05 = base / "outputs" / "20261204_140000_stage05_cfa_inadmissible"
-    write_text(
-        s05 / "cfa_fit_summary.csv",
-        "model_id,fit_type,estimator,chisq,df,cfi,tli,rmsea,srmr,n_obs,admissible,warning\n"
-        "CFA_8F_ORIG,Scaled,WLSMV,642.18400000,247,0.91840000,0.90210000,0.06840000,0.06120000,610,FALSE,Heywood case: negative residual variance on OP_ITEM4 (-0.041)\n"
-        "CFA_8F_ORIG,Robust,WLSMV,589.41200000,247,0.89230000,0.87440000,0.07910000,0.06120000,610,FALSE,Non-positive definite latent covariance matrix (fictional)\n",
-    )
-    write_text(
-        s05 / "run.log",
-        "2026-12-04T14:00:00Z START stage=05 model=CFA_8F_ORIG synthetic=TRUE\n"
-        "2026-12-04T14:00:18Z WARNING: Heywood case negative residual variance OP_ITEM4 = -0.0412\n"
-        "2026-12-04T14:00:19Z WARNING: Covariance matrix of latent variables is not positive definite\n"
-        "2026-12-04T14:00:20Z FAILED_OR_TECHNICAL_REVIEW stage_05\n",
+        shorter / "models_nested_steps.csv",
+        """step_id,model_a,model_b,delta_chisq,delta_df,p_value,delta_cfi_robust,status_note
+GD_S1,FOUR_SCALES,THREE_SCALES,NA,3,NA,-0.00100000,Baseline inadmissible; descriptive only
+GD_S2,THREE_SCALES,ONE_SCALE,846.31000000,3,0.00000000,-0.21620000,Requires researcher review
+""",
     )
 
-    # MD01 diagnostics
-    md01 = base / "outputs" / "20261205_160000_md01_diagnostics"
+    ages = out / "20260605_093000_ages_partial"
     write_text(
-        md01 / "md01_fit_comparison.csv",
-        "model_id,fit_type,estimator,chisq,df,cfi,tli,rmsea,srmr,n_obs,admissible,warning\n"
-        "MD01_JOINT6,Scaled,WLSMV,418.91200000,231,0.95820000,0.95010000,0.04890000,0.04620000,610,TRUE,Technical screen passed; academic review pending\n"
-        "MD01_JOINT6,Robust,WLSMV,382.10400000,231,0.94120000,0.93140000,0.05640000,0.04620000,610,TRUE,Technical screen passed; academic review pending\n"
-        "MD01_LSQ5,Scaled,WLSMV,296.44000000,160,0.96140000,0.95420000,0.04610000,0.04280000,610,TRUE,Technical screen passed; academic review pending\n"
-        "MD01_LSQ5,Robust,WLSMV,274.82100000,160,0.94880000,0.94010000,0.05230000,0.04280000,610,TRUE,Technical screen passed; academic review pending\n"
-        "MD01_OP1,Scaled,WLSMV,41.22000000,14,0.97100000,0.95650000,0.05620000,0.03190000,610,TRUE,Technical screen passed; academic review pending\n"
-        "MD01_OP1,Robust,WLSMV,38.90500000,14,0.96240000,0.94420000,0.06180000,0.03190000,610,TRUE,Technical screen passed; academic review pending\n",
+        ages / "ages_invariance_steps.csv",
+        """model_block,step_name,fit_type,cfi,rmsea,delta_cfi,status,warning
+KNOWHOW,Configural,Scaled,0.98210000,0.04110000,NA,completed,none
+KNOWHOW,Equal_Loadings,Scaled,0.98050000,0.03980000,-0.00160000,completed,none
+SHARING,Configural,Scaled,0.99030000,0.03540000,NA,completed,none
+SHARING,Equal_Loadings,Scaled,0.98870000,0.03490000,-0.00160000,completed,none
+CALM,Configural,Scaled,0.97460000,0.05230000,NA,completed,none
+CALM,Equal_Loadings,Scaled,0.97120000,0.05060000,-0.00340000,completed,none
+CALM,Equal_Intercepts,Robust,NA,NA,NA,NOT_RUN,Stopped before the last step in this fictional run
+""",
     )
+    write_text(ages / "ages_checkpoint.dat", "FICTIONAL_BINARY_CHECKPOINT_PLACEHOLDER_NOT_REAL_RDS\n")
     write_text(
-        md01 / "md01_nested_steps.csv",
-        "step_id,model_a,model_b,delta_chisq,delta_df,p_value,delta_cfi_robust,status_note\n"
-        "MD01_S1,CFA_8F_ORIG,MD01_JOINT6,NA,16,NA,0.04890000,Non-comparable baseline inadmissible; descriptive only\n"
-        "MD01_S2,MD01_JOINT6,MD01_LSQ5,107.28300000,71,0.00360000,0.00760000,Requires researcher review\n",
-    )
-    write_text(
-        md01 / "run.log",
-        "2026-12-05T16:00:00Z START md01 synthetic=TRUE\n"
-        "2026-12-05T16:00:05Z BLOCK JOINT6 status=SCREEN_OK\n"
-        "2026-12-05T16:00:10Z BLOCK LSQ5 status=SCREEN_OK\n"
-        "2026-12-05T16:00:14Z BLOCK OP1 status=SCREEN_OK\n"
-        "2026-12-05T16:00:15Z CHECKPOINT count=3/3\n"
-        "2026-12-05T16:00:16Z ADMISSIBLE_REVIEW_REQUIRED md01\n",
-    )
-
-    # MI01 partial with checkpoint and blocked constrained robust indices
-    mi01 = base / "outputs" / "20261206_093000_mi01_partial"
-    write_text(
-        mi01 / "mi01_invariance_steps.csv",
-        "model_block,step_name,fit_type,cfi,rmsea,delta_cfi,status,warning\n"
-        "JOINT6,Configural,Scaled,0.95410000,0.04920000,NA,completed,none\n"
-        "JOINT6,Threshold,Scaled,0.95180000,0.04980000,-0.00230000,completed,none\n"
-        "JOINT6,Loading_Constrained,Robust,NA,NA,NA,NOT_RUN,Constrained robust indices unavailable in first MI01 attempt\n"
-        "LSQ5,Configural,Scaled,0.95920000,0.04710000,NA,completed,none\n"
-        "LSQ5,Threshold,Scaled,0.95700000,0.04760000,-0.00220000,completed,none\n"
-        "OP1,Configural,Scaled,0.96880000,0.05810000,NA,completed,none\n",
-    )
-    write_text(
-        mi01 / "checkpoint_manifest.json",
+        ages / "checkpoint_manifest.json",
         json.dumps(
             {
                 "schema_version": "1.0",
-                "analysis_id": "mi01_resume",
+                "analysis_id": "gd_ages",
                 "synthetic_fixture": True,
-                "completed_blocks": ["JOINT6_configural", "JOINT6_threshold", "LSQ5_configural", "LSQ5_threshold", "OP1_configural"],
-                "pending_blocks": ["JOINT6_loading_constrained", "LSQ5_loading_constrained", "OP1_loading_constrained"],
-                "checkpoint_file": "mi01_checkpoint.dat",
+                "completed_blocks": [f"{b}_{s}" for b in ("KNOWHOW", "SHARING", "CALM") for s in ("configural", "equal_loadings")],
+                "pending_blocks": [f"{b}_equal_intercepts" for b in ("KNOWHOW", "SHARING", "CALM")],
+                "checkpoint_file": "ages_checkpoint.dat",
                 "source_config_sha256": sha256_file(base / "R" / "config.R"),
             },
             indent=2,
         )
         + "\n",
     )
-    # Note: .dat placeholder instead of .rds so .gitignore never drops fixture checkpoint,
-    # plus test suite creates temp .rds to prove metadata-only attachment handling.
-    write_text(
-        mi01 / "mi01_checkpoint.dat",
-        "FICTIONAL_BINARY_CHECKPOINT_PLACEHOLDER_NOT_REAL_RDS\n",
-    )
-    write_text(
-        mi01 / "run.log",
-        "2026-12-06T09:30:00Z START mi01 synthetic=TRUE\n"
-        "2026-12-06T09:31:00Z BLOCK JOINT6 step=configural_threshold status=OK\n"
-        "2026-12-06T09:31:40Z CHECKPOINT count=2/6\n"
-        "2026-12-06T09:32:10Z BLOCK LSQ5 step=configural_threshold status=OK\n"
-        "2026-12-06T09:32:50Z CHECKPOINT count=4/6\n"
-        "2026-12-06T09:33:15Z BLOCK OP1 step=configural status=OK\n"
-        "2026-12-06T09:33:20Z CHECKPOINT count=5/6\n"
-        "2026-12-06T09:33:25Z WARNING: Constrained robust indices unavailable; manual R2 continuation required.\n"
-        "2026-12-06T09:33:26Z NOT_RUN mi01_constrained_comparison\n",
-    )
 
-    # Stage 06 historical fictional comparison fixtures (seq vs par + HC3 + SPSS + SmartPLS)
-    s06_seq = base / "outputs" / "20261207_130000_stage06_seq_demo"
-    write_text(
-        s06_seq / "primary_coefficients.csv",
-        "model_id,term_id,term_label,se_type,estimator,estimate,std_error,ci_lower,ci_upper,p_value,p_holm,n_obs,unit,scale,ci_level,warning\n"
-        "M_PRIMARY,LSQ_TIME,Timeliness,conventional_OLS,OLS,0.2841920144,0.0512041180,0.1834821011,0.3849019277,0.00000006,0.00000024,362,std_beta,standardized,0.95,fictional_demo_only\n"
-        "M_PRIMARY,LSQ_INFO,Information Accuracy,conventional_OLS,OLS,0.1934018821,0.0488119203,0.0973961024,0.2894076618,0.00008910,0.00026730,362,std_beta,standardized,0.95,fictional_demo_only\n"
-        "M_PRIMARY,LSQ_DISC,Discrepancy Handling,conventional_OLS,OLS,-0.0418203315,0.0531048822,-0.1462679910,0.0626273280,0.43150000,0.86300000,362,std_beta,standardized,0.95,fictional_negative_nonsig\n"
-        "M_PRIMARY,LSQ_CONT,Contact Quality,conventional_OLS,OLS,0.0681140029,0.0499182041,-0.0300661144,0.1662941202,0.17320000,0.34640000,362,std_beta,standardized,0.95,fictional_nonsig\n"
-        "M_PRIMARY,LSQ_TIME,Timeliness,HC3,OLS,0.2841920144,0.0618442290,0.1625551281,0.4058289007,0.00000610,0.00002440,362,std_beta,standardized,0.95,fictional_hc3\n"
-        "M_PRIMARY,LSQ_INFO,Information Accuracy,HC3,OLS,0.1934018821,0.0574011022,0.0805031102,0.3063006540,0.00084000,0.00252000,362,std_beta,standardized,0.95,fictional_hc3\n"
-        "M_PRIMARY,LSQ_DISC,Discrepancy Handling,HC3,OLS,-0.0418203315,0.0629124401,-0.1655589012,0.0819182382,0.50670000,1.00000000,362,std_beta,standardized,0.95,fictional_hc3_nonsig\n"
-        "M_PRIMARY,LSQ_CONT,Contact Quality,HC3,OLS,0.0681140029,0.0558201134,-0.0416740120,0.1779020178,0.22310000,0.44620000,362,std_beta,standardized,0.95,fictional_hc3_nonsig\n"
-        "M_PRIMARY,CONTROL_AGE,Branch Tenure,conventional_OLS,OLS,NA,NA,NA,NA,NA,NA,362,std_beta,standardized,0.95,missing_in_fictional_spec\n",
-    )
-    write_text(
-        s06_seq / "run.log",
-        "2026-12-07T13:00:00Z START stage=06_seq_demo synthetic=TRUE\n"
-        "2026-12-07T13:00:04Z ADMISSIBLE_REVIEW_REQUIRED stage_06_seq_demo\n",
-    )
+    # The same model from two runs; one number of the second run is moved on purpose by 0.0057.
+    names = {
+        "HOURS": "Weekly gardening hours",
+        "KNOWHOW": "Growing know-how",
+        "SHARING": "Sharing the harvest",
+        "SPACE": "Size of the growing space",
+        "HOURS_X_KNOWHOW": "Hours x know-how",
+    }
+    plain = {
+        "HOURS": (0.1763402218, 0.0284115307, "fictional_demo_only"),
+        "KNOWHOW": (0.0925117403, 0.0291730264, "fictional_demo_only"),
+        "SHARING": (0.1312650947, 0.0287902115, "fictional_demo_only"),
+        "SPACE": (-0.0287341160, 0.0279446038, "fictional_negative_nonsig"),
+        "HOURS_X_KNOWHOW": (0.0614208852, 0.0276631490, "fictional_demo_only"),
+    }
+    robust = {"HOURS": 0.0302740816, "KNOWHOW": 0.0306518227, "SHARING": 0.0299023641, "SPACE": 0.0291157702, "HOURS_X_KNOWHOW": 0.0318809435}
+    missing = ("GD_MAIN", "RENTED_HOME", "Rented home", "conventional_OLS", "OLS", None, None, "missing_in_fictional_spec")
 
-    s06_par = base / "outputs" / "20261207_150000_stage06_par_demo"
-    write_text(
-        s06_par / "primary_coefficients.csv",
-        "model_id,term_id,term_label,se_type,estimator,estimate,std_error,ci_lower,ci_upper,p_value,p_holm,n_obs,unit,scale,ci_level,warning\n"
-        "M_PRIMARY,LSQ_TIME,Timeliness,conventional_OLS,OLS,0.2841920146,0.0512041181,0.1834821012,0.3849019280,0.00000006,0.00000024,362,std_beta,standardized,0.95,fictional_demo_only\n"
-        "M_PRIMARY,LSQ_INFO,Information Accuracy,conventional_OLS,OLS,0.1934018820,0.0488119203,0.0973961023,0.2894076617,0.00008910,0.00026730,362,std_beta,standardized,0.95,fictional_demo_only\n"
-        "M_PRIMARY,LSQ_DISC,Discrepancy Handling,conventional_OLS,OLS,-0.0418203314,0.0531048822,-0.1462679910,0.0626273281,0.43150000,0.86300000,362,std_beta,standardized,0.95,fictional_negative_nonsig\n"
-        "M_PRIMARY,LSQ_CONT,Contact Quality,conventional_OLS,OLS,0.0723140029,0.0499182041,-0.0258661144,0.1704941202,0.14810000,0.29620000,362,std_beta,standardized,0.95,deliberate_drift_0.0042_test\n"
-        "M_PRIMARY,CONTROL_AGE,Branch Tenure,conventional_OLS,OLS,NA,NA,NA,NA,NA,NA,362,std_beta,standardized,0.95,missing_in_fictional_spec\n",
-    )
-    write_text(
-        s06_par / "run.log",
-        "2026-12-07T15:00:00Z START stage=06_par_demo synthetic=TRUE\n"
-        "2026-12-07T15:00:03Z ADMISSIBLE_REVIEW_REQUIRED stage_06_par_demo\n",
-    )
+    def ols(move: dict, note=None):
+        return [
+            ("GD_MAIN", k, names[k], "conventional_OLS", "OLS", e + move.get(k, (0, ""))[0], s, move.get(k, (0, note or w))[1])
+            for k, (e, s, w) in plain.items()
+        ]
 
-    spss = base / "outputs" / "20261208_100000_spss_ols_external"
+    hc3 = [("GD_MAIN", k, names[k], "HC3", "OLS", plain[k][0], s, "fictional_hc3") for k, s in robust.items()]
     write_text(
-        spss / "spss20_ols_coefficients.csv",
-        "model_id,term_id,term_label,se_type,estimator,estimate,std_error,ci_lower,ci_upper,p_value,p_holm,n_obs,unit,scale,ci_level,warning\n"
-        "M_PRIMARY,LSQ_TIME,Timeliness,conventional_OLS,OLS,0.2841920145,0.0512041180,0.1834821011,0.3849019279,0.00000006,0.00000024,362,std_beta,standardized,0.95,external_spss20_fictional\n"
-        "M_PRIMARY,LSQ_INFO,Information Accuracy,conventional_OLS,OLS,0.1934018822,0.0488119203,0.0973961025,0.2894076619,0.00008910,0.00026730,362,std_beta,standardized,0.95,external_spss20_fictional\n"
-        "M_PRIMARY,LSQ_DISC,Discrepancy Handling,conventional_OLS,OLS,-0.0418203315,0.0531048822,-0.1462679910,0.0626273280,0.43150000,0.86300000,362,std_beta,standardized,0.95,external_spss20_fictional\n"
-        "M_PRIMARY,LSQ_CONT,Contact Quality,conventional_OLS,OLS,0.0681140028,0.0499182041,-0.0300661145,0.1662941201,0.17320000,0.34640000,362,std_beta,standardized,0.95,external_spss20_fictional\n",
+        out / "20260608_130000_main_seq_demo" / "main_coefficients.csv",
+        _coefficient_rows([*ols({}), *hc3, missing], 1184, "std_beta", "standardized"),
+    )
+    write_text(
+        out / "20260608_150000_main_par_demo" / "main_coefficients.csv",
+        _coefficient_rows(
+            [*ols({"HOURS": (2e-10, "fictional_demo_only"), "SPACE": (0.0057, "deliberate_drift_0.0057_test")}), missing],
+            1184,
+            "std_beta",
+            "standardized",
+        ),
+    )
+    spss = out / "20260609_100000_spss_main"
+    write_text(
+        spss / "spss_ols_coefficients.csv",
+        _coefficient_rows(ols({"KNOWHOW": (1e-10, "external_spss_fictional")}, "external_spss_fictional"), 1184, "std_beta", "standardized"),
     )
     write_text(
         spss / "external_metadata.json",
         json.dumps(
             {
-                "source_software": "SPSS Statistics 20 (fictional export)",
+                "source_software": "SPSS Statistics (fictional export)",
                 "estimand": "conventional_OLS",
-                "unit_of_analysis": "branch",
-                "n_obs": 362,
-                "controls": ["region", "size_band"],
+                "unit_of_analysis": "person",
+                "n_obs": 1184,
+                "controls": ["growing_space"],
                 "scale": "standardized",
                 "ci_level": 0.95,
                 "declared_tolerance": 1e-8,
@@ -325,13 +312,18 @@ run_parallel_stage <- function(stage, workers = 4L, resume_from = NULL) {
         )
         + "\n",
     )
-
-    pls = base / "outputs" / "20261208_120000_smartpls_external"
+    pls = out / "20260609_120000_smartpls_paths"
     write_text(
         pls / "smartpls_path_coefficients.csv",
-        "model_id,term_id,term_label,se_type,estimator,estimate,std_error,ci_lower,ci_upper,p_value,p_holm,n_obs,unit,scale,ci_level,warning\n"
-        "M_PLS_EXT,LSQ_TIME,Timeliness,bootstrap_BCA,PLS-SEM,0.3012000000,0.0490000000,0.2051000000,0.3972000000,0.00010000,NA,610,pls_path,composite,0.95,external_pls_different_estimand_and_N\n"
-        "M_PLS_EXT,LSQ_INFO,Information Accuracy,bootstrap_BCA,PLS-SEM,0.2144000000,0.0520000000,0.1124000000,0.3163000000,0.00040000,NA,610,pls_path,composite,0.95,external_pls_different_estimand_and_N\n",
+        _coefficient_rows(
+            [
+                ("GD_PLS", "HOURS", names["HOURS"], "bootstrap_BCA", "PLS-SEM", 0.1894, 0.0301, "external_pls_different_estimand_and_N"),
+                ("GD_PLS", "SHARING", names["SHARING"], "bootstrap_BCA", "PLS-SEM", 0.1477, 0.0316, "external_pls_different_estimand_and_N"),
+            ],
+            1102,
+            "pls_path",
+            "composite",
+        ),
     )
     write_text(
         pls / "external_metadata.json",
@@ -339,8 +331,8 @@ run_parallel_stage <- function(stage, workers = 4L, resume_from = NULL) {
             {
                 "source_software": "SmartPLS 4 (fictional external reference)",
                 "estimand": "PLS-SEM composite path",
-                "unit_of_analysis": "individual_response",
-                "n_obs": 610,
+                "unit_of_analysis": "person",
+                "n_obs": 1102,
                 "controls": ["none"],
                 "scale": "composite",
                 "ci_level": 0.95,
@@ -350,69 +342,35 @@ run_parallel_stage <- function(stage, workers = 4L, resume_from = NULL) {
         )
         + "\n",
     )
-
-    # Restricted confidential artifact (hidden by default!)
-    sens = base / "outputs" / "20261208_140000_sensitive_branch_cv"
     write_text(
-        sens / "branch_influence_cv_RESTRICTED.csv",
-        "fictional_branch_code,cooks_d,leverage,dfbeta_time,restricted_note\n"
-        "SYNTH_B001,0.012,0.041,0.008,RESTRICTED_FICTIONAL_ROW_HIDDEN_BY_DEFAULT\n"
-        "SYNTH_B002,0.004,0.022,-0.003,RESTRICTED_FICTIONAL_ROW_HIDDEN_BY_DEFAULT\n",
+        out / "20260610_140000_sensitive_people" / "person_influence_RESTRICTED.csv",
+        """fictional_person_code,cooks_d,leverage,dfbeta_hours,restricted_note
+SYNTH_P0001,0.009,0.017,0.006,RESTRICTED_FICTIONAL_ROW_HIDDEN_BY_DEFAULT
+SYNTH_P0002,0.002,0.008,-0.001,RESTRICTED_FICTIONAL_ROW_HIDDEN_BY_DEFAULT
+""",
     )
 
-    # Synthetic renv.lock (read-only environment audit fixture; never alters R)
-    write_text(
-        base / "renv.lock",
-        json.dumps(
-            {
-                "R": {"Version": "4.6.2", "Repositories": [{"Name": "CRAN", "URL": "https://cloud.r-project.org"}]},
-                "Packages": {
-                    "lavaan": {"Package": "lavaan", "Version": "0.6-19", "Source": "Repository"},
-                    "semTools": {"Package": "semTools", "Version": "0.5-7", "Source": "Repository"},
-                    "psych": {"Package": "psych", "Version": "2.4.6", "Source": "Repository"},
-                    "sandwich": {"Package": "sandwich", "Version": "3.1-1", "Source": "Repository"},
-                    "lmtest": {"Package": "lmtest", "Version": "0.9-40", "Source": "Repository"},
-                    "mice": {"Package": "mice", "Version": "3.16.0", "Source": "Repository"},
-                    "future.apply": {"Package": "future.apply", "Version": "1.11.3", "Source": "Repository"},
-                },
-            },
-            indent=2,
-        )
-        + "\n",
-    )
-
-    # Build SHA256 manifest of R/, docs/, and renv.lock
-    manifest_files = {}
-    for rel in [
-        "R/config.R",
-        "R/run_parallel.R",
-        "docs/Fictional_SAP_v1.md",
-        "docs/Fictional_Freeze_Record.md",
-        "renv.lock",
-    ]:
-        manifest_files[rel] = sha256_file(base / rel)
-
+    frozen = ("R/config.R", "R/run_garden.R", "docs/Garden_Plan_v1.md", "docs/Garden_Freeze_Record.md", "renv.lock")
     write_text(
         base / "manifest.json",
         json.dumps(
             {
                 "schema_version": "1.0",
-                "adapter_id": "thesis_v38",
+                "adapter_id": "garden_2026",
                 "adapter_version": "1.0.0",
-                "study_id": "v38_fictional_logistics",
-                "title": "Synthetic Logistics Service Quality Study (Fictional Fixture)",
-                "title_ar": "دراسة جودة الخدمات اللوجستية الافتراضية (بيانات محاكاة)",
+                "study_id": "garden_fictional_people",
+                "title": "Home Gardening and Evening Calm (Synthetic Study)",
+                "title_ar": "الزراعة المنزلية وهدوء المساء (دراسة افتراضية)",
                 "synthetic_fixture": True,
-                "freeze_id": "FRZ-SYNTH-2026-12-01",
-                "frozen_files_sha256": manifest_files,
+                "freeze_id": "FRZ-GARDEN-2026-05",
+                "frozen_files_sha256": {rel: sha256_file(base / rel) for rel in frozen},
                 "expected_counts": {
-                    "total_branches": 410,
-                    "eligible_branches": 380,
-                    "participating_branches": 362,
-                    "individual_responses": 610,
-                    "matched_pairs": 248,
+                    "invited_people": 2400,
+                    "eligible_people": 2150,
+                    "participating_people": 1184,
+                    "retest_people": 140,
                 },
-                "fieldwork_window": "2026-10-01 to 2026-11-10 (fictional)",
+                "fieldwork_window": "2026-04-06 to 2026-05-17 (fictional)",
             },
             indent=2,
             ensure_ascii=False,
@@ -447,7 +405,7 @@ ew02_regression <- function(workers = 2L) {
         base / "docs" / "EduWell_SAP_v1.md",
         """# EduWell-2026 Analysis Plan (FICTIONAL SECOND STUDY)
 
-> **SYNTHETIC FIXTURE:** Distinct university-advising research study verifying Thesis Studio adapter generality with zero V38 constants in the application core.
+> **SYNTHETIC FIXTURE:** Distinct university-advising research study verifying Thesis Studio adapter generality: the application core holds no constants of any study.
 
 - **EW-H1:** Academic advising frequency (`ADV_FREQ`) positively relates to sense of belonging (`BELONG`).
 - **EW-H2:** Sense of belonging (`BELONG`) positively relates to second-year retention intention (`RETENTION`).
@@ -740,7 +698,7 @@ custom_multilevel <- function(workers = 2L) {
 
 
 if __name__ == "__main__":
-    build_v38_fictional()
+    build_garden_fictional()
     build_eduwell_fictional()
     build_custom_study_fictional()
     print("Fixtures generated under", ROOT)

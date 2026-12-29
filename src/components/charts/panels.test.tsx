@@ -150,8 +150,8 @@ it("agreement below zero stays in the drawing", () => {
   const s = drawn(<ReliabilityProfileChart table={table("icc", ["construct", "statistic_type", "estimate", "ci_lower", "ci_upper"], [["x", "ICC", "-0.31", "-0.52", "-0.12"], ["y", "ICC", "0.8", "0.7", "0.9"]])} />);
   expect(s.option.yAxis.min).toBeLessThanOrEqual(-0.52);
   expect(s.option.yAxis.max).toBe(1);
-  const names = drawn(<ReliabilityProfileChart nameOf={() => "الموثوقية التشغيلية"} table={table("icc", ["construct", "statistic_type", "estimate"], [["x", "ICC", "0.5"]])} />);
-  expect(wordsOf(names)).toContain("\u2067الموثوقية\u2069|\u2067التشغيلية\u2069|ICC");
+  const names = drawn(<ReliabilityProfileChart nameOf={() => "الاستمتاع بالزراعة"} table={table("icc", ["construct", "statistic_type", "estimate"], [["x", "ICC", "0.5"]])} />);
+  expect(wordsOf(names)).toContain("\u2067الاستمتاع\u2069|\u2067بالزراعة\u2069|ICC");
   // A whole question as the name of a scale takes no room from the bars.
   const long = drawn(<ReliabilityProfileChart nameOf={() => "word ".repeat(60)} table={table("icc", ["construct", "statistic_type", "estimate"], [["x", "ICC", "0.5"]])} />);
   expect(long.height - (long.option as unknown as { grid: { bottom: number } }).grid.bottom).toBeGreaterThan(200);

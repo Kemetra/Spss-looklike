@@ -1,0 +1,13 @@
+{
+  "source_software": "SPSS Statistics (fictional export)",
+  "estimand": "conventional_OLS",
+  "unit_of_analysis": "person",
+  "n_obs": 1184,
+  "controls": [
+    "growing_space"
+  ],
+  "scale": "standardized",
+  "ci_level": 0.95,
+  "declared_tolerance": 1e-08,
+  "synthetic_fixture": true
+}

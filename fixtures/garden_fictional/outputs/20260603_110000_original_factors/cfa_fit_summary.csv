@@ -1,0 +1,3 @@
+model_id,fit_type,estimator,chisq,df,cfi,tli,rmsea,srmr,n_obs,admissible,warning
+FOUR_SCALES,Scaled,MLR,290.20000000,84,0.96110000,0.95140000,0.04560000,0.03470000,1184,FALSE,Heywood case: negative residual variance on CALM_ITEM2 (-0.067)
+FOUR_SCALES,Robust,MLR,302.70000000,84,0.95880000,0.94850000,0.04690000,0.03470000,1184,FALSE,Non-positive definite latent covariance matrix (fictional)

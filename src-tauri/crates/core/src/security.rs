@@ -186,7 +186,7 @@ pub fn is_executable_extension(rel_path: &str) -> bool {
     .any(|ext| lower.ends_with(ext))
 }
 
-/// Check if an artifact filename matches sensitive branch/case/influence/CV/ID-map patterns.
+/// Check if an artifact filename matches sensitive case/influence/CV/ID-map patterns.
 pub fn is_sensitive_filename(rel_path: &str) -> bool {
     let lower = rel_path.to_ascii_lowercase();
     lower.contains("restricted")

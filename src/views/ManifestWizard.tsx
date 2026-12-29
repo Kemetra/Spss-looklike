@@ -150,7 +150,7 @@ export const ManifestWizard: React.FC<{
               </label>
               <select id="wiz-adapter" className="select full" value={adapter} onChange={(e) => setAdapter(e.target.value)}>
                 <option value="custom_r_study">{tx("Any R study", "أي دراسة تستخدم R")}</option>
-                <option value="thesis_v38">{tx("Logistics service quality (V38)", "جودة الخدمات اللوجستية (V38)")}</option>
+                <option value="garden_2026">{tx("Home gardening (example)", "الزراعة المنزلية (مثال)")}</option>
                 <option value="eduwell_2026">EduWell 2026</option>
               </select>
             </div>

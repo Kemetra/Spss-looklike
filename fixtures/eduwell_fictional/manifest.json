@@ -9,7 +9,7 @@
   "freeze_id": "FRZ-EDUWELL-2026-12",
   "frozen_files_sha256": {
     "R/run_eduwell.R": "f44bf1f27407fb4f6d087823aae94d4727e3a1b06d9c95fdc665ca9dbd59e6d2",
-    "docs/EduWell_SAP_v1.md": "55832890180c76603d49bfee449af7b58e64b7a835d5aabf199ddd7d9b41a265"
+    "docs/EduWell_SAP_v1.md": "f38576628e055c0ddf449013888998459e5b775d151fac53e3631bdc5f742507"
   },
   "expected_counts": {
     "total_cohorts": 6,

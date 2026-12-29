@@ -433,7 +433,7 @@ const AnalysisDetail: React.FC<{
                   <input
                     id="resume-input"
                     className="input mono full"
-                    placeholder="outputs/20261206_093000_mi01_partial"
+                    placeholder="outputs/20260605_093000_ages_partial"
                     value={resumeFrom}
                     onChange={(e) => setResumeFrom(e.target.value)}
                   />

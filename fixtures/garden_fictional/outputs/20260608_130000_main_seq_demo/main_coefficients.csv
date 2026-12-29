@@ -1,0 +1,12 @@
+model_id,term_id,term_label,se_type,estimator,estimate,std_error,ci_lower,ci_upper,p_value,p_holm,n_obs,unit,scale,ci_level,warning
+GD_MAIN,HOURS,Weekly gardening hours,conventional_OLS,OLS,0.1763402218,0.0284115307,0.1206546444,0.2320257992,0.00000000,0.00000000,1184,std_beta,standardized,0.95,fictional_demo_only
+GD_MAIN,KNOWHOW,Growing know-how,conventional_OLS,OLS,0.0925117403,0.0291730264,0.0353336588,0.1496898218,0.00151842,0.00455526,1184,std_beta,standardized,0.95,fictional_demo_only
+GD_MAIN,SHARING,Sharing the harvest,conventional_OLS,OLS,0.1312650947,0.0287902115,0.0748373166,0.1876928728,0.00000513,0.00002052,1184,std_beta,standardized,0.95,fictional_demo_only
+GD_MAIN,SPACE,Size of the growing space,conventional_OLS,OLS,-0.0287341160,0.0279446038,-0.0835045334,0.0260363014,0.30383095,0.30383095,1184,std_beta,standardized,0.95,fictional_negative_nonsig
+GD_MAIN,HOURS_X_KNOWHOW,Hours x know-how,conventional_OLS,OLS,0.0614208852,0.0276631490,0.0072021090,0.1156396614,0.02639744,0.05279488,1184,std_beta,standardized,0.95,fictional_demo_only
+GD_MAIN,HOURS,Weekly gardening hours,HC3,OLS,0.1763402218,0.0302740816,0.1170041117,0.2356763319,0.00000001,0.00000003,1184,std_beta,standardized,0.95,fictional_hc3
+GD_MAIN,KNOWHOW,Growing know-how,HC3,OLS,0.0925117403,0.0306518227,0.0324352713,0.1525882093,0.00254325,0.00762974,1184,std_beta,standardized,0.95,fictional_hc3
+GD_MAIN,SHARING,Sharing the harvest,HC3,OLS,0.1312650947,0.0299023641,0.0726575375,0.1898726519,0.00001135,0.00004538,1184,std_beta,standardized,0.95,fictional_hc3
+GD_MAIN,SPACE,Size of the growing space,HC3,OLS,-0.0287341160,0.0291157702,-0.0857999774,0.0283317454,0.32369567,0.32369567,1184,std_beta,standardized,0.95,fictional_hc3
+GD_MAIN,HOURS_X_KNOWHOW,Hours x know-how,HC3,OLS,0.0614208852,0.0318809435,-0.0010646163,0.1239063867,0.05403318,0.10806636,1184,std_beta,standardized,0.95,fictional_hc3
+GD_MAIN,RENTED_HOME,Rented home,conventional_OLS,OLS,NA,NA,NA,NA,NA,NA,1184,std_beta,standardized,0.95,missing_in_fictional_spec

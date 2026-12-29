@@ -41,9 +41,9 @@ cat(sprintf("START entrypoint=%s workers=%d workspace=%s\n", entrypoint, workers
 flush.console()
 
 allowed_entrypoints <- c(
-  "parallel_preflight",
-  "run_parallel_mi01",
-  "run_parallel_stage",
+  "garden_ready",
+  "garden_ages",
+  "garden_stage",
   "ew00_smoke",
   "ew01_descriptives",
   "ew02_regression",
@@ -54,35 +54,35 @@ if (!(entrypoint %in% allowed_entrypoints)) {
 }
 
 # Execute strictly allowlisted entrypoint without eval/parse.
-if (entrypoint == "parallel_preflight") {
-  source("R/run_parallel.R", local = FALSE)
-  res <- parallel_preflight()
-  cat("COMPLETED_STAGE parallel_preflight\n")
-} else if (entrypoint == "run_parallel_mi01") {
+if (entrypoint == "garden_ready") {
+  source("R/run_garden.R", local = FALSE)
+  res <- garden_ready()
+  cat("COMPLETED_STAGE garden_ready\n")
+} else if (entrypoint == "garden_ages") {
   prev <- opts[["previous"]]
   if (is.null(prev) || !nzchar(prev)) {
-    stop("Missing --previous checkpoint directory for run_parallel_mi01", call. = FALSE)
+    stop("Missing --previous checkpoint directory for garden_ages", call. = FALSE)
   }
   prev_norm <- normalizePath(prev, winslash = "/", mustWork = TRUE)
-  source("R/run_parallel.R", local = FALSE)
-  res <- run_parallel_mi01(previous = prev_norm, workers = workers)
-  cat("ADMISSIBLE_REVIEW_REQUIRED run_parallel_mi01\n")
-} else if (entrypoint == "run_parallel_stage") {
+  source("R/run_garden.R", local = FALSE)
+  res <- garden_ages(previous = prev_norm, workers = workers)
+  cat("ADMISSIBLE_REVIEW_REQUIRED garden_ages\n")
+} else if (entrypoint == "garden_stage") {
   stage <- opts[["stage"]]
-  allowed_stages <- c("06", "07", "08", "09")
+  allowed_stages <- c("main", "season", "inventory")
   if (is.null(stage) || !(stage %in% allowed_stages)) {
     stop(paste("Disallowed stage:", stage), call. = FALSE)
   }
-  source("R/run_parallel.R", local = FALSE)
+  source("R/run_garden.R", local = FALSE)
   resume_from <- opts[["resume-from"]]
   if (!is.null(resume_from) && nzchar(resume_from)) {
-    if (stage != "06") {
-      stop("Resume is only supported for stage 06 in this bridge.", call. = FALSE)
+    if (stage != "main") {
+      stop("Resume is only supported for the main stage in this bridge.", call. = FALSE)
     }
     resume_norm <- normalizePath(resume_from, winslash = "/", mustWork = TRUE)
-    res <- run_parallel_stage(stage, workers = workers, resume_from = resume_norm)
+    res <- garden_stage(stage, workers = workers, resume_from = resume_norm)
   } else {
-    res <- run_parallel_stage(stage, workers = workers)
+    res <- garden_stage(stage, workers = workers)
   }
   cat(sprintf("ADMISSIBLE_REVIEW_REQUIRED stage_%s\n", stage))
 } else if (entrypoint == "ew00_smoke") {

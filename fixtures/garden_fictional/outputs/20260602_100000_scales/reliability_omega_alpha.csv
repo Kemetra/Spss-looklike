@@ -1,0 +1,7 @@
+construct,statistic_type,estimate,ci_lower,ci_upper,n_people,scale,warning
+KNOWHOW,McDonald_Omega_t,0.81260000,0.79540000,0.82870000,1184,score_0_10,none
+KNOWHOW,Cronbach_Alpha,0.80430000,0.78640000,0.82120000,1184,score_0_10,none
+SHARING,McDonald_Omega_t,0.76890000,0.74680000,0.78950000,1184,score_0_10,none
+SHARING,Cronbach_Alpha,0.76120000,0.73840000,0.78250000,1184,score_0_10,none
+CALM,McDonald_Omega_t,0.92340000,0.91660000,0.92980000,1184,score_0_10,Two parts of the calm scale overlap in fictional data
+CALM,Cronbach_Alpha,0.91870000,0.91150000,0.92550000,1184,score_0_10,none
