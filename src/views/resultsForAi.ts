@@ -28,10 +28,17 @@ export const resultsForAi = (items: OutputItem[], locale: "ar" | "en"): { item: 
     return [{ item, text: { ...text, title: item.title ?? text.title } }];
   });
 
-/** A chapter and its results with other words for an answer that only one person gave, for sentences that the app writes about them. What the decisions rest on is settled before, in the names that were there. */
+/** A chapter and its results with other words for an answer that only one person gave, without answers in people's own words, single cells and names of files, for sentences that the app writes about them. What the decisions rest on is settled before, in the names that were there. */
 export function studyWithoutRare(chapter: Chapter | null, items: OutputItem[], locale: "ar" | "en"): { chapter: Chapter | null; items: OutputItem[] } {
   const t = aiText[locale];
-  const changed = items.map((item) => (item.kind === "analysis" ? { ...item, result: withoutRareAnswers(item, { one: t.oneAnswer, unknown: t.unknownAnswer }).result } : item));
+  const files = [...new Set(items.flatMap((i) => (i.kind === "analysis" && i.result.fileName ? [`${i.result.fileName}|${i.result.sheet ?? ""}`] : [])))];
+  const changed = items.map((item): OutputItem => {
+    if (item.kind !== "analysis") return item;
+    const { result } = withoutRareAnswers(item, { one: t.oneAnswer, unknown: t.unknownAnswer, own: t.ownAnswer });
+    const file = files.indexOf(`${result.fileName}|${result.sheet ?? ""}`);
+    // What was mended in single cells tells what single people wrote there.
+    return { ...item, result: { ...result, ...(file >= 0 && { fileName: t.dataFile(files.length > 1 ? file + 1 : null), sheet: null }), preparation: { ...result.preparation, mended: [] } } };
+  });
   const links = (all: LinkedResult[]) =>
     all.map((l) => {
       const at = items.findIndex((i) => i.id === l.itemId);

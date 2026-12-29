@@ -86,12 +86,13 @@ function choicesIn(made: AnalysisItem["made"]): Set<string> {
 /** Here the names are the points of a scale, or the options that people compared. */
 const OF_CHOICES = ["item_table", "preferences"];
 
-/** The result for the optional assistant before it is written out: with other words for an answer that one person gave. The columns that `withoutPeople` takes out as a whole stay, so that it finds them. */
+/** The result for the optional assistant before it is written out: with other words for an answer that one person gave. The columns that `withoutPeople` takes out as a whole stay, so that it finds them; with `instead.own` their answers get other words here, for sentences that nobody goes through afterwards. */
 export function withoutRareAnswers({ result, made }: Pick<AnalysisItem, "result" | "made">, instead: Instead) {
   const clear = choicesIn(made);
   const { numbers } = wordsOf({ result, made }, { clear, written: new Set() });
-  const leave = (column: string) => OF_CHOICES.includes(result.analysis) || clear.has(column) || numbers.includes(numberOf(column) ?? "") || clear.has(made?.work.columns[Number(numberOf(column)) - 1] ?? "");
-  const found = withoutOneAnswers(result, leave, instead);
+  const isOwn = (column: string) => numbers.includes(numberOf(column) ?? "");
+  const leave = (column: string) => OF_CHOICES.includes(result.analysis) || clear.has(column) || (!instead.own && isOwn(column)) || clear.has(made?.work.columns[Number(numberOf(column)) - 1] ?? "");
+  const found = withoutOneAnswers(result, leave, instead, isOwn);
   // An answer whose people were left out of everything: the report says how many they were.
   const out = result.preparation.excluded;
   const isRare = (a: ExcludedPeople["answers"][number]) => a.count === 1 && !a.side && !clear.has(a.column);

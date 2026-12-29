@@ -142,6 +142,36 @@ describe("the sentences that the app writes about a study", () => {
     }
   });
 
+  it("name no answer in people's own words, no single cell and no file", () => {
+    const letters = [..."ABCDEFGHIJKLMNOPQRST"].map((x) => `Craft${x}`);
+    const { regression } = results;
+    const factor = regression.tables.flatMap((t) => t.rows).find((r) => r.label.names.includes("Imam"))!;
+    const wide = {
+      ...regression,
+      fileName: "Village study.sav",
+      sheet: "Mosques",
+      tables: regression.tables.map((t) => ({ ...t, rows: t.rows.flatMap((r) => (r.label.key === factor.label.key ? letters.map((x, i) => ({ ...r, label: { key: `V1=${i + 20}`, names: r.label.names.map((n) => (n === "Imam" ? x : n)) } })) : [r])) })),
+      saidByOne: letters.map((x) => ({ key: "V1", names: [x] })),
+      preparation: { ...regression.preparation, mended: [{ type: "same", grouped: true, column: "Job", texts: ["Mufti", "Judge"], to: "Other" }] },
+    } as unknown as DataAnalysisResult;
+    const own = [{ ...items[0], id: "wide", result: wide }] as AnalysisItem[];
+    const alone: Chapter = { ...NEW_CHAPTER, hypotheses: [{ id: "h", text: "The result depends on the work", kind: "research", results: [link("wide")], comment: "" }] };
+    const beside = { standing: () => null, stale: new Set<string>() };
+    for (const locale of LOCALES) {
+      const words = { language: "screen", names: [], terms: [] } as never;
+      const study = studyWithoutRare(alone, own, locale);
+      const read = [JSON.stringify(vivaQuestions(study.items, study.chapter, locale)), paragraphsOf(chapterForAi(alone, own, words, DEFAULT_LOOK, locale, beside)).join("\n")];
+      const whole = [JSON.stringify(vivaQuestions(own, alone, locale)), paragraphsOf(chapterReport(alone, own, words, DEFAULT_LOOK, locale, beside)).join("\n")];
+      expect(whole[0]).toMatch(/Craft/);
+      expect(whole[1]).toMatch(/Craft/);
+      expect(whole.join()).toContain("Village study.sav");
+      for (const text of read) {
+        expect(text).not.toMatch(/Craft|Mufti|Judge|Village|Mosques/);
+        expect(text).toContain(aiText[locale].ownAnswer(1));
+      }
+    }
+  });
+
   it("tell a question about the study of a change without such an answer", () => {
     for (const locale of LOCALES) {
       const { changes } = answerTask("Why?", resultsForAi(items, locale), chapter, items, null, {} as never, locale);

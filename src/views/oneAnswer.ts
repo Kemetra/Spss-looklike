@@ -40,13 +40,15 @@ export interface Instead {
   one: (number: number | null) => string;
   /** What stands for an answer in a result of an older version, which does not say how many gave it. */
   unknown: (number: number | null) => string;
+  /** What stands for every answer of a column that holds people's own words. */
+  own?: (number: number | null) => string;
 }
 
 /**
  * The result with other words for each answer that one person gave. `leave`: columns that stay as they are, by key, or by name where a result has no more. `unknown`: whether an answer was
  * taken out because nobody knows how many people gave it.
  */
-export function withoutOneAnswers(result: DataAnalysisResult, leave: (column: string) => boolean, instead: Instead): { result: DataAnalysisResult; hidden: boolean; unknown: boolean } {
+export function withoutOneAnswers(result: DataAnalysisResult, leave: (column: string) => boolean, instead: Instead, isOwn: (column: string) => boolean = () => false): { result: DataAnalysisResult; hidden: boolean; unknown: boolean } {
   const { one, more } = countedIn(result);
   for (const { key, names } of result.saidByOne ?? []) for (const name of names) one.add(placeOf(key, name));
   const factors = result.factors ?? [];
@@ -62,12 +64,14 @@ export function withoutOneAnswers(result: DataAnalysisResult, leave: (column: st
   if (!result.saidByOne && question?.groups && !leave(question.factor))
     for (const name of [question.from, question.to]) if (!labels.some((l) => l.names.includes(name) && answersOf(l)?.length)) named.push(["", name]);
   const places = [...new Map(named.map(([column, name]) => [placeOf(column, name), name] as const))];
-  const alone = places.filter(([place]) => one.has(place));
-  const unsure = result.saidByOne ? [] : places.filter(([place]) => !one.has(place) && !more.has(place));
-  if (alone.length + unsure.length === 0) return { result, hidden: false, unknown: false };
+  const written = new Set(named.filter(([column]) => isOwn(column)).map(([column, name]) => placeOf(column, name)));
+  const own = places.filter(([place]) => written.has(place));
+  const alone = places.filter(([place]) => one.has(place) && !written.has(place));
+  const unsure = result.saidByOne ? [] : places.filter(([place]) => !one.has(place) && !more.has(place) && !written.has(place));
+  if (own.length + alone.length + unsure.length === 0) return { result, hidden: false, unknown: false };
 
   const said = (all: typeof places, word: Instead["one"]) => all.map(([place, name], i) => [place, name, word(all.length > 1 ? i + 1 : null)] as const);
-  const changed = [...said(alone, instead.one), ...said(unsure, instead.unknown)];
+  const changed = [...said(own, instead.own ?? instead.one), ...said(alone, instead.one), ...said(unsure, instead.unknown)];
   const byPlace = new Map(changed.map(([place, , word]) => [place, word]));
   /** Where a result names an answer and not its column. */
   const byName = new Map(changed.map(([, name, word]) => [name, word]));

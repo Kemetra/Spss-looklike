@@ -37,6 +37,8 @@ const en = {
   /** For the assistant, beside a result that lost something. */
   ownAnswersOut: "The app left out what stands for the answers of single people, such as answers in their own words. Do not guess them.",
   oneAnswer: (n: number | null) => `[an answer of one person${n === null ? "" : `, ${n}`}]`,
+  ownAnswer: (n: number | null) => `[an answer in a person's own words${n === null ? "" : `, ${n}`}]`,
+  dataFile: (n: number | null) => `[data file${n === null ? "" : ` ${n}`}]`,
   unknownAnswer: (n: number | null) => `[an answer${n === null ? "" : ` ${n}`}, not known how many gave it]`,
   unknownAnswers: "An older version of the app calculated this result and did not note how many people gave each answer, so some names are left out. Calculated again, it shows the ones that more than one person gave.",
   onComputer: "the model on this computer",
@@ -113,6 +115,8 @@ const ar: typeof en = {
   willSendResult: (to) => `سيُرسل إلى ${to}: جداول هذه النتيجة وملاحظاتها، وفيها أسماء الأعمدة والمجموعات. صفوف ملفك لا تُرسل.`,
   ownAnswersOut: "أخفى البرنامج هنا ما يدل على إجابات أشخاص بأعينهم، مثل ما كتبوه بكلامهم. لا تخمّنها.",
   oneAnswer: (n) => `[إجابة شخص واحد${n === null ? "" : `، ${n}`}]`,
+  ownAnswer: (n) => `[إجابة بكلام صاحبها${n === null ? "" : `، ${n}`}]`,
+  dataFile: (n) => `[ملف البيانات${n === null ? "" : ` ${n}`}]`,
   unknownAnswer: (n) => `[إجابة${n === null ? "" : ` ${n}`} لا يُعرف عدد من قالها]`,
   unknownAnswers: "حسبت نسخة أقدم من البرنامج هذه النتيجة ولم تسجل عدد من قال كل إجابة، لذلك أُخفيت بعض الأسماء. وعند حسابها من جديد تظهر الإجابات التي قالها أكثر من شخص.",
   onComputer: "النموذج الموجود على هذا الجهاز",

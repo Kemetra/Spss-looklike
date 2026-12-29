@@ -206,6 +206,9 @@ fn an_answer_counts_among_the_people_without_a_gap() {
     ] {
         assert_eq!(found(request.clone()), ["V1 Pilot"], "{request}");
     }
+    // This one sets people without a gap beside everybody.
+    let filled = json!({"analysis": "missing_answers", "outcome": "V2", "variables": ["V1", "V3"]});
+    assert_eq!(found(filled), ["V1 Pilot"]);
     // Here each question is counted alone, and both pilots stand in the table.
     let described = json!({"analysis": "descriptives", "variables": ["V1", "V5"]});
     assert_eq!(found(described), ["V5 Pilot"]);

@@ -2698,7 +2698,8 @@ fn said_by_one(
         .filter(|row| asked.iter().all(|i| value(*i, *row).is_some()))
         .collect();
     // An analysis that takes each column with its own gaps used other rows than these.
-    let is_whole = whole.len() == result.rows_used;
+    // The one for missing answers sets both ways beside each other.
+    let is_whole = whole.len() == result.rows_used || req.analysis == AnalysisKind::MissingAnswers;
     let mut found = vec![];
     for (i, column) in data.summary.columns.iter().enumerate() {
         if !columns.contains(column.key.as_str()) {
