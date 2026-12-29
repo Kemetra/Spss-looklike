@@ -448,9 +448,9 @@ fn an_indirect_relationship_is_tried_by_its_interval() {
     // The same result: zero outside the interval, on the same side.
     let count =
         |i: usize| ["ci_low", "ci_high", "same"].map(|c| cell(&all, "shake", i, c).unwrap());
-    for i in 0..wanted.len() {
+    for (i, name) in wanted.iter().enumerate() {
         let [low, high, same] = count(i);
-        assert_eq!(same == 1.0, low > 0.0, "{} {low} {high}", wanted[i]);
+        assert_eq!(same == 1.0, low > 0.0, "{name} {low} {high}");
     }
     // Nobody lost a sample here. Where one person alone makes up a group, many samples miss that person, and each way says so.
     let lost = |result: &DataAnalysisResult| -> Vec<(String, u32)> {
