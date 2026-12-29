@@ -4,7 +4,7 @@ is filled outside the app and compared, the same scales give its columns their m
 calculates the pack again without the app. The scales are put into the library by this script (`planning.py` writes one on the page).
 
 1. Pairs of mothers and fathers, in English, as an Excel file. Two ways to reach people are rehearsed and one is chosen; the rehearsal knows no
-   pairs, and the choice stays a note of the person. Then the ready plan for pairs, held against one model of both people at once (nlme).
+   pairs, and the choice stays a note of the person. In the middle of collecting the whole and the half pairs are counted. Then the ready plan for pairs, held against one model of both people at once (nlme).
 2. Single people, in Arabic, as CSV. What was asked becomes a template, and the sheet of the next year is calculated with it, without choosing
    anything again. Both years are held against numpy. A sheet without a question of the plan is named before anything is calculated.
 
@@ -18,6 +18,7 @@ import json
 import os
 import random
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -32,6 +33,7 @@ import older_files
 import shell
 import study_template
 from data_analysis import ROOT, wait
+from pack_rehearsal import clean_r, table
 from whole_program import MARKS, Study, cells
 
 older_files.BRIDGE, older_files.UI = 15881, 15882
@@ -174,6 +176,28 @@ def pairs(browser, work):
                 sheet.cell(row, c).value = value
             reference.append([pair, ("mother", "father")[side], *(6 - v if i % 3 == 2 else v for i, v in enumerate(given))])
     book.save(filled)
+    # In the middle of collecting: 60 whole pairs and one mother whose husband has not answered. The page counts them, beside the 70 who were asked.
+    # What it adds up stays in a file of its own, and the file of responses is not changed.
+    part, rows_ = openpyxl.Workbook(), list(sheet.iter_rows(values_only=True))
+    for row in rows_[:122]:
+        part.active.append(row)
+    half = work / "so far.xlsx"
+    part.save(half)
+    before = half.read_bytes()
+    app.plan_tab("Follow the responses")
+    app.pick(open=half, save=work / "total.xlsx")
+    app.button("Start with the first file of responses").click()
+    app.button("Choose where to save, and add").click()
+    who = page.get_by_role("region", name="Who has answered so far?")
+    who.get_by_label("The column with the code of the pair").select_option("Pair code")
+    who.get_by_label("The column that says who of the two answered").select_option("Role")
+    who.get_by_role("button", name=re.compile("^Take ")).click()
+    who.get_by_label("Got the questionnaire: All", exact=True).fill("70")
+    expect(who).to_contain_text("Of the 70 pairs that got the questionnaire, somebody answered in 61 (87.1%) and both answered in 60.")
+    expect(who.locator("tr", has_text=re.compile("Only one answered: .*mother")).locator("td")).to_have_text("1")
+    assert half.read_bytes() == before
+    app.shot("2a-so-far")
+    app.plan_tab(EN["sheet"])
     # A father who was written down as a mother is named, and the file with him is not taken for a whole one.
     sheet.cell(5, 3).value = "mother"
     wrong = work / "wrong.xlsx"
@@ -238,6 +262,16 @@ def pairs(browser, work):
     for text in (said, thesis):
         assert "Climate" in text and "We quarrel at table" in text
         assert REASON not in text and "nvented" not in text and "Design A" not in text
+    # Somebody changes one script in a copy: it is named and does not run, and every other result still comes out the same.
+    copy = Path(shutil.copytree(folder, work / "changed"))
+    code = sorted(copy.glob("results/*/code.R"))
+    code[0].write_text(code[0].read_text(encoding="utf-8") + "\n# more\n", encoding="utf-8")
+    status, told = clean_r(copy)
+    assert status == 1 and f"Changed file: results/{code[0].parent.name}/code.R" in told, (status, told)
+    counts = {r["result"]: (int(r["numbers"]), int(r["again"]), int(r["same"])) for r in table(copy / "again/summary.csv")}
+    assert set(counts) == {c.parent.name for c in code}, counts
+    for name, (numbers, calculated, same) in counts.items():
+        assert numbers > 0 and (calculated, same) == ((0, 0) if name == code[0].parent.name else (numbers, numbers)), (name, counts)
     app.close()
     print(f"pairs: {len(first)} results from the sheet of the study, and a clean R gave {again} numbers of the pack that the app shows too", flush=True)
 

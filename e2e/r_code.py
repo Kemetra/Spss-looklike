@@ -98,6 +98,13 @@ def main():
                 page.locator("input[name=da-paired]").first.check()
                 button("شغّل التحليل").click()
                 settled()
+                # The code opens in the page of the result too, and is no wider than it.
+                page.get_by_role("tab", name="الفحوص والأدلة", exact=True).click()
+                page.locator("[data-check=code] > button").click()
+                panel.get_by_text("هي نفسها التي في البرنامج").wait_for(timeout=60000)
+                shot("0-in-the-evidence")
+                wide = page.evaluate("""[...document.querySelectorAll('.work-area, .main-content, .pane-main, .evidence, .tool-row, .check-body, .rc-panel')].map((e) => [e.className, e.clientWidth, e.scrollWidth])""")
+                assert len(wide) >= 6 and all(inside <= seen for _, seen, inside in wide), wide
                 button("اعرضها في المخرجات").click()
                 code()
                 panel.get_by_text("هي نفسها التي في البرنامج").wait_for(timeout=60000)

@@ -287,6 +287,18 @@ def main():
             page.get_by_text("Invented answers: the designs").wait_for()
             assert not overflow()
             shot("12b-english-designs")
+            # With one design left there is nothing to choose, and what was written is not lost without a word.
+            page.get_by_label("Why, and who agreed").fill("The schools agreed")
+            alone = page.get_by_text("It shows again when the rehearsal compares two designs or more.")
+            taken = page.get_by_role("button", name=re.compile("^Delete Design [A-Z]$"))
+            for left in (2, 1, 0):
+                taken.last.click()
+                expect(taken).to_have_count(left)
+                expect(alone).to_have_count(0 if left > 1 else 1)
+            button("Compare ways to collect").click()
+            expect(alone).to_have_count(0)
+            page.get_by_role("button", name=re.compile("rehears", re.I)).last.click()
+            expect(page.get_by_label("Why, and who agreed")).to_have_value("The schools agreed", timeout=90000)
             tab("How many people?").click()
             page.get_by_role("radio", name=re.compile("^Several factors|regression", re.I)).first.check()
             page.get_by_role("button", name="Calculate", exact=True).click()

@@ -73,7 +73,7 @@ def about(page, tool):
         tab.click()
         return
     page.locator(".an-answer").get_by_role("tab", name=re.compile("^(الفحوص والأدلة|Checks and evidence)$")).click()
-    row = page.locator(".check-row > button", has_text=tool)
+    row = page.locator(".tool-row > button", has_text=tool)
     if row.get_attribute("aria-expanded") == "false":
         row.click()
 

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import core from "../../src-tauri/crates/core/src/data_analysis.rs?raw";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { limitsOf } from "./chapterCautions";
-import { MODEL_DOUBTS, doubtAbout } from "./modelChecks";
+import { MODEL_DOUBTS, MOST_SEM_ITEMS, doubtAbout } from "./modelChecks";
 import { publication, newChoice } from "./publication";
 import sample from "./testData/sampleResults.json";
 import { TO_THE_PERSON, inThesisVoice } from "./thesisVoice";
@@ -135,6 +136,11 @@ describe("a doubt about a model", () => {
     expect(said({ constructs: [{ ...first, formative: true }, ...others] })).not.toContain("AMOS");
     expect(said({ moderations: [[0, 1, 2]] })).not.toContain("AMOS");
     expect(said({ constructs: [first, ...others, { ...first, name: "Both", items: [], parts: [0, 1] }], paths: [[3, 2]] })).toContain("AMOS");
+    // PLS-SEM takes 100 items, and the covariance model fewer.
+    const withItems = (n: number) => ({ constructs: [{ ...first, items: Array.from({ length: n - others.flatMap((c) => c.items).length }, (_, i) => `W${i}`) }, ...others] });
+    expect(said(withItems(MOST_SEM_ITEMS))).toContain("AMOS");
+    expect(said(withItems(MOST_SEM_ITEMS + 1))).not.toContain("AMOS");
+    expect(core).toContain(`const MAX_SEM_ITEMS: usize = ${MOST_SEM_ITEMS};`);
   });
 
   it("says how far off the size of an arrow is, and that it can be off in both directions", () => {

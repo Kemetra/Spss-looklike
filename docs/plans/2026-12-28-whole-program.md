@@ -57,10 +57,11 @@ design, because the choice of the rehearsal is a note that changes nothing later
 |---|---|---|
 | Before collecting | The three scales are rehearsed with invented answers, one by one and in places; the choice and its reason are kept. The rehearsal knows no pairs | The scales of the library and one more question |
 | The sheet | 70 pairs with codes and roles. A father written down as a mother is named with the code of the pair | 90 people with codes, answers in words |
+| In the middle of collecting | 121 rows are there: the page counts 60 whole pairs and one mother alone, 61 of the 70 pairs that were asked | Not tried here |
 | The meaning of the columns | The library finds each of three scales with all its items and turns the one that is worded in reverse | The same with two scales |
 | The plan | The ready plan for pairs; nothing runs before it is approved | Two questions, kept as a template. The second year goes through it, and only the data are chosen. A sheet that lost a question is named; both analyses need it, so nothing can start |
 | Held against | One model of both people (`nlme::gls`), made from the answers themselves: within 0.00001 | numpy, from the answers themselves, in both years: r and the two means within 0.000000001 |
-| The reviewer | 958 numbers that a clean R gives again stand in the tables of the pack. Nothing of the rehearsal is in the pack or in the thesis | 41 numbers |
+| The reviewer | 958 numbers that a clean R gives again stand in the tables of the pack. Nothing of the rehearsal is in the pack or in the thesis. A script that was changed in a copy is named and does not run; the other results come out as before | 41 numbers |
 
 On this run 958 of the 958 numbers of the clean R and 41 of 46 stood in the tables. The other five are inside words, such as the ends of a range; the script allows this for up to 15% of a result. A template does not hold analyses of pairs; a second study of pairs takes the ready plan again. All answers are made up, so this shows that the road
 holds, not that a real study was done again.

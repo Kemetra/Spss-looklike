@@ -353,6 +353,7 @@ export const RehearsalPanel: React.FC<{ planning: Planning }> = ({ planning }) =
         </section>
       )}
       {rehearsed && !stale && canDecide && <DecisionPanel study={study} tested={rehearsed.tested} result={rehearsed.result} onChange={setStudy} />}
+      {!canDecide && study.decision?.why.trim() && <p className="sheet-meta">{decisionPaperText[locale].keptAlone}</p>}
       {!(rehearsed && !stale) && canDecide && hasDecision(study) && <p className="sheet-meta">{decisionPaperText[locale][isDecisionOld(study) || isReasonOld(study) ? "keptOld" : "kept"]}</p>}
     </div>
   );

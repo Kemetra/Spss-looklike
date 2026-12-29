@@ -133,7 +133,7 @@ def main():
             shot("steps")
             page.locator('.next-steps [data-step="shake"] button').click()
             expect(page.locator('.an-answer [role=tab][aria-selected=true]')).to_have_text("الفحوص والأدلة")
-            expect(page.locator(".check-row > button[aria-expanded=true]")).to_contain_text("رج النتيجة")
+            expect(page.locator(".tool-row > button[aria-expanded=true]")).to_contain_text("رج النتيجة")
             # The list of columns gives its names to the other places of the form too.
             shell.pick(page, "regression")
             drag("العمر", "outcome")
