@@ -2717,14 +2717,6 @@ fn said_by_one(
         sets.push(whole);
     }
     let factors = factors_of_model(data, req);
-    let is_pairs = req.analysis == AnalysisKind::Correlation;
-    if is_pairs {
-        sets.push(
-            (sets[0].iter().copied())
-                .filter(|row| factors.iter().all(|i| value(*i, *row).is_some()))
-                .collect(),
-        );
-    }
     if req.analysis == AnalysisKind::Growth {
         // Whoever was measured once takes part.
         let times: Vec<usize> = (req.variables.iter())
@@ -2764,21 +2756,12 @@ fn said_by_one(
     // Says that these were counted: a result of an older version does not know.
     found.push(entry("|".into()));
     let mut keys: BTreeSet<String> = BTreeSet::new();
-    // Each relationship is about the people who have both numbers, so that somebody can stand alone in one of them only.
-    if is_pairs && !req.complete_rows {
-        for &i in &factors {
-            for &other in factors.iter().filter(|other| **other != i) {
-                let mut people: BTreeMap<u64, usize> = BTreeMap::new();
-                for &row in sets.last().into_iter().flatten() {
-                    if let (Some(v), Some(_)) = (value(i, row), value(other, row)) {
-                        *people.entry((v + 0.0).to_bits()).or_default() += 1;
-                    }
-                }
-                if people.len() == 2 && people.values().any(|n| *n == 1) {
-                    keys.insert(format!("{}|", data.summary.columns[i].key));
-                }
-            }
-        }
+    if matches!(
+        req.analysis,
+        AnalysisKind::Correlation | AnalysisKind::Partial
+    ) {
+        found.extend(alone_in_pairs(data, req, &factors).into_iter().map(entry));
+        return found;
     }
     for rows in &sets {
         let mut columns: Vec<(usize, Vec<Option<u32>>)> = vec![];
@@ -2796,19 +2779,12 @@ fn said_by_one(
                 .collect();
             let column = &data.summary.columns[i];
             let is_text = column.kind == ColumnKind::Text || req.categories.contains(&column.key);
-            let people = |code| answers.iter().filter(|a| **a == code).count();
-            // What is held constant has no row that names its answers.
-            if is_text
-                && req.analysis == AnalysisKind::Partial
-                && (0..codes.len()).any(|code| people(u32::try_from(code).ok()) == 1)
-            {
-                keys.insert(format!("{}|", column.key));
-            }
             // An amount with two values says the same as two groups.
             if codes.len() < 2 || (!is_text && codes.len() > 2) {
                 continue;
             }
-            if !is_text && (people(Some(0)) == 1 || people(Some(1)) == 1) {
+            let people = |code| answers.iter().filter(|a| **a == Some(code)).count();
+            if !is_text && (people(0) == 1 || people(1) == 1) {
                 keys.insert(format!("{}|", column.key));
             }
             columns.push((i, answers));
@@ -2826,6 +2802,104 @@ fn said_by_one(
     }
     found.extend(keys.into_iter().map(entry));
     found
+}
+
+/// The columns of a correlation or a partial correlation that one person stands alone in, or ties together. A
+/// coefficient, the averages and the spreads give the sum of the products over the people who have both numbers. So
+/// one such sum says what a person who holds a column alone scored, and the sums of several columns with the same
+/// score, over the same people, say it of whoever ties these columns together.
+fn alone_in_pairs(
+    data: &Dataset,
+    req: &DataAnalysisRequest,
+    columns: &[usize],
+) -> BTreeSet<String> {
+    let key = |i: usize| data.summary.columns[i].key.as_str();
+    let is_text = |i: usize| {
+        let column = &data.summary.columns[i];
+        column.kind == ColumnKind::Text || req.categories.contains(&column.key)
+    };
+    let value = |i: usize, row: usize| {
+        let v = data.columns[i].values.get(row).copied().flatten()?;
+        (!is_left_out(data, req, i, v)).then_some((v + 0.0).to_bits())
+    };
+    let rows = (columns.iter().map(|i| data.columns[*i].values.len()))
+        .max()
+        .unwrap_or(0);
+    let whole: Vec<usize> = (0..rows)
+        .filter(|row| columns.iter().all(|i| value(*i, *row).is_some()))
+        .collect();
+    let is_whole = req.complete_rows || req.analysis == AnalysisKind::Partial;
+    // The people of each pair, and the columns that go with each column over the same people.
+    let mut people: BTreeMap<Vec<usize>, BTreeSet<(usize, usize)>> = BTreeMap::new();
+    for (n, &a) in columns.iter().enumerate() {
+        for &b in &columns[n + 1..] {
+            let both = if is_whole {
+                whole.clone()
+            } else {
+                (0..rows)
+                    .filter(|row| value(a, *row).is_some() && value(b, *row).is_some())
+                    .collect()
+            };
+            people.entry(both).or_default().extend([(a, b), (b, a)]);
+        }
+    }
+    let mut keys = BTreeSet::new();
+    for (rows, pairs) in &people {
+        // The columns with groups, or with two values, which say the same.
+        let mut grouped: Vec<(usize, Vec<u32>)> = vec![];
+        for i in pairs.iter().map(|(a, _)| *a).collect::<BTreeSet<usize>>() {
+            let mut codes: BTreeMap<u64, u32> = BTreeMap::new();
+            let mut answers = vec![];
+            for v in rows.iter().filter_map(|row| value(i, *row)) {
+                let next = codes.len() as u32;
+                answers.push(*codes.entry(v).or_insert(next));
+                if codes.len() > 2 && !is_text(i) {
+                    break;
+                }
+            }
+            if codes.len() < 2 || (codes.len() > 2 && !is_text(i)) {
+                continue;
+            }
+            let held = |code| answers.iter().filter(|a| **a == code).count() == 1;
+            if (0..codes.len() as u32).any(held) {
+                keys.insert(format!("{}|", key(i)));
+            }
+            grouped.push((i, answers));
+        }
+        // Each other column is a score that such columns can go with. Many of them go with the same columns, and one
+        // that has groups itself is looked at with the others, so that these are looked at once.
+        let mut looked: BTreeSet<Vec<usize>> = BTreeSet::new();
+        let mut look: Vec<Vec<usize>> = (columns.iter())
+            .map(|score| {
+                (0..grouped.len())
+                    .filter(|n| grouped[*n].0 == *score || pairs.contains(&(grouped[*n].0, *score)))
+                    .collect()
+            })
+            .collect();
+        while let Some(beside) = look.pop() {
+            if beside.len() < 2 || !looked.insert(beside.clone()) {
+                continue;
+            }
+            let answers =
+                (0..rows.len()).map(|row| beside.iter().map(|n| grouped[*n].1[row]).collect());
+            for set in tied_by_one(answers, beside.len(), false) {
+                let set: Vec<usize> = set.iter().map(|n| grouped[beside[*n]].0).collect();
+                let has_score =
+                    (columns.iter()).any(|score| set.iter().all(|i| pairs.contains(&(*i, *score))));
+                if has_score {
+                    let names: Vec<&str> = set.iter().map(|i| key(*i)).collect();
+                    keys.insert(names.join("|"));
+                } else if set.len() > 2 {
+                    // One of these is the score of the others.
+                    look.extend(
+                        (beside.iter())
+                            .map(|out| beside.iter().copied().filter(|n| n != out).collect()),
+                    );
+                }
+            }
+        }
+    }
+    keys
 }
 
 /// The columns that a model adds up, or whose relationships together say the same as a model. The two of a moderation come first.
