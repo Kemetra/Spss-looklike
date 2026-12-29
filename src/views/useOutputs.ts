@@ -15,7 +15,7 @@ import { NO_PAPERS, type Papers } from "./papers";
 import type { Desk } from "./comments";
 import { NO_BOARD, type PriorBoard } from "./priorStudies";
 import { NO_WORDS, type ThesisWords } from "./thesisWords";
-import { NOTHING_UNREAD, damagedIn, isFromNewerVersion, joinUnread, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, withoutRun, type DraftWriter, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
+import { NOTHING_UNREAD, damagedIn, isFromNewerVersion, joinUnread, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, withoutRun, type DraftWriter, type EarlierResult, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
 import { joinScreens, type SavedScreen, type UsedScreen } from "./ownMethod";
 import { lock, testsNear, testsSeen, type LockedPlan, type PlanRecord } from "./planRecord";
 import { asApproved, asFinished, asStopped, progressOf, restFor, withDataAt, withNames, withPlaces, withPlanned, withResult } from "./planRest";
@@ -44,6 +44,9 @@ export type PlanToLock = Pick<LockedPlan, "from" | "by" | "template" | "request"
   /** The unfinished plan that goes on in this one. */
   instead?: string;
 };
+
+/** Where the numbers that an entry had at a moment stand among its earlier ones; -1 when it has none from then. */
+export const placeAt = ({ earlier }: { earlier?: EarlierResult[] }, at: string) => earlier?.findIndex((e) => e.replacedAt >= at) ?? -1;
 
 /** A draft goes together with its writer. */
 const NO_DRAFT = { aiDraft: null, draftBy: undefined };
@@ -166,7 +169,7 @@ export function useOutputs() {
     const left: string[] = [];
     const next = now.current.items.map((i) => {
       if (i.kind !== "analysis" || !ids.includes(i.id)) return i;
-      const place = i.earlier?.findIndex((e) => e.replacedAt >= at) ?? -1;
+      const place = placeAt(i, at);
       if (place < 0) {
         left.push(i.id);
         return i;

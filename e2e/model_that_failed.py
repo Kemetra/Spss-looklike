@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""A model of axes whose solution is impossible, beside a sound one and a method that the app lacks, in both languages.
+
+Needs R, Playwright for Python, and a debug build of preview_bridge. All answers are made up.
+"""
+import os
+import random
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+import shell
+from data_analysis import ROOT, wait
+
+SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
+BRIDGE, UI = 15951, 15952
+MARKS = re.compile("[\u200e\u200f\u2066-\u2069\u061c]")
+ADVICE = {
+    "ar": ("لا تعتمد على هذه النتيجة بعد", "لا تعتمد على هذه النتيجة كدليل", "أضف فقرات إلى المحور", "القرار لك، واذكر في الرسالة ما تغيّر ولماذا"),
+    "en": ("Do not rely on this solution yet", "Do not rely on this as a finding", "give an axis more items", "The choice is yours, and the thesis should say what was changed and why"),
+}
+
+
+def answers(place):
+    """Six columns make two sound axes. In the other three, the first goes with both others, which hardly go with each other: no axis can do that."""
+    chance = random.Random(7)
+    lines = ["s1,s2,s3,t1,t2,t3,u1,u2,u3"]
+    for _ in range(240):
+        g = lambda: chance.gauss(0, 1)
+        first, shared = g(), g()
+        second = 0.5 * first + 0.85 * g()
+        sound = [0.8 * first + 0.6 * g() for _ in range(3)] + [0.8 * second + 0.6 * g() for _ in range(3)]
+        apart = 0.6 * g()
+        odd = [shared + 0.1 * g(), 0.75 * shared + apart + 0.2 * g(), 0.75 * shared - apart + 0.2 * g()]
+        lines.append(",".join(f"{3 + x:.2f}" for x in sound + odd))
+    place.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def main():
+    work = Path(tempfile.mkdtemp())
+    answers(work / "answers.csv")
+    env = {**os.environ, "THESIS_STUDIO_BRIDGE_PORT": str(BRIDGE), "THESIS_STUDIO_DB_PATH": str(work / "db.sqlite")}
+    started = [
+        subprocess.Popen([ROOT / "src-tauri/target/debug/preview_bridge"], env=env, stderr=subprocess.DEVNULL),
+        subprocess.Popen([ROOT / "node_modules/.bin/vite", "--port", str(UI), "--strictPort", "--host", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL),
+    ]
+    try:
+        wait(f"http://127.0.0.1:{BRIDGE}/health")
+        wait(f"http://127.0.0.1:{UI}/")
+        with sync_playwright() as p:
+            browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
+            page = browser.new_page(viewport={"width": 1280, "height": 860}, device_scale_factor=2)
+            page.set_default_timeout(20000)
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
+            result = page.locator(".an-answer section[aria-busy]")
+
+            def said():
+                expect(result).to_have_attribute("aria-busy", "false", timeout=60000)
+                return MARKS.sub("", result.inner_text())
+
+            def model(axes):
+                """Two axes with three columns each, and an arrow from the first to the second."""
+                shell.pick(page, "sem")
+                for n, (name, columns) in enumerate(axes.items(), 1):
+                    if page.locator(".da-construct").count() < n:
+                        page.get_by_role("button", name="أضف محورًا", exact=True).click()
+                    page.get_by_role("textbox", name=f"اسم المحور {n}").fill(name)
+                    page.get_by_role("textbox", name=f"اسم المحور {n}").press("Enter")
+                    axis = page.locator(".da-construct").nth(n - 1)
+                    if not axis.locator("details").evaluate("d => d.open"):
+                        axis.locator("summary").click()
+                    # A column of one axis is not offered to the other.
+                    for column in ("s1", "s2", "s3", "t1", "t2", "t3", "u1", "u2", "u3"):
+                        box = axis.get_by_role("checkbox", name=column, exact=True)
+                        if column in columns or box.count():
+                            box.set_checked(column in columns)
+                first, second = axes
+                page.get_by_role("group", name=f"يؤدي إلى «{second}»").get_by_role("checkbox", name=first).check()
+                page.get_by_role("button", name="شغّل التحليل", exact=True).click()
+
+            page.locator(".nav-item", has_text="التحليل").click()
+            page.get_by_label("مكان الملف").fill(str(work / "answers.csv"))
+            page.get_by_role("button", name="افتح", exact=True).click()
+            page.get_by_role("button", name="استخدم هذا الملف", exact=True).click()
+
+            # 1. The sound model says nothing of a solution that cannot be.
+            model({"Sound": ["s1", "s2", "s3"], "Other": ["t1", "t2", "t3"]})
+            sound = said()
+            assert "النموذج" in sound and not any(words in sound for words in ADVICE["ar"][:2]), sound
+
+            # 2. The impossible one says so with its own evidence, what can be done, and who decides; then the same in English.
+            model({"Odd": ["u1", "u2", "u3"], "Other": ["t1", "t2", "t3"]})
+            for locale in ("ar", "en"):
+                expect(result).to_contain_text(ADVICE[locale][1], timeout=60000)
+                words = said()
+                assert all(w in words for w in ADVICE[locale]) and "u1" in words, words
+                assert words.index(ADVICE[locale][0]) < words.index(ADVICE[locale][1]), "the reason comes first"
+                page.screenshot(path=SHOTS / f"failed-{locale}.png")
+                assert not page.evaluate("document.querySelector('.work-area').scrollWidth > document.querySelector('.work-area').clientWidth")
+
+                # 3. A method that the app lacks is named with its reason, and nothing is calculated in its place.
+                shell.analyses(page)
+                page.locator(".cat input").first.fill("quantile regression" if locale == "en" else "الانحدار المئيني")
+                lacks = page.get_by_role("note")
+                expect(lacks.get_by_role("listitem")).to_have_count(1)
+                expect(lacks.get_by_role("button")).to_have_count(0)
+                page.screenshot(path=SHOTS / f"not-here-{locale}.png")
+                page.locator(".cat input").first.fill("")
+                if locale == "ar":
+                    page.locator("[data-language-switch]").click()
+                    shell.go(page, shell.OUTPUT)
+                    page.locator(".sidepanel .outline-item:not(.out-table)").last.click()
+                    result = page.locator(".work-area")
+                    said = lambda: MARKS.sub("", result.inner_text())
+
+            assert not errors, errors
+            browser.close()
+        print("A model that failed: all checks passed. Screenshots:", SHOTS)
+    finally:
+        for s in started:
+            s.terminate()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

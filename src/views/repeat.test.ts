@@ -333,6 +333,15 @@ describe("with the decisions of today", () => {
     expect((await follow(between, { ...NO_PREPARATION, axes: [before] }, false)).request.structure).toMatchObject({ constructs: [{ items: ["V2", "V3"] }] });
   });
 
+  it("refuses a change that was decided on the open file when the file on the disk is a newer one", async () => {
+    const s = step({}, NO_PREPARATION, withScore("old"));
+    for (const columns of [["age", "score", "extra", "unused"], ["extra", "unused", "age", "score"]]) {
+      now = file(columns, "new");
+      await expect(repeatStep(s, await reopen(source, {}), {}, { next: { ...NO_PREPARATION, axes: [axis] } })).rejects.toThrow("|file_is_newer|");
+    }
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it("counts a number such as 99 as the person does today", async () => {
     now = { ...now, columns: now.columns.map((c) => (c.key === "V1" ? { ...c, suspectCodes: [99] } : c)) };
     await repeated(today({ ...NO_PREPARATION, axes: [axis] }, "new", { noAnswer: { "V1:99": true } }), true);
