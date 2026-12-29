@@ -15,7 +15,7 @@ const en = {
   reasonHelp: "Write it now, before you see the rest. It is kept with the result and cannot be changed afterwards.",
   example: "Example: Welch's test, because the spread may differ between the groups, and everyone who answered.",
   exampleTwice: "Example: the paired t-test, because the question is about the average change, with everyone who answered both times.",
-  exampleRoute: "Example: the percentile interval, because it needs no even spread and is the usual one in earlier studies, with everyone who answered.",
+  exampleRoute: "Example: the percentile interval, because it does not assume a symmetric distribution and is the usual one in earlier studies, with everyone who answered.",
   allRoutes: "All the routes together",
   missing: "Write your reason first.",
   run: "Lock my reason and try the ways",

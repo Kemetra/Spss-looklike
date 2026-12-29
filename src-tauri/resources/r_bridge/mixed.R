@@ -209,11 +209,16 @@ errors_by_place <- function(fit) {
     target <- between * tcrossprod(colSums(U)) + diag(fit$sigma2, ncol(U))
     e <- eigen(target, symmetric = TRUE)
     root <- e$vectors %*% (sqrt(e$values) * t(e$vectors))
-    # What the coefficients take away from the spread of what is left. A direction that they take whole stays out.
-    rest <- eigen(root %*% (target - ux %*% M %*% t(ux)) %*% root, symmetric = TRUE)
-    keep <- rest$values > 1e-10 * max(e$values)^2
-    v <- rest$vectors[, keep, drop = FALSE]
-    correct <- root %*% v %*% (t(v) / sqrt(rest$values[keep])) %*% root
+    # The share of the spread that the coefficients leave in each direction, from 0 to 1. A direction that they take whole stays
+    # out. As a share this does not depend on how much larger the differences between places are than those inside them.
+    z <- e$vectors %*% (crossprod(e$vectors, ux) / sqrt(e$values))
+    rest <- eigen(diag(ncol(U)) - z %*% M %*% t(z), symmetric = TRUE)
+    keep <- rest$values > 1e-9
+    correct <- 0 * target
+    if (any(keep)) {
+      v <- svd(target %*% sweep(rest$vectors[, keep, drop = FALSE], 2L, sqrt(rest$values[keep]), "*"), nv = 0L)
+      correct <- root %*% v$u %*% (t(v$u) / v$d) %*% root
+    }
     E <- correct %*% solve(target, ux, tol = 1e-30) %*% M
     list(adds = as.vector(crossprod(E, crossprod(U, left[who]))), own = crossprod(E, target %*% E), pull = crossprod(ux, E))
   })

@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ShakeRecord } from "../types/dataAnalysis";
+import { UNSURE, unsureFrom } from "./lostSamples";
 import type { ShownTable } from "./spssOrder";
 
 /** "Shake the result": the main analysis beside every other defensible choice, always in the same order. */
@@ -89,18 +90,39 @@ function wordsOf(result: DataAnalysisResult, locale: Locale) {
 
 const word = (text: string): ResultLabel[] => [{ key: text, names: [text] }];
 
+interface Lost {
+  /** The first of the ways that stand on these samples. */
+  row: number;
+  lost: number;
+  asked: number;
+  unsure: boolean;
+}
+/** Bootstrap samples without an answer, for each group of people and set of factors. The rule is that of every other page (`lostSamples.ts`). */
+const lostIn = (result: DataAnalysisResult): Lost[] => {
+  const asked = Number(result.notes.find((n) => n.code === "boot_samples")?.detail.key ?? 0);
+  return result.notes.flatMap((n) => {
+    const [, row] = /^lost_in_(\d+)$/.exec(n.code) ?? [];
+    const lost = Number(n.detail.key);
+    return row ? [{ row: Number(row) - 1, lost, asked, unsure: lost / asked > unsureFrom(result) }] : [];
+  });
+};
+/** What a way stands on, apart from the kind of its interval. */
+const peopleAndFactors = (key: string) => key.split("|").slice(1).join("|");
+
 /** The tables with the choices in words. How many people each rule leaves out goes to the notes below. */
 export function shapeShake(result: DataAnalysisResult, t: ShownTable, locale: Locale): ShownTable {
   if (!result.shake || !(t.id in SHAKE_TABLES)) return t;
   const { at, name, number } = wordsOf(result, locale);
   const same = t.columns.findIndex((c) => c.format === "same");
-  const verdict = (v: unknown) => word(SHAKE_WORDS[v === 1 ? "same_result" : v === 0 ? "other_result" : "not_calculated"][at]);
+  const doubtful = new Set(t.id === "shake" ? lostIn(result).flatMap((l) => (l.unsure && t.rows[l.row] ? [peopleAndFactors(t.rows[l.row].label.key)] : [])) : []);
+  const isDoubtful = (key: string) => !key.startsWith("monte_carlo") && doubtful.has(peopleAndFactors(key));
+  const verdict = (v: unknown, key: string) => word((isDoubtful(key) && (v === 1 || v === 0) ? UNSURE[at] : "") + SHAKE_WORDS[v === 1 ? "same_result" : v === 0 ? "other_result" : "not_calculated"][at]);
   return {
     ...t,
     columns: t.columns.map((c) => (c.format === "estimate" ? { ...c, label: { ...c.label, names: [t.id === "shake_effects" ? ["Coefficient B", "معامل الانحدار B"][at] : number] } } : c)),
     rows: t.rows.map((r, i) => ({
       label: { ...r.label, names: [t.id === "shake" && i === 0 ? `${name(r.label)} (${["main analysis", "التحليل الأساسي"][at]})` : name(r.label)] },
-      cells: r.cells.map((v, c) => (c !== same ? v : i === 0 ? word(["Main", "الأساسي"][at]) : verdict(v))),
+      cells: r.cells.map((v, c) => (c !== same ? v : i === 0 ? word((isDoubtful(r.label.key) ? UNSURE[at] : "") + ["Main", "الأساسي"][at]) : verdict(v, r.label.key))),
     })),
   };
 }
@@ -199,6 +221,15 @@ export function describeShake(result: DataAnalysisResult, { locale, num, pText }
       );
     }
   }
+  const lostSamples = lostIn(result).flatMap((l) => (ways.rows[l.row] ? [{ ...l, label: { ...ways.rows[l.row].label, key: `|${peopleAndFactors(ways.rows[l.row].label.key)}` } }] : []));
+  const counted = (some: typeof lostSamples) => some.map((l) => `${name(l.label)} (${l.lost})`).join(locale === "ar" ? "؛ " : "; ");
+  const unsure = lostSamples.filter((l) => l.unsure);
+  if (unsure.length > 0) {
+    say(
+      `Many of the ${unsure[0].asked} repeated samples could not be calculated here: ${counted(unsure)}. The samples that are lost are often the unusual ones, and nobody can know where they would have moved the ends. So the percentile and the bias-corrected intervals of these ways are approximate, and the table marks them “unsure”. The Monte Carlo interval does not use these samples.`,
+      `تعذر حساب عدد كبير من العينات المعادة (عددها ${unsure[0].asked}) هنا: ${counted(unsure)}. والعينات التي تعذر حسابها تكون في الغالب غير معتادة، ولا يمكن معرفة إلى أين كانت ستحرك طرفي الفترة. لذلك فإن فترة المئينات والفترة المصححة من التحيز في هذه الطرق تقريبيتان، ومكتوب معهما في الجدول «غير مؤكدة». أما فترة مونت كارلو فلا تستخدم هذه العينات.`,
+    );
+  }
   const estimates = all.flatMap((w) => (w.estimate === null ? [] : [w.estimate]));
   // Effect sizes of the three tests for many groups are not one measure.
   if (main.low !== null) {
@@ -241,9 +272,12 @@ export function describeShake(result: DataAnalysisResult, { locale, num, pText }
   if (shake.base === "mediation") {
     const [samples, seed, draws] = ["boot_samples", "boot_seed", "coefficient_draws"].map((code) => result.notes.find((n) => n.code === code)?.detail.key ?? "");
     foot(
-      `Percentile and bias-corrected intervals stand on the same ${samples} samples of the people (start number ${seed}). Monte Carlo draws the coefficients ${draws} times from their estimates and errors instead. With the same people and factors, the three are about one number, and only the interval differs. The bias-corrected one gives more false alarms than the percentile one.`,
-      `فترة المئينات والفترة المصححة من التحيز مبنيتان على العينات نفسها المسحوبة من الأشخاص (عددها ${samples}، ورقم البداية ${seed}). أما مونت كارلو فيسحب المعاملات ${draws} مرة من تقديراتها وأخطائها المعيارية. ومع نفس الأشخاص والعوامل يكون الرقم واحدًا في الثلاثة، والاختلاف في فترة الثقة فقط. والمصححة تعطي إنذارات كاذبة أكثر من المئينات.`,
+      `Percentile and bias-corrected intervals stand on the same samples of the people: ${samples} are drawn for each group of people and factors (start number ${seed}). Monte Carlo draws the coefficients ${draws} times from their estimates and errors instead. With the same people and factors, the three are about one number, and only the interval differs. The bias-corrected one gives more false alarms than the percentile one.`,
+      `فترة المئينات والفترة المصححة من التحيز مبنيتان على العينات نفسها المسحوبة من الأشخاص: ${samples} عينة لكل مجموعة من الأشخاص والعوامل (رقم البداية ${seed}). أما مونت كارلو فيسحب المعاملات ${draws} مرة من تقديراتها وأخطائها المعيارية. ومع نفس الأشخاص والعوامل يكون الرقم واحدًا في الثلاثة، والاختلاف في فترة الثقة فقط. والمصححة تعطي إنذارات كاذبة أكثر من المئينات.`,
     );
+    const few = lostSamples.filter((l) => !l.unsure);
+    if (few.length > 0) foot(`Samples that could not be calculated and were left out: ${counted(few)}.`, `عينات تعذر حسابها فتم استبعادها: ${counted(few)}.`);
+    if (result.robust) foot("The Monte Carlo intervals and those of the total and the direct relationship stand on robust errors (HC3), as in the main analysis.", "فترات مونت كارلو وفترتا العلاقة الكلية والمباشرة مبنية على أخطاء معيارية متينة (HC3)، كما في التحليل الأساسي.");
   }
   if (shake.base === "regression" || shake.base === "mediation") {
     const inAll = shake.base === "mediation";
@@ -276,7 +310,7 @@ export function describeShake(result: DataAnalysisResult, { locale, num, pText }
         `عدد من لهم قياس واحد من الاثنين: ${left("with_gaps")}. يدخلون في الحساب بنموذج له مستوى خاص بكل شخص (REML)، وأخطاء معيارية تعتبر كل شخص قطعة واحدة (CR2). وإذا لم ينقص أحد فهو اختبار ت للعينات المترابطة نفسه. وهذا سليم إذا كان القياس الموجود يفسر غياب الآخر.`,
       );
     }
-    if (result.details?.oneSided) foot("Every way asks about the same side as the main analysis, so a way whose number points to the other side has a p of .5 or more.", "كل الطرق تختبر الاتجاه نفسه الذي في التحليل الأساسي، لذلك إذا أشار رقم إحدى الطرق إلى الاتجاه الآخر كانت قيمتها الاحتمالية .5 أو أكثر.");
+    if (result.details?.oneSided) foot("Every way asks about the same side as the main analysis, so a way whose number points to the other side has a p of .5 or more. The count of people who are higher asks about that side too.", "كل الطرق تختبر الاتجاه نفسه الذي في التحليل الأساسي، لذلك إذا أشار رقم إحدى الطرق إلى الاتجاه الآخر كانت قيمتها الاحتمالية .5 أو أكثر. وكذلك عدد الأشخاص الأعلى.");
   }
   const skipped = rules.filter((r) => r.rule !== "with_gaps" && !used.has(r.rule)).map((r) => name({ key: r.rule, names: [] }));
   if (skipped.length > 0) {

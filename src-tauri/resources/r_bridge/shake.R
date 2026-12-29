@@ -192,15 +192,17 @@ shake_twice <- function(data) {
   }
   note("far_with_gaps", sum(gaps))
   added <- if (any(gaps)) list(list(test = "paired", rule = "with_gaps", n = sum(whole | gaps), try = with_gaps))
-  put_ways(if (identical(opts$ranks, "yes")) c("signed", "paired") else c("paired", "signed"),
+  main_side <- put_ways(if (identical(opts$ranks, "yes")) c("signed", "paired") else c("paired", "signed"),
     list(all = rep(TRUE, length(d)), no_extreme = !far(3), no_far = !far(1.5)), list(character()), try_way, added)
 
   # Another question, which has no place among the ways: whether more people went one way than the other, however far.
   first <- sum(d > 0)
   moved <- sum(d != 0)
   range <- binom.test(first, moved, conf.level = LEVEL)$conf.int
+  # To one side it asks about the side of the main analysis, as every way does.
+  fewer <- if (SIDES == 2L || main_side == 0) min(first, moved - first) else if (main_side > 0) moved - first else first
   put("shake_beside", "sign", percent = 100 * first / moved, low_percent = 100 * range[[1L]], high_percent = 100 * range[[2L]],
-    p = min(1, SIDES * pbinom(min(first, moved - first), moved, 0.5)), n = moved)
+    p = min(1, SIDES * pbinom(fewer, moved, 0.5)), n = moved)
 }
 
 shake_regression <- function(data) {
@@ -359,7 +361,7 @@ shake_routes <- function(data) {
       corrected = bias_corrected(found$boot, b),
       monte_carlo = quantile(by_draws(found$all), ENDS, type = 6, names = FALSE)))
     if (is.null(ci) || anyNA(ci)) return(c(way(), clear = NA))
-    c(way(b, ci[[1L]], ci[[2L]], direction = sign(b)), clear = ci[[1L]] > 0 || ci[[2L]] < 0)
+    c(way(b, ci[[1L]], ci[[2L]], direction = sign(b)), clear = ci[[1L]] > 0 || ci[[2L]] < 0, lost = found$dropped_samples)
   }
   kinds <- c("percentile", "corrected", "monte_carlo")
   main <- if (is.null(opts[["corrected"]])) "percentile" else "corrected"
@@ -419,6 +421,8 @@ put_ways <- function(tests, people, sets, try_way, added = NULL) {
   tested <- !all(is.na(get("p")))
   for (i in seq_along(ways)) {
     w <- ways[[i]]
+    # Bootstrap samples without an answer, by the first way (its row) of those that stand on the same samples.
+    if (w$test == tests[[1L]] && isTRUE(w$lost > 0)) note(paste0("lost_in_", i), w$lost)
     do.call(put, c(list("shake", paste(c(w$test, w$rule, if (nzchar(w$set)) c("without", w$set)), collapse = "|"),
       estimate = w$estimate, ci_low = w$ci_low, ci_high = w$ci_high), if (tested) list(p = w$p), list(n = w$n, same = as.numeric(same[[i]]))))
   }
@@ -435,6 +439,7 @@ put_ways <- function(tests, people, sets, try_way, added = NULL) {
     count(if (nzchar(name)) paste0("without|", name) else "all_factors", get("set") == name)
   }
   if (any(against, na.rm = TRUE)) note("opposite_ways", sum(against, na.rm = TRUE))
+  invisible(towards[[1L]])
 }
 
 shake <- function(data) {

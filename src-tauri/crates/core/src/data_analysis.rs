@@ -2466,7 +2466,10 @@ pub fn run_analysis(
     // Every sample of a moderated model goes back to the answers of the people, or has more to work out.
     let moderated = (req.structure.as_ref()).is_some_and(|s| !s.moderations.is_empty())
         || (req.model.as_ref()).is_some_and(|m| !m.moderates.is_empty());
-    let limit = if req.analysis == AnalysisKind::Sem || req.details.samples.is_some() || moderated {
+    // Up to 24 mediations, each with samples of its own.
+    let many_mediations = (req.shake.as_ref()).is_some_and(|s| s.base == AnalysisKind::Mediation);
+    let long = req.analysis == AnalysisKind::Sem || moderated || many_mediations;
+    let limit = if long || req.details.samples.is_some() {
         SEM_TIME_LIMIT
     } else {
         TIME_LIMIT

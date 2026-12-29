@@ -281,6 +281,49 @@ fn two_measurements_are_tried_with_those_who_missed_one() {
         let [one, two] = [&side, &missed].map(|x| cell(x, "shake", i, "p").unwrap());
         assert!((one * 2.0 - two).abs() < 1e-9 * two);
     }
+    // The count of people asks about that side too: nine of eleven went up, and the average change is up as well.
+    let one_side = cell(&side, "shake_beside", 0, "p").unwrap();
+    let both = cell(&missed, "shake_beside", 0, "p").unwrap();
+    assert!((one_side * 2.0 - both).abs() < 1e-12);
+    // Sixteen are a little lower and four much higher: on average higher, and the count says nothing for that side.
+    let mut text = "before,after\n".to_string();
+    for i in 0..20 {
+        let change = if i < 16 {
+            -0.5 - f64::from(i) / 40.0
+        } else {
+            12.0 + f64::from(i) / 5.0
+        };
+        text += &format!("{},{}\n", 50 + i, f64::from(50 + i) + change);
+    }
+    let against = load_built_in_csv("against.csv", text.as_bytes()).unwrap();
+    let against = ask(&against, json!({"details": {"oneSided": true}})).unwrap();
+    assert!(cell(&against, "shake", 0, "estimate").unwrap() > 0.0);
+    assert!(cell(&against, "shake_beside", 0, "p").unwrap() > 0.9);
+    // People who differ two hundred times as much as they change: the errors by person are those of the paired test
+    // where nobody is missing, and near them where three are.
+    let mut text = "before,after\n".to_string();
+    for i in 0..30 {
+        let level = f64::from((i * 7919) % 30) * 25.0;
+        let change = f64::from((i * 37) % 11) / 5.0 - 1.0;
+        text += &if i < 3 {
+            format!(",{level}\n")
+        } else {
+            format!("{level},{}\n", level + change)
+        };
+    }
+    let wide = load_built_in_csv("wide.csv", text.as_bytes()).unwrap();
+    let wide = ask(&wide, json!({})).unwrap();
+    let last = rows(&wide, "shake").len() - 1;
+    assert_eq!(rows(&wide, "shake")[last], "paired|with_gaps");
+    for (column, limit) in [
+        ("estimate", 0.01),
+        ("ci_low", 0.02),
+        ("ci_high", 0.02),
+        ("p", 0.02),
+    ] {
+        let [a, b] = [0, last].map(|i| cell(&wide, "shake", i, column).unwrap());
+        assert!((a - b).abs() < limit, "{column}: {a} {b}");
+    }
     // Three measurements have no one difference.
     let data = people();
     let three = json!({"analysis": "shake", "variables": ["V3", "V4", "V5"], "shake": {"base": "repeated", "reason": "x"}});
@@ -409,6 +452,43 @@ fn an_indirect_relationship_is_tried_by_its_interval() {
         let [low, high, same] = count(i);
         assert_eq!(same == 1.0, low > 0.0, "{} {low} {high}", wanted[i]);
     }
+    // Nobody lost a sample here. Where one person alone makes up a group, many samples miss that person, and each way says so.
+    let lost = |result: &DataAnalysisResult| -> Vec<(String, u32)> {
+        let notes = result.notes.iter();
+        notes
+            .filter_map(|n| Some((n.code.strip_prefix("lost_in_")?, &n.detail.key)))
+            .map(|(row, count)| (row.to_string(), count.parse().unwrap()))
+            .collect()
+    };
+    assert!(lost(&all).is_empty());
+    let alone = text.replace(",g0,", ",g1,").replacen(",g1,", ",g0,", 1);
+    let alone = load_built_in_csv("alone.csv", alone.as_bytes()).unwrap();
+    let ask = |more: Value| {
+        let mut parts = base(json!({}));
+        for (key, value) in more.as_object().unwrap() {
+            parts[key] = value.clone();
+        }
+        run_analysis(&alone, &request(&alone, parts), &r).unwrap()
+    };
+    let main = ask(json!({}));
+    let dropped = main.notes.iter().find(|n| n.code == "boot_dropped");
+    let tried = ask(
+        json!({"analysis": "shake", "shake": {"base": "mediation", "focal": [], "debated": ["V5"], "reason": "why"}}),
+    );
+    let counts = lost(&tried);
+    assert!(dropped.is_some());
+    assert_eq!(
+        dropped.map(|n| n.detail.key.parse().unwrap()),
+        counts.first().filter(|c| c.0 == "1").map(|c| c.1)
+    );
+    // Without that factor nothing is lost.
+    let without = rows(&tried, "shake")
+        .iter()
+        .position(|k| k.contains("without"))
+        .unwrap();
+    assert!(counts
+        .iter()
+        .all(|c| c.0.parse::<usize>().unwrap() <= without));
     // Refused: a route that is not in the model, a factor that is not held, and a model with a moderator.
     for (focal, debated) in [
         (json!(["V1", "V4", "V6"]), json!([])),
