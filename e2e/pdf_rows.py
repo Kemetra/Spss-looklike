@@ -54,10 +54,10 @@ class Piece:
         self.letters = "".join(sorted(self.text))
 
 
-# The space between two words, as a share of the height of the letters, is not the same in every font: a line is cut at each of these, and
-# a text counts as found if one of the cuts shows it. A text with another order or another number is found in none.
-SPACES = (0.24, 0.3, 0.36, 0.42, 0.6)
-USUAL = 0.36
+# More than this share of the height of the letters is a new cell, and not the next word: Arabic letters are higher, and their spaces smaller.
+# A second, wider one is for fonts with wide spaces. A smaller one would let the beginning of a longer sentence pass for the whole.
+def space(word, wide):
+    return (word[3] - word[1]) * (0.6 if wide else 0.36 if ARABIC.search(word[4]) else 0.42)
 
 
 def pieces(path):
@@ -82,13 +82,13 @@ def pieces(path):
         for _, line in lines:
             line.sort()
             known = set()
-            for share in (USUAL, *SPACES):
+            for wide in (False, True):
                 start, end = 0, line[0][2]
                 for i, w in enumerate([*line[1:], None], 1):
-                    if w is None or w[0] - end > share * min(w[3] - w[1], line[i - 1][3] - line[i - 1][1]):
+                    if w is None or w[0] - end > min(space(w, wide), space(line[i - 1], wide)):
                         if (start, i) not in known:
                             known.add((start, i))
-                            (usual if share == USUAL else other).append(Piece(line[start:i], n))
+                            (other if wide else usual).append(Piece(line[start:i], n))
                         start, end = i, 0
                     end = max(end, w[2]) if w else 0
     return usual, other, float(re.search(r'<page width="[\d.]+" height="([\d.]+)"', out)[1])
@@ -103,7 +103,7 @@ def drawn_from_right(words):
     """An Arabic line as it is drawn, from left to right: what is not Arabic keeps its own direction, and the parts follow each other from the right."""
     parts = re.findall("[^\u0620-\u064a،؛؟«»←\n]+|[\u0620-\u064a،؛؟«»←\n]+", words)
     # In "عددها 5 (n = 220)" the number belongs to the words before it.
-    parts = [q for part in parts for q in (re.split(r"(?<=[\d%]) (?=\()", part, maxsplit=1) if re.match(r"\s*[\d.,%+−-]+ \(", part) else [part])]
+    parts = [q for part in parts for q in (re.split(r"(?<=[\d%]) (?=\()", part, maxsplit=1) if re.match(r"[^\w.(+−-]*[\d.,%+−-]+ \(", part) else [part])]
     out = []
     for part in parts:
         if ARABIC.search(part) or not re.search("[A-Za-z0-9]", part):
@@ -295,21 +295,27 @@ class Paper:
         return wrong + self.more(table, rows, strips, start, end)
 
     def more(self, table, rows, strips, start, end):
-        """Lines between the rows of the table, or right under one, with a number under a heading and something else beside it, that no row of the report has."""
+        """Lines between the rows of the table, or right over or under one, with a number under a heading and something else beside it, that no row of the report has."""
         ys = defaultdict(list)
         for _, (page, y), _ in rows:
             ys[page].append(y)
         apart = max([b - a for on in ys.values() for a, b in zip(sorted(on), sorted(on)[1:])], default=26)
+        heads = {bare(w).strip("%") for x in [*table["headers"], *lowest(table)] for w in [x, *x.split()]}
+        first = rows[0][1]
+        over = [max(at) for text in lowest(table) if (at := [p.at for n in names(text) for p in self.cells(n) if start < p.at < first])]
+        under = min((y for page, y in over if page == first[0]), default=first[1])
         lines = defaultdict(set)
         for p in self.all:
             on = ys.get(p.page)
             if not on or not start < (p.page, p.y) < end or any(abs(u.y - p.y) < LINE and u.x0 < p.x1 and p.x0 < u.x1 for u in self.used[p.page]):
                 continue
-            if min(on) < p.y < max(on) + 1.3 * apart:
+            # Over the first row stand the headings, which may hold a number too.
+            top = p.page == first[0] and p.y > under and re.fullmatch(r"[\d.,<>=%\[\]−-]+", p.text) and p.text.strip("%") not in heads
+            if (top or min(on) < p.y) and p.y < max(on) + 1.3 * apart:
                 low, high = self.span(p)
-                under = [c for c, s in enumerate(strips) if s and low < s[1] + 1 and s[0] - 1 < high]
-                if len(under) == 1:
-                    lines[p.page, round(p.y)].add((under[0], bool(under[0] and re.search(r"\d", p.text))))
+                within = [c for c, s in enumerate(strips) if s and low < s[1] + 1 and s[0] - 1 < high]
+                if len(within) == 1:
+                    lines[p.page, round(p.y)].add((within[0], bool(within[0] and re.search(r"\d", p.text))))
         return [("a row too many", table["title"], where) for where, columns in lines.items() if len({c for c, _ in columns}) > 1 and any(number for _, number in columns)]
 
 

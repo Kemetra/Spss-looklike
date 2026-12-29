@@ -45,6 +45,8 @@ it("keeps the two ends of a range, a date and a difference in their order after 
   expect(kept("أ-2-3 و-0.2 - -0.1 وبـ-3 - 2")).toBe("أ-{2-3} و{-0.2 - -0.1} وبـ{-3 - 2}");
   // With another sign or a space, also before the first Arabic letter.
   expect(kept("2–4 سنوات، 5 - 6 سنوات، +966-555-1234")).toBe("{2–4} سنوات، {5 - 6} سنوات، {+966-555-1234}");
+  // After English it stays beside its word.
+  for (const text of ["المتوسط M = 3.2-4.1 هنا", "B = 0.5 - 0.2 العمر", "الفئة (Age 18-25) هنا", "الفرق 95% CI [0.066, 0.934]", "ملف data-2026-12-29 هنا", "Likert 1-5 هنا"]) expect(signsInPlace(text)).toBe(text);
   // Before the first Arabic letter a plain range is not turned round.
   for (const text of ["18-25، 26-35، 36-45 سنة", "2-3 (30%) سنة", "18-25", "متوسط 3.5 من 5", "الأول - الثاني", "من -0.2 إلى 0.3", "بتاريخ \u200e2026-12-29\u200e", "نموذج Q1-Q5", "إصدار 4.3.3"]) expect(signsInPlace(text)).toBe(text);
   for (const text of ["من −2 - 3 - 4 هنا", "العمر 18-25"]) expect(signsInPlace(signsInPlace(text))).toBe(signsInPlace(text));

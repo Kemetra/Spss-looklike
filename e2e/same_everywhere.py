@@ -274,7 +274,7 @@ def planted(reports):
     spoil("two rows change places", "row", lambda t: swap(t["rows"], 0, 1), full)
     spoil("a number is missing", "row", lambda t: t["rows"][0].__setitem__(2, ""), full)
     spoil("two headings change places", "heading", lambda t: swap(t["headers"], 1, 2), lambda t: full(t) and t["headers"][1] != t["headers"][2])
-    spoil("a row too many", "a row too many", lambda t: t["rows"].insert(1, [t["rows"][1][0], *(f"{n}.777" for n in range(1, len(t["headers"])))]), full)
+    spoil("a row too many", "a row too many", lambda t: t["rows"].insert(0, [t["rows"][1][0], *(f"{n}.777" for n in range(1, len(t["headers"])))]), full)
     # Two numbers of a sentence, each still a number of it.
     apart = re.compile(r"(?<![\d.-])(\d+\.\d+)(?![\d.])(.*?)(?<![\d.-])(\d+\.\d+)(?![\d.])", re.S)
     r, n, x, m = next((r, n, x, m) for r in reports for n, x in enumerate(r["paragraphs"]) if (m := apart.search(x)) and m[1] != m[3])
