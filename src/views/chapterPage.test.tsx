@@ -81,7 +81,7 @@ describe("the page of the results chapter", () => {
 
   it("says that a relationship alone does not test for whom it is stronger, and asks for no direction", () => {
     render(<Page items={[item("correlation")]} at="a" first={{ ...NEW_CHAPTER, hypotheses: [hypothesis("a", "The relationship of climate with stress is stronger for the deputy", ["correlation"])] }} />);
-    expect(screen.getByText(/What is ticked here does not test that/)).toBeInTheDocument();
+    expect(screen.getByText(/The test that counts here does not test that/)).toBeInTheDocument();
     expect(screen.queryByText(/If it does, say here which way/)).toBeNull();
   });
 
