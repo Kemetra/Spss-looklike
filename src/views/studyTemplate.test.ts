@@ -3,7 +3,7 @@ import type { DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { NO_CHOICES, readChoices } from "./analysisChoices";
 import { isTest } from "./planRecord";
 import { takes } from "./register";
-import { MOST_MEASURES, pairMeasures, pairsPlan, pairsState, startAnswers, stillOpen, type PairAnswers } from "./studyTemplate";
+import { isTooWideToCompare, MOST_MEASURES, pairMeasures, pairsPlan, pairsState, startAnswers, stillOpen, type PairAnswers } from "./studyTemplate";
 import { pairs, people } from "./testData/pairs";
 
 const answers = (patch: Partial<PairAnswers> = {}): PairAnswers => ({ ...startAnswers(pairMeasures(pairs)), about: "own", ...patch });
@@ -122,6 +122,15 @@ describe("the proposed plan", () => {
     expect(p.steps.at(-1)!.reason).toMatch(/compares each relationship of one with the same relationship of the other/);
     // The model gets both people's answers, each beside that of the other.
     expect(readChoices(pairs, p.steps.at(-1)!.choices).request).toMatchObject({ analysis: "pair_links", outcome: "S2a", further: { others: ["S2b"] }, variables: ["S1a", "S1b", "V8a", "V8b"] });
+  });
+
+  it("says when so many answers go with the result that the comparison of the two people is left out", () => {
+    const [one] = pairMeasures(pairs);
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...one, keys: [`${i}a`, `${i}b`] as [string, string], name: `m${i}` }));
+    const by = (n: number) => ({ ...answers(), chosen: many.map((m) => m.keys[0]), outcome: "0a", by: many.slice(1, n + 1).map((m) => m.keys[0]) });
+    expect(isTooWideToCompare(many, by(10))).toBe(false);
+    expect(isTooWideToCompare(many, by(11))).toBe(true);
+    expect(isTooWideToCompare(many, { ...by(11), outcome: "" })).toBe(false);
   });
 
   it.each(["en", "ar"] as const)("holds questions, each with a different text and a reason, and analyses that the form takes (%s)", (locale) => {

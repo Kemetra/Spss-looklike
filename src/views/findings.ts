@@ -11,6 +11,7 @@ import { manovaTerms } from "./manovaReport";
 import { mixedRow } from "./moreReport";
 import { isOrdered } from "./orderedAnswers";
 import { pairDifferences, rolesIn, sayPairLink } from "./pairLinksReport";
+import { saysOnlyALink, saysOnlyThatTheyDiffer } from "./pairWords";
 import { pairsOf, pairsTable, type PairFound } from "./pairs";
 import { withheldFrom } from "./studyDesign";
 import { hasImpossibleSolution } from "./semReport";
@@ -46,6 +47,8 @@ export interface Finding {
   interval?: string;
   /** For three groups or more: who they are, and every pair of them. */
   groups?: { all: { key: string; name: string }[]; pairs: PairFound[] };
+  /** For the difference of a relationship between the two people of a pair: what is related, each by the names it goes by. */
+  between?: string[][];
 }
 
 type Locale = "ar" | "en";
@@ -679,7 +682,7 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
       const [en, arabic] = sayPairLink(d, quote);
       // Which of the two is the stronger one can be said only where both go the same way.
       const way = d.stronger === null ? {} : { sign: (d.stronger === 0 ? 1 : -1) as 1 | -1, directions: [L(`Stronger for ${quote(roles[1])}`, `أقوى عند ${quote(roles[1])}`), L(`Stronger for ${quote(roles[0])}`, `أقوى عند ${quote(roles[0])}`)] as [string, string] };
-      byP(d.p, { key: `difference:${d.key}`, names: [...d.factors, ...d.results], label: L(`${en}: ${quote(roles[0])} against ${quote(roles[1])}`, `${arabic}: ${quote(roles[0])} مقابل ${quote(roles[1])}`), ...way, ...ci(t, d.row, "diff", gap) }, part("t", "t", d.t, [d.df]));
+      byP(d.p, { key: `difference:${d.key}`, names: [...d.factors, ...d.results], between: [d.factors, d.results].map((two) => { const { name } = rolesIn(...two); return name ? [name] : two; }), label: L(`${en}: ${quote(roles[0])} against ${quote(roles[1])}`, `${arabic}: ${quote(roles[0])} مقابل ${quote(roles[1])}`), ...way, ...ci(t, d.row, "diff", gap) }, part("t", "t", d.t, [d.df]));
     }
     links?.rows.forEach((row, i) => {
       const [to = "", from = ""] = row.label.names;
@@ -1036,6 +1039,16 @@ export const findingsNamed = (given: Finding[], text: string): Finding[] => {
 function aboutText(given: Finding[], text: string): { found: Finding[]; isNamed: boolean } {
   // A model can hold a mediator that also changes an arrow: the same three names, and two questions. The words tell which.
   const rest = withoutNames(text, given.flatMap((f) => f.names));
+  // Two people of a pair: a link that is clear for one of them is no proof that it is stronger there, so only plain words lead to it.
+  const differences = given.filter((f) => f.between);
+  if (differences.length > 0 && !saysOnlyALink(rest)) {
+    const namedBy = (plain: boolean) => {
+      const share = mentioned(text, differences.flatMap((f) => f.between!.flat()), plain);
+      return differences.filter((f) => f.between!.every((names) => names.some((n) => share(n) >= HALF)));
+    };
+    const named = namedBy(false).length > 0 ? namedBy(false) : namedBy(true);
+    return { found: named.length > 0 ? named : differences, isNamed: named.length > 0 };
+  }
   const apart = asksOfChange(rest) ? given : given.filter((f) => !f.key.startsWith("moderation:"));
   const all = apart.length > 0 ? apart : given;
   const namedBy = (plain: boolean) => {
@@ -1057,6 +1070,10 @@ function aboutText(given: Finding[], text: string): { found: Finding[]; isNamed:
   const factors = main.some((f) => f.key === "places") && !aboutPlaces(text.replace(VOWELS, "")) ? all.filter((f) => f.key.startsWith("factor:")) : [];
   return { found: factors.length > 0 ? factors : main, isNamed: false };
 }
+
+/** Whether these are differences between the two people of a pair, and the text may say for whom the relationship is stronger. */
+export const mayNameTheStronger = (chosen: Finding[], text: string): boolean =>
+  chosen.some((f) => f.between) && !saysOnlyThatTheyDiffer(withoutNames(text, chosen.flatMap((f) => f.names)));
 
 /** What people belong to, by any name. "Pupils of a school", "in schools", "school climate" and "place of residence" are about something else. */
 const PLACES =

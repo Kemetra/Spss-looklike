@@ -2,11 +2,10 @@ import React, { useMemo } from "react";
 import { Unlink } from "lucide-react";
 import { useI18n } from "../i18n";
 import { chapterText } from "../i18n/chapter";
-import { isPrivate, needsDirection, orderIn, tableKeys, type Linked, type LinkedResult } from "../views/chapter";
+import { isPrivate, namesDirection, needsDirection, orderIn, tableKeys, type Linked, type LinkedResult } from "../views/chapter";
 import { detailsIn } from "../views/chapterTables";
 import { findingsOf, testName, unbroken } from "../views/findings";
 import { titleOf } from "../views/outputExport";
-import { statesDirection } from "../views/statedDirection";
 import { useItemsShown, useReport, useThesisNames } from "../views/thesisFiles";
 import { sayIn, translated } from "../views/thesisWords";
 import { Disclosure } from "./Disclosure";
@@ -50,7 +49,7 @@ export const LinkEditor: React.FC<{
   const order = grouped ? orderIn(grouped, link.order) : null;
   const ask = text !== null && needsDirection(linked, text);
   /** A test of its own kind has no direction, so the person reads it from the table. */
-  const judged = text !== null && !directions && !groups && chosen.length > 0 && statesDirection(text);
+  const judged = text !== null && !directions && !groups && chosen.length > 0 && namesDirection(chosen, text);
   const way = order || (link.expected === null && ask) ? "" : String(link.expected ?? 0);
   const setWay = (v: string) => onChange({ ...link, order: null, expected: v === "" ? null : (([1, -1, 0] as const).find((x) => String(x) === v) ?? null) });
   const toggle = (list: string[], key: string, on: boolean) => (on ? [...list, key] : list.filter((k) => k !== key));

@@ -105,6 +105,9 @@ export function stillOpen(measures: PairMeasure[], a: PairAnswers): Open {
   if (a.chosen.includes(a.outcome) && explaining(chosen, a).length === 0) return "by";
   return null;
 }
+/** Whether so many answers may go with the result that no one table holds the comparison of the two people, so that its question is not proposed. */
+export const isTooWideToCompare = (measures: PairMeasure[], a: PairAnswers) =>
+  a.chosen.includes(a.outcome) && 2 * explaining(measures.filter((m) => a.chosen.includes(m.keys[0])), a).length > takes("pair_links", "columns").most!;
 const explaining = (chosen: PairMeasure[], { outcome, by }: PairAnswers) => chosen.filter((m) => m.keys[0] !== outcome && by.includes(m.keys[0]));
 
 /** The proposed questions and analyses; null while something is open. `have`: what the chapter tells already, so that it is not calculated twice. */

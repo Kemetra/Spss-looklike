@@ -50,11 +50,20 @@ chance of the trial itself is about 0.7. `scripts/pair_links_trials.R` repeats t
 - Not among the steps that the assistant can propose: a step cannot name what belongs to whom. The assistant names it as an analysis
   that the person opens.
 
+## In the results chapter
+
+- A hypothesis is judged by the difference. The link of one person is taken only where every word of the hypothesis is one of a short
+  list of plain ones, such as "is related to". That a link is clear for one person is no proof that it is stronger there.
+- Unless the words only say that the two people differ, the app asks for whom the relationship should be stronger. So it also asks
+  about words that it does not know, such as "above all for the deputy".
+- A relationship that goes one way for one person and the other way for the other counts for neither as the stronger one.
+
 ## What it does not do
 
 - It does not check whether the questions mean the same to both people. The page says so beside the result.
 - Pairs inside one place, such as branches of one company, are taken as independent of each other. The page says so.
 - Two people without different roles (twins, friends) need another method: "People inside places".
 - Only complete pairs are used.
-- At most ten factors, because a table holds twenty columns. With more, the ready plan leaves the question out.
+- At most ten factors, because a table holds twenty columns. With more, the ready plan leaves the question out, and says so before.
+- At least two more pairs than each model has numbers. With one more, what is left of the two people always lies on one line.
 - It is a comparison of two relationships, not of causes.

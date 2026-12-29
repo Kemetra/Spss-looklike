@@ -27,7 +27,8 @@ pair_links <- function(data) {
   for (v in c(ys, xs)) if (is_constant(data[[v]])) fail("constant_column", v)
   for (v in ys) if (two_values(data[[v]])) note("two_answers_only", v)
   X <- as.matrix(data[xs])
-  if (n <= ncol(X) + 1L) fail("too_few_rows")
+  # With one degree of freedom what is left of both people lies on one line, whatever they answered.
+  if (n <= ncol(X) + 2L) fail("too_few_rows")
   stop_at_overlap(X)
   fits <- lapply(ys, function(v) fit_ols(data[[v]], X))
   df <- fits[[1L]]$df
@@ -39,7 +40,12 @@ pair_links <- function(data) {
   # The inverse of the squares of the factors, which both people share.
   inner <- fits[[1L]]$V / S[1L, 1L]
 
-  for (i in 1:2) put_model(ys[[i]], fits[[i]])
+  # The test of each model as a whole goes by the share it explains, which needs no inverse of factors in units far apart.
+  for (i in 1:2) {
+    r2 <- fits[[i]]$r2
+    f <- (r2 / ncol(X)) / ((1 - r2) / df)
+    put("model_fit", ys[[i]], r2 = r2, f = f, df1 = ncol(X), df2 = df, p = pf(f, ncol(X), df, lower.tail = FALSE))
+  }
   # The factor of the person whose result it is, and that of the other one.
   first <- seq(1L, length(xs), 2L)
   sides <- list(own = cbind(first, first + 1L), other = cbind(first + 1L, first))

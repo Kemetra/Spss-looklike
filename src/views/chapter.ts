@@ -1,7 +1,7 @@
 import type { DataAnalysisResult, Preparation } from "../types/dataAnalysis";
 import { contentsOf, isObject, readPreparation, sameContents, type Contents } from "./analysisChoices";
 import { PERSON_TABLES } from "./furtherReport";
-import { findingsFor, findingsOf, fitting, type Finding } from "./findings";
+import { findingsFor, findingsOf, fitting, type Finding, mayNameTheStronger } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { readNamed, type Named } from "./plannedMethods";
 import { inSpssOrder } from "./spssOrder";
@@ -266,8 +266,11 @@ type Way = "with" | "against" | "unclear" | "asked";
 export const orderIn = (f: Finding, order: LinkedResult["order"]) =>
   order && f.groups?.all.some((g) => g.key === order.higher) && (order.lower === null || f.groups.all.some((g) => g.key === order.lower)) ? order : null;
 
+/** Whether the words of a hypothesis name a direction, or may name one of the two people of a pair. */
+export const namesDirection = (chosen: Finding[], text: string) => statesDirection(text) || mayNameTheStronger(chosen, text);
+
 /** Whether the words of a hypothesis name a direction that nobody has pointed out beside this result yet. */
-export const needsDirection = ({ link, chosen }: Linked, text: string) => (link.asked || statesDirection(text)) && link.expected === null && !chosen.some((f) => orderIn(f, link.order));
+export const needsDirection = ({ link, chosen }: Linked, text: string) => (link.asked || namesDirection(chosen, text)) && link.expected === null && !chosen.some((f) => orderIn(f, link.order));
 
 function waysOf(linked: Linked, text: string): Way[] {
   const { link, chosen } = linked;
@@ -284,6 +287,8 @@ function waysOf(linked: Linked, text: string): Way[] {
     }
     if (!link.expected || f.groups) return ["with"];
     if (f.directions) return [f.sign === -link.expected ? "against" : "with"];
+    // It goes one way for one person and the other way for the other: that speaks for neither as the stronger one.
+    if (f.between && !judged) return ["unclear"];
     return [judged && link.expected === -1 ? "against" : "with"];
   });
 }

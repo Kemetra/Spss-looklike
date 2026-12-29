@@ -76,6 +76,8 @@ export function pairDifferences(result: DataAnalysisResult): PairDifference[] {
   const of = (id: string) => result.tables.find((t) => t.id === id);
   const [t, links, rest] = ["pair_differences", "pair_links", "pair_rest"].map(of);
   const results = (rest?.rows[0]?.label.names ?? []) as [string, string];
+  // A file without the names of the two results cannot say who the two people are.
+  if (results.length !== 2) return [];
   return (t?.rows ?? []).flatMap(({ label }, row) => {
     const [first, second, diff, p] = ["b_first", "b_second", "diff", "p_holm"].map((c) => at(t, row, c));
     if (first === null || second === null || diff === null || p === null) return [];

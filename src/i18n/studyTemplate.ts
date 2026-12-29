@@ -34,6 +34,7 @@ const english = {
   noOutcome: "No",
   by: "What may go with it?",
   byHint: "The plan then asks for each of the two roles whether it goes with these answers of both people, and whether that differs between the two roles.",
+  tooWide: "With more than ten answers the plan leaves out its last question, whether these relationships differ between the two roles. Choose ten or fewer to keep it.",
   open: {
     nothing: "Choose at least one thing to look at.",
     many: "This is more than one table can hold. Choose fewer.",
@@ -101,6 +102,7 @@ const arabic: typeof english = {
   noOutcome: "لا",
   by: "ما الذي قد يرتبط به؟",
   byHint: "وعندها تسأل الخطة، لكل صفة من الصفتين، هل يرتبط بهذه الإجابات عند الشخصين، وهل يختلف ذلك بين الصفتين.",
+  tooWide: "مع أكثر من عشر إجابات تترك الخطة سؤالها الأخير: هل تختلف هذه العلاقات بين الصفتين. اختر عشرًا أو أقل ليبقى السؤال.",
   open: {
     nothing: "اختر شيئًا واحدًا على الأقل لتدرسه.",
     many: "هذا أكثر مما يتسع له جدول واحد. اختر عددًا أقل.",

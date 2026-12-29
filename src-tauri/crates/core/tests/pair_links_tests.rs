@@ -10,6 +10,11 @@ use thesis_studio_core::runtime::find_rscript_executable;
 /// Pairs in one row. The result goes up by `steps` with each person's own answer, and hardly with that of the other.
 /// The last columns repeat others: the first result, that result turned round, and the sum of two answers.
 fn pairs(n: usize, steps: [f64; 2]) -> Dataset {
+    pairs_in(n, steps, 1.0)
+}
+
+/// `unit`: the first person's answers are divided by it, and those of the second are multiplied.
+fn pairs_in(n: usize, steps: [f64; 2], unit: f64) -> Dataset {
     let mut seed = 7_u32;
     let mut noise = || {
         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
@@ -22,7 +27,9 @@ fn pairs(n: usize, steps: [f64; 2]) -> Dataset {
         let ya = 10.0 + steps[0] * xa + 0.1 * xb + 2.0 * home + noise();
         let yb = 12.0 + steps[1] * xb + 0.1 * xa + 2.0 * home + 2.0 * noise();
         text += &format!(
-            "{ya:.3},{yb:.3},{xa},{xb},{za},{zb},{ya:.3},{:.3},{},4,{}\n",
+            "{ya:.3},{yb:.3},{:e},{:e},{za},{zb},{ya:.3},{:.3},{},4,{}\n",
+            xa / unit,
+            xb * unit,
             30.0 - ya,
             xa + xb,
             ["p", "q"][i % 2],
@@ -162,6 +169,69 @@ fn what_cannot_be_compared_is_refused() {
     // One answer follows from two others.
     let sum = json!({"variables": ["V3", "V4", "V5", "V9"]});
     assert!(run(&data, &sum).unwrap().is_err());
-    let few = pairs(3, [1.0, 0.5]);
-    assert_eq!(code(run(&few, &json!({})).unwrap()).0, "too_few_rows");
+    // With one row more than the model needs, what is left of the two people always lies on one line. That says nothing about them.
+    for (n, more) in [
+        (3, json!({})),
+        (4, json!({})),
+        (6, json!({"variables": ["V3", "V4", "V5", "V6"]})),
+    ] {
+        let few = pairs(n, [1.0, 0.5]);
+        assert_eq!(code(run(&few, &more).unwrap()).0, "too_few_rows", "{n}");
+    }
+}
+
+/// Every number of a difference, from `nlme::gls` (estimates and errors) and from the second derivatives of its restricted
+/// likelihood by `numDeriv` (degrees of freedom), for these thirty pairs.
+#[test]
+fn the_numbers_of_a_difference_are_those_of_one_model_of_both() {
+    let four = json!({"variables": ["V3", "V4", "V5", "V6"]});
+    let Some(both) = run(&pairs(30, [1.0, 0.6]), &four) else {
+        return;
+    };
+    let both = both.unwrap();
+    #[rustfmt::skip]
+    let expected = [
+        ("own|V3|V4", [0.409_744_542_6, 0.159_995_257_7, 34.550_200_67, 0.014_968_815_2, 0.059_875_260_9, 0.084_785_674_6]),
+        ("own|V5|V6", [0.089_468_059_3, 0.152_713_053_6, 33.068_907_72, 0.561_948_920_2, 0.714_215_341_1, -0.221_204_391_5]),
+        ("other|V4|V3", [0.158_648_910_4, 0.169_788_749_9, 31.967_221_35, 0.357_107_670_5, 0.714_215_341_1, -0.187_213_364_3]),
+        ("other|V6|V5", [0.298_481_788_8, 0.150_975_343_0, 33.576_520_56, 0.056_297_668_5, 0.168_893_005_4, -0.008_479_623_8]),
+    ];
+    for (row, numbers) in expected {
+        for (column, number) in ["diff", "se", "df", "p", "p_holm", "ci_low"]
+            .iter()
+            .zip(numbers)
+        {
+            let here = cell(&both, "pair_differences", row, column);
+            assert!((here - number).abs() < 1e-7, "{row} {column}: {here}");
+        }
+    }
+    let rest = [
+        ("sd_first", 0.621_017_528_6),
+        ("sd_second", 0.918_534_580_9),
+        ("r", 0.705_551_152_2),
+    ];
+    for (column, number) in rest {
+        let here = cell(&both, "pair_rest", "V1|V2", column);
+        assert!((here - number).abs() < 1e-7, "{column}: {here}");
+    }
+}
+
+/// Answers in very small and very large units give the same tests.
+#[test]
+fn the_units_of_the_answers_do_not_matter() {
+    let Some(plain) = run(&pairs(40, [1.0, 0.4]), &json!({})) else {
+        return;
+    };
+    let plain = plain.unwrap();
+    let far = run(&pairs_in(40, [1.0, 0.4], 1e8), &json!({})).unwrap();
+    let far = far.unwrap();
+    for (table, row, column) in [
+        ("model_fit", "V1", "f"),
+        ("model_fit", "V2", "p"),
+        ("pair_links", "own|V1|V3", "t"),
+        ("pair_links", "own|V2|V4", "p"),
+    ] {
+        let [a, b] = [&plain, &far].map(|r| cell(r, table, row, column));
+        assert!((a - b).abs() < 1e-6 * a.abs(), "{table} {row} {column}");
+    }
 }
