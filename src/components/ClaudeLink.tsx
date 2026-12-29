@@ -1,20 +1,27 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Mixed } from "./Mixed";
 import { api, pickSaveFileDialog } from "../api/client";
 import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
 import type { ClaudeLinkSession } from "../views/useClaudeLink";
+import { CopyButton } from "./CopyButton";
 import { SavedFiles } from "./SavedFiles";
 
 const FILE = "thesis-studio";
 
-/** The settings of the way between the Claude desktop app and this one. */
+/** The settings of the way between an assistant app on this computer, such as Claude or ChatGPT, and this one. */
 export const ClaudeLink: React.FC<{ link: ClaudeLinkSession }> = ({ link }) => {
   const { locale, tb } = useI18n();
   const t = assistantText[locale].claude;
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
+
+  const [start, setStart] = useState<{ command: string; args: string[] } | null>(null);
+  // Also puts the server of this version in the place of an older one.
+  useEffect(() => {
+    if (link.open && api.isTauri()) void api.linkServer().then(setStart, setError);
+  }, [link.open]);
 
   const save = async () => {
     setSaved(null);
@@ -50,6 +57,7 @@ export const ClaudeLink: React.FC<{ link: ClaudeLinkSession }> = ({ link }) => {
       {link.on && (
         <>
           {link.open && <p role="status">{t.on}</p>}
+          <h3 className="sheet-meta">{t.claudeApp}</h3>
           <ol className="claude-steps">
             {t.steps.map((step) => (
               <li key={step}>{step}</li>
@@ -64,6 +72,29 @@ export const ClaudeLink: React.FC<{ link: ClaudeLinkSession }> = ({ link }) => {
             </div>
           ) : (
             <p className="sheet-meta">{t.desktopOnly}</p>
+          )}
+          {start && (
+            <details>
+              <summary>{t.otherApp}</summary>
+              <div className="stack">
+                <ol className="claude-steps">
+                  {t.otherSteps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+                <dl className="claude-start">
+                  {[start.command, ...start.args].map((value, i) => (
+                    <div key={i}>
+                      <dt>{i === 0 ? t.command : t.argument(i)}</dt>
+                      <dd>
+                        <code dir="ltr">{value}</code> <CopyButton text={value} />
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="sheet-meta">{t.otherLimit}</p>
+              </div>
+            </details>
           )}
           <div>
             <h3 className="sheet-meta">{t.calls}</h3>

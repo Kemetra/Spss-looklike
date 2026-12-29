@@ -1100,7 +1100,7 @@ fn ai_ask(ai: State<'_, Assistant>, connection: Connection, task: Task) -> Resul
     ai.ask(&connection, &task).map_err(Into::into)
 }
 
-// The way for the Claude desktop app. The page answers its questions.
+// The way for an assistant app on this computer, such as Claude. The page answers its questions.
 #[tauri::command(async)]
 fn link_start(link: State<'_, Link>) -> Result<(), String> {
     link.start().map_err(Into::into)
@@ -1119,6 +1119,11 @@ fn link_take(link: State<'_, Link>) -> Vec<Call> {
 #[tauri::command]
 fn link_answer(link: State<'_, Link>, id: u64, answer: Answer) {
     link.answer(id, answer);
+}
+
+#[tauri::command(async)]
+fn link_server(link: State<'_, Link>) -> Result<thesis_studio_link::Start, String> {
+    link.server().map_err(Into::into)
 }
 
 #[tauri::command(async)]
@@ -1305,6 +1310,7 @@ pub fn run() {
             link_take,
             link_answer,
             link_extension,
+            link_server,
         ])
         .build(tauri::generate_context!());
     let app = match app {

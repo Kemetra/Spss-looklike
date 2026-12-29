@@ -1,6 +1,6 @@
-//! The way between the Claude desktop app and Thesis Studio.
+//! The way between an assistant app on this computer, such as Claude or ChatGPT, and Thesis Studio.
 //!
-//! Claude starts `extension/index.js`, which passes each question on to a port of this computer that
+//! The assistant app starts `extension/index.js`, which passes each question on to a port of this computer that
 //! is open only while the person allows it. This crate does not know what the questions mean: the page
 //! takes them with [`Link::take`] and answers with [`Link::answer`], because it holds the data and the
 //! results, and because the person approves there.
@@ -22,7 +22,10 @@ const ANSWER_TIME: Duration = Duration::from_secs(25);
 /// How long the page waits in one look. A timer in the page would be slowed down while the window is minimised.
 const LOOK_TIME: Duration = Duration::from_secs(20);
 const READ_TIME: Duration = Duration::from_secs(5);
+/// Extensions that were installed before other assistants could use the way look for this name.
 const LINK_FILE: &str = "claude-link.json";
+/// Where the server stands for an assistant app that takes a command and no extension file.
+const SERVER_FOLDER: &str = "assistant-server";
 
 #[derive(Debug, thiserror::Error)]
 pub enum LinkError {
@@ -44,6 +47,15 @@ pub struct Call {
     pub id: u64,
     pub tool: String,
     pub arguments: Value,
+    /// The name that the assistant app gives itself. An extension of an earlier version sends none.
+    pub client: Option<String>,
+}
+
+/// What starts the server, for an assistant app that asks for a command.
+#[derive(Debug, Clone, Serialize)]
+pub struct Start {
+    pub command: String,
+    pub args: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -170,6 +182,21 @@ impl Link {
         }
     }
 
+    /// Writes the server into the app's own folder, and says how to start it there. The page asks each time it
+    /// opens the way, so that a new version of the app brings its own server.
+    pub fn server(&self) -> Result<Start, LinkError> {
+        let folder = self.folder.join(SERVER_FOLDER);
+        std::fs::create_dir_all(&folder).map_err(LinkError::Save)?;
+        for (name, text) in server_files() {
+            std::fs::write(folder.join(name), text).map_err(LinkError::Save)?;
+        }
+        let place = |path: PathBuf| path.to_string_lossy().into_owned();
+        Ok(Start {
+            command: "node".into(),
+            args: vec![place(folder.join("index.js")), place(self.file())],
+        })
+    }
+
     /// Writes the file that installs the extension in Claude.
     pub fn save_extension(&self, dest: &Path) -> Result<(), LinkError> {
         write_extension(dest, &self.file()).map_err(LinkError::Save)
@@ -206,6 +233,8 @@ struct Question {
     tool: String,
     #[serde(default)]
     arguments: Value,
+    #[serde(default)]
+    client: Option<String>,
 }
 
 fn serve(stream: TcpStream, token: &str, shared: &Shared) {
@@ -254,6 +283,7 @@ fn ask(question: Question, shared: &Shared) -> Answer {
             id,
             tool: question.tool,
             arguments: question.arguments,
+            client: question.client,
         });
         waiting.asked.insert(id, sender);
         shared.changed.notify_all();
@@ -270,6 +300,19 @@ fn ask(question: Question, shared: &Shared) -> Answer {
             "Thesis Studio did not answer. Ask the person to look at its window, then try again.",
         )
     })
+}
+
+/// The server, which carries the version of the app.
+fn server_files() -> [(&'static str, String); 2] {
+    let server = include_str!("../extension/index.js");
+    [
+        (
+            "index.js",
+            server.replace("@VERSION@", env!("CARGO_PKG_VERSION")),
+        ),
+        // The server is a CommonJS file, whatever folder it is in.
+        ("package.json", json!({"type": "commonjs"}).to_string()),
+    ]
 }
 
 fn write_extension(dest: &Path, link_file: &Path) -> std::io::Result<()> {
@@ -292,18 +335,12 @@ fn write_extension(dest: &Path, link_file: &Path) -> std::io::Result<()> {
 
         "compatibility": {"runtimes": {"node": ">=18"}},
     });
-    let files = [
-        ("manifest.json", serde_json::to_string_pretty(&manifest)?),
-        (
-            "server/index.js",
-            include_str!("../extension/index.js").to_string(),
-        ),
-        // The server is a CommonJS file, whatever folder it is unpacked into.
-        (
-            "server/package.json",
-            json!({"type": "commonjs"}).to_string(),
-        ),
-    ];
+    let manifest = (
+        "manifest.json".to_string(),
+        serde_json::to_string_pretty(&manifest)?,
+    );
+    let server = server_files().map(|(name, text)| (format!("server/{name}"), text));
+    let files = std::iter::once(manifest).chain(server);
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (name, text) in files {
         zip.start_file(name, zip::write::SimpleFileOptions::default())

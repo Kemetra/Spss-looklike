@@ -41,3 +41,6 @@ The app itself still has no cloud backend and no telemetry. At the owner's reque
 The assistant can also plan several analyses, answer from saved results, check a chapter, question the person in the viva room and group written answers ([plan and rules](plans/2026-12-25-assistant-second-wave.md)). It still never calculates, and nothing runs before the person approves. What participants wrote is sent only to group written answers, after the person sees it and presses Send.
 
 `crates/link` lets the Claude desktop app reach this one through an extension that the app itself writes. The switch is off at first. While it is on, the app listens on a random port of `127.0.0.1`. `core` and `ai` know nothing of it. See threat T16.
+
+## Amendment, 2026-12-29: one way for every assistant app
+The same server now serves any assistant app on this computer that starts MCP servers, not only Claude: it names no client in its texts, and Settings also gives the command for apps that take no extension file. There is still one server, no address on the internet and no tunnel. [The contract](ASSISTANT-CONTRACT.md) says what each client can rely on and what was tried. The names `claude-link.json`, `thesis-studio-claude-link` and `from: "claude"` stay, because installed extensions and saved work use them.
