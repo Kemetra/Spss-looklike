@@ -5,7 +5,9 @@
 use crate::export_docs::{
     html_escape, Mark, Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable, Spot, Tone,
 };
-use crate::table_shape::{has_two_rows, plain, term_of, unbroken, way, with_marks, Head};
+use crate::table_shape::{
+    has_two_rows, numbers_apart, plain, term_of, unbroken, way, with_marks, Head,
+};
 use base64::Engine;
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
@@ -57,7 +59,7 @@ fn directed(rtl: bool, sign: &str, name: &str) -> String {
     let way = way(rtl, name);
     let shown = match way {
         "rtl" => text(&with_marks(name)),
-        _ => text(name),
+        _ => placed(name),
     };
     format!("<bdi dir=\"{way}\">{sign}{shown}</bdi>")
 }
@@ -68,7 +70,32 @@ fn name_html(rtl: bool, name: &str) -> String {
 
 /// A sentence, with "p = .002" in one piece.
 fn sentence(raw: &str) -> String {
-    text(&unbroken(raw))
+    placed(&unbroken(raw))
+}
+
+/// A line of either language with its numbers in their order: after Arabic letters, "18-25" would be
+/// drawn as "25-18". The text itself has no marks, so a copy of it is what the file has.
+fn placed(raw: &str) -> String {
+    (numbers_apart(raw).iter())
+        .map(|part| match (part.turned, part.behind) {
+            (false, _) => text(&part.text),
+            (_, false) => format!("<span dir=\"ltr\">{}</span>", text(&part.text)),
+            _ => format!(
+                "<span dir=\"ltr\">{}</span><i class=\"from-right\"></i>",
+                text(&part.text)
+            ),
+        })
+        .collect()
+}
+
+/// The same with marks, for the name of a tab, which the page writes itself.
+fn placed_name(raw: &str) -> String {
+    (numbers_apart(raw).iter())
+        .map(|part| match part.turned {
+            true => text(&format!("\u{2066}{}\u{2069}\u{200f}", part.text)),
+            false => text(&part.text),
+        })
+        .collect()
 }
 
 /// A fixed word of the page.
@@ -328,7 +355,7 @@ fn block_html(block: &SimpleBlock, rtl: bool) -> String {
             };
             format!("<p{class}>{}</p>", sentence(t))
         }
-        SimpleBlock::Heading { text: t, .. } => format!("<h4 class=\"name\">{}</h4>", text(t)),
+        SimpleBlock::Heading { text: t, .. } => format!("<h4 class=\"name\">{}</h4>", placed(t)),
         SimpleBlock::Code { text: t } => format!("<pre dir=\"ltr\">{}</pre>", text(t)),
         SimpleBlock::Image { data, alt } => match Plot::read(data) {
             Some(plot) => drawing(
@@ -344,7 +371,7 @@ fn block_html(block: &SimpleBlock, rtl: bool) -> String {
         SimpleBlock::Bars(bars) => {
             let mut out = format!(
                 "<figure><figcaption>{}</figcaption><ul class=\"bars\">",
-                text(&bars.caption)
+                placed(&bars.caption)
             );
             for bar in &bars.bars {
                 let share = if bars.max > 0.0 {
@@ -390,7 +417,7 @@ fn drawing(
         let _ = write!(
             out,
             "<figcaption>{}</figcaption>",
-            text(&caption.replace('\n', ": "))
+            placed(&caption.replace('\n', ": "))
         );
     }
     let _ = write!(
@@ -421,7 +448,7 @@ fn head_cell(head: &str, more: &str) -> String {
     let term = term.map_or(String::new(), |t| {
         format!("<small dir=\"ltr\">{}</small>", text(&t))
     });
-    format!("<th scope=\"col\"{more}>{}{term}</th>", text(&name))
+    format!("<th scope=\"col\"{more}>{}{term}</th>", placed(&name))
 }
 
 fn is_number(cell: &str) -> bool {
@@ -471,7 +498,7 @@ fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool, rtl:
         let _ = write!(
             out,
             "<figcaption>{}{term}</figcaption>",
-            text(&caption.replace('\n', ": "))
+            placed(&caption.replace('\n', ": "))
         );
     }
     // R's own tables, and those of an SPSS file, are read from the left.
@@ -500,7 +527,7 @@ fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool, rtl:
                 out,
                 "<th scope=\"colgroup\" colspan=\"{}\">{}</th>",
                 parts.len(),
-                text(head)
+                placed(head)
             );
             for part in parts {
                 below.push_str(&head_cell(part, class(c)));
@@ -534,7 +561,7 @@ fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool, rtl:
                 }
                 // Thousands of answers: the style of the whole table says what each cell would.
                 if table.grid {
-                    let _ = write!(out, "<td>{}</td>", text(cell));
+                    let _ = write!(out, "<td>{}</td>", placed(cell));
                     continue;
                 }
                 let (mark, sign) = match table
@@ -602,11 +629,11 @@ fn pane_html(pane: &Pane, id: &str, tabs: usize, inside: bool, rtl: bool) -> Str
         true => "<div class=\"below\">".into(),
         false => format!(
             "<div class=\"pane\" id=\"{id}\" data-tab=\"{}\">",
-            text(&pane.tab)
+            placed_name(&pane.tab)
         ),
     };
     if tabs > 1 && !below {
-        let _ = write!(out, "<h4 class=\"pane-title\">{}</h4>", text(&pane.tab));
+        let _ = write!(out, "<h4 class=\"pane-title\">{}</h4>", placed(&pane.tab));
     }
     // What is said under several drawings that stand side by side is said once, under all of them.
     let read = |p: &Picture| p.reading.join(" ");
@@ -682,7 +709,7 @@ fn heading(doc: &SimpleDoc, level: &str, cite: Option<usize>) -> String {
         Some(h) => (&h.name, h.about.as_str()),
         None => (&doc.title, ""),
     };
-    let mut out = format!("<{level}>{}</{level}>", text(name));
+    let mut out = format!("<{level}>{}</{level}>", placed(name));
     if !about.is_empty() {
         let _ = write!(
             out,
@@ -706,7 +733,7 @@ fn facts(list: &[(String, String)], rtl: bool) -> String {
         .map(|(name, value)| {
             format!(
                 "<div><dt>{}</dt><dd>{}</dd></div>",
-                text(name),
+                placed(name),
                 name_html(rtl, value)
             )
         })
@@ -768,7 +795,7 @@ pub fn page(docs: &[SimpleDoc], name: &str) -> String {
                     menu.push_str("</ul>");
                 }
                 part = &card.part;
-                let _ = write!(menu, "<p class=\"part\">{}</p><ul>", text(part));
+                let _ = write!(menu, "<p class=\"part\">{}</p><ul>", placed(part));
                 let level = if one { "h2" } else { "h3" };
                 // A first part of one card says the same as its card, right under the title.
                 let alone = c == 0 && cards.get(1).is_none_or(|next| next.part != card.part);
@@ -776,7 +803,7 @@ pub fn page(docs: &[SimpleDoc], name: &str) -> String {
                 let _ = write!(
                     body,
                     "<{level} class=\"part-title{unseen}\">{}</{level}>",
-                    text(part)
+                    placed(part)
                 );
             }
             let _ = write!(
@@ -787,7 +814,7 @@ pub fn page(docs: &[SimpleDoc], name: &str) -> String {
             let _ = write!(
                 body,
                 "<section class=\"card\" id=\"c{count}\"><h3>{}",
-                text(&card.name)
+                placed(&card.name)
             );
             if let Some(term) = &card.term {
                 let _ = write!(
@@ -832,7 +859,7 @@ pub fn page(docs: &[SimpleDoc], name: &str) -> String {
             tr(rtl, "Results", "عدد النتائج").into(),
             docs.len().to_string(),
         );
-        top = format!("<h1>{}</h1>{}", text(title), facts(&[all], rtl));
+        top = format!("<h1>{}</h1>{}", placed(title), facts(&[all], rtl));
     }
     let (lang, dir) = if rtl { ("ar", "rtl") } else { ("en", "ltr") };
     // A browser reads every end of line as one sign, and the sum in the rules has to be of what it reads.

@@ -41,6 +41,37 @@ WINDOW = """([url]) => { let next = 1; const heard = {}, calls = {};
       const answer = await reply.json(); if (!answer.ok) throw answer.error; return answer.data; } } }"""
 
 
+# Every interval, range, date and number with a sign that stands in one line with Arabic, and how its signs follow one
+# another from left to right on the page: "العمر 18-25" may not be drawn as 25-18. Marks for the direction are left out.
+DRAWN = r"""() => { const marks = /[\u200e\u200f\u2066-\u2069]/, found = [];
+  const numbers = /\[[-−]?\.?\d[\d.]*, [-−]?\.?\d[\d.]*\]|[-−]?\.?\d(?:[\d.:\/]*\d)?%?(?:\s?[-–—]\s?[-−]?\.?\d(?:[\d.:\/]*\d)?%?)+|(?<![\p{L}\p{N}] ?)[-−+]\.?\d(?:[\d.]*\d)?/gu;
+  for (const el of document.querySelectorAll('p, th, td, li, h1, h2, h3, h4, dt, dd, figcaption, summary, button, svg text')) {
+    if (!el.getClientRects().length) continue;
+    const letters = [], walk = document.createTreeWalker(el, 4, (n) => (n.parentElement.closest('title, style, option') ? 2 : 1));
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) for (let i = 0; i < n.length; i++) {
+      if (marks.test(n.data[i])) continue;
+      const range = document.createRange(); range.setStart(n, i); range.setEnd(n, i + 1);
+      letters.push([n.data[i], range.getClientRects()[0]]); }
+    const text = letters.map((l) => l[0]).join('');
+    if (!/[\u0600-\u06ff]/.test(text)) continue;
+    for (const m of text.matchAll(numbers)) {
+      const part = letters.slice(m.index, m.index + m[0].length).filter(([l, box]) => box && l.trim());
+      const lines = part.map(([, box]) => box.top + box.height / 2);
+      // What goes on in a second line has no single order from left to right.
+      if (!part.length || Math.max(...lines) - Math.min(...lines) > 6) continue;
+      found.push([el.tagName.toLowerCase(), m[0].replace(/\s/g, ''), part.sort((a, b) => a[1].left - b[1].left).map((l) => l[0]).join('')]); } }
+  return found; }"""
+
+
+def in_order(page, *wanted):
+    """Each number of the page is drawn as it is written, and the wanted ones are there: (element, number)."""
+    found = page.evaluate(DRAWN)
+    turned = [f for f in found if f[1] != f[2]]
+    assert not turned, turned
+    seen = {(tag, number) for tag, number, _ in found}
+    assert set(wanted) <= seen, (set(wanted) - seen, seen)
+
+
 def words_of(file):
     with zipfile.ZipFile(file) as z:
         return re.sub(r"<[^>]+>", "\n", z.read("word/document.xml").decode())
@@ -54,6 +85,8 @@ def main():
     one.write_text("الدرجة,النوع,العمر\n" + "".join(f"{60 + i * 7 % 11 + 8 * (i % 2)}.5,{'ذكر' if i % 2 else 'أنثى'},{20 + i * 5 % 17}\n" for i in range(40)), encoding="utf-8")
     two.write_text("hours,mark\n" + "".join(f"{i % 9},{50 + 3 * (i % 9) + i % 4}\n" for i in range(40)), encoding="utf-8")
     bad.write_bytes(b"x")
+    ages = work / "ages.csv"
+    ages.write_text('"الدرجة [0.5, 9.5]",الفئة\n' + "".join(f"{2 + i * 7 % 5 + 2 * (i % 2)}.{i * 3 % 10},{'العمر 26–35' if i % 2 else 'العمر 18-25'}\n" for i in range(60)), encoding="utf-8")
     stick = work / "stick"
     stick.mkdir()
     first, second = stick / "رسالة الرضا.tsout", work / "Second thesis.tsout"
@@ -263,6 +296,45 @@ def main():
             shot("english")
             shell.go(page, "home")
             shot("home-english")
+
+            # 9. Ranges, intervals and signs inside Arabic names, in both languages: on the page, in its drawings and in the web report.
+            drag_files("drop", ages)
+            button("Use this file").click()
+            shell.pick(page, "compare_groups")
+            page.locator("#da-outcome").select_option("V1")
+            page.locator("#da-group").select_option("V2")
+            page.locator("input[name=da-paired]").first.check()
+            button("Run the analysis").click()
+            settled()
+            names = ("18-25", "26–35")
+            for language in ("en", "ar"):
+                if language == "ar":
+                    page.locator("[data-language-switch]").click()
+                shell.go(page, "outputs")
+                entries.last.click()
+                page.locator(".main-content svg text").first.wait_for()
+                shot(f"ranges-{language}")
+                everywhere = [(tag, n) for tag in ("p", "th", "text") for n in names]
+                in_order(page, *everywhere, ("h3", "[0.5,9.5]"), ("text", "[0.5,9.5]"))
+                if language == "en":
+                    copied = page.evaluate("""() => { const r = document.createRange(); r.selectNodeContents([...document.querySelectorAll('.main-content th')].find((t) => t.textContent.includes('18-25'))); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return s.toString(); }""")
+                    assert copied.strip() == "العمر 18-25", ascii(copied)
+                report = work / f"ranges-{language}.html"
+                pick(save=report)
+                shell.export_one(page, "HTML")
+                for _ in range(100):
+                    if report.exists() and report.stat().st_size:
+                        break
+                    page.wait_for_timeout(200)
+                web = context.new_page()
+                web.goto(report.as_uri())
+                web.locator("h1").wait_for()
+                in_order(web, *[(tag, n) for tag in ("p", "th") for n in names], ("h3", "[0.5,9.5]"))
+                # The check itself finds a range that is turned round.
+                web.locator("h3").first.evaluate("(h) => { h.textContent = 'العمر 18-25'; }")
+                assert ["h3", "18-25", "25-18"] in web.evaluate(DRAWN)
+                web.screenshot(path=shots / f"ranges-web-{language}.png")
+                web.close()
             assert not errors, errors
         print("Two languages: all checks passed. Pictures:", shots)
     finally:

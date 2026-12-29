@@ -395,3 +395,39 @@ fn names_in_the_other_language_stand_in_the_order_in_which_they_are_said() {
     );
     assert!(!shown("ar", name).contains("<bdi>") && !shown("en", name).contains("<bdi>"));
 }
+
+#[test]
+fn numbers_beside_arabic_names_keep_their_order_in_every_line_of_the_page() {
+    for locale in ["en", "ar"] {
+        let name = "العمر [0.066, 0.934]";
+        let html = page(
+            &[doc(serde_json::json!({
+                "locale": locale,
+                "title": name,
+                "heading": {"name": name, "about": ""},
+                "paragraphs": [format!("{name}، 18-25")],
+                "tables": [{"title": name, "headers": ["", name], "rows": [["b", "1"]]}],
+            }))],
+            "",
+        );
+        let kept = "العمر <span dir=\"ltr\">[0.066, 0.934]</span><i class=\"from-right\"></i>";
+        for (open, close) in [
+            ("<h1>", "</h1>"),
+            ("<h3>", "</h3>"),
+            ("<p class=\"lead\">", "، "),
+            ("<th scope=\"col\" class=\"n\">", "</th>"),
+        ] {
+            let line = format!("{open}{kept}{close}");
+            assert!(
+                body(&html).contains(&line)
+                    || body(&html).contains(
+                        &line
+                            .replace(" class=\"lead\"", "")
+                            .replace(" class=\"n\"", "")
+                    ),
+                "{line}"
+            );
+        }
+        assert!(body(&html).contains("<span dir=\"ltr\">18-25</span>"));
+    }
+}

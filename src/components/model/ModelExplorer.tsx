@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Expand, Maximize, Minus, Plus, RotateCcw, Shrink
 import { ClaimMark } from "../ClaimMark";
 import { Mixed } from "../Mixed";
 import { useI18n } from "../../i18n";
+import { numbersInPlace } from "../../i18n/direction";
 import type { Estimate, Fact, ModelView } from "../../views/modelView";
 import { productName } from "../../views/plsModeratedReport";
 import { inLines, sizeOfName } from "../Words";
@@ -333,7 +334,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
                   )}
                   <ItemBox {...box} />
                   <text x={wide ? box.x + (rtl ? 1 : -1) * (box.w / 2 - 9) : box.x} y={box.y + 4.5} textAnchor={wide ? "start" : "middle"} direction={dir} fontSize={13} fill="var(--text-primary)">
-                    {itemWords[i][k]}
+                    {numbersInPlace(itemWords[i][k])}
                     <title>{view.axes[i].items[k].name}</title>
                   </text>
                 </g>
@@ -390,7 +391,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
                 <ellipse data-screen="" cx={box.x} cy={box.y} rx={box.w / 2} ry={box.h / 2} fill="var(--surface-paper)" stroke="var(--surface-paper)" strokeWidth={1.6} />
                 {lines.map((line, n) => (
                   <text key={n} x={box.x} y={box.y + 5 + (n - (all - 1) / 2) * 18} textAnchor="middle" direction={dir} fontSize={size} fontWeight={600} fill="var(--text-primary)">
-                    {line}
+                    {numbersInPlace(line)}
                   </text>
                 ))}
                 {a.r2 && !wide && (

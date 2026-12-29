@@ -2198,6 +2198,11 @@ ul.prose {
   }
 }
 
+/* Numbers behind an Arabic word stay at its left side on an English page. The mark is no part of the text, so nobody copies it. */
+.from-right::after {
+  content: "\200f";
+}
+
 /* In the high contrast of Windows every colour above is gone, so what is chosen takes the colour that Windows has for it. */
 @media (forced-colors: active) {
   .tab-btn[aria-selected="true"],
