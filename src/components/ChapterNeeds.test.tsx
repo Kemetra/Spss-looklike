@@ -4,7 +4,7 @@ import type { Hypothesis } from "../views/chapter";
 import type { Yours } from "../views/chapterNeeds";
 import { ChapterNeeds } from "./ChapterNeeds";
 
-const NOTHING: Yours = { untested: [], unfit: [], impossible: [], direction: [], open: [], reread: [], reasons: [], words: [], methods: [] };
+const NOTHING: Yours = { untested: [], unfit: [], impossible: [], direction: [], open: [], nothing: [], which: [], reread: [], reasons: [], words: [], methods: [] };
 const notNeeded = vi.fn();
 const show = (old: boolean, yours = NOTHING) =>
   render(<ChapterNeeds found={null} old={old} yours={yours} nameOf={() => "Hypothesis 1"} busy={false} onAdd={vi.fn()} onChoose={vi.fn()} onAsk={null} onReason={vi.fn()} onWrite={vi.fn()} onNotNeeded={notNeeded} onData={vi.fn()} />);

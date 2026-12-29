@@ -53,6 +53,16 @@ describe("the page of the results chapter", () => {
     expect(head("Hypothesis 1")).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("asks whether a sentence that says there is no effect is a null hypothesis, and changes it only when told to", () => {
+    const text = "There are no differences in satisfaction between men and women";
+    render(<Page items={[item("welch")]} at="a" first={{ ...NEW_CHAPTER, hypotheses: [hypothesis("a", text, ["welch"])] }} />);
+    const kind = screen.getByRole("combobox", { name: "It says that" });
+    expect(kind).toHaveValue("research");
+    fireEvent.click(screen.getByRole("button", { name: "Yes, it is a null hypothesis" }));
+    expect(kind).toHaveValue("null");
+    expect(screen.queryByText(/Is it a null hypothesis/)).toBeNull();
+  });
+
   it.each(["research", "null"] as const)("asks which test of a pair decides, before there is a decision on the hypothesis (%s)", async (kind) => {
     render(<Page items={[item("pair_links")]} at="a" first={{ ...NEW_CHAPTER, hypotheses: [hypothesis("a", "Climate matters for stress above all for the deputy", ["pair_links"], { kind })] }} />);
     if (head("Hypothesis 1").getAttribute("aria-expanded") !== "true") await press(head("Hypothesis 1"));

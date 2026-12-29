@@ -6,6 +6,7 @@ import { isPrivate, needsDirection, orderIn, tableKeys, withTests, type Linked, 
 import { detailsIn } from "../views/chapterTables";
 import { findingsOf, testName, unbroken } from "../views/findings";
 import { titleOf } from "../views/outputExport";
+import { asksWhichWay, seemsToCompare } from "../views/hypothesisWords";
 import { statesDirection } from "../views/statedDirection";
 import { useItemsShown, useReport, useThesisNames } from "../views/thesisFiles";
 import { sayIn, translated } from "../views/thesisWords";
@@ -51,9 +52,11 @@ export const LinkEditor: React.FC<{
   const groups = grouped && (labels.get(grouped.key) ?? grouped).groups?.all;
   const order = grouped ? orderIn(grouped, link.order) : null;
   const ask = text !== null && needsDirection(linked, text);
+  /** The decision stands without it, so this is only a question. */
+  const which = text !== null && asksWhichWay("research", linked, text);
   /** A test of its own kind has no direction, so the person reads it from the table. */
-  const judged = text !== null && !directions && !groups && chosen.length > 0 && statesDirection(text);
-  const way = order || (link.expected === null && ask) ? "" : String(link.expected ?? 0);
+  const judged = text !== null && !directions && !groups && chosen.length > 0 && (statesDirection(text) || seemsToCompare(text));
+  const way = order || (link.expected === null && (ask || which)) ? "" : String(link.expected ?? 0);
   const setWay = (v: string) => onChange({ ...link, order: null, expected: v === "" ? null : (([1, -1, 0] as const).find((x) => String(x) === v) ?? null) });
   const toggle = (list: string[], key: string, on: boolean) => (on ? [...list, key] : list.filter((k) => k !== key));
   const [shown] = useItemsShown(useMemo(() => [item], [item]));
@@ -104,8 +107,13 @@ export const LinkEditor: React.FC<{
           {chosen.some((f) => f.between) ? t.chooseStronger : t.chooseDirection}
         </p>
       )}
+      {which && (
+        <p className="callout callout-warn" role="status">
+          {t.whichWay}
+        </p>
+      )}
       {(directions || judged) && (
-        <label className={ask ? "da-field ch-asked" : "da-field"}>
+        <label className={ask || which ? "da-field ch-asked" : "da-field"}>
           <span>{t.direction}</span>
           <select className="select" value={way} onChange={(e) => setWay(e.target.value)}>
             {way === "" && <option value="">{t.pickDirection}</option>}
@@ -117,7 +125,7 @@ export const LinkEditor: React.FC<{
       )}
       {text !== null && groups && !directions && (
         <div className="row-wrap">
-          <label className={ask ? "da-field ch-asked" : "da-field"}>
+          <label className={ask || which ? "da-field ch-asked" : "da-field"}>
             <span>{t.highest}</span>
             <select
               className="select"

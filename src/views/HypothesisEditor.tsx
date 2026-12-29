@@ -9,6 +9,7 @@ import type { DatasetSummary } from "../types/dataAnalysis";
 import { isOpen, disagreements, kindOf, newLink, suggest, type Chapter, type Hypothesis, type HypothesisKind, type LinkedResult } from "./chapter";
 import { disagreeing, leftOutLine, limitsOf, plannedFor, rereadOf } from "./chapterCautions";
 import type { ChapterEntry } from "./chapterEntries";
+import { asksForNull } from "./hypothesisWords";
 import type { AnalysisItem, OutputItem } from "./outputs";
 
 const KINDS: HypothesisKind[] = ["research", "null", "question"];
@@ -148,6 +149,14 @@ export const HypothesisEditor: React.FC<{
         <p role="status" className="ch-decision">
           {linked.length === 0 ? t.noLink : `${d.decisionLabel}: ${d.decision(decision)}`}
         </p>
+      )}
+      {asksForNull(h.kind, h.text) && (
+        <div className="callout callout-warn row-wrap" role="status">
+          <span>{t.isItNull}</span>
+          <button type="button" className="btn btn-sm" onClick={() => onEdit({ kind: "null" })}>
+            {t.makeNull}
+          </button>
+        </div>
       )}
       {limits.length > 0 && (
         <div className="callout callout-warn">
