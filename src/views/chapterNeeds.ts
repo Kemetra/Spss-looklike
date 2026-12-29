@@ -4,6 +4,7 @@ import { NO_CHOICES, questionOf, type Choices } from "./analysisChoices";
 import { DESCRIBING, decide, isLinked, isTold, newLink, resolve, type Chapter, type ChapterChange, type Hypothesis } from "./chapter";
 import { rereadOf } from "./chapterCautions";
 import { fileColumnOf, isAgreement, linkedSteps } from "./mapChange";
+import { asksForNull, asksWhichWay } from "./hypothesisWords";
 import type { OutputItem } from "./outputs";
 import { compareMethods, extrasOf, isUsual, keysOfResult, type Compared, type Extra, type Named } from "./plannedMethods";
 import { plainText, suggestOrder } from "./questionnaire";
@@ -207,6 +208,10 @@ export interface Yours {
   direction: Hypothesis[];
   /** Nobody has said which test of a pair decides on them. */
   open: Hypothesis[];
+  /** The sentence says that there is nothing, and it stands as one that says that there is something. */
+  nothing: Hypothesis[];
+  /** The words seem to say where something is stronger or higher, a test is clear, and nobody has said which way beside the result. */
+  which: Hypothesis[];
   /** Their numbers were calculated again, and the words or the decision rest on the older ones. */
   reread: Hypothesis[];
   /** Changes after the first results that the chapter tells without a reason. */
@@ -226,6 +231,8 @@ export function yoursIn(chapter: Chapter, items: OutputItem[], locale: "ar" | "e
     impossible: withheld.filter((x) => x.decision.why !== "rows").map((x) => x.h),
     direction: tested.filter(({ h, linked }) => decide(h.kind, linked, h.text).kind === "undecided").map((x) => x.h),
     open: tested.filter(({ h, linked }) => decide(h.kind, linked, h.text).open === true).map((x) => x.h),
+    nothing: chapter.hypotheses.filter((h) => asksForNull(h.kind, h.text)),
+    which: tested.filter(({ h, linked }) => linked.some((l) => l.chosen.some((f) => f.clear) && asksWhichWay(h.kind, l, h.text))).map((x) => x.h),
     reread: tested.filter(({ h }) => rereadOf(h, chapter, items, locale) !== null).map((x) => x.h),
     reasons: (chapter.changes ?? []).filter((c) => isTold(c) && !c.why.trim()),
     words: tested.filter(({ h }) => !h.comment.trim()).map((x) => x.h),
