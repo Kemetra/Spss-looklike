@@ -183,12 +183,13 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
   }
   const names: Record<Step, readonly [string, string]> = { loadings: ["Equal loadings", "تساوي التشبعات"], intercepts: ["Equal starting points of the items", "تساوي نقاط بداية الفقرات"], errors: ["Equal errors", "تساوي الأخطاء"] };
   const spare = [" Comparing the averages of the axes does not need it.", " ومقارنة متوسطات المحاور لا تحتاج إليها."];
-  /** A step is judged by what it costs beside the one before, so it says nothing when either of the two is impossible. */
-  const saysNothing = (step: Step, before: string): boolean => {
+  /** A step is judged by what it costs beside the one before, so it says nothing when either of the two is impossible. And it stands on all that come before. */
+  const saysNothing = (step: Step, before: string, earlier: string[] = []): boolean => {
     const [name, arabic] = names[step];
     const [more, moreAr] = step === "errors" ? spare : ["", ""];
     if (failed.includes(step)) warn(`${name}: this step came to numbers that cannot be right together, so it says nothing.${more}`, `${arabic}: انتهت هذه الخطوة إلى أرقام لا يمكن أن تكون صحيحة معًا، فلا تدل على شيء.${moreAr}`);
     else if (failed.includes(before)) warn(`${name}: this step is compared with the one before it, whose numbers cannot be right together, so it says nothing.${more}`, `${arabic}: تُقارن هذه الخطوة بالخطوة السابقة لها، وأرقام السابقة لا يمكن أن تكون صحيحة معًا، فلا تدل على شيء.${moreAr}`);
+    else if (earlier.some((s) => failed.includes(s))) warn(`${name}: this step stands on one whose numbers cannot be right together, so it says nothing by itself.${more}`, `${arabic}: هذه الخطوة مبنية على خطوة أرقامها لا يمكن أن تكون صحيحة معًا، فلا معنى لها وحدها.${moreAr}`);
     else return false;
     return true;
   };
@@ -202,7 +203,7 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
       standOut("loadings");
     }
   }
-  if (state.intercepts !== null && !saysNothing("intercepts", "loadings")) {
+  if (state.intercepts !== null && !saysNothing("intercepts", "loadings", ["pattern"])) {
     if (state.intercepts === "open") {
       unclear("intercepts", "Equal starting points of the items", "تساوي نقاط بداية الفقرات");
       if (state.loadings === true) standOut("intercepts");
@@ -215,7 +216,7 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
       if (state.loadings === true) standOut("intercepts");
     }
   }
-  if (state.errors !== null && !saysNothing("errors", "intercepts")) {
+  if (state.errors !== null && !saysNothing("errors", "intercepts", ["pattern", "loadings"])) {
     if (state.errors === "open") unclear("errors", "Equal errors", "تساوي الأخطاء");
     else if (state.errors && state.intercepts !== true) {
       say(

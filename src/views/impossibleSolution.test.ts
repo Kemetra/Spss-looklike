@@ -37,12 +37,12 @@ describe("a comparison of groups that came to an impossible solution", () => {
       expect(plain(failed)).toContain(words);
       expect(plain(failed)).not.toMatch(/the comparison is fair|standard deviations \(/);
       expect(plain(failed, "ar")).not.toContain("المقارنة عادلة:");
-      // Neither the step itself nor the one that is compared with it is called supported.
+      // Neither the step itself nor any that comes after it is called supported.
       const all = ["pattern", "loadings", "intercepts", "errors"];
       const at = all.indexOf(step);
       const [en, ar] = [plain(failed), plain(failed, "ar")];
       const [names, arabic] = [["", "Equal loadings", "Equal starting points of the items", "Equal errors"], ["", "تساوي التشبعات", "تساوي نقاط بداية الفقرات", "تساوي الأخطاء"]];
-      for (const i of [at, at + 1].filter((x) => x > 0)) {
+      for (const i of [1, 2, 3].filter((x) => x >= at)) {
         expect(en).toMatch(new RegExp(`${names[i]}: this step [^.]*so it says nothing`));
         expect(en).not.toMatch(new RegExp(`${names[i]}: (not )?supported`));
         expect(ar).not.toMatch(new RegExp(`${arabic[i]}: (غير )?مدعوم`));
