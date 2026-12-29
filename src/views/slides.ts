@@ -40,8 +40,13 @@ const ROOM = 340;
 const HEADINGS = 38;
 /** How many letters fit in a line of each column, as `export_pptx.rs` divides the table. */
 const LETTERS = [52, 43, 13];
+/** The same where a decision stands with its reason, and the last column is as wide as the first. */
+const WITH_REASON = [40, 30, 40];
+const LONG_ANSWER = 40;
 const linesIn = (text: string, letters: number) => text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / letters)), 0);
-const rowHeight = (row: string[]) => Math.max(38, ...row.map((cell, c) => 7 + 18 * linesIn(cell, LETTERS[c])));
+const heightIn = (row: string[], letters: number[]) => Math.max(38, ...row.map((cell, c) => 7 + 18 * linesIn(cell, letters[c])));
+/** A row with a short answer can stand on a slide of either kind. */
+const rowHeight = (row: string[]) => Math.max(heightIn(row, WITH_REASON), row[2].length > LONG_ANSWER ? 0 : heightIn(row, LETTERS));
 const lineHeight = (line: string) => 9 + 22 * linesIn(line, 88);
 
 /** As many on each slide as it has room for. */

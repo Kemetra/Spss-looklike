@@ -1,0 +1,217 @@
+import type { ChapterWords } from "../i18n/chapter";
+import type { DataAnalysisResult } from "../types/dataAnalysis";
+import { isLimited, limitsOf } from "./chapterCautions";
+import type { Decision, Linked } from "./chapter";
+import type { Finding } from "./findings";
+
+/** Why a decision deserves less weight than its words, said where the decision stands. It changes no decision. The whole sentence about a limit stands beside its result. */
+
+type Locale = "ar" | "en";
+type Pair = readonly [en: string, ar: string];
+type Note = DataAnalysisResult["notes"][number];
+type Reaches = (note: Note, f: Finding, result: DataAnalysisResult) => boolean;
+
+/** The columns and axes in a key: "factor:V2|V2=3" is about V2. */
+const columnsIn = (key: string | null) => [...new Set((key ?? "").match(/\b(?:[VCRU]\d+(?:x\d+)?[abdg]?|L\d+)\b/g) ?? [])];
+const sideOf = (key: string | null) => /\b(within|between)\b/.exec(key ?? "")?.[0];
+const sameSet = (a: string[], b: string[]) => a.length > 0 && new Set(a).size === new Set(b).size && a.every((x) => b.includes(x));
+
+/** The whole result, and with it all that it found. */
+const all: Reaches = () => true;
+/**
+ * Exactly what the finding relates. A note about one factor says nothing about another one, nor about all of them together.
+ * Some keys and some names have the outcome beside the factor, and others leave it out.
+ */
+const exactly: Reaches = ({ detail }, f, { outcome }) => {
+  // The same factor can stand in a model twice: between the places and inside them.
+  if (sideOf(detail.key) !== sideOf(f.key)) return false;
+  const rest = (names: string[]) => names.filter((n) => n !== outcome);
+  return sameSet(columnsIn(detail.key), columnsIn(f.key)) || sameSet(rest(detail.names), rest(f.names));
+};
+/** The same two columns, one of which can be the outcome. */
+const bothOf: Reaches = ({ detail }, f) => sameSet(columnsIn(detail.key), columnsIn(f.key)) || sameSet(detail.names, f.names);
+/** One column among those of the finding. A far value has its number as a second name. */
+const oneOf: Reaches = ({ detail }, f) => f.names.includes(detail.names[0]) || columnsIn(f.key).includes(columnsIn(detail.key)[0]);
+/** A number of its own for this factor. A test of all factors together does not suffer from their overlap. */
+const itsOwn: Reaches = ({ detail }, f) => columnsIn(f.key).includes(columnsIn(detail.key)[0]);
+const only = (start: string, and: Reaches = all): Reaches => (note, f, result) => f.key.startsWith(start) && and(note, f, result);
+
+const withOutcome: Reaches = ({ detail }, _, { outcome }) => outcome !== null && detail.names.includes(outcome);
+
+/**
+ * A factor with more than two groups has a number for each of them. The notes name the factor and never the group, which
+ * would be an answer of one person, so the words cannot say more of a group than that.
+ */
+const severalNumbers = ({ detail }: Note, { analysis, notes, tables }: DataAnalysisResult) => {
+  const references = notes.filter((n) => n.code === "reference_group").map((n) => n.detail.key);
+  const keys = tables.flatMap((t) => t.rows.flatMap((r) => r.label.key.split("|"))).filter((k) => !references.includes(k));
+  // One answer of several has a number for each of the others.
+  return analysis === "many_answers" || columnsIn(detail.key).some((v) => new Set(keys.filter((k) => k.startsWith(`${v}=`))).size > 1);
+};
+const oneOrSeveral = (one: Pair, several: Pair) => (r: DataAnalysisResult, note: Note) => (severalNumbers(note, r) ? several : one);
+
+const SHARED: Pair = ["the result and one of the factors share answers, and part of the relationship comes from that alone", "النتيجة وأحد العوامل يشتركان في بعض الإجابات، وجزء من العلاقة يأتي من ذلك وحده"];
+const SMALL_MODEL: Pair = ["the sample is small for this model", "العينة صغيرة بالنسبة إلى هذا النموذج"];
+const UNDER_TEN: Pair = ["a group has fewer than 10 people", "في إحدى المجموعات أقل من 10 أشخاص"];
+const MAY_BELONG: Pair = ["some rows may belong together, and this test does not allow for that", "قد تكون بعض الصفوف مرتبطة ببعضها، وهذا الاختبار لا يراعي ذلك"];
+const ALIKE_IN_PLACES: Pair = ["people of one place can be alike, and this test does not allow for that", "قد يتشابه أفراد المكان الواحد، وهذا الاختبار لا يراعي ذلك"];
+const BENT: Pair = ["the relationship is bent and not a straight line", "العلاقة منحنية وليست خطًا مستقيمًا"];
+const NOT_ALIKE: Pair = ["the relationship is not the same from low to high values", "العلاقة ليست واحدة من القيم المنخفضة إلى المرتفعة"];
+const NOT_SAFE = oneOrSeveral(
+  ["the results are not spread alike for everyone, so the p-value is not safe", "تشتت النتائج ليس متساويًا عند الجميع، فلا يُعتمد على القيمة الاحتمالية"],
+  ["the results are not spread alike for everyone, so the p-values of this factor are not safe", "تشتت النتائج ليس متساويًا عند الجميع، فلا يُعتمد على القيم الاحتمالية لهذا العامل"],
+);
+const AGAINST_ITS_AXIS: Pair = ["an item of the model does not go along with the rest of its axis", "توجد في النموذج فقرة لا تسير مع باقي محورها"];
+const FEW_PLACES: Pair = ["too few places stand behind the errors by place of this factor", "عدد الأماكن التي تقوم عليها الأخطاء المعيارية حسب المكان لهذا العامل قليل جدًا"];
+
+/** The gravest first: what leaves no answer, then what makes the model the wrong one, then what makes it unsure. No words name a person, a value or a group. */
+const REASONS: readonly (readonly [code: string, reaches: Reaches, words: Pair | ((r: DataAnalysisResult, note: Note) => Pair)])[] = [
+  ["part_of_whole", bothOf, ["one of the two is a part of the other, so this relationship describes the scale and not the people", "أحد الاثنين جزء من الآخر، فهذه العلاقة تصف المقياس وليس الأشخاص"]],
+  ["nearly_exact", oneOf, ["the factors give the result almost exactly, as when it is calculated from them", "العوامل تعطي النتيجة كلها تقريبًا، كما لو كانت محسوبة منها"]],
+  ["same_answers", bothOf, ["some of the same answers stand in both, and part of the relationship comes from that alone", "بعض الإجابات نفسها داخلة في الاثنين، وجزء من العلاقة يأتي من ذلك وحده"]],
+  // The test of all factors together, where one of them shares answers with the result.
+  ["part_of_whole", only("model", withOutcome), SHARED],
+  ["same_answers", only("model", withOutcome), SHARED],
+  ["one_person_holds", exactly, oneOrSeveral(["one person alone makes this number possible", "وجود هذا الرقم يعتمد على شخص واحد وحده"], ["one person alone makes a number of this factor possible", "وجود أحد أرقام هذا العامل يعتمد على شخص واحد وحده"])],
+  ["one_person_turns", exactly, oneOrSeveral(["one person alone decides this answer", "يحسم هذه الإجابة شخص واحد وحده"], ["one person alone decides the answer about a group of this factor", "يحسم الإجابة عن إحدى مجموعات هذا العامل شخص واحد وحده"])],
+  ["curve_or_interaction", exactly, ["this interaction may be only a curve", "قد يكون هذا التفاعل مجرد انحناء"]],
+  ["end_of_scale", exactly, ["this interaction may come only from the end of the scale", "قد يكون سبب هذا التفاعل طرف المقياس وحده"]],
+  ["arrow_from_weights", exactly, ["this arrow may be only chance: it is not significant when every item counts the same", "قد يكون هذا السهم مجرد صدفة: فهو غير دال عندما يكون لكل الفقرات الوزن نفسه"]],
+  ["impossible_table", all, ["the correlations of one study cannot all be true together", "ارتباطات إحدى الدراسات لا يمكن أن تكون كلها صحيحة معًا"]],
+  ["scales_look_different", all, ["the two columns do not seem to use the same scale", "يبدو أن العمودين ليسا على مقياس واحد"]],
+  ["matched_rows", all, MAY_BELONG],
+  ["one_and_many", all, ALIKE_IN_PLACES],
+  ["places_ignored", all, ALIKE_IN_PLACES],
+  ["rows_counted", all, ["some people stand in more than one row, and each row is counted as another person", "بعض الأشخاص في أكثر من صف، وكل صف محسوب كأنه شخص آخر"]],
+  ["one_person_group", exactly, ["a group of this factor has only one person in it", "إحدى مجموعات هذا العامل ليس فيها إلا شخص واحد"]],
+  ["groups_apart", (note, f) => !f.names.includes(note.detail.names[0]), ["two of the groups hardly share any values of what is held constant", "لا تكاد مجموعتان تشتركان في أي قيم مما تم تثبيته"]],
+  ["bent_relation", exactly, ({ analysis }) => (["logistic", "counts", "many_answers"].includes(analysis) ? NOT_ALIKE : BENT)],
+  ["bent_arrow", exactly, BENT],
+  ["bent_pair", bothOf, BENT],
+  ["changes_by_place", exactly, ["the relationship is not the same in every place", "العلاقة ليست واحدة في كل الأماكن"]],
+  ["uneven_spread", exactly, NOT_SAFE],
+  ["uneven_arrow", exactly, NOT_SAFE],
+  ["uneven_pair", bothOf, ["the spread is not even, and this test then finds a relationship too often", "التشتت غير متساوٍ، وعندها يُظهر هذا الاختبار ارتباطًا أكثر من اللازم"]],
+  // The tests of each result alone are Welch's and allow for it.
+  ["uneven_groups", only("effect:"), ["the groups differ in size, and the results are not equally spread in them", "أحجام المجموعات مختلفة، وانتشار النتائج فيها غير متساوٍ"]],
+  ["uneven_by_group", oneOf, ["the groups differ in size, and a smaller one is spread more widely", "أحجام المجموعات مختلفة، ومجموعة أصغر إجاباتها أوسع انتشارًا"]],
+  ["leaning_small_group", oneOf, ["one group is much smaller than another, and the answers lean far to one side", "إحدى المجموعات أصغر بكثير من غيرها، والإجابات تميل كثيرًا إلى جهة واحدة"]],
+  ["one_person_pulls", exactly, oneOrSeveral(["the size of this number rests heavily on one person", "حجم هذا الرقم يعتمد كثيرًا على شخص واحد"], ["the size of a number of this factor rests heavily on one person", "حجم أحد أرقام هذا العامل يعتمد كثيرًا على شخص واحد"])],
+  ["far_value", oneOf, ["one value is very far from all the others and can change the result", "توجد قيمة بعيدة جدًا عن كل القيم الأخرى، ويمكن أن تغيّر النتيجة"]],
+  ["far_people", only("effect:"), ["a few people with very unusual answers can change this test", "عدد قليل من الأشخاص إجاباتهم غير معتادة جدًا، ويمكن أن يغيّروا هذا الاختبار"]],
+  ["arrow_size_unsure", exactly, ["the size of this arrow is not dependable", "لا يُعتمد على حجم هذا السهم"]],
+  ["high_vif", itsOwn, ["the factors overlap strongly, so their separate numbers are not dependable", "العوامل متداخلة بشدة، فلا يُعتمد على رقم كل عامل وحده"]],
+  ["no_intervals", all, ["the model is not stable on these data", "النموذج غير مستقر مع هذه البيانات"]],
+  ["loading_unknown", all, ["the answers do not say how one item belongs to its axis", "الإجابات لا توضح مدى انتماء إحدى الفقرات إلى محورها"]],
+  ["negative_loading", all, AGAINST_ITS_AXIS],
+  ["item_against", all, AGAINST_ITS_AXIS],
+  ["loading_unclear", all, ["the loading of one item of the model is not clear", "تشبع إحدى فقرات النموذج غير واضح"]],
+  ["tiny_groups", all, ["a group has fewer than 5 people", "في إحدى المجموعات أقل من 5 أشخاص"]],
+  ["tiny_sample", all, ["fewer than 5 people have all the measurements", "عدد من لديهم كل القياسات أقل من 5"]],
+  ["few_people_used", all, ["very few people were used", "عدد الأشخاص المستخدم قليل جدًا"]],
+  ["few_places", all, ["there are fewer than 10 places", "عدد الأماكن أقل من 10"]],
+  ["few_places_behind", (note, f, r) => !f.key.startsWith("whole:") && exactly(note, f, r), FEW_PLACES],
+  ["few_places_whole", only("whole:", exactly), FEW_PLACES],
+  ["rows_may_share", all, MAY_BELONG],
+  ["small_groups", all, UNDER_TEN],
+  ["theory_small_groups", all, UNDER_TEN],
+  ["small_sample", all, ["fewer than 10 people have all the measurements", "عدد من لديهم كل القياسات أقل من 10"]],
+  ["small_known", oneOf, ["fewer than 30 people answered", "عدد من أجابوا أقل من 30"]],
+  ["few_twice", all, ["fewer than 30 people answered both times", "عدد من أجابوا في المرتين أقل من 30"]],
+  ["few_missing", all, ["one of the two sides can have fewer than 10 people", "قد يكون في أحد الطرفين أقل من 10 أشخاص"]],
+  ["few_studies", all, ["there are few studies", "عدد الدراسات قليل"]],
+  ["short_side", all, ["one side of the change has few periods", "أحد جانبي التغير فيه فترات قليلة"]],
+  ["few_people_for_model", all, SMALL_MODEL],
+  ["few_rows_per_predictor", all, SMALL_MODEL],
+  ["few_people", all, SMALL_MODEL],
+  ["few_events", all, ["one of the answers is rare for this many factors", "إحدى الإجابات قليلة بالنسبة إلى عدد العوامل"]],
+  ["few_in_answer", all, ["one of the answers is rare for this many factors", "إحدى الإجابات قليلة بالنسبة إلى عدد العوامل"]],
+  // The arrows of everybody together do not suffer from it.
+  ["small_model_group", only("group:"), ["a group is small for this model", "إحدى المجموعات صغيرة بالنسبة إلى هذا النموذج"]],
+  ["small_fair_group", all, ["a group has fewer than 100 people", "في إحدى المجموعات أقل من 100 شخص"]],
+  ["small_for_turn", only("turning_point"), ["fewer than 100 people are few for finding a turning point", "أقل من 100 شخص عدد قليل للبحث عن نقطة تحول"]],
+  ["narrow_links", all, ["the intervals can be a little too narrow", "قد تكون فترات الثقة أضيق قليلًا من اللازم"]],
+  ["no_brant", all, ["it could not be checked whether the relationship is the same at every limit between the answers", "تعذر فحص هل العلاقة واحدة عند كل حد بين الإجابات"]],
+  ["many_left_out", all, ["many people were left out because an answer is missing", "استُبعد عدد كبير من الأشخاص لنقص إجابة عندهم"]],
+  ["pair_left_out", bothOf, ["many people were left out because an answer is missing", "استُبعد عدد كبير من الأشخاص لنقص إجابة عندهم"]],
+  ["many_filled", oneOf, ["many missing answers of one column were filled with its mean", "أُكمل كثير من الإجابات الناقصة في أحد الأعمدة بمتوسطه"]],
+  ["file_weight", all, ["the file has weights that this result does not count", "في الملف أوزان لا تحسبها هذه النتيجة"]],
+];
+
+/** Codes with words of their own here. The others leave no decision at all, or reach only what is no evidence already. */
+export const NAMED_REASONS: readonly string[] = REASONS.map(([code]) => code);
+
+/** Tables that test what an analysis takes for granted, for what of the result they speak, and what it means when they speak against it. */
+const CHECKS: Record<string, { reaches: (key: string, f: Finding) => boolean; words: Pair }> = {
+  slopes_check: { reaches: () => true, words: ["the relationship with what is held constant is not the same in all groups", "العلاقة مع ما تم تثبيته ليست واحدة في كل المجموعات"] },
+  manova_slopes: { reaches: () => true, words: ["the relationship with what is held constant is not the same in all groups", "العلاقة مع ما تم تثبيته ليست واحدة في كل المجموعات"] },
+  same_slopes: { reaches: (key) => key === "total", words: ["the relationship is not the same at every limit between the answers", "العلاقة ليست واحدة عند كل حد بين الإجابات"] },
+  // The curves of the groups need no ratio that stays the same.
+  same_hazards: { reaches: (key, f) => sameSet(columnsIn(key), columnsIn(f.key)), words: ["the ratio changes as time passes", "النسبة تتغير مع مرور الوقت"] },
+};
+
+/** What a report says of the fit of a model, by how its sentence begins. */
+const FIT: readonly (readonly [begins: RegExp, words: Pair])[] = [
+  [/^(The model does not fit well enough|النموذج لا يطابق البيانات بقدر كافٍ)/, ["the model does not fit the data well enough", "النموذج لا يطابق البيانات بقدر كافٍ"]],
+  [/^(Whether the model fits stays open|لا يمكن الحكم على مطابقة النموذج)/, ["whether the model fits the data stays open", "لا يمكن الحكم على مطابقة النموذج للبيانات"]],
+];
+
+/** What one result says against one of its findings, with its place among all the reasons: a low one is grave. */
+interface Reason {
+  rank: number;
+  words: Pair;
+}
+/** The fit and the checks come after what leaves no answer, and before what makes it unsure. */
+const AFTER_THE_GRAVE = REASONS.findIndex(([code]) => code === "groups_apart") - 0.5;
+
+function against(result: DataAnalysisResult, f: Finding, limits: string[]): Reason[] {
+  const byNote = REASONS.flatMap(([code, reaches, words], rank) =>
+    result.notes.filter((n) => n.code === code && reaches(n, f, result)).map((n) => ({ rank, words: typeof words === "function" ? words(result, n) : words })),
+  );
+  const byCheck = result.tables.flatMap((t) => {
+    const check = CHECKS[t.id];
+    const at = t.columns.findIndex((c) => c.key === "p");
+    return check && t.rows.some((r) => (r.cells[at] ?? 1) < 0.05 && check.reaches(r.label.key, f)) ? [check.words] : [];
+  });
+  const byFit = FIT.flatMap(([begins, words]) => (limits.some((l) => begins.test(l)) ? [words] : []));
+  return [...[...byFit, ...byCheck].map((words) => ({ rank: AFTER_THE_GRAVE, words })), ...byNote];
+}
+
+/** More than this makes a decision hard to read. The others stand beside the result. */
+const MOST = 2;
+export interface Reasons {
+  said: string[];
+  /** The result has other limits, which are named beside it. */
+  more: boolean;
+}
+const NONE: Reasons = { said: [], more: false };
+/** Where there is no decision, there is nothing to take weight from. */
+const DECIDED: Decision["kind"][] = ["supported", "partly", "unsupported", "opposite", "rejected", "partly_rejected", "not_rejected"];
+
+/** Why the decision deserves less weight, in a few words each. A reason that holds for some of the results only says for how many. */
+export function reasonsOf(decision: Decision, linked: Linked[], locale: Locale, d: ChapterWords): Reasons {
+  if (!DECIDED.includes(decision.kind)) return NONE;
+  const found = linked.flatMap(({ item, chosen }) => {
+    const counted = chosen.filter((f) => !f.withheld);
+    // The whole report is written to find them, so once for each result.
+    const limits = counted.length > 0 ? limitsOf(item.result, locale) : [];
+    return counted.map((f) => (limits.length > 0 ? against(item.result, f, limits) : []));
+  });
+  // Two notes can have the same words, and so can two results.
+  const words = [...new Map(found.flat().sort((a, b) => b.rank - a.rank).map((r) => [r.words[0], r.words])).values()].reverse();
+  const said = words.map((w) => {
+    const n = found.filter((of) => of.some((r) => r.words[0] === w[0])).length;
+    return `${w[locale === "ar" ? 1 : 0]}${n < found.length ? ` (${d.inSome(n, found.length)})` : ""}`;
+  });
+  return { said: said.slice(0, MOST), more: said.length > MOST || (said.length === 0 && isLimited(linked, locale)) };
+}
+
+/** The decision as the chapter writes it, with its reasons. `above`: the limits themselves stand above it. */
+export function decisionWithReasons(decision: Decision, reasons: Reasons, d: ChapterWords, above = true): string {
+  const text = d.decision(decision);
+  const { said, more } = reasons;
+  const whole = said.length === 0 ? text : ["supported", "rejected"].includes(decision.kind) ? d.butLong(text, said) : `${text} ${d.limitedBy(said)}`;
+  return more && above ? `${whole} ${said.length > 0 ? d.otherLimits : d.limitsAbove}` : whole;
+}
+/** The same for a table, where a star tells of the limits beside the result. */
+export const shortWithReasons = (short: string, { said }: Reasons, d: ChapterWords) => (said.length > 0 ? d.butShort(short, said) : short);

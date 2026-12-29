@@ -8,6 +8,7 @@ import { chapterText, documentText } from "../i18n/chapter";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { isOpen, disagreements, kindOf, newLink, suggest, type Chapter, type Hypothesis, type HypothesisKind, type LinkedResult } from "./chapter";
 import { disagreeing, leftOutLine, limitsOf, plannedFor, rereadOf } from "./chapterCautions";
+import { decisionWithReasons, reasonsOf } from "./chapterReasons";
 import type { ChapterEntry } from "./chapterEntries";
 import { asksForNull } from "./hypothesisWords";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -147,7 +148,7 @@ export const HypothesisEditor: React.FC<{
       {linked.length === 0 && h.lacks && <p className="callout callout-warn">{t.lacks(h.lacks)}</p>}
       {h.kind !== "question" && (
         <p role="status" className="ch-decision">
-          {linked.length === 0 ? t.noLink : `${d.decisionLabel}: ${d.decision(decision)}`}
+          {linked.length === 0 ? t.noLink : `${d.decisionLabel}: ${decisionWithReasons(decision, reasonsOf(decision, linked, locale, d), d, false)}`}
         </p>
       )}
       {asksForNull(h.kind, h.text) && (

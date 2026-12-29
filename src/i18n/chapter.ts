@@ -310,6 +310,14 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     range: (from: string, to: string, drawings = false) => L(`${drawings ? "Figures" : "Tables"} ${from} to ${to}`, `${drawings ? "الأشكال" : "الجداول"} من \u200e(${from})\u200e إلى \u200e(${to})\u200e`),
     summaryHeads: [L("Hypothesis", it), L("Test", "الاختبار"), L("Result", "النتيجة"), L("Decision", "القرار")],
     limited: L("* This decision rests on a result whose limits are named beside it above.", "* يستند هذا القرار إلى نتيجة ذُكرت حدودها معها أعلاه."),
+    /** A reason that holds for some of the results behind a decision. */
+    inSome: (n: number, all: number) => L(`${outOf(n, all)} results`, `في ${outOf(n, all)} من النتائج`),
+    /** Reasons beside a decision, in one sentence with it. */
+    butLong: (decision: string, reasons: string[]) => L(`${decision.replace(/\.$/, "")}, but ${reasons.join("; ")}.`, `${decision.replace(/\.$/, "")}، لكن ${reasons.join("؛ ")}.`),
+    butShort: (decision: string, reasons: string[]) => L(`${decision}, but ${reasons.join("; ")}`, `${decision}، لكن ${reasons.join("؛ ")}`),
+    limitedBy: (reasons: string[]) => L(`What limits this answer: ${reasons.join("; ")}.`, `ما يحد من هذه الإجابة: ${reasons.join("؛ ")}.`),
+    otherLimits: L("Its other limits are named above.", "وحدودها الأخرى مذكورة أعلاه."),
+    limitsAbove: L("The limits of the result behind it are named above.", "وحدود النتيجة التي يستند إليها مذكورة أعلاه."),
     notes: L("Notes on the calculations", "ملاحظات على الحسابات"),
     decision: (d: Decision): string => {
       switch (d.kind) {

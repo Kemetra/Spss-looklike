@@ -5,6 +5,7 @@ Needs R, Playwright for Python, python-docx, and a debug build of preview_bridge
 """
 import json
 import os
+import random
 import re
 import subprocess
 import sys
@@ -25,6 +26,22 @@ MARKS = re.compile("[\u200e\u200f]")
 def decisions(doc):
     """The table of decisions, which the supporting tables may follow."""
     return next(t for t in doc.tables if MARKS.sub("", t.rows[0].cells[-1].text) == "القرار")
+
+
+def rpc(cmd, **args):
+    request = urllib.request.Request(f"http://127.0.0.1:{BRIDGE}/rpc", json.dumps({"cmd": cmd, "args": args}).encode(), {"Content-Type": "application/json"})
+    return json.load(urllib.request.urlopen(request))["data"]
+
+
+def one_person_decides(work):
+    """A regression on two made-up columns that have nothing to do with each other, and one person far out in both."""
+    some = random.Random(5)
+    rows = [[round(some.gauss(0, 1), 2), round(some.gauss(0, 1), 2)] for _ in range(100)] + [[8, 8]]
+    file = work / "one-person.csv"
+    file.write_text("Trust,Loyalty\n" + "".join(f"{a},{b}\n" for a, b in rows), encoding="utf-8")
+    data = rpc("open_dataset", path=str(file))
+    trust, loyalty = (c["key"] for c in data["columns"])
+    return rpc("run_data_analysis", request={"token": data["token"], "analysis": "regression", "outcome": loyalty, "variables": [trust]})
 
 
 def main():
@@ -133,9 +150,8 @@ def main():
             assert named("شكل") == [f"شكل (4-{i + 1})" for i in range(len(doc.inline_shapes))] and len(doc.inline_shapes) > 0, captions
             assert "سبب اختياره: العلاقة بين الدرجتين خطية" in text and "كلام الباحث هنا." in text
             assert "[لم تُربط نتيجة بهذا الجزء بعد]" in text
-            request = urllib.request.Request(f"http://127.0.0.1:{BRIDGE}/rpc", json.dumps({"cmd": "load_outputs_draft", "args": {}}).encode(), {"Content-Type": "application/json"})
             page.wait_for_timeout(900)
-            draft = json.load(urllib.request.urlopen(request))["data"]
+            draft = rpc("load_outputs_draft")
             by = lambda kind: [i["result"] for i in draft["items"] if i["result"]["analysis"] == kind]
             cell = lambda r, table, column: next(t["rows"][0]["cells"][[c["key"] for c in t["columns"]].index(column)] for t in r["tables"] if t["id"] == table)
             r = cell(by("correlation")[0], "correlation_pairs", "r")
@@ -188,6 +204,34 @@ def main():
                 if lang == "en":
                     whole("6-en-whole")
                 page.locator("[data-language-switch]").click()
+
+            # 7. One person decides a regression: the decision says so where it stands, on the page, in the editor, in the table and in Word.
+            draft = rpc("load_outputs_draft")
+            regression = one_person_decides(work)
+            assert "one_person_turns" in [n["code"] for n in regression["notes"]], regression["notes"]
+            factor = next(r["label"]["key"] for t in regression["tables"] if t["id"] == "coefficients" for r in t["rows"] if r["label"]["names"] == ["Trust"])
+            item = {**draft["items"][0], "id": "alone", "title": None, "result": regression}
+            asked = {"id": "h", "text": "تؤثر الثقة في الولاء", "kind": "research", "comment": "", "source": None,
+                     "results": [{"itemId": "alone", "findings": [f"factor:{factor}"], "expected": None, "skip": []}]}
+            page.goto(f"http://127.0.0.1:{BRIDGE}/health")  # what the page keeps by itself would come after this
+            rpc("save_outputs_draft", draft={**draft, "items": [item], "chapter": {**draft["chapter"], "hypotheses": [asked]}})
+            page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
+            page.evaluate(DESKTOP, [f"http://127.0.0.1:{BRIDGE}", str(saved)])
+            shell.go(page, "outputs")
+            shell.thesis(page, "اكتب فصل النتائج")
+            reason = "لكن يحسم هذه الإجابة شخص واحد وحده"
+            expect(shell.part(page, 0).get_by_role("status")).to_contain_text(reason)
+            expect(page.locator(".publish-page")).to_contain_text(f"، {reason}.")
+            whole("7-one-person")
+            os.remove(saved)
+            button("احفظه في Word").click()
+            for _ in range(50):
+                if os.path.exists(saved) and os.path.getsize(saved):
+                    break
+                page.wait_for_timeout(200)
+            word = Document(saved)
+            assert MARKS.sub("", decisions(word).rows[1].cells[3].text).replace("\u00a0", " ") == f"مدعوم، {reason} *"
+            assert any(reason in x.text and "القرار: " in x.text for x in word.paragraphs)
             assert not errors, errors
         print("Chapter: all checks passed. Screenshots:", SHOTS)
     finally:
