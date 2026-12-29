@@ -371,8 +371,8 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
       const p = (from: ResultTable | undefined, i: number) => cell(from, i, "p") ?? 1;
       const turned = byPlace.rows.filter((r, i) => r.label.key !== "constant" && p(byPlace, i) < 0.05 !== p(usual, i) < 0.05).map((r) => rowName("nested_by_place", r.label));
       say(
-        `These sentences rest on errors that take each place as one piece. ${turned.length > 0 ? `With the errors of the model alone, the conclusion would be another one about: ${list(turned)}.` : "The errors of the model alone lead to the same conclusions."}`,
-        `تقوم هذه الجمل على أخطاء معيارية تعتبر كل مكان قطعة واحدة. ${turned.length > 0 ? `ولو اعتمدنا على أخطاء النموذج وحدها لاختلف الاستنتاج عن: ${list(turned)}.` : "وأخطاء النموذج وحدها تؤدي إلى الاستنتاجات نفسها."}`,
+        `This reading rests on errors that take each place as one piece. ${turned.length > 0 ? `With the errors of the model alone, the conclusion would be another one about: ${list(turned)}.` : "The errors of the model alone lead to the same conclusions."}`,
+        `تقوم هذه القراءة على أخطاء معيارية تحسب كل مكان قطعة واحدة. ${turned.length > 0 ? `وبأخطاء النموذج وحدها يختلف الاستنتاج عن: ${list(turned)}.` : "وأخطاء النموذج وحدها تؤدي إلى الاستنتاجات نفسها."}`,
       );
     }
     const both = find("nested_ordinary");
