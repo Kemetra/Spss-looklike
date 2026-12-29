@@ -190,7 +190,7 @@ def accept(folder, wanted, thesis, work, differs):
         (changed(settings="people=9999"), "OTHER SETTINGS"),
         (changed(row="nobody"), "NOT FOUND"),
         (changed(claim="B = 99.123"), "CLAIM HAS ANOTHER NUMBER"),
-        (changed(claim=f"zz {float(right[differs]['expected']):.3f}"), "CLAIM NOT IN THESIS"),
+        (changed(claim=f"HTMT = {float(right[differs]['expected']):.3f}"), "CLAIM NOT IN THESIS"),
     ):
         status, states, told = run(lines)
         assert status == 1 and "NOT ACCEPTED" in told and [states[differs], states.count("PASS")] == [state, len(right) - 1], (state, told)

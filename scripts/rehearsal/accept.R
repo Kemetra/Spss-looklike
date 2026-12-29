@@ -203,7 +203,7 @@ in_thesis <- function(claim) {
   cut <- cut | (grepl("^[-+]", claim) & grepl("[0-9]$", before)) | (grepl("^[A-Za-z]", claim) & grepl("[A-Za-z]$", before))
   # "significant at .05" is not what "was not significant at .05" says.
   if (grepl("^\\(?(\u062f\u0627\u0644|(statistically )?significant)", claim, ignore.case = TRUE)) {
-    clause <- sub("^.*[.;\u060c\u061b:]", "", letters_of(substring(thesis, pmax(1, at - 60), at - 1)))
+    clause <- sub("^.*[.\u061b;](?![0-9])", "", letters_of(substring(thesis, pmax(1, at - 400), at - 1)), perl = TRUE)
     cut <- cut | grepl(DENIED, clause, perl = TRUE, ignore.case = TRUE)
   }
   any(!cut)
@@ -212,16 +212,16 @@ in_thesis <- function(claim) {
 # statistic and its number, or a limit of a p. Any other word makes it "unclear", which is never passed, because a word can turn
 # the sentence round ("not", "negative"). With two numbers nobody could say which one is meant: a "p < .001" fits every estimate
 # below zero, and the 1 of "H1" fits 1.2.
-NAME <- paste0("(x|(partial |adjusted |adj\\.? )x|b|beta|\u03b2|r|t|f|z|u|h|w|v|q|g|d|cohen['\u2019]s d|hedges['\u2019] g|n|m|mean|sd|s\\.d\\.|se|s\\.e\\.|or|hr|df|alpha|omega|\u03b1|\u03c9|\u03c1|\u03c4|\u03ba|\u03bb|\u03c6|\u03b7|\u03c7|icc|cfi|tli|rmsea|srmr|aic|bic|cr|ave|vif|htmt|",
-  "\u062a|\u0641|\u0631|\u0628|\u0646|\u0645|\u0639|\u0628\u064a\u062a\u0627|\u0627\u0644\u0641\u0627|\u0627\u0648\u0645\u064a\u063a\u0627|(\u0627\u0644)?\u0645\u062a\u0648\u0633\u0637( \u0627\u0644\u062d\u0633\u0627\u0628\u064a)?|\u0627\u0644\u0627\u0646\u062d\u0631\u0627\u0641 \u0627\u0644\u0645\u0639\u064a\u0627\u0631\u064a|\u0642\u064a\u0645\u0629 (\u062a|\u0641|\u0631|\u0628|z|t|f|r|b))")
+NAME <- paste0("(x|(partial |adjusted |adj\\.? |\u03b7|\u0394)x|partial r|(cronbach['\u2019]s )?alpha|b|beta|\u03b2|r|t|f|z|u|h|w|v|q|g|d|cohen['\u2019]s d|hedges['\u2019] g|n|m|mean|sd|s\\.d\\.|se|s\\.e\\.|or|hr|df|omega|\u03b1|\u03c9|\u03c1|\u03c4|\u03ba|\u03bb|\u03c6|\u03b7|\u03c7|icc|cfi|tli|rmsea|srmr|aic|bic|cr|ave|vif|htmt|",
+  "\u062a|\u0641|\u0631|\u0628|\u0646|\u0645|\u0639|\u0628\u064a\u062a\u0627|\u0627\u0644\u0641\u0627( \u0643\u0631\u0648\u0646\u0628\u0627\u062e)?|(\u0645\u0639\u0627\u0645\u0644 )?\u0627\u0631\u062a\u0628\u0627\u0637( \u0628\u064a\u0631\u0633\u0648\u0646)?|\u0645\u0639\u0627\u0645\u0644 \u0627\u0644\u0627\u0631\u062a\u0628\u0627\u0637|\u0645\u0631\u0628\u0639 \u0643\u0627\u064a|\u0627\u0648\u0645\u064a\u063a\u0627|(\u0627\u0644)?\u0645\u062a\u0648\u0633\u0637( \u0627\u0644\u062d\u0633\u0627\u0628\u064a)?|\u0627\u0644\u0627\u0646\u062d\u0631\u0627\u0641 \u0627\u0644\u0645\u0639\u064a\u0627\u0631\u064a|\u0642\u064a\u0645\u0629 (\u062a|\u0641|\u0631|\u0628|z|t|f|r|b))")
 P_NAME <- "(p([ -]?value)?|sig\\.?|(\u0627\u0644)?\u0642\u064a\u0645\u0629 (\u0627\u0644)?\u0627\u062d\u062a\u0645\u0627\u0644\u064a\u0629|\u0642\u064a\u0645\u0629 (\u0627\u0644\u062f\u0644\u0627\u0644\u0629|p)|\u0645\u0633\u062a\u0648\u0649 \u0627\u0644\u062f\u0644\u0627\u0644\u0629|\u0627\u0644\u062f\u0644\u0627\u0644\u0629|\u062d)"
-BELOW <- "(<=?|\u2264|( is| was)? (less|smaller|lower) than|( is| was)? below| ?(\u0627\u0642\u0644|\u0627\u0635\u063a\u0631) \u0645\u0646)"
-ABOVE <- "(>=?|\u2265|( is| was)? (greater|larger|higher|more) than|( is| was)? above| ?(\u0627\u0643\u0628\u0631|\u0627\u0639\u0644\u0649|\u0627\u0643\u062b\u0631) \u0645\u0646)"
+BELOW <- "(<=?|\u2264|( is| was)? ?(less|smaller|lower) than|( is| was)? ?below| ?(\u0627\u0642\u0644|\u0627\u0635\u063a\u0631) \u0645\u0646)"
+ABOVE <- "(>=?|\u2265|( is| was)? ?(greater|larger|higher|more) than|( is| was)? ?above| ?(\u0627\u0643\u0628\u0631|\u0627\u0639\u0644\u0649|\u0627\u0643\u062b\u0631) \u0645\u0646)"
 LEVEL <- "^\\(?(((statistically )?significant at( the)?) \\(?#\\)?( level)?|\u062f\u0627\u0644\u0647?( \u0627\u062d\u0635\u0627\u0626\u064a\u0627)? \u0639\u0646\u062f( \u0645\u0633\u062a\u0648\u0649)?( (\u0627\u0644)?(\u062f\u0644\u0627\u0644\u0647|\u0645\u0639\u0646\u0648\u064a\u0647))? ?\\(?#\\)?)\\)?\\.?$"
 DENIED <- "(?<!\\p{L})(no|not|non|none|never|neither|nor|without|cannot|\\p{L}+n['\u2019]t|[\u0648\u0641]?(\u0644\u0627|\u0644\u0645|\u0644\u0646|\u0645\u0627|\u063a\u064a\u0631|\u0644\u064a\u0633\\p{L}*|\u0639\u062f\u0645|\u0628\u062f\u0648\u0646|\u062f\u0648\u0646))(?!\\p{L})|(?<!\\p{L})[\u0648\u0641]?\u0644\u0627\u062a\u0648\u062c\u062f"
 PERCENT <- " ?(%|per ?cent|(\u0628\u0627\u0644|\u0641\u064a \u0627\u0644)\u0645(\u0627)?\u0626[\u0647\u0629])"
 # The names of numbers that hold a digit, and degrees of freedom behind the letter of a test: "R2", "t(184)", "F(1, 184)".
-NAMES <- "(?<!\\p{L})(R|Q|f|X|\u03c7|\u03b7|\u0643\u0627)[2\u00b2](?= ?[=(])"
+NAMES <- "(?<![\\p{L}])(?:[\u0394\u03b7](?=[R\u03b7]?p?\u00b2|R))?(R|Q|f|X|\u03c7|\u03b7p?|\u0643\u0627)[2\u00b2](?= ?[=(])"
 FREEDOM <- "(?<!\\p{L})(t|F|r|x|z|H|W|\u062a|\u0641|\u0631) ?\\( ?[1-9][0-9]*(\\.[0-9]+)?( ?, ?(N ?= ?)?[1-9][0-9]*(\\.[0-9]+)?)? ?\\)(?= ?[=<>\u2264\u2265])"
 # One spelling of Arabic letters, without vowel marks.
 letters_of <- function(text) chartr("\u0623\u0625\u0622\u0629", "\u0627\u0627\u0627\u0647", gsub("[\u064b-\u0652\u0640]", "", text))
@@ -243,8 +243,8 @@ says <- function(claim, expected, column) {
   form <- paste0(before, "#", after)
   p_name <- letters_of(P_NAME)
   whole <- function(...) has(paste0("^\\(?", ..., "\\)?\\.?$"), form)
-  is_below <- whole("(", p_name, " ?)?", BELOW, " ?\\(?#\\)?") || whole("# ?(>=?|\u2265) ?", p_name, "?") || has(LEVEL, form)
-  is_above <- whole("(", p_name, " ?)?", ABOVE, " ?\\(?#\\)?") || whole("# ?(<=?|\u2264) ?", p_name, "?")
+  is_below <- whole("(", p_name, " ?)?", BELOW, " ?\\(?#\\)?\\*{0,3}") || whole("# ?(>=?|\u2265) ?", p_name, "?") || has(LEVEL, form)
+  is_above <- whole("(", p_name, " ?)?", ABOVE, " ?\\(?#\\)?\\*{0,3}") || whole("# ?(<=?|\u2264) ?", p_name, "?")
   if (is_below || is_above) {
     if (!is_p || value < 0) return("unclear")
     return(if (if (is_above) expected >= value else expected <= value) "same" else "other")
