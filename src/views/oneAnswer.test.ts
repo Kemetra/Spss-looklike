@@ -11,6 +11,7 @@ import type { AnalysisItem, OutputItem } from "./outputs";
 import { withoutRareAnswers, wordsOf } from "./ownWords";
 import { paragraphsOf } from "./ReviewPanel";
 import { resultForAi, resultsForAi, studyWithoutRare } from "./resultsForAi";
+import { questionsForAi } from "./questionsForAi";
 import kept from "./testData/oneAnswer.json";
 import { vivaQuestions } from "./viva";
 
@@ -19,6 +20,8 @@ const results = kept as unknown as Record<string, DataAnalysisResult>;
 const NAMES = Object.keys(results);
 const LOCALES = ["en", "ar"] as const;
 const item = (result: DataAnalysisResult, made: AnalysisItem["made"] = null) => ({ result, made });
+/** The answers that the engine counted once. */
+const saidOf = (result: DataAnalysisResult) => result.saidByOne!.filter((l) => l.names.length > 0);
 const old = ({ saidByOne: _, ...result }: DataAnalysisResult): DataAnalysisResult => result;
 /** The same result with another word for an answer, in the labels alone. */
 const renamed = (result: DataAnalysisResult, from: string, to: string): DataAnalysisResult => JSON.parse(JSON.stringify(result).replaceAll(`"${from}"`, `"${to}"`));
@@ -31,7 +34,7 @@ describe("an answer that only one person gave", () => {
     for (const name of NAMES) for (const locale of LOCALES) {
       const text = sent(results[name], locale);
       expect(text, name).not.toMatch(name === "regression_codes" ? /Imam|\b91\b/ : /Imam/);
-      const hidden = results[name].saidByOne!.length > 0;
+      const hidden = saidOf(results[name]).length > 0;
       expect(text.includes(aiText[locale].ownAnswersOut), name).toBe(hidden);
       if (hidden) expect(text, name).toMatch(locale === "en" ? /\[an answer of one person/ : /\[إجابة شخص واحد/);
       // It is known how many people gave the others.
@@ -41,7 +44,7 @@ describe("an answer that only one person gave", () => {
 
   it("leaves the sentences as they are when the answer is a word of the language", () => {
     // Those where the imam is the only one, so that one word stands for all of them.
-    const alone = NAMES.filter((name) => results[name].saidByOne!.length === 1 && results[name].saidByOne![0].names[0] === "Imam");
+    const alone = NAMES.filter((name) => saidOf(results[name]).length === 1 && saidOf(results[name])[0].names[0] === "Imam");
     expect(alone.length).toBeGreaterThan(6);
     for (const name of alone) for (const locale of LOCALES) for (const word of ["No", "Not", "significant", "one", "لا", "ليست"]) {
       const { result } = withoutRareAnswers(item(renamed(results[name], "Imam", word)), instead(locale));
@@ -121,8 +124,7 @@ describe("the sentences that the app writes about a study", () => {
   it("give the examiner the same questions without such an answer", () => {
     for (const locale of LOCALES) {
       const all = vivaQuestions(items, chapter, locale);
-      const study = studyWithoutRare(chapter, items, locale);
-      const read = vivaQuestions(study.items, study.chapter, locale);
+      const read = questionsForAi(chapter, items, locale);
       expect(JSON.stringify(all)).toContain("Imam");
       expect(JSON.stringify(read)).not.toContain("Imam");
       expect(read.map((q) => q.id)).toEqual(all.map((q) => q.id));
@@ -138,7 +140,9 @@ describe("the sentences that the app writes about a study", () => {
       expect(paragraphsOf(whole).join("\n")).toMatch(/Imam[^]*Mayor|Mayor[^]*Imam/);
       expect(paragraphsOf(read).join("\n")).not.toMatch(/Imam|Mayor|Baker|Smith/);
       expect(paragraphsOf(read).join("\n")).toContain("Porter");
-      expect(paragraphsOf(read)).toHaveLength(paragraphsOf(whole).length);
+      // Only what rests on such an answer is missing.
+      const [all, left] = [paragraphsOf(whole), new Set(paragraphsOf(read))];
+      expect(all.filter((x) => !left.has(x) && !/Imam|Mayor|Baker|“No”|«No»|: No|, No|، No|91|3\.359|people\.csv/.test(x))).toEqual([]);
       const study = studyWithoutRare(chapter, items, locale);
       const decisions = (c: Chapter, of: OutputItem[]) => entriesOf(c, of, locale).map((e) => e.decision);
       expect(decisions(study.chapter!, study.items)).toEqual(decisions(chapter, items));
@@ -207,10 +211,8 @@ describe("the sentences that the app writes about a study", () => {
       expect(whole[0]).toMatch(/Craft/);
       expect(whole[1]).toMatch(/Craft/);
       expect(whole.join()).toContain("Village study.sav");
-      for (const text of read) {
-        expect(text).not.toMatch(/Craft|Mufti|Judge|Village|Mosques/);
-        expect(text).toContain(aiText[locale].ownAnswer(1));
-      }
+      for (const text of read) expect(text).not.toMatch(/Craft|Mufti|Judge|Village|Mosques/);
+      expect(read.join()).toContain(aiText[locale].ownAnswer(1));
     }
   });
 

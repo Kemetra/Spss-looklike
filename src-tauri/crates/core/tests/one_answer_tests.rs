@@ -5,8 +5,10 @@
 
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use std::sync::Arc;
 use thesis_studio_core::data_analysis::run_analysis;
 use thesis_studio_core::dataset::{load_built_in_csv, Dataset};
+use thesis_studio_core::prepare::prepare;
 use thesis_studio_core::runtime::find_rscript_executable;
 
 fn rscript() -> Option<PathBuf> {
@@ -139,6 +141,7 @@ fn a_result_says_which_of_its_answers_one_person_gave() {
         let result = run_analysis(&data, &serde_json::from_value(request).unwrap(), &rscript);
         let result = result.unwrap_or_else(|e| panic!("{name}: {e}"));
         let found: Vec<(&str, &str)> = (result.said_by_one.iter())
+            .filter(|l| !l.key.contains('|'))
             .map(|l| (l.key.as_str(), l.names[0].as_str()))
             .collect();
         assert_eq!(found, expected, "{name}");
@@ -159,6 +162,7 @@ fn an_answer_counts_among_the_people_of_the_run() {
     let request = json!({"token": data.summary.token, "analysis": "regression", "outcome": "V7", "variables": ["V1", "V5"], "leaveOut": leave});
     let result = run_analysis(&data, &serde_json::from_value(request).unwrap(), &rscript).unwrap();
     let names: Vec<&str> = (result.said_by_one.iter())
+        .filter(|l| !l.key.contains('|'))
         .map(|l| l.names[0].as_str())
         .collect();
     assert_eq!(names, ["Imam", "Nurse"]);
@@ -189,7 +193,7 @@ fn an_answer_counts_among_the_people_without_a_gap() {
             &rscript,
         );
         let result = result.unwrap_or_else(|e| panic!("{request}: {e}"));
-        let answers = result.said_by_one.iter();
+        let answers = result.said_by_one.iter().filter(|l| !l.key.contains('|'));
         answers
             .map(|l| format!("{} {}", l.key, l.names[0]))
             .collect()
@@ -212,4 +216,397 @@ fn an_answer_counts_among_the_people_without_a_gap() {
     // Here each question is counted alone, and both pilots stand in the table.
     let described = json!({"analysis": "descriptives", "variables": ["V1", "V5"]});
     assert_eq!(found(described), ["V5 Pilot"]);
+}
+
+#[test]
+fn a_person_who_alone_ties_the_groups_of_a_model_together_is_found() {
+    let Some(rscript) = rscript() else { return };
+    // Each line: the answers to three questions, and how many people gave them.
+    let found = |cells: &[(&str, usize)], request: Value| -> Vec<String> {
+        // The sign between keys can also stand in the name of a column and in an answer.
+        let mut text = "Unit|Shift,B,C,Score,Amount,Third\n".to_string();
+        for (answers, people) in cells {
+            for i in 0..*people {
+                let (score, amount) = (format!("{}.{}", (i * 7) % 11, (i * 3) % 10), i % 6);
+                let third = (i * 5) % 7;
+                // Somebody without any measurement, and people with a gap.
+                text += &match i {
+                    _ if answers.ends_with("none") => format!("{answers},,,\n"),
+                    3 => format!("{answers},{score},{amount},\n"),
+                    _ => format!("{answers},{score},{amount},{third}\n"),
+                };
+            }
+        }
+        let data = load_built_in_csv("people.csv", text.as_bytes()).unwrap();
+        let mut request = request;
+        request["token"] = data.summary.token.clone().into();
+        let result = run_analysis(&data, &serde_json::from_value(request).unwrap(), &rscript);
+        let result = result.unwrap_or_else(|e| panic!("{e}"));
+        let entries = result.said_by_one.iter();
+        entries
+            .filter(|l| l.names.is_empty())
+            .map(|l| l.key.clone())
+            .collect()
+    };
+    let model = |variables: &[&str]| json!({"analysis": "regression", "outcome": "V4", "variables": variables});
+    let two = [
+        ("Lab|x,Day,p", 20),
+        ("Lab|x,Night,p", 1),
+        ("Office,Night,q", 20),
+    ];
+    assert_eq!(found(&two, model(&["V1", "V2"])), ["|", "V1|V2"]);
+    assert_eq!(found(&two, model(&["V1", "V5"])), ["|"]);
+    // Two people, or somebody on the other way between the groups: then no sum fits the one person.
+    let pair = [
+        ("Lab,Day,p", 20),
+        ("Lab,Night,p", 2),
+        ("Office,Night,q", 20),
+    ];
+    assert_eq!(found(&pair, model(&["V1", "V2"])), ["|"]);
+    let round = [
+        ("Lab,Day,p", 20),
+        ("Lab,Night,p", 1),
+        ("Office,Night,q", 20),
+        ("Office,Day,q", 9),
+    ];
+    assert_eq!(found(&round, model(&["V1", "V2"])), ["|"]);
+    // With a number for each pair, whoever is alone in one is fitted exactly.
+    let each = json!({"analysis": "moderation", "outcome": "V4", "variables": [], "model": {"focal": "V1", "mediators": [], "moderator": "V2"}});
+    assert_eq!(found(&round, each), ["|", "V1|V2"]);
+    // Three questions together, where no two of them do it.
+    let three = [("a,c,e", 1), ("b,d,e", 20), ("b,c,f", 20), ("a,d,f", 20)];
+    assert_eq!(found(&three, model(&["V1", "V2", "V3"])), ["|", "V1|V2|V3"]);
+    // The only one with an answer is known by that answer.
+    let one = [("a,c,e", 20), ("b,d,e", 20), ("a,d,e", 9), ("b,Imam,f", 1)];
+    assert_eq!(found(&one, model(&["V1", "V2"])), ["|"]);
+    // Whoever has no answer to the third question is not in the model.
+    let gap = [
+        ("a,c,e", 20),
+        ("a,c,f", 9),
+        ("a,d,e", 1),
+        ("b,d,e", 20),
+        ("b,d,f", 9),
+        ("b,c,", 5),
+    ];
+    assert_eq!(found(&gap, model(&["V1", "V2"])), ["|"]);
+    assert_eq!(found(&gap, model(&["V1", "V2", "V3"])), ["|", "V1|V2"]);
+    // Two amounts say the same as two groups, and three do when they are taken as groups.
+    let amounts = [("a,0,e", 20), ("a,1,e", 1), ("b,1,e", 20)];
+    assert_eq!(found(&amounts, model(&["V1", "V2"])), ["|", "V1|V2"]);
+    let more = [
+        ("a,0,5", 20),
+        ("a,1,5", 1),
+        ("b,1,5", 20),
+        ("b,1,6", 9),
+        ("a,0,7", 9),
+    ];
+    let mut as_groups = model(&["V1", "V3"]);
+    let held = [("a,0,5", 20), ("a,1,6", 1), ("b,1,6", 20), ("b,1,7", 9)];
+    assert_eq!(found(&held, as_groups.clone()), ["|"]);
+    as_groups["categories"] = json!(["V3"]);
+    assert_eq!(found(&held, as_groups.clone()), ["|", "V1|V3"]);
+    assert_eq!(found(&more, as_groups), ["|"]);
+    // The only one with a value is said by the column, without the value.
+    let zeros = [("a,0,e", 20), ("b,1,e", 1), ("b,0,e", 20)];
+    assert_eq!(found(&zeros, model(&["V1", "V2"])), ["|", "V2|"]);
+    // In a model of change whoever was measured once takes part, and nobody else.
+    let growth = json!({"analysis": "growth", "variables": ["V4", "V5", "V6"], "further": {"times": [0, 1, 2], "others": ["V1", "V2"]}});
+    assert_eq!(found(&two, growth.clone()), ["|", "V1|V2"]);
+    let unmeasured = [
+        ("a,c,p", 20),
+        ("a,d,p", 1),
+        ("b,d,p", 20),
+        ("b,c,none", 1),
+        ("a,d,some", 0),
+    ];
+    assert_eq!(found(&unmeasured, growth), ["|", "V1|V2"]);
+    // Where the only pilot is known by the job, the other of the same shift is the only one on it who is left.
+    let after = [("a,c,e", 20), ("b,c,e", 20), ("Pilot,d,e", 1), ("a,d,e", 1)];
+    assert_eq!(found(&after, model(&["V1", "V2"])), ["|", "V1|V2"]);
+}
+
+/// In each analysis one person stands alone somewhere, with a number that nobody else has: a score of 17.37 in
+/// a cell of two factors, 91.93 in a job, 543 days, 88.8 and 77.7 far from everybody, 63.21 as the only
+/// answer of a column, 2 as the only answer to an item, and 37 visits. The same
+/// person is the first in the alphabet in some columns, the one that a model compares all others with, and the last in one.
+const LONE: [&str; 6] = ["17.37", "91.93", "543", "88.8", "77.7", "63.21"];
+
+fn alone() -> Dataset {
+    let mut seed = 11u32;
+    let mut next = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        f64::from(seed >> 8) / f64::from(1u32 << 24)
+    };
+    let mut text =
+        "Job,Sex,Ward,Score,Again,Days,Happened,Far,Farther,Item one,Item two,Item three,Rare,Post,Only,Visits,Place,Last,With a gap,Unit,Shift,Few,Among zeros\n"
+            .to_string();
+    for i in 0..81 {
+        let imam = i == 40;
+        let job = if imam {
+            "Imam"
+        } else {
+            ["Clerk", "Nurse"][i % 2]
+        };
+        let ward = ["North", "South", "East"][i % 3];
+        // The only man in the ward of the north.
+        let man = i == 12 || (i % 3 != 0 && i % 5 < 2);
+        let score = match i {
+            12 => 17.37,
+            _ => 5.0 + (next() * 40.0).round() / 10.0,
+        };
+        let again = if imam {
+            91.93
+        } else {
+            50.0 + (next() * 90.0).round() / 10.0
+        };
+        let days = if imam {
+            543.0
+        } else {
+            1.0 + (next() * 30.0).floor()
+        };
+        let happened = if imam || next() < 0.6 { "yes" } else { "no" };
+        let far = if imam {
+            88.8
+        } else {
+            (next() * 40.0).round() / 10.0
+        };
+        let farther = if imam {
+            77.7
+        } else {
+            (next() * 40.0).round() / 10.0
+        };
+        let mut item = || 3 + (next() * 3.0) as u32;
+        let (one, two) = (item(), item());
+        text += &format!(
+            "{job},{},{ward},{score},{again},{days},{happened},{far},{farther},{one},{two},{},{},{},{},{},P{},{},{},{},{},{},{}\n",
+            if man { "Man" } else { "Woman" },
+            if imam { "2" } else { "" },
+            if imam { "63.21" } else { "" },
+            // The first in the alphabet is the one that a model compares the others with.
+            if imam {
+                "Aide"
+            } else {
+                ["Clerk", "Nurse", "Teacher"][i % 3]
+            },
+            if imam { "Man" } else { "Woman" },
+            if imam { 37 } else { (i * 7) % 5 },
+            i % 9,
+            if imam { "Zealot" } else { "Other" },
+            if i % 13 == 5 {
+                String::new()
+            } else {
+                (i * 3 % 8).to_string()
+            },
+            // Everybody in the laboratory works by day and everybody else by night, but for this person.
+            if i % 2 == 0 { "Lab" } else { "Office" },
+            if i % 2 == 0 && !imam { "Day" } else { "Night" },
+            // The only boy in the laboratory.
+            if imam || i % 4 == 1 { "Boys" } else { "Girls" },
+            usize::from(imam),
+        );
+    }
+    let data = load_built_in_csv("alone.csv", text.as_bytes()).unwrap();
+    let axis = json!({"key": "S1", "name": "Items", "items": ["V10", "V11", "V12"], "reversed": [], "min": 1, "max": 5, "minAnswered": 0.5});
+    let work = json!({"excluded": [], "missing": [], "codings": [], "axes": [axis], "words": {"coded": "c", "reversed": "r"}});
+    prepare(&Arc::new(data), &serde_json::from_value(work).unwrap()).unwrap()
+}
+
+/// The numbers of one person that the results print. What the page does with them is in `src/views/loneValues.test.ts`.
+/// With THESIS_STUDIO_KEEP_LONE_VALUES=FILE the results are written there, for `src/views/testData/loneValues.json`.
+#[test]
+fn the_number_of_one_person_stands_in_these_results() {
+    let Some(rscript) = rscript() else { return };
+    let data = alone();
+    let mut kept = serde_json::Map::new();
+    for (name, mut request) in [
+        (
+            "two_factors",
+            json!({"analysis": "factorial", "outcome": "V4", "group": "V3", "second": "V2", "variables": []}),
+        ),
+        (
+            "waiting",
+            json!({"analysis": "waiting", "outcome": "V6", "group": "V1", "event": 2, "variables": [], "further": {"others": ["V7"]}}),
+        ),
+        (
+            "clusters",
+            json!({"analysis": "clusters", "variables": ["V8", "V9"], "further": {"count": 2}}),
+        ),
+        (
+            "item_table",
+            json!({"analysis": "item_table", "variables": ["S1"]}),
+        ),
+        (
+            "descriptives",
+            json!({"analysis": "descriptives", "variables": ["V10", "V13"]}),
+        ),
+        (
+            "regression",
+            json!({"analysis": "regression", "outcome": "V5", "variables": ["V1"]}),
+        ),
+        (
+            "ask",
+            json!({"analysis": "ask", "outcome": "V5", "variables": ["V1"], "question": {"factor": "V1", "from": 1, "to": 2}}),
+        ),
+        (
+            "regression_first",
+            json!({"analysis": "regression", "outcome": "V5", "variables": ["V14"]}),
+        ),
+        (
+            "regression_more",
+            json!({"analysis": "regression", "outcome": "V5", "variables": ["V1", "V3", "V4"]}),
+        ),
+        (
+            "blocks_first",
+            json!({"analysis": "blocks", "outcome": "V5", "variables": ["V14", "V4"], "more": {"task": "", "steps": [1, 2]}}),
+        ),
+        (
+            "blocks",
+            json!({"analysis": "blocks", "outcome": "V5", "variables": ["V1", "V4"], "more": {"task": "", "steps": [1, 2]}}),
+        ),
+        (
+            "nested_first",
+            json!({"analysis": "nested", "outcome": "V5", "group": "V17", "variables": ["V14"]}),
+        ),
+        (
+            "nested",
+            json!({"analysis": "nested", "outcome": "V5", "group": "V17", "variables": ["V1"]}),
+        ),
+        (
+            "mediation_first",
+            json!({"analysis": "mediation", "outcome": "V5", "variables": [], "model": {"focal": "V15", "mediators": ["V8"], "serial": false}}),
+        ),
+        (
+            "mediation_held",
+            json!({"analysis": "mediation", "outcome": "V5", "variables": ["V14"], "model": {"focal": "V4", "mediators": ["V8"], "serial": false}}),
+        ),
+        (
+            "moderation_first",
+            json!({"analysis": "moderation", "outcome": "V5", "variables": ["V14"], "model": {"focal": "V4", "mediators": [], "moderator": "V8"}}),
+        ),
+        (
+            "counts_first",
+            json!({"analysis": "counts", "outcome": "V16", "variables": ["V14"], "further": {"others": []}}),
+        ),
+        (
+            "counts",
+            json!({"analysis": "counts", "outcome": "V16", "variables": ["V1"], "further": {"others": []}}),
+        ),
+        (
+            "growth_first",
+            json!({"analysis": "growth", "variables": ["V5", "V8", "V9"], "further": {"times": [0, 1, 3], "others": ["V14"]}}),
+        ),
+        (
+            "growth",
+            json!({"analysis": "growth", "variables": ["V5", "V8", "V9"], "further": {"times": [0, 1, 3], "others": ["V1"]}}),
+        ),
+        (
+            "missing_answers_first",
+            json!({"analysis": "missing_answers", "outcome": "V5", "variables": ["V14", "V19"]}),
+        ),
+        (
+            "ask_first",
+            json!({"analysis": "ask", "outcome": "V5", "variables": ["V14", "V4"], "question": {"factor": "V14", "from": 1, "to": 2}}),
+        ),
+        (
+            "shake_first",
+            json!({"analysis": "shake", "outcome": "V5", "variables": ["V14", "V4"], "shake": {"base": "regression", "focal": ["V14=2"], "reason": "Written in the plan"}}),
+        ),
+        (
+            "factorial_first",
+            json!({"analysis": "factorial", "outcome": "V5", "group": "V14", "variables": ["V4"]}),
+        ),
+        (
+            "linked",
+            json!({"analysis": "regression", "outcome": "V5", "variables": ["V20", "V21"]}),
+        ),
+        (
+            "linked_growth",
+            json!({"analysis": "growth", "variables": ["V5", "V8", "V9"], "further": {"times": [0, 1, 3], "others": ["V20", "V21"]}}),
+        ),
+        (
+            "linked_nested",
+            json!({"analysis": "nested", "outcome": "V5", "group": "V17", "variables": ["V20", "V21"]}),
+        ),
+        (
+            "linked_missing",
+            json!({"analysis": "missing_answers", "outcome": "V5", "variables": ["V20", "V21", "V19"]}),
+        ),
+        (
+            "linked_blocks",
+            json!({"analysis": "blocks", "outcome": "V5", "variables": ["V20", "V21"], "more": {"task": "", "steps": [1, 2]}}),
+        ),
+        (
+            "linked_ask",
+            json!({"analysis": "ask", "outcome": "V5", "variables": ["V20", "V21"], "question": {"factor": "V20", "from": 1, "to": 2}}),
+        ),
+        (
+            "linked_mediation",
+            json!({"analysis": "mediation", "outcome": "V5", "variables": ["V21"], "model": {"focal": "V20", "mediators": ["V8"], "serial": false}}),
+        ),
+        (
+            "linked_moderation",
+            json!({"analysis": "moderation", "outcome": "V5", "variables": [], "model": {"focal": "V20", "mediators": [], "moderator": "V22"}}),
+        ),
+        (
+            "one_among_zeros",
+            json!({"analysis": "regression", "outcome": "V5", "variables": ["V23", "V4"]}),
+        ),
+        (
+            "unlinked",
+            json!({"analysis": "regression", "outcome": "V5", "variables": ["V20", "V22", "V4"]}),
+        ),
+        (
+            "cause_map_first",
+            json!({"analysis": "cause_map", "outcome": "V5", "variables": ["V4"], "map": {"nodes": [{"name": "V15"}, {"name": "V5"}, {"name": "V4"}], "arrows": [[0, 1]], "focal": 0, "outcome": 1, "held": [2], "lacking": [], "claims": []}}),
+        ),
+        (
+            "cause_map_last",
+            json!({"analysis": "cause_map", "outcome": "V5", "variables": ["V4"], "map": {"nodes": [{"name": "V18"}, {"name": "V5"}, {"name": "V4"}], "arrows": [[0, 1]], "focal": 0, "outcome": 1, "held": [2], "lacking": [], "claims": []}}),
+        ),
+        (
+            "agreement_first",
+            json!({"analysis": "agreement", "outcome": "V5", "variables": ["V15"], "model": {"focal": "V4", "mediators": [], "moderator": "V8"}}),
+        ),
+        (
+            "turning_first",
+            json!({"analysis": "turning", "outcome": "V5", "variables": ["V15"], "model": {"focal": "V4", "mediators": []}}),
+        ),
+        (
+            "mediation_last",
+            json!({"analysis": "mediation", "outcome": "V5", "variables": [], "model": {"focal": "V18", "mediators": ["V8"], "serial": false}}),
+        ),
+        (
+            "ask_among_zeros",
+            json!({"analysis": "ask", "outcome": "V5", "variables": ["V23", "V4"], "question": {"factor": "V23", "from": 0, "to": 1}}),
+        ),
+        // The question is about a column that this person does not hold.
+        (
+            "linked_ask_other",
+            json!({"analysis": "ask", "outcome": "V5", "variables": ["V4", "V20", "V21"], "question": {"factor": "V4", "from": 6, "to": 8}}),
+        ),
+        (
+            "linked_counts",
+            json!({"analysis": "counts", "outcome": "V16", "variables": ["V20", "V21"], "further": {"others": []}}),
+        ),
+        (
+            "growth_among_zeros",
+            json!({"analysis": "growth", "variables": ["V5", "V8", "V9"], "further": {"times": [0, 1, 3], "others": ["V23"]}}),
+        ),
+        (
+            "ask_two",
+            json!({"analysis": "ask", "outcome": "V5", "variables": ["V4", "V14"], "question": {"factor": "V4", "from": 6, "to": 8}}),
+        ),
+    ] {
+        request["token"] = data.summary.token.clone().into();
+        let result = run_analysis(&data, &serde_json::from_value(request).unwrap(), &rscript);
+        let result = result.unwrap_or_else(|e| panic!("{name}: {e}"));
+        kept.insert(name.into(), serde_json::to_value(&result).unwrap());
+    }
+    let all = serde_json::to_string(&kept).unwrap();
+    for number in LONE {
+        assert!(all.contains(number), "{number}");
+    }
+    if let Some(path) = std::env::var_os("THESIS_STUDIO_KEEP_LONE_VALUES") {
+        std::fs::write(path, all).unwrap();
+    }
 }
