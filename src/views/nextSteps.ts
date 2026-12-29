@@ -75,7 +75,7 @@ export const RULES: Record<Kind, Rule> = {
   partial: { steps: ["held", "notCause"], tests: true },
   regression: { steps: ["checkup", "ask", "shake"], tests: true },
   blocks: { steps: ["added", "size"], tests: true },
-  mediation: { steps: ["route", "notCause"], tests: true },
+  mediation: { steps: ["route", "notCause", "shake"], tests: true },
   moderation: { steps: ["levels", "size"], tests: true },
   agreement: { steps: ["surface"], tests: true },
   turning: { steps: ["range"], tests: true },

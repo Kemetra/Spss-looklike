@@ -778,7 +778,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     [
       L("Why the main way was chosen, and that it was chosen before the others were seen.", "لماذا اخترت الطريقة الأساسية، وأنك اخترتها قبل رؤية الطرق الأخرى."),
       L("Every way is reported, also those that lead to another result.", "تُذكر كل الطرق، حتى التي تصل إلى نتيجة أخرى."),
-      L("All the ways use the same people, so they add no new evidence.", "كل الطرق تستخدم نفس الأشخاص، فلا تضيف دليلًا جديدًا."),
+      L("All the ways use the same people, or nearly the same, so they add no new evidence.", "كل الطرق تستخدم نفس الأشخاص تقريبًا، فلا تضيف دليلًا جديدًا."),
     ],
   );
   method(

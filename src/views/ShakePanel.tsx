@@ -13,13 +13,35 @@ import type { useDataAnalysis } from "./useDataAnalysis";
 const MOST_FACTORS = 3;
 
 export const canShake = (result: DataAnalysisResult): result is DataAnalysisResult & { analysis: ShakeRecord["base"] } =>
-  ["compare_groups", "correlation", "regression"].includes(result.analysis) || isTwice(result);
+  ["compare_groups", "correlation", "regression"].includes(result.analysis) || isTwice(result) || isRoute(result);
 
 /** Two measurements of the same people. With three or more, the tests do not ask about one difference. */
 const isTwice = (result: DataAnalysisResult) => result.analysis === "repeated" && result.tables.some((t) => t.id === "paired_test" || t.id === "wilcoxon");
 
-/** What the other ways can be about: a pair of a correlation, or a row of a regression. */
-export function relationshipsOf(result: DataAnalysisResult): { key: string; name: string }[] {
+/** With a moderator there is no one indirect relationship: it is another one at each of its values. */
+const isRoute = (result: DataAnalysisResult) => result.analysis === "mediation" && !result.model?.moderator && result.tables.some((t) => t.id === "indirect");
+
+const TOGETHER = "total_indirect";
+
+/** The held factors of a mediation. A group stands in the table for its column, whose name is then with the data. */
+function heldIn(result: DataAnalysisResult, columns: { key: string; name: string }[]): { key: string; name: string }[] {
+  const [table, routes] = [result.tables.filter((t) => t.id === "coefficients").at(-1), result.tables.find((t) => t.id === "indirect")];
+  const inside = new Set(["constant", ...(routes?.rows ?? []).flatMap((r) => r.label.key.split("|"))]);
+  const held = new Map<string, string>();
+  for (const { label } of table?.rows ?? []) {
+    const key = label.key.split("=")[0];
+    if (!inside.has(key) && !held.has(key)) held.set(key, label.key === key ? label.names[0] : (columns.find((c) => c.key === key)?.name ?? label.names.join(" ")));
+  }
+  return [...held].map(([key, name]) => ({ key, name }));
+}
+
+/** What the other ways can be about: a pair of a correlation, a row of a regression, or a route of a mediation. */
+export function relationshipsOf(result: DataAnalysisResult, locale: "ar" | "en" = "en"): { key: string; name: string }[] {
+  if (result.analysis === "mediation") {
+    // The first of a sentence in either language, so that the arrows point from the factor to the result.
+    const [mark, arrow] = locale === "ar" ? ["\u200f", " ← "] : ["\u200e", " → "];
+    return (result.tables.find((t) => t.id === "indirect")?.rows ?? []).map((r) => ({ key: r.label.key, name: r.label.key === TOGETHER ? shakeText[locale].allRoutes : mark + r.label.names.join(arrow) }));
+  }
   const id = result.analysis === "correlation" ? "correlation_pairs" : "coefficients";
   if (result.analysis === "compare_groups" || result.analysis === "repeated") return [];
   return (result.tables.find((t) => t.id === id)?.rows ?? []).filter((r) => r.label.names.length > 0).map((r) => {
@@ -40,10 +62,10 @@ export const ShakePanel: React.FC<{ result: DataAnalysisResult & { analysis: Sha
   const { shaken, shakeError, busy, fresh } = session;
 
   const base = result.analysis;
-  const relationships = relationshipsOf(result);
+  const relationships = relationshipsOf(result, locale);
   const focal = relationships.find((r) => r.key === chosen) ?? relationships[0];
   const own = focal?.key.split("=")[0];
-  const free = base === "regression" ? (result.factors ?? []).filter((f) => f.key !== own) : [];
+  const free = base === "regression" ? (result.factors ?? []).filter((f) => f.key !== own) : base === "mediation" ? heldIn(result, session.data?.columns ?? []) : [];
   const debated = marked.filter((k) => free.some((f) => f.key === k));
   const groups = result.tables.find((x) => x.id === "group_stats" || x.id === "group_ranks")?.rows.filter((r) => r.label.names.length > 0).length ?? 2;
   const at = locale === "ar" ? 1 : 0;
@@ -57,7 +79,7 @@ export const ShakePanel: React.FC<{ result: DataAnalysisResult & { analysis: Sha
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (reason.trim() === "") return;
-    const wanted = { base, focal: !focal ? [] : base === "correlation" ? focal.key.split("|") : [focal.key], debated, reason: reason.trim() };
+    const wanted = { base, focal: !focal ? [] : focal.key === TOGETHER ? [] : focal.key.split("|"), debated, reason: reason.trim() };
     if (await session.shake(wanted)) {
       setAnother(false);
       setReason("");
@@ -117,7 +139,7 @@ export const ShakePanel: React.FC<{ result: DataAnalysisResult & { analysis: Sha
           </div>
           <label className="stack shake-reason">
             <span>{t.reason}</span>
-            <textarea className="input" rows={3} maxLength={1000} value={reason} placeholder={base === "repeated" ? t.exampleTwice : t.example} aria-describedby="shake-reason" onChange={(e) => setReason(e.target.value)} />
+            <textarea className="input" rows={3} maxLength={1000} value={reason} placeholder={base === "repeated" ? t.exampleTwice : base === "mediation" ? t.exampleRoute : t.example} aria-describedby="shake-reason" onChange={(e) => setReason(e.target.value)} />
           </label>
           <p id="shake-reason" className="sheet-meta">
             {t.reasonHelp}

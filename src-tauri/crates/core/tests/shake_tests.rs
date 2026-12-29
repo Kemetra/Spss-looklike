@@ -287,6 +287,141 @@ fn two_measurements_are_tried_with_those_who_missed_one() {
     assert!(run_analysis(&data, &request(&data, three), &r).is_err());
 }
 
+/// An indirect relationship has no p: its interval decides. Its total and direct parts are other questions.
+#[test]
+fn an_indirect_relationship_is_tried_by_its_interval() {
+    let Some(r) = rscript() else { return };
+    let mut seed = 11u32;
+    let mut next = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        f64::from(seed >> 8) / f64::from(1u32 << 24)
+    };
+    let mut text = "x,first,second,held,group,y\n".to_string();
+    for i in 0..100 {
+        let (x, held) = (next() * 10.0, next() * 10.0);
+        let first = 0.6 * x + 5.0 * next();
+        let second = 0.5 * first + 6.0 * next();
+        let far = if i == 50 { 25.0 } else { 0.0 };
+        let y = 0.5 * first + 0.02 * second + 0.3 * held + 5.0 * next() + far;
+        text += &format!(
+            "{x:.2},{first:.2},{second:.2},{held:.2},g{},{y:.2}\n",
+            i % 3
+        );
+    }
+    let data = load_built_in_csv("route.csv", text.as_bytes()).unwrap();
+    let base = |more: Value| {
+        let mut parts = json!({"analysis": "mediation", "outcome": "V6", "variables": ["V4", "V5"],
+            "model": {"focal": "V1", "mediators": ["V2", "V3"], "serial": true}});
+        for (key, value) in more.as_object().unwrap() {
+            parts[key] = value.clone();
+        }
+        parts
+    };
+    let shaken = |more: Value, focal: Value, debated: Value| {
+        let mut parts = base(more);
+        parts["analysis"] = "shake".into();
+        parts["shake"] =
+            json!({"base": "mediation", "focal": focal, "debated": debated, "reason": "why"});
+        run_analysis(&data, &request(&data, parts), &r)
+    };
+    let settings = [
+        (json!({}), "percentile"),
+        (json!({"details": {"corrected": true}}), "corrected"),
+        (
+            json!({"details": {"level": 90, "seed": 7}, "robust": true}),
+            "percentile",
+        ),
+    ];
+    let kinds = ["percentile", "corrected", "monte_carlo"];
+    for (more, first) in &settings {
+        let main = run_analysis(&data, &request(&data, base(more.clone())), &r).unwrap();
+        // One route, the longest one, and all of them together stand in the main table as they stand here.
+        for focal in [
+            json!(["V1", "V2", "V6"]),
+            json!(["V1", "V2", "V3", "V6"]),
+            json!([]),
+        ] {
+            let result = shaken(more.clone(), focal.clone(), json!([])).unwrap();
+            let route: Vec<&str> = focal
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|k| k.as_str().unwrap())
+                .collect();
+            let key = if route.is_empty() {
+                "total_indirect".to_string()
+            } else {
+                route.join("|")
+            };
+            let row = rows(&main, "indirect")
+                .iter()
+                .position(|k| *k == key)
+                .unwrap();
+            assert_eq!(rows(&result, "shake")[0], format!("{first}|all"));
+            for (own, its) in [
+                ("estimate", "b"),
+                ("ci_low", "boot_low"),
+                ("ci_high", "boot_high"),
+            ] {
+                let [a, b] = [
+                    cell(&result, "shake", 0, own),
+                    cell(&main, "indirect", row, its),
+                ]
+                .map(Option::unwrap);
+                assert!((a - b).abs() < 1e-10, "{key} {own}: {a} {b}");
+            }
+            // The kinds of interval are about one number, and no p is made up for it.
+            let same = |i| cell(&result, "shake", i, "estimate");
+            assert_eq!((same(0), same(1)), (same(1), same(2)));
+            let columns: Vec<&str> = result.tables[0]
+                .columns
+                .iter()
+                .map(|c| c.key.as_str())
+                .collect();
+            assert_eq!(columns, ["estimate", "ci_low", "ci_high", "n", "same"]);
+            for (i, row) in ["total_effect", "direct_effect"].iter().enumerate() {
+                assert_eq!(rows(&result, "shake_effects")[i], *row);
+                for (own, its) in [("estimate", "b"), ("ci_low", "ci_low"), ("p", "p")] {
+                    let [a, b] = [
+                        cell(&result, "shake_effects", i, own),
+                        cell(&main, "effects", i, its),
+                    ]
+                    .map(Option::unwrap);
+                    assert!((a - b).abs() < 1e-10, "{row} {own}");
+                }
+            }
+        }
+    }
+    // Every combination, in the fixed order.
+    let all = shaken(json!({}), json!(["V1", "V2", "V6"]), json!(["V4", "V5"])).unwrap();
+    let mut wanted = vec![];
+    for set in ["", "|without|V4", "|without|V5", "|without|V4|V5"] {
+        for people in ["all", "no_residual", "no_pull"] {
+            wanted.extend(kinds.map(|kind| format!("{kind}|{people}{set}")));
+        }
+    }
+    assert_eq!(rows(&all, "shake"), wanted);
+    assert_eq!(all.shake.as_ref().unwrap().focal, ["x", "first", "y"]);
+    // The same result: zero outside the interval, on the same side.
+    let count =
+        |i: usize| ["ci_low", "ci_high", "same"].map(|c| cell(&all, "shake", i, c).unwrap());
+    for i in 0..wanted.len() {
+        let [low, high, same] = count(i);
+        assert_eq!(same == 1.0, low > 0.0, "{} {low} {high}", wanted[i]);
+    }
+    // Refused: a route that is not in the model, a factor that is not held, and a model with a moderator.
+    for (focal, debated) in [
+        (json!(["V1", "V4", "V6"]), json!([])),
+        (json!(["V1", "V6"]), json!([])),
+        (json!(["V2", "V3", "V6"]), json!([])),
+        (json!([]), json!(["V2"])),
+    ] {
+        assert!(shaken(json!({}), focal, debated).is_err());
+    }
+    let moved = json!({"model": {"focal": "V1", "mediators": ["V2"], "moderator": "V3", "moderates": ["first"]}});
+    assert!(shaken(moved, json!([]), json!([])).is_err());
+}
+
 /// A way that has no p is neither the same result nor another one.
 #[test]
 fn a_way_without_a_p_is_no_other_result() {

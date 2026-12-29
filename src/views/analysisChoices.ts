@@ -860,7 +860,7 @@ export function readPreparation(raw: unknown): Preparation {
 }
 
 export const isShakeRecord = (x: unknown): x is ShakeRecord =>
-  isObject(x) && ["compare_groups", "repeated", "correlation", "regression"].some((b) => b === x.base) && isStrings(x.focal) && isStrings(x.debated) && typeof x.reason === "string";
+  isObject(x) && ["compare_groups", "repeated", "correlation", "regression", "mediation"].some((b) => b === x.base) && isStrings(x.focal) && isStrings(x.debated) && typeof x.reason === "string";
 
 const isRange = (x: unknown) => x === undefined || x === null || (Array.isArray(x) && x.length === 2 && x.every((v) => Number.isFinite(v)) && x[0] < x[1]);
 

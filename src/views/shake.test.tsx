@@ -117,7 +117,7 @@ describe("two measurements of the same people", () => {
     expect(said).toContain("“After” is higher than “Before” for the same people");
     expect(said).toContain("The ways share most of their people");
     expect(said).not.toContain("All the ways use the same people");
-    expect(report.tables.at(-1)!.footnotes?.join() ?? JSON.stringify(report)).toContain("People with one of the two measurements: 3.");
+    expect(JSON.stringify(report)).toContain("People with one of the two measurements: 3.");
     expect(text(twice(), "ar")).toContain("«After» أعلى من «Before» عند الأشخاص أنفسهم");
   });
 
@@ -150,6 +150,66 @@ describe("two measurements of the same people", () => {
   it("is read again from a saved study", () => {
     const file = { v: 1, items: [{ id: "1", kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: twice() }] };
     expect(JSON.stringify(readOutputs(file))).toContain("The question is about the average.");
+  });
+});
+
+describe("an indirect relationship", () => {
+  /** One route of a mediation. Its ways have no p, and the third one takes zero in. */
+  const route = (low = 0.02, focal = ["Ease", "Interaction", "Satisfaction"]): DataAnalysisResult => {
+    const table = (id: string, columns: string[], rows: [string, (number | null)[]][]): ResultTable => ({ id, subject: null, columns: columns.map(word), rows: rows.map(([k, cells]) => ({ label: word(k), cells })) });
+    return {
+      ...results.mediation, analysis: "shake", outcome: "Satisfaction",
+      model: { ...results.mediation.model!, focal: "Ease", mediators: ["Interaction"] },
+      shake: { base: "mediation", focal, debated: ["Age"], reason: "The usual interval." },
+      tables: [
+        table("shake", ["estimate", "ci_low", "ci_high", "n", "same"], [["percentile|all", [0.2, low, 0.4, 90, 1]], ["corrected|all", [0.2, 0.03, 0.42, 90, 1]], ["monte_carlo|all", [0.2, -0.01, 0.41, 90, 0]], ["percentile|all|without|V2", [null, null, null, 90, null]]]),
+        table("shake_choices", ["ways", "same_result", "other_result", "not_calculated"], [["all_ways", [4, 2, 1, 1]]]),
+        table("shake_effects", ["estimate", "ci_low", "ci_high", "p"], [["total_effect", [0.1, -0.1, 0.3, 0.31]], ["direct_effect", [-0.1, -0.3, 0.1, 0.32]]]),
+      ],
+      notes: [{ code: "far_no_residual", detail: word("2") }, { code: "far_no_pull", detail: word("5") }, { code: "boot_samples", detail: word("5000") }, { code: "boot_seed", detail: word("20251225") }],
+    };
+  };
+
+  it("goes by the interval, and shows no p that nobody calculated", () => {
+    const report = buildReport(route(), "en");
+    const said = report.paragraphs.join("\n");
+    expect(said).toContain("“Ease” has a positive indirect relationship with “Satisfaction” through “Interaction” (Indirect relationship = 0.200, 95% interval 0.020 to 0.400).");
+    expect(report.tables[0].headers.join()).not.toContain("Sig.");
+    const figure = report.figures!.find((f) => f.type === "ways")!;
+    expect(figure.type === "ways" && figure.ways.map((w) => w.clear)).toEqual([true, true, false, false]);
+    expect(text(route(), "ar")).toContain("العلاقة غير المباشرة بين «Ease» و«Satisfaction» من خلال «Interaction» موجبة");
+  });
+
+  it("says that the evidence is not enough where the main interval has zero in it, whatever the other ways say", () => {
+    const said = text(route(-0.02));
+    expect(said).toContain("There is no sufficient evidence of an indirect relationship between “Ease” and “Satisfaction” through “Interaction”");
+    expect(said).toContain("Some ways have an interval without zero. This can happen by chance");
+  });
+
+  it("keeps the total and the direct relationship out of the ways", () => {
+    const report = buildReport(route(), "en");
+    expect(report.tables[0].rows).toHaveLength(4);
+    expect(report.paragraphs.join("\n")).toContain("Two other questions, which are not among the ways: the total relationship of “Ease” with “Satisfaction” (B = 0.100, 95% interval -0.100 to 0.300, p = .310)");
+    expect(report.tables.at(-1)!.rows.map((r) => r[0])).toEqual(["Total", "Direct"]);
+    expect(text(route(0.02, []))).toContain("through all the routes together");
+  });
+
+  it("is offered for each route, but not where a moderator changes it", () => {
+    const { mediation, route_contrasts: several, route_changed: changed } = results;
+    expect([mediation, several, changed].map(canShake)).toEqual([true, true, false]);
+    expect(relationshipsOf(several).map((r) => r.name)).toEqual(expect.arrayContaining(["All the routes together", expect.stringContaining("Mean ease → Age → Mean satisfaction")]));
+  });
+
+  it("sends the columns of the route, and the held factors that could stay or go", async () => {
+    const base = results.mediation;
+    const held = { ...base, tables: base.tables.map((t, i) => (i === 2 ? { ...t, rows: [...t.rows, { label: { key: "V1=2", names: ["Male"] }, cells: t.rows[0].cells }, { label: { key: "V2", names: ["Age"] }, cells: t.rows[0].cells }] } : t)) };
+    const s = { shake: vi.fn(async () => true), shaken: null, shakeError: null, busy: null, fresh: true, data: { columns: [{ key: "V1", name: "Gender" }] } } as unknown as ReturnType<typeof useDataAnalysis>;
+    render(<ShakePanel result={held as DataAnalysisResult & { analysis: "mediation" }} session={s} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Gender" }));
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "The usual interval" } });
+    await act(async () => fireEvent.click(screen.getByRole("button")));
+    expect(s.shake).toHaveBeenCalledWith({ base: "mediation", focal: ["V17", "V18", "V19"], debated: ["V1"], reason: "The usual interval" });
   });
 });
 

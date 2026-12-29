@@ -1904,6 +1904,26 @@ fn shake_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Strin
             }
         }
         (AnalysisKind::Correlation, [a, b]) if a != b && used(a) && used(b) => {}
+        // One route is named by its columns, from the factor to the result. Without a name it is all of them.
+        (AnalysisKind::Mediation, route) => {
+            let model = chosen_model(&main)?;
+            let ends =
+                |x: &String, y: &String| *x == model.focal && Some(y) == req.outcome.as_ref();
+            let through = match route {
+                [] => &[][..],
+                [x, through @ .., y] if ends(x, y) && !through.is_empty() => through,
+                _ => return wrong("This route is not in the model"),
+            };
+            if model.moderator.is_some() || through.iter().any(|m| !model.mediators.contains(m)) {
+                return wrong("This route is not in the model");
+            }
+            if shake.debated.iter().any(|d| !used(d)) {
+                return wrong("The factors to try must be in the model");
+            }
+            if !through.is_empty() {
+                args.push(format!("route={}", through.join(",")));
+            }
+        }
         (AnalysisKind::Regression, [row]) => {
             let factor = row.split('=').next().unwrap_or_default().to_string();
             if !used(&factor) || shake.debated.iter().any(|d| *d == factor || !used(d)) {
@@ -1912,7 +1932,7 @@ fn shake_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Strin
         }
         _ => return wrong("This analysis cannot be tried in other ways"),
     }
-    if !shake.focal.is_empty() {
+    if !shake.focal.is_empty() && shake.base != AnalysisKind::Mediation {
         args.push(format!("focal={}", shake.focal.join(",")));
     }
     let mut debated: Vec<&str> = vec![];
@@ -1922,7 +1942,10 @@ fn shake_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Strin
         }
     }
     if debated.len() > MAX_DEBATED
-        || (shake.base != AnalysisKind::Regression && !debated.is_empty())
+        || (!matches!(
+            shake.base,
+            AnalysisKind::Regression | AnalysisKind::Mediation
+        ) && !debated.is_empty())
     {
         return wrong("Too many factors to try with and without");
     }
