@@ -73,6 +73,9 @@ const en = {
   /** `about`: columns that make a part of the result no evidence; empty when it is the whole. */
   tablesWithheld: (tables: string[], why: string, about: string[]) =>
     `These tables hold right numbers of a result that is ${about.length > 0 ? "in part " : ""}${why}: ${tables.map((x) => `“${x}”`).join(", ")}.${about.length > 0 ? ` That goes for what it says of ${about.map((x) => `“${x}”`).join(", ")}, and for every test that takes it in.` : ""} The thesis has to say so. If it says so already, there is nothing left to do.`,
+  /** Right numbers of a sound result that come from an impossible solution beside it. */
+  tablesOfPart: (tables: string[], part: "measures" | "errors") =>
+    `These tables hold right numbers that are no evidence, because ${part === "measures" ? "the measurement model alone, the same axes without the arrows," : "the step that also holds the errors of the items equal"} came to an impossible solution: ${tables.map((x) => `“${x}”`).join(", ")}. The other numbers of the result do not come from it. The thesis has to say so of ${part === "measures" ? "the measurement model" : "this step"}. If it says so already, there is nothing left to do.`,
   admitted: (text: string, why: string) => `Your text seems to say itself that this result is ${why}: “${text}” Its numbers count as fitting. Check that the sentence is about this result, and not about an earlier model.`,
   sourceWithheld: (why: string) => `Here it is ${why}.`,
   withheld: (said: string, why: string) => `Your results have ${said}, but it is ${why}. Say so beside the number.`,
@@ -152,6 +155,8 @@ const ar: typeof en = {
   numberUnclear: (said) => `لا يستطيع البرنامج أن يعرف إلى أي نتيجة من نتائجك يعود: ${said}.`,
   tablesWithheld: (tables, why, about) =>
     `في هذه الجداول أرقام صحيحة، لكن نتيجتها ${about.length > 0 ? "في جزء منها " : ""}${why}: ${tables.map((x) => `«${x}»`).join("، ")}.${about.length > 0 ? ` ويخص ذلك ما تقوله عن ${about.map((x) => `«${x}»`).join(" و")}، وكل اختبار يدخل فيه.` : ""} يجب أن تذكر الرسالة ذلك. وإن كانت تذكره بالفعل فلا يلزم شيء آخر.`,
+  tablesOfPart: (tables, part) =>
+    `في هذه الجداول أرقام صحيحة لكنها ليست دليلًا، لأن ${part === "measures" ? "نموذج القياس وحده، أي نفس المحاور بدون الأسهم، انتهى" : "خطوة تثبيت تساوي أخطاء الفقرات انتهت"} إلى حل مستحيل: ${tables.map((x) => `«${x}»`).join("، ")}. باقي أرقام النتيجة ليس محسوبًا من هذا الحل. يجب أن تذكر الرسالة ذلك عن ${part === "measures" ? "نموذج القياس" : "هذه الخطوة"}. وإن كانت تذكره بالفعل فلا يلزم شيء آخر.`,
   admitted: (text, why) => `يبدو أن نص رسالتك يذكر بنفسه أن هذه النتيجة ${why}: «${text}» لذلك تُحسب أرقامها موافقة. تأكد أن الجملة عن هذه النتيجة، وليست عن نموذج سابق.`,
   sourceWithheld: (why) => `الرقم هنا ${why}.`,
   withheld: (said, why) => `${said} موجود في نتائجك، لكن نتيجته ${why}. اذكر ذلك بجانب الرقم.`,

@@ -196,6 +196,22 @@ describe("a right number that is no evidence", () => {
         if (id === "regression") expect(found[0].tables.length).toBeGreaterThan(1);
       }
     });
+    it("is told of the numbers of a sound model that come from an impossible one beside it", () => {
+      const result = noted("sem", ["measures_impossible"]);
+      const [found, ...more] = doubtsIn(check(result, [itemOf("sem", result)]));
+      expect([found.doubt, more, evidenceIn(result)]).toEqual(["impossible_part", [], "part"]);
+      const titles = buildReport(result, "en").tables.map((t) => t.title);
+      expect(found.tables.map((i) => titles[i])).toEqual(titles.filter((t) => /Fornell|measurement/i.test(t)));
+    });
+    it("is not told of a table that leaves the impossible step out", () => {
+      const result = noted("unfair", []);
+      result.notes.push({ code: "impossible_step", detail: { key: "errors", names: [] } });
+      const [whole, short] = [asTables(result, "en"), asTables(result, "en")];
+      for (const t of short.tables) t.rows = t.rows.filter(([first]) => !first.text.startsWith("4."));
+      const told = (file: ThesisFile) => doubtsIn(checkThesis(file, [itemOf("f", result)], new Set())).map((d) => [d.doubt, d.tables.length]);
+      expect(told(whole)).toEqual([["impossible_part", 2]]);
+      expect(told(short)).toEqual([]);
+    });
     it("is not told where a sound result has the same number, whichever was saved first", () => {
       const [failed, sound] = [noted("sem", ["negative_variance"]), resultOf("sem", "en")];
       for (const items of [[itemOf("a", failed), itemOf("b", sound)], [itemOf("b", sound), itemOf("a", failed)]]) expect(doubtsIn(check(sound, items))).toEqual([]);

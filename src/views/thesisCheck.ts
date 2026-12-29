@@ -8,7 +8,7 @@ import { NO_WORDS, type ThesisWords } from "./thesisWords";
 import type { DataAnalysisResult, ResultLabel, ThesisCell, ThesisFile, ThesisTable } from "../types/dataAnalysis";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { renamed } from "./repeat";
-import { doubtOf, evidenceIn, type Doubt } from "./textEvidence";
+import { doubtOf } from "./textEvidence";
 import { P_KEYS, rewrite } from "./thesisUpdate";
 import { agrees, hasWords, isPlainHeading, isSerial, namesOrdinaryErrors, namesOtherErrors, namesRobustErrors, plain, readNumbers, statistics, usesDecimalComma, weight, words, type ThesisNumber } from "./thesisNumbers";
 
@@ -20,6 +20,7 @@ import { agrees, hasWords, isPlainHeading, isSerial, namesOrdinaryErrors, namesO
  */
 export type NumberState = "match" | "differs" | "old" | "unknown";
 
+export type Doubted = NonNullable<ReturnType<typeof doubtOf>>;
 export interface CheckedNumber {
   text: string;
   state: NumberState;
@@ -34,7 +35,7 @@ export interface CheckedNumber {
   /** The new number, written as the thesis writes the old one, and where it goes in the cell; null when that is not certain. */
   change: { start: number; end: number; text: string } | null;
   /** The number is right, and no sound result has it at the same place. */
-  doubt?: Doubt;
+  doubt?: Doubted;
 }
 export interface CheckedCell extends ThesisCell {
   numbers: CheckedNumber[];
@@ -572,9 +573,9 @@ function settle(f: Fit, saved: Saved) {
       tableId: line.tableId,
       change: right || (old && from === line) ? null : change(f, slot, from, key),
     };
-    const doubt = right && !old ? doubtOf(from.result, from.tableId, key) : null;
+    const doubt = right && !old ? doubtOf(from.result, from.tableId, key, from.cells.get(key)!) : null;
     // As in a sentence: a sound result with the same number makes it count.
-    const isSound = (l: Line) => l.signature === from.signature && !l.isEarlier && l.cells.get(key) === from.cells.get(key) && !saved.stale.has(l.item.id) && evidenceIn(l.result) === "";
+    const isSound = (l: Line) => l.signature === from.signature && !l.isEarlier && l.cells.get(key) === from.cells.get(key) && !saved.stale.has(l.item.id) && doubtOf(l.result, l.tableId, key, l.cells.get(key)!) === null;
     if (doubt && !saved.lines.some(isSound) && !saved.written.some((w) => w.own.id === from.tableId && w.lines.flat().some(isSound))) slot.cell.numbers[slot.index].doubt = doubt;
   };
   f.hits.forEach((h) => put(h, true));
@@ -844,8 +845,8 @@ export function checkThesis(thesis: ThesisFile, items: OutputItem[], /** The ent
 }
 
 /** Results of which something is no evidence, with the places of the tables in the thesis that hold right numbers of them. */
-export function doubtsIn(tables: CheckedTable[]): { itemId: string; doubt: Doubt; tables: number[] }[] {
-  const found = new Map<string, { itemId: string; doubt: Doubt; tables: number[] }>();
+export function doubtsIn(tables: CheckedTable[]): { itemId: string; doubt: Doubted; tables: number[] }[] {
+  const found = new Map<string, { itemId: string; doubt: Doubted; tables: number[] }>();
   tables.forEach((table, index) =>
     table.rows.flat().flatMap((c) => c.numbers).forEach(({ itemId, doubt }) => {
       if (!itemId || !doubt) return;

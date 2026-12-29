@@ -1,3 +1,4 @@
+import { withoutEmptyIntervals } from "./emptyInterval";
 import { studyDesignText } from "../i18n/studyDesign";
 import { chanceIn, intervalDecides, sayLevelIn } from "./chosenSettings";
 import { changeTable, isModeratedMediation } from "./moderatedMediation";
@@ -280,7 +281,8 @@ export const SIZES: Record<string, string> = {
 
 const signOf = (v: number | null): -1 | 0 | 1 => (v === null || v === 0 ? 0 : v > 0 ? 1 : -1);
 
-export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[] {
+export function findingsOf(given: DataAnalysisResult, locale: Locale): Finding[] {
+  const result = withoutEmptyIntervals(given);
   const ar = locale === "ar";
   const L = (en: string, arabic: string) => (ar ? arabic : en);
   const quote = (s: string) => (ar ? `«${s}»` : `“${s}”`);
