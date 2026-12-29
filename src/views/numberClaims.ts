@@ -93,28 +93,6 @@ export function saidIn(words: Words): Said | null {
   return null;
 }
 
-/** Between the claim and its p stand only the test and signs. A level, as in "significant at the .15 level", is no p. */
-const TEST_ONLY = "(?:[^\\p{L}]|(?<!\\p{L})(?:χ2?|x2|f|t|r|b|β|z|h|u|w|d|v|q|η|ηp|se|df|n|with|an?|ف|ت|ر|ب|ز|و|كا2?|حيث|بلغت?|كانت?|قيمه|بقيمه)(?!\\p{L}))*(?:(?<!\\p{L})(?:و?(?:(?:مستوي|قيمه) )?(?:ال)?(?:دلاله|معنويه|احتمال)|p-?value|significance)[^\\p{L}]*)?";
-const OF_ONE = "(?:ل|لل|ب)? ?(?:ال)?_+(?: _+)*";
-/** One thing in the singular, and nothing about it but the names of its columns: "the interaction", "the effect of trust on commitment". */
-const ONE_THING = `(?:the |this )?(?:(?:overall|whole|omnibus|logistic|regression|main|interaction|levene['’]s|hosmer[-–]lemeshow|_+) )*(?:model|regression|test|effect|difference|correlation|relationship|association|interaction)(?: between ${X} and ${X}| (?:of|in|on|for|by|with) ${X})*`;
-const ONE_THING_AR = `و?(?:كانت? )?(?:ال)?(?:نموذج|اختبار|اثر|تاثير|فرق|علاقه|ارتباط|تفاعل)(?: (?:اللوجستي|الكلي|الرئيسي|العام|ككل))*(?: بين ${OF_ONE} و ?${OF_ONE}| (?:(?:في|علي) )?${OF_ONE})*`;
-const IS_EN = "(?:was|is) (?:(?<not>not (?:statistically )?|(?:statistically )?(?:in|non-?))|(?:statistically |highly )?)significant";
-const IS_AR = "(?<notAr>غير )?(?:داله|دالا|دال)(?: احصائيا)?";
-const TO_P = [`^\\s*${ONE_THING} ${IS_EN}(?!\\p{L})${TEST_ONLY}$`, `^\\s*${ONE_THING_AR} ${IS_AR}(?!\\p{L})${TEST_ONLY}$`].map((form) => new RegExp(form, "u"));
-const FROM_P = new RegExp(`^[\\s)\\],،]*(?:(?:which|and this|and) ${IS_EN}|(?:و?هي|و?هو)(?: قيمه)? ${IS_AR})[\\s.]*$`, "u");
-const ONLY_TEST = new RegExp(`^${TEST_ONLY}$`, "u");
-/**
- * "The model was significant, χ²(2) = 0.155, p = .925": what a sentence says of its only p. As above, the whole sentence has to be one plain form: "all but workload were
- * significant (p = .126)", "trust was significant; p = .126 for workload" and "at the .25 level workload was significant (p = .126)" are right.
- */
-export function besideP(words: Words, p: Equation): "significant" | "not" | null {
-  const [before, after] = [words.slice(0, p.from), words.slice(p.to)];
-  const found = /^[\s)\].]*$/.test(after) ? TO_P.map((form) => form.exec(before)).find(Boolean) : ONLY_TEST.test(before) ? FROM_P.exec(after) : null;
-  if (!found) return null;
-  return (found.groups!.not ?? found.groups!.notAr) ? "not" : "significant";
-}
-
 /** The words that can stand before a sentence of two averages and turn it round. */
 const TURNS = /\b(?:not|no|nor|neither|never|hardly|if|unless|whether|expect\w*|assum\w*|hypothes\w*|null|contrary|previous\w*|prior|would|should|might)\b|n['’]t\b|(?<!\p{L})[وف]?(?:لا|لم|لن|ليس|ليست|غير|عدم|اذا|لو|هل|توقع\p{L}*|افترض\p{L}*|فرض\p{L}*)(?!\p{L})/u;
 /** "scored higher in commitment than men (M = ": nothing between the two averages but who is more, and than whom. */

@@ -100,9 +100,9 @@ const PLACES: Partial<Record<AnalysisKind, { fill: (s: Step) => Partial<Choices>
 /** What the form of these has beside the parts that a step names, so that no step stands for another analysis of the same columns. */
 const BESIDE: Partial<Record<AnalysisKind, (c: Choices) => unknown>> = {
   blocks: (c) => c.chosen.map((k) => [k, stepOf(c.steps, k)]).sort(),
-  partial: () => null,
+  partial: (c) => c.chosen.slice(2).sort(),
   counts: (c) => c.others,
-  turning: () => null,
+  turning: (c) => [...c.covariates].sort(),
   many_answers: (c) => taskOf("many_answers", c.task),
   missing_answers: (c) => [...c.others].sort(),
   steadiness: (c) => taskOf("steadiness", c.task),

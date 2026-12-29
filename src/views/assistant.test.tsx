@@ -203,9 +203,10 @@ describe("a proposed step", () => {
         [answers, { ...answers, task: "unordered" }],
         [missing, { ...missing, others: ["V1"] }],
         [twice, { ...twice, task: "once" }],
+        [made("partial"), { ...made("partial"), chosen: ["V2", "V3", "V5"] }],
+        [made("turning"), { ...made("turning"), covariates: ["V4"] }],
       ];
       for (const [step, other] of byHand) expect([sameChoices(step, { ...step }), sameChoices(step, other), isToldByParts(step), isToldByParts(other)], step.kind).toEqual([true, false, true, false]);
-      expect(made("partial") && isToldByParts(made("partial"))).toBe(true);
     });
 
     it("takes one factor less than the form where one stands alone", () => {

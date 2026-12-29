@@ -36,7 +36,7 @@ describe("sentences that nobody wrote for the rules", () => {
     expect(count(said, "wide", "fault", "wide")).toBe(3);
   });
   it.each([
-    ["odd", 1, { caught: 3, open: 20, passed: 24 }],
+    ["odd", 1, { caught: 2, open: 20, passed: 25 }],
     ["even", 0, { caught: 3, open: 19, passed: 20 }],
   ])("are counted, those with an %s number", (_, rest, counts) => {
     const rows = said.filter((r) => Number(r.id.slice(3)) % 2 === rest);

@@ -326,7 +326,7 @@ const testOf = ({ kind, method, ranks, shape }: Choices) => (kind === "correlati
 /** Whether two steps are one analysis of the same columns. */
 export function sameChoices(a: Choices, b: Choices): boolean {
   const [x, y] = [partsOf(a), partsOf(b)];
-  if (a.kind === "partial" && b.kind === "partial") return sameKeys([...x.outcome, ...x.group], [...y.outcome, ...y.group]) && sameKeys(x.variables, y.variables);
+  if (a.kind === "partial" && b.kind === "partial") return sameKeys([...x.outcome, ...x.group], [...y.outcome, ...y.group]) && sameKeys(x.variables, y.variables) && besideStep(a) === besideStep(b);
   return a.kind === b.kind && testOf(a) === testOf(b) && besideStep(a) === besideStep(b) && sameKeys(x.outcome, y.outcome) && sameKeys(x.group, y.group) && sameKeys(x.variables, y.variables);
 }
 

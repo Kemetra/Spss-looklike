@@ -106,22 +106,6 @@ describe("what a sentence says of a right number", () => {
   });
 
   it.each([
-    ["significant", "logistic", "The logistic model was statistically significant, χ²(2) = 0.155, p = .925."],
-    ["significant", "welch", "The difference between men and women was significant, t(111.71) = -0.21, p = .831."],
-    ["significant", "welch", "p = .831, which is significant."],
-    ["significant", "correlations", "The correlation of age with commitment was significant (r = .024, p = .798)."],
-    ["significant", "regression", "The effect of workload was significant (p = .126)."],
-    ["not", "correlation", "The test was not significant (p < .001)."],
-    ["not", "regression", "The model was not significant, F(3, 116) = 14.36, p < .001."],
-    ["significant", "welch", "كان الفرق دالًا إحصائيًا (الدلالة = 0.831)."],
-    ["significant", "regression", "كان أثر عبء العمل دالًا إحصائيًا (ت = 1.54، مستوى الدلالة = 0.126)."],
-    ["not", "regression", "كان أثر الثقة غير دال إحصائيًا (ت = 5.93، مستوى الدلالة = 0.000)."],
-    ["significant", "welch", "بلغ مستوى الدلالة 0.831، وهي قيمة دالة إحصائيًا."],
-  ])("goes against the p beside it (%s), %s: %s", (claim, ids, text) => {
-    expect(read(ids, text).map((r) => [r.state, r.about.kind === "number" && r.about.claim])).toContainEqual(["differs", claim]);
-  });
-
-  it.each([
     ["welch", "The difference was not significant, p = .831."],
     ["welch", "None of the differences was significant (p = .831)."],
     ["welch", "Neither test was significant, p = .831 and p = .656."],
@@ -141,7 +125,7 @@ describe("what a sentence says of a right number", () => {
     ["welch", "لا توجد فروق دالة إحصائيًا (مستوى الدلالة = 0.831)."],
     ["welch", "الفرق دال إحصائيًا عند مستوى دلالة 0.831."],
     ["regression", "الثقة غير دالة عند مستوى دلالة 0.0001 (ب = 0.476)."],
-    // Right sentences that a first form of this rule, or of the one about degrees of freedom, spoke against.
+    // Two rules were tried and taken out, because they blamed some of these: see docs/plans/2026-12-29-held-out-sentences.md.
     ["welch", "Women (M = 3.44, SD = 0.84) and men (M = 3.48, SD = 0.87) did not differ significantly in commitment, t(111.71) = -0.21, p = .831, d = -0.04."],
     ["welch", "Levene's test was not significant, F(1, 118) = 0.20, p = .656, so equal variances could be assumed."],
     ["welch", "An independent-samples t test showed no difference between men and women, t(118) = 0.21, p = .831, 95% CI [-0.35, 0.28]."],
@@ -284,14 +268,16 @@ describe("what a sentence says of a right number", () => {
     ["anova", "Equal variances could be assumed for commitment by study year, F(2, 117) = 1.91, p = .153."],
     ["correlations", "The correlation of workload with commitment, r = .232, was not significant after the Holm correction, p = .054."],
     ["steps", "The model of the first step was significant."],
-  ])("does not read a p against words that can turn, %s: %s", (ids, text) => {
+    ["regression", "The effect of trust was significant (workload: p = .126)."],
+    ["regression", "The regression model was significant, F(3, 116) = 14.36; gender: B = 0.045, p = .742."],
+    ["two_way", "The effect of study year was significant, F(2, 114) = 6.06; gender: F(1, 114) = 0.04, p = .841."],
+    ["regression", "كان أثر الثقة دالًا إحصائيًا، وعبء العمل الدلالة = 0.126."],
+    ["two_way", "كان أثر السنة الدراسية دالًا إحصائيًا؛ النوع: ف = 0.04، الدلالة = 0.841."],
+    ["regression", "كان أثر عبء العمل دالًا إحصائيًا بثقة 80%، الدلالة = 0.126."],
+    ["anova", "The tabulated value of F for commitment by study year is F(2, 117) = 3.07 at the .05 level."],
+    ["anova", "قيمة ف المحسوبة (5.89) أكبر من القيمة الجدولية ف(2، 117) = 3.07 للالتزام حسب السنة الدراسية."],
+    ["anova", "Commitment differed by study year in the earlier study too, F(2, 117) = 4.12, p = .019."],
+  ])("leaves alone what a reader found that a rule about the p or the degrees of freedom would blame, %s: %s", (ids, text) => {
     expect(read(ids, text).filter((r) => r.state === "differs")).toEqual([]);
-  });
-
-  it("speaks against a p only when it is far from the line", () => {
-    // A level of .10 is somebody's choice.
-    const differs = (ids: string, text: string) => read(ids, text).some((r) => r.state === "differs");
-    expect(differs("correlations", "The correlation of workload with commitment was significant, p = .054.")).toBe(false);
-    expect(differs("anova", "The test was not significant, p = .004.")).toBe(false);
   });
 });
