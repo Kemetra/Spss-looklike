@@ -1385,6 +1385,34 @@ fn every_claude_model_is_asked_for() {
     assert!(sent.head.starts_with("get /models?limit=1000 "));
 }
 
+/// Windows has one store for the whole computer. Each assistant has a name of its own in it and finds its own key there,
+/// also while others save and delete theirs.
+#[test]
+fn a_key_is_found_while_others_come_and_go() {
+    let lost: Vec<String> = std::thread::scope(|all| {
+        let threads: Vec<_> = (0..8)
+            .map(|t| {
+                all.spawn(move || {
+                    let mut lost = vec![];
+                    for round in 0..60 {
+                        let ai = Assistant::for_tests(format!("side by side {t}, {round}"));
+                        ai.keys.save(Provider::Gemini, KEY).unwrap();
+                        if ai.keys.exists(Provider::Gemini) != Ok(true) {
+                            lost.push(format!("thread {t}, round {round}"));
+                        }
+                    }
+                    lost
+                })
+            })
+            .collect();
+        threads
+            .into_iter()
+            .flat_map(|t| t.join().unwrap())
+            .collect()
+    });
+    assert!(lost.is_empty(), "{} of 480 lost: {lost:?}", lost.len());
+}
+
 /// On Windows this uses the real Credential Manager.
 #[test]
 fn a_key_can_be_saved_replaced_and_deleted() {
