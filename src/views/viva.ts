@@ -2,6 +2,8 @@ import { biasChecks } from "./biasReport";
 import { intervalDecides, sayLevel } from "./chosenSettings";
 import { recipeName } from "./strongerReport";
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
+import { UNSURE } from "./lostSamples";
+import { unsureWays } from "./shakeReport";
 import { isObject } from "./analysisChoices";
 import { buildReport, formatNumber, formatP, levelLimits } from "./analysisReport";
 import { decide, disagreements, resolve, tableKeys, type Chapter } from "./chapter";
@@ -782,11 +784,14 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     L("Would another reasonable choice in the analysis have changed your result?", "هل كان اختيار آخر معقول في التحليل سيغير نتيجتك؟"),
     ({ result }) => {
       const [ways, counts] = [find(result, "shake"), find(result, "shake_choices")];
+      const unsure = unsureWays(result);
+      const doubtful = ways?.rows.filter((r) => unsure(r.label.key)).length ?? 0;
       const count = (key: string) => (cell(counts, "all_ways", key) === null ? null : String(cell(counts, "all_ways", key)));
       return [
         result.shake?.reason.trim() ? L(`The reason you wrote for the main choice: ${result.shake.reason.trim()}`, `السبب الذي كتبته للاختيار الأساسي: ${result.shake.reason.trim()}`) : null,
         join(named(L("Ways of analysis, with the main one", "عدد طرق التحليل ومنها الأساسية"), count("ways")), named(L("same result", "نفس النتيجة"), count("same_result")), named(L("another result", "نتيجة أخرى"), count("other_result")), count("not_calculated") === "0" ? null : named(L("not calculated", "تعذر حسابها"), count("not_calculated"))),
-        named(L("The main way", "الطريقة الأساسية"), ways ? [num("estimate", cell(ways, 0, "estimate")), range(ways, 0, "estimate"), pIs(cell(ways, 0, "p"))].filter(Boolean).join(", ") : null),
+        doubtful > 0 ? named(L("Ways with an unsure interval, because many repeated samples could not be calculated", "طرق فترة الثقة فيها غير مؤكدة، لأن كثيرًا من العينات المعادة تعذر حسابه"), String(doubtful)) : null,
+        named(L("The main way", "الطريقة الأساسية"), ways ? (unsure(ways.rows[0].label.key) ? L(...UNSURE) : "") + [num("estimate", cell(ways, 0, "estimate")), range(ways, 0, "estimate"), pIs(cell(ways, 0, "p"))].filter(Boolean).join(", ") : null),
       ];
     },
     [

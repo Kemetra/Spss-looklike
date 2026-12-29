@@ -9,6 +9,7 @@ import { readOutputs } from "./outputs";
 import { ShakePanel, canShake, relationshipsOf } from "./ShakePanel";
 import sample from "./testData/sampleResults.json";
 import { useDataAnalysis } from "./useDataAnalysis";
+import { vivaQuestions } from "./viva";
 
 const results = sample as unknown as Record<string, DataAnalysisResult>;
 const word = (key: string) => ({ key, names: [] as string[] });
@@ -193,6 +194,12 @@ describe("an indirect relationship", () => {
     expect(verdicts(lost(1, 1798))).toEqual(["Unsure: Main", "Unsure: Same result", "Another result", "Not calculated"]);
     expect(text(lost(1, 1798))).toContain("Many of the 5000 repeated samples could not be calculated here: Everyone (1798).");
     expect(text(lost(1, 1798), "ar")).toContain("كل الأشخاص (1798)");
+    const figure = buildReport(lost(1, 1798), "en").figures!.find((f) => f.type === "ways")!;
+    expect(figure.type === "ways" && figure.ways.map((w) => w.name.startsWith("Unsure: "))).toEqual([true, true, false, false]);
+    const asked = (r: DataAnalysisResult) => JSON.stringify(vivaQuestions([{ id: "1", kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: r }], null, "en"));
+    expect(asked(lost(1, 1798))).toContain("Unsure: ");
+    expect(asked(lost(1, 1798))).toContain("because many repeated samples could not be calculated");
+    expect(asked(lost(1, 12))).not.toContain("nsure");
     const few = buildReport(lost(1, 12), "en");
     expect(verdicts(lost(1, 12))[0]).toBe("Main");
     expect(few.footnotes.join(" ")).toContain("left out: Everyone (12).");
