@@ -2,19 +2,25 @@ import React, { useMemo } from "react";
 import type * as echarts from "echarts";
 import type { ParsedTable } from "../../types/domain";
 import { useI18n } from "../../i18n";
+import { formatNumber } from "../../study/findings";
 import { ChartFrame } from "./ChartFrame";
 import { inLines, ownWay } from "./panels";
-import { CHART, CHART_AXIS_LABEL, CHART_SPLIT_LINE, columnIndex as idx } from "./theme";
+import { CHART, CHART_AXIS_LABEL, CHART_SPLIT_LINE, columnIndex as idx, escapeHtml } from "./theme";
 
 /** More names than this lie over one another below the bars. They then stand beside them, in rows. */
 const MOST_BELOW = 6;
 const LINE = 14;
-/** Beside the bars, a longer name is cut: the row of one whole question would else be the height of all. The table under the drawing has it whole. */
+/** Beside the bars, a longer name leaves out its middle: the row of one whole question would else be the height of all. */
 const MOST_LINES = 3;
-const atMost = (name: string) => {
+const cut = (name: string) => {
   const lines = inLines(name).split("\n");
-  return lines.length > MOST_LINES ? `${lines.slice(0, MOST_LINES).join("\n")}…` : lines.join("\n");
+  return lines.length > MOST_LINES ? `${lines.slice(0, MOST_LINES - 1).join("\n")}…\n${lines[lines.length - 1]}` : lines.join("\n");
 };
+/** The names beside the bars. Two that would read the same stay whole. */
+function namesBeside(names: string[]): string[] {
+  const short = names.map(cut);
+  return short.map((s, i) => (short.some((x, k) => x === s && names[k] !== names[i]) ? inLines(names[i]) : s));
+}
 
 export const ReliabilityProfileChart: React.FC<{
   table: ParsedTable;
@@ -35,10 +41,13 @@ export const ReliabilityProfileChart: React.FC<{
 
   const { option, height } = useMemo(() => {
     const inRows = table.rows.length > MOST_BELOW;
-    const items = table.rows.map((r) => {
-      const [name, type] = [nameOf(r[cIdx]?.raw ?? ""), (r[stIdx]?.raw ?? "").replaceAll("_", " ")];
+    const whole = table.rows.map((r) => nameOf(r[cIdx]?.raw ?? ""));
+    const beside = namesBeside(whole);
+    const items = table.rows.map((r, i) => {
+      const type = (r[stIdx]?.raw ?? "").replaceAll("_", " ");
       return {
-        label: (inRows ? `${atMost(name)}\n${inLines(type)}` : inLines(`${name}\n${type}`, 16)).split("\n").map(ownWay).join("\n"),
+        label: (inRows ? `${beside[i]}\n${inLines(type)}` : inLines(`${whole[i]}\n${type}`, 16)).split("\n").map(ownWay).join("\n"),
+        name: [whole[i], type],
         est: r[estIdx]?.numeric ?? null,
         lo: r[loIdx]?.numeric ?? null,
         hi: r[hiIdx]?.numeric ?? null,
@@ -68,7 +77,17 @@ export const ReliabilityProfileChart: React.FC<{
     };
     const option: echarts.EChartsOption = {
       animation: false,
-      tooltip: { trigger: "axis" },
+      tooltip: {
+        trigger: "axis",
+        // The whole name, of which the drawing can leave out the middle.
+        ...(inRows && {
+          formatter: (params) => {
+            const { name, est, lo, hi } = items[[params].flat()[0].dataIndex];
+            const shown = (v: number | null) => (v === null ? "NA" : formatNumber(v, 4));
+            return `${name.map(escapeHtml).join("<br/>")}<br/>${tx("Estimate", "التقدير")}: <bdi dir="ltr">${shown(est)}</bdi><br/>${tx("Confidence interval", "فترة الثقة")}: <bdi dir="ltr">[${shown(lo)}, ${shown(hi)}]</bdi>`;
+          },
+        }),
+      },
       grid: inRows ? { left: 220, right: 24, top: 12, height: rows } : { left: 52, right: 24, top: 28, bottom: names },
       // The first row of the table stands at the top.
       xAxis: inRows ? values : scales,
@@ -104,7 +123,7 @@ export const ReliabilityProfileChart: React.FC<{
             };
           },
           // Which numbers belong to which axis: without it the drawing in rows would take the row for a value.
-          ...(inRows && { encode: { x: [1, 2], y: 0, tooltip: [1, 2] } }),
+          ...(inRows && { encode: { x: [1, 2], y: 0 } }),
           data: items.map((it, i) => [i, it.lo, it.hi, it.est]),
           z: 4,
         },

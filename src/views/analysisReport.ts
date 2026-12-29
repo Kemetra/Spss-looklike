@@ -1487,7 +1487,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
           if (t.columns[i].format === "direction") return L(DIRECTIONS[String(v ?? 0)]);
           if (whole[i] && v !== null) return String(v);
           if (isLevel(i)) return levelText(label(t.subject ?? row.label), v);
-          const key = t.id === "choice_importance" && t.columns[i].format.startsWith("ci_") ? "importance" : t.id === "joint_fit" && row.label.key === "chi_square" ? "chi_square" : row.format ?? plsDetailFormat(t.id, furtherFormat(t.id, t.columns[i].format));
+          const key = t.id === "choice_importance" && t.columns[i].format.startsWith("ci_") ? "importance" : t.id === "joint_fit" && row.label.key === "chi_square" && t.columns[i].format === "value" ? "chi_square" : row.format ?? plsDetailFormat(t.id, furtherFormat(t.id, t.columns[i].format));
           return `${formatNumber(key, v, guideKey(t.id, keys[r][i]), digits ?? undefined)}${starsOf(key, v)}`;
         }),
       ]),

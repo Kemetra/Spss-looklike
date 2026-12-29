@@ -188,8 +188,23 @@ describe("many scales", () => {
     const named = (n: number) => drawn(<ReliabilityProfileChart nameOf={(code) => (code === "s1" ? "word ".repeat(60).trim() : code)} table={table("reliability", headers, Array.from({ length: n }, (_, i) => [`s${i}`, "alpha", "0.8", "0.7", "0.9"]))} />);
     const s = named(20);
     expect(s.height).toBeLessThan(1500);
-    expect((s.option.yAxis as unknown as { data: string[] }).data[1]).toMatch(/word…\nalpha$/);
+    expect((s.option.yAxis as unknown as { data: string[] }).data[1]).toMatch(/word…\nword[ word]*\nalpha$/);
     expect((named(6).option.xAxis as { data: string[] }).data[1].match(/word/g)).toHaveLength(60);
+  });
+
+  it("can be told apart although their names are long, and give the whole name on request", () => {
+    const start = "Satisfaction with the services that the administration of the school gives to the teachers";
+    const of = (ends: string[]) => {
+      const names = ends.map((e) => `${start} ${e} at every age <b>`);
+      return { names, s: drawn(<ReliabilityProfileChart nameOf={(code) => names[Number(code)] ?? code} table={table("reliability", headers, Array.from({ length: 20 }, (_, i) => [String(i), "alpha", "0.8", i ? "0.7" : "", "0.9"]))} />) };
+    };
+    // These two differ only in the part that would be left out.
+    const { names, s } = of(["in the first branch and in all of its smaller offices", "in the second branch and in all of its smaller offices"]);
+    const [first, second] = (s.option.yAxis as unknown as { data: string[] }).data;
+    expect(first).not.toBe(second);
+    const { formatter } = (s.option as unknown as { tooltip: { formatter: (p: unknown) => string } }).tooltip;
+    expect(formatter([{ dataIndex: 0 }])).toContain(names[0].replace("<b>", "&#60;b&#62;"));
+    expect(formatter([{ dataIndex: 0 }])).toContain("[NA, 0.9000]");
   });
 
   it("show an interval from its lower to its upper end, across the page", () => {
