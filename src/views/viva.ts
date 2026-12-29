@@ -42,9 +42,9 @@ export interface Evidence {
 /**
  * `is`: a count of rows or a rule is a fact, whatever the result is worth. A size or a spread describes the answers and the
  * person's own reason is theirs, so both stand without a mark. `doubt`: what is known of this
- * piece alone, null when it is sound.
+ * piece alone, null when it is sound. `limit`: it says the limit that the question is about, so a long list never hides it.
  */
-type Piece = { item: AnalysisItem | null; text: string; is?: "fact" | "describes" | "reason"; doubt?: Evidence["doubt"] | null };
+type Piece = { item: AnalysisItem | null; text: string; is?: "fact" | "describes" | "reason"; doubt?: Evidence["doubt"] | null; limit?: true };
 type Told = Omit<Piece, "item">;
 
 /** What a committee may ask about the saved results, and what an answer rests on. */
@@ -147,11 +147,12 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
   /** Without a `kind`, a question that no number can help to answer is "not assessed", and any other is only a question. */
   const add = (topic: Topic, id: string, ask: string, pieces: Piece[], cover: string[], kind?: VivaKind) => {
     const seen = new Set<string>();
-    const distinct = pieces.filter(({ item, text }) => {
+    const all = pieces.filter(({ item, text }) => {
       const key = `${item?.id}|${text}`;
       return text && !seen.has(key) && seen.add(key);
     });
-    const more = distinct.length - MOST_EVIDENCE;
+    const more = all.length - MOST_EVIDENCE;
+    const distinct = more > 0 ? [...all.filter((x) => x.limit), ...all.filter((x) => !x.limit)] : all;
     const shown: Piece[] = more > 0 ? [...distinct.slice(0, MOST_EVIDENCE), { item: null, text: L(`And ${more} more in the output list.`, `وغيرها في قائمة المخرجات: ${more}.`) }] : distinct;
     const evidence: Evidence[] = [];
     for (const piece of shown) {
@@ -805,7 +806,7 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
     L("Why did you calculate errors that take each place as one piece?", "لماذا حسبت أخطاء معيارية تعتبر كل مكان قطعة واحدة؟"),
     ({ result }) => {
       const [model, place] = ["nested_coefficients", "nested_by_place"].map((id) => find(result, id));
-      return [...fewPlaces(result).map((text) => ({ text, is: "fact" as const })), ...rows(place, (i) => join(named(L("standard error of the model", "الخطأ المعياري في النموذج"), num("se", cell(model, i, "se"))), named(L("with each place as one piece", "باعتبار كل مكان قطعة واحدة"), num("se", cell(place, i, "se"))), named(L("degrees of freedom", "درجات الحرية"), num("df", cell(place, i, "df")))))];
+      return [...fewPlaces(result).map((text) => ({ text, is: "describes" as const, limit: true as const })), ...rows(place, (i) => join(named(L("standard error of the model", "الخطأ المعياري في النموذج"), num("se", cell(model, i, "se"))), named(L("with each place as one piece", "باعتبار كل مكان قطعة واحدة"), num("se", cell(place, i, "se"))), named(L("degrees of freedom", "درجات الحرية"), num("df", cell(place, i, "df")))))];
     },
     [
       L("The model gives every place the same line. Where a factor matters more in some places than in others, its own errors come out too small.", "النموذج يعطي كل الأماكن الخط نفسه. فإذا كان أثر أحد العوامل أكبر في بعض الأماكن، خرجت أخطاؤه المعيارية أصغر من اللازم."),
@@ -902,7 +903,7 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
       return [
         result.shake?.reason.trim() ? L(`The reason you wrote for the main choice: ${result.shake.reason.trim()}`, `السبب الذي كتبته للاختيار الأساسي: ${result.shake.reason.trim()}`) : null,
         join(named(L("Ways of analysis, with the main one", "عدد طرق التحليل ومنها الأساسية"), count("ways")), named(L("same result", "نفس النتيجة"), count("same_result")), named(L("another result", "نتيجة أخرى"), count("other_result")), count("not_calculated") === "0" ? null : named(L("not calculated", "تعذر حسابها"), count("not_calculated"))),
-        doubtful > 0 ? named(L("Ways with an unsure interval, because many repeated samples could not be calculated", "طرق فترة الثقة فيها غير مؤكدة، لأن كثيرًا من العينات المعادة تعذر حسابه"), String(doubtful)) : null,
+        doubtful > 0 ? { text: named(L("Ways with an unsure interval, because many repeated samples could not be calculated", "طرق فترة الثقة فيها غير مؤكدة، لأن كثيرًا من العينات المعادة تعذر حسابه"), String(doubtful))!, limit: true as const } : null,
         named(L("The main way", "الطريقة الأساسية") + (ways && unsure(ways.rows[0].label.key) ? L(" (unsure)", " (غير مؤكدة)") : ""), ways ? [num("estimate", cell(ways, 0, "estimate")), range(ways, 0, "estimate"), pIs(cell(ways, 0, "p"))].filter(Boolean).join(", ") : null),
       ];
     },
