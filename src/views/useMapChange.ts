@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import type { AiWriter } from "../ai";
 import type { AiChanges } from "../types/ai";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { isSameData, type Choices } from "./analysisChoices";
+import { fileColumnNames, isSameData, sameContents, type Choices } from "./analysisChoices";
 import { withChanceOf } from "./studyDesign";
 import { withoutToken } from "./planRecord";
-import { FILE_IS_NEWER, isStep, reopen, repeatStep, requestWith, type Reopened, type Step } from "./repeat";
+import { FILE_IS_NEWER, isNewerFile, isStep, reopen, repeatStep, requestWith, type Reopened, type Step } from "./repeat";
 import { NEW_CHAPTER, kindOf, newLink, withDescription, type ChapterChange, type Hypothesis, type LinkedResult } from "./chapter";
 import { answered, reopened, replyTo } from "./commentReply";
 import { changesNow, readingOf, withReadings } from "./commentReading";
@@ -71,6 +71,9 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
   /** The effect is worked out for the list as it is now. */
   const [looking, setLooking] = useState(false);
   const running = draft?.state === "running";
+  /** The data as they are now, for work that began earlier. */
+  const live = useRef(session);
+  live.current = session;
 
   /** Goes up when the study is left, so that work for it stops there. */
   const turn = useRef(0);
@@ -169,7 +172,8 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
 
   /**
    * Reads the file for the results that are calculated again, before anything is changed. A file that is a newer one by then stops
-   * the whole change: a part of the numbers would come from other answers, and the change belongs to the open ones.
+   * the whole change: a part of the numbers would come from other answers, and the change belongs to the open ones. The file is
+   * compared with the open data too, because a result can have been calculated again on the newer file since.
    * One that cannot be read stops only these results, and `makeAgain` says why.
    */
   const readFor = async (steps: Step[]): Promise<{ opened: Reopened } | { error: unknown } | null> => {
@@ -179,7 +183,14 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       (opened) => ({ opened }),
       (error: unknown) => ({ error }),
     );
-    if ("opened" in read && steps.some((s) => !isSameData(s.made.work, read.opened.summary))) throw new Error(FILE_IS_NEWER);
+    if ("opened" in read) {
+      const { summary } = read.opened;
+      const isOpen = sameContents(data, summary) && JSON.stringify(fileColumnNames(data)) === JSON.stringify(fileColumnNames(summary));
+      if (!isOpen || steps.some((s) => !isSameData(s.made.work, summary))) throw new Error(FILE_IS_NEWER);
+    }
+    // What the change would put in place was worked out before the file was read. A decision made since must not get lost under it.
+    const { data: is, preparation: wants, busy } = live.current;
+    if (is !== data || wants !== preparation || (busy !== null && session.busy === null)) throw new Error("data_error|decided_meanwhile|");
     return read;
   };
   /** Makes every result again for a preparation. Those that fail keep their numbers and say why. */
@@ -363,6 +374,8 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       // Those with their numbers from then need no file.
       const file = await readFor(items.filter(isStep).filter((i) => latest.again.includes(i.id) && placeAt(i, latest.at) < 0));
       if (gone()) return;
+      // Half of the way back would close the rest of it.
+      if (file && "error" in file) throw file.error;
       const { meanings, design } = preparation;
       const before: Preparation = { ...latest.before, meanings, design: withChanceOf(latest.before.design, design) };
       const problem = prepared(before) === prepared(latest.after) ? null : await session.prepare(before);
@@ -386,7 +399,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       outputs.setComments((desk) => desk.map((c) => reopened(c, latest.id)));
       setDraft(null);
     } catch (e) {
-      setError(e);
+      if (!gone()) setError(isNewerFile(e) ? new Error("data_error|back_needs_file|") : e);
     } finally {
       setGoing(false);
     }

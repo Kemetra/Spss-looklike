@@ -322,6 +322,7 @@ export interface RepeatOptions {
 }
 /** `next` was decided on the open file. Its columns can be others in a newer one, and new answers would come in unseen. */
 export const FILE_IS_NEWER = "data_error|file_is_newer|";
+export const isNewerFile = (e: unknown) => e instanceof Error && e.message === FILE_IS_NEWER;
 const axesWith = (made: Pick<Made, "request" | "work">, next: Preparation) => axesToday(made, { ...made.work, preparation: next });
 /** What a result asks when it follows the axes of `next`, as `repeatStep` asks it. */
 export const requestWith = (made: Pick<Made, "request" | "work">, next: Preparation) => requestToday(made.request, axesWith(made, next));
