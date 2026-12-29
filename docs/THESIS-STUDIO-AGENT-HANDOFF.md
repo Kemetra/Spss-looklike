@@ -17,7 +17,7 @@ This page says where things stand, what must not break, and what to do next. It 
 | **`NOT RUN`** | A real assistant service, a person's own Windows computer, Microsoft Office, SPSS, AMOS and SmartPLS, a screen reader, a trial with a person who did not build the app, the whole way with the network cut off, speed on an ordinary laptop |
 
 1. Read this page, then the ledger rows of the items you touch, then the page in `docs/plans/` that the row links to.
-2. Check what changed since the time above: `git fetch origin && git log --oneline bd8e3ca..origin/main`, the open pull requests, and the last runs on `main`.
+2. Check what changed since the time above: `git fetch origin && git log --oneline 49cbfba..origin/main`, the open pull requests, and the last runs on `main`.
 3. Finish what is open in [section 3](#3-open-work-in-order) before anything new.
 
 **The R3.0 Final Blueprint is not in this repository.** The owner has given it to the lead, and what it asks for was held against the code: the result is the table [R3.0 in the ledger](ROADMAP-AND-LEDGER.md#r30-what-is-added-to-the-items-above), with what is there, the real gap, and when a line is done. The 20 items below come from the brief before it (R2.1).
