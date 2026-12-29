@@ -186,8 +186,65 @@ fit_mixed <- function(y, X, Z, id, reml = TRUE) {
     A = A, moves = moves)
 }
 
+# Errors that take each place as one piece (Bell and McCaffrey, 2002; Pustejovsky and Tipton, 2018, called CR2), for the same
+# coefficients. They hold as well where a factor matters more in some places than in others, or where some places are more
+# uneven. The model is only what the correction for few places starts from. For each place and each two coefficients are kept:
+# what its people add to the coefficients (`adds`), the spread of that by the model (`own`), and how it hangs together with the
+# other places through the coefficients (`pull`).
+errors_by_place <- function(fit) {
+  s <- fit$s
+  M <- fit$V
+  X <- s$X
+  left <- as.vector(s$y - X %*% fit$b)
+  between <- fit$spread[[1L]]
+  size <- sqrt(colMeans(X^2))
+  pieces <- lapply(split(seq_len(s$n), s$id), function(who) {
+    x <- X[who, , drop = FALSE]
+    # Everything that differs from no correction happens in the few directions of the factors, however large the place is.
+    basis <- qr(sweep(x, 2L, size, "/"))
+    U <- qr.Q(basis)[, seq_len(basis$rank), drop = FALSE]
+    ux <- crossprod(U, x)
+    target <- between * tcrossprod(colSums(U)) + diag(fit$sigma2, ncol(U))
+    e <- eigen(target, symmetric = TRUE)
+    root <- e$vectors %*% (sqrt(e$values) * t(e$vectors))
+    # What the coefficients take away from the spread of what is left. A direction that they take whole stays out.
+    rest <- eigen(root %*% (target - ux %*% M %*% t(ux)) %*% root, symmetric = TRUE)
+    keep <- rest$values > 1e-10 * max(e$values)^2
+    v <- rest$vectors[, keep, drop = FALSE]
+    correct <- root %*% v %*% (t(v) / sqrt(rest$values[keep])) %*% root
+    E <- correct %*% solve(target, ux, tol = 1e-30) %*% M
+    list(adds = as.vector(crossprod(E, crossprod(U, left[who]))), own = crossprod(E, target %*% E), pull = crossprod(ux, E))
+  })
+  p <- s$p
+  stack <- function(what) array(unlist(lapply(pieces, `[[`, what), use.names = FALSE), c(p, p, length(pieces)))
+  adds <- vapply(pieces, `[[`, numeric(p), "adds")
+  V <- tcrossprod(matrix(adds, p))
+  dimnames(V) <- dimnames(M)
+  list(V = V, M = M, own = stack("own"), pull = stack("pull"))
+}
+
+# How two sums of coefficients hang together in each place, and what each place takes from the others.
+place_parts <- function(e, a, b) {
+  through <- function(w) matrix(apply(e$pull, 3L, function(R) R %*% w), nrow(e$M))
+  ka <- through(a)
+  kb <- through(b)
+  list(own = apply(e$own, 3L, function(Q) sum(a * (Q %*% b))), a = ka, b = kb, taken = colSums(ka * (e$M %*% kb)))
+}
+# The variance of one cell of the matrix of errors, in units of what the model expects. For one sum of coefficients that is
+# twice the square of its variance over Satterthwaite's degrees of freedom.
+place_spread <- function(e, a, b) {
+  aa <- place_parts(e, a, a)
+  bb <- place_parts(e, b, b)
+  ab <- place_parts(e, a, b)
+  across <- function(x, y) e$M %*% tcrossprod(x, y)
+  one <- sum(aa$own * bb$own - aa$own * bb$taken - bb$own * aa$taken) + sum(across(ab$a, ab$b) * t(across(ab$b, ab$a)))
+  two <- sum(ab$own^2 - 2 * ab$own * ab$taken) + sum(across(ab$b, ab$a) * t(across(ab$b, ab$a)))
+  one + two
+}
+
 # Satterthwaite's degrees of freedom of one weighted sum of coefficients.
 mixed_df <- function(fit, weights) {
+  if (!is.null(fit$by_place)) return(2 * sum(weights * (fit$by_place$M %*% weights))^2 / place_spread(fit$by_place, weights, weights))
   v <- sum(weights * (fit$V %*% weights))
   g <- vapply(fit$moves, function(M) sum(weights * (M %*% weights)), 0)
   max(2 * v^2 / sum(g * (fit$A %*% g)), 1)
@@ -195,7 +252,7 @@ mixed_df <- function(fit, weights) {
 
 mixed_estimate <- function(fit, weights) {
   b <- sum(weights * fit$b)
-  se <- sqrt(sum(weights * (fit$V %*% weights)))
+  se <- sqrt(sum(weights * ((if (is.null(fit$by_place)) fit$V else fit$by_place$V) %*% weights)))
   df <- mixed_df(fit, weights)
   half <- qt(ENDS[[2L]], df) * se
   list(b = b, se = se, df = df, t = b / se, p = 2 * pt(-abs(b / se), df), ci_low = b - half, ci_high = b + half)
