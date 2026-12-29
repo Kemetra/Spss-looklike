@@ -464,10 +464,12 @@ export function useDataAnalysis(outputs?: ResultSink) {
     return before ? readAsBefore(read, before.work) : read(NEW_FILE);
   };
   const olderThan = (path: string, seen: DatasetLook) => lookForOlder(shelf(), path, seen, (work) => farPlace(work) === null);
-  const showing = (path: string, look: () => Promise<DatasetLook>) =>
+  const showing = (path: string, read: () => Promise<DatasetLook>) =>
     opening(async () => {
-      const summary = await look();
-      setLook({ path, summary, older: await olderThan(path, summary) });
+      const summary = await read();
+      // Another sheet or other letters of the same file: the question stays about the same work.
+      const gone = look?.path === path && look.older?.missing ? look.older.entry : null;
+      setLook({ path, summary, older: gone ? insteadOf(gone, summary) : await olderThan(path, summary) });
     });
   /** Shows a file before it is used. */
   const lookAt = (path: string, as: ReadAs = {}) => showing(path, () => previewOf(path, as));
@@ -742,9 +744,13 @@ export function useDataAnalysis(outputs?: ResultSink) {
       const into = entryFor(shelf(), offer);
       // The file is not in its place. Only the person knows whether another one is its newer version.
       if (path && into && offer.source.type === "file" && !samePlace(path, offer.source.path)) {
-        // Without the sheet or the row of the names that it had, it is shown as a file that the app does not know.
-        const summary = await readAsBefore((reading) => api.previewDataset(path, { sheet: offer.sheet, encoding: offer.encoding, reading }), offer).catch(() => previewOf(path, {}));
-        if (!sameContents(offer, summary)) return setLook({ path, summary, older: insteadOf(into, summary) });
+        // Read as the older one was, it can be the same table. If not, those rules say nothing about it, and it is read as any file.
+        const before = await readAsBefore((reading) => api.previewDataset(path, { sheet: offer.sheet, encoding: offer.encoding, reading }), offer).catch(() => null);
+        if (!before || !sameContents(offer, before)) {
+          const summary = await previewOf(path, before?.sheet ? { sheet: before.sheet } : {});
+          if (!sameContents(offer, summary)) return setLook({ path, summary, older: insteadOf(into, summary) });
+          return resume({ ...offer, sheet: summary.sheet, encoding: summary.encoding }, { path, into });
+        }
       }
       await resume(offer, { path, into });
     }, stay);

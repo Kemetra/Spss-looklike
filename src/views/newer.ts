@@ -12,24 +12,27 @@ export interface Older {
   changes: VersionChanges | null;
   /** Its people are in the new file too, with other answers: how many of them, and the column that says so. */
   again: { people: number; by: string } | null;
-  /** Its file is no longer in its place, and the person showed this one instead: the columns that this one does not have. */
+  /** Its file could not be opened, and the person showed this one instead: the columns that this one does not have. */
   missing?: string[];
 }
 
-/** The same question about a file that the person shows for one that is gone, whatever its columns are. */
-export const insteadOf = (entry: DataEntry, seen: DatasetSummary): Older => {
-  const here = new Set(fileColumnNames(seen).map(plain));
-  return { entry, changes: null, again: null, missing: entry.work.columns.filter((n) => !here.has(plain(n))) };
+/** The names of the columns, each as it is and as it was called whole. Names that the app shortens today were whole when an earlier version of the app read them. */
+const waysOf = (seen: DatasetSummary) => {
+  const question = new Map(seen.columns.map((c) => [ownName(c), c.question]));
+  return fileColumnNames(seen).map((name) => [plain(name), plain(`${question.get(name) ?? ""}${name}`)]);
 };
 
+/** The same question about a file that the person shows for one that is gone, whatever its columns are. */
+export const insteadOf = (entry: DataEntry, seen: DatasetSummary): Older => {
+  const here = new Set(waysOf(seen).flat());
+  return { entry, changes: null, again: null, missing: entry.work.columns.filter((n) => !here.has(plain(n))) };
+};
 
 /** The data of the thesis that have the columns of a file from a place that the thesis does not know. */
 export function olderOf(shelf: DataShelf, path: string, seen: DatasetSummary): DataEntry | undefined {
   const isHere = ({ work }: DataEntry) => work.source.type === "file" && samePlace(work.source.path, path);
   if (shelf.all.some(isHere)) return undefined;
-  // Names that the app shortens today were whole when an earlier version of the app read them.
-  const question = new Map(seen.columns.map((c) => [ownName(c), c.question]));
-  const names = fileColumnNames(seen).map((name) => [plain(name), plain(`${question.get(name) ?? ""}${name}`)]);
+  const names = waysOf(seen);
   const alike = ({ work: { columns } }: DataEntry) => {
     const had = new Set(columns.map(plain));
     return names.filter((ways) => ways.some((n) => had.has(n))).length / Math.max(names.length, had.size);

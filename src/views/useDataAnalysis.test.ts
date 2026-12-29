@@ -690,7 +690,7 @@ it("asks before another file takes the place of one that is gone", async () => {
   const show = async (summary: ReturnType<typeof file>) => {
     open.mockRejectedValueOnce("data_error|file_not_found|");
     await act(async () => void (await s.current.openEntry(id)));
-    vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...summary, noticed: PLAIN });
+    vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...summary, noticed: PLAIN }).mockResolvedValueOnce({ ...summary, noticed: PLAIN });
     await act(async () => void (await s.current.restore("/wrong.csv")));
   };
   const other = file("wrong", ["a", "b"], "three");
@@ -716,7 +716,7 @@ it("lets a newer version take the place of a file that is gone, once the person 
   open.mockRejectedValueOnce("data_error|file_not_found|");
   await act(async () => void (await s.current.openEntry(id)));
   const newer = file("newer", undefined, "two");
-  vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...newer, noticed: PLAIN });
+  vi.mocked(api.previewDataset).mockResolvedValueOnce({ ...newer, noticed: PLAIN }).mockResolvedValueOnce({ ...newer, noticed: PLAIN });
   await act(async () => void (await s.current.restore("/new.csv")));
   expect(s.current.look?.older?.missing).toEqual([]);
   open.mockResolvedValueOnce(newer);
