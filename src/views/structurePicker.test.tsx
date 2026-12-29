@@ -113,7 +113,7 @@ describe("the model on its drawing", () => {
       fireEvent.click(axis(to));
     };
     draw("Ease", "Support");
-    expect(screen.getByText("This arrow would close a circle, which this method cannot calculate: Support → Trust → Ease → Support.")).toBeTruthy();
+    expect(screen.getByText("This arrow would close a circle, which this method cannot calculate: Support \u200e→\u200e Trust \u200e→\u200e Ease \u200e→\u200e Support.")).toBeTruthy();
     draw("Trust", "Trust");
     expect(screen.getByText("An axis cannot lead to itself. Choose another one.")).toBeTruthy();
     draw("Support", "Trust");
@@ -254,5 +254,16 @@ describe("an axis that changes an arrow (a moderator), on the drawing", () => {
     expect([lines(), asked()]).toEqual([0, undefined]);
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect([lines(), asked()]).toEqual([1, [[0, 1, 2]]]);
+  });
+
+  it("names its arrows with marks, so that names in the other language keep their order", () => {
+    const names = (locale: "ar" | "en") => {
+      const { container, unmount } = render(<Page start={{ constructs, paths: [[0, 2]] }} locale={locale} />);
+      const found = [...container.querySelectorAll("option")].map((o) => o.textContent).filter((x) => /[→←]/.test(x ?? ""));
+      unmount();
+      return found;
+    };
+    expect(names("en")).toEqual(["Support \u200e→\u200e Ease"]);
+    expect(names("ar")).toEqual(["Support \u200f←\u200f Ease"]);
   });
 });

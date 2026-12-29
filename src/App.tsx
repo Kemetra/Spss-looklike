@@ -84,7 +84,7 @@ import { EvidenceReportsView } from "./views/EvidenceReportsView";
 import { SettingsView } from "./views/SettingsView";
 import { HomeView } from "./views/HomeView";
 import { WritingView } from "./views/WritingView";
-import { fileColumnNames, type Made } from "./views/analysisChoices";
+import { fileColumnNames, isSameSample, type Made } from "./views/analysisChoices";
 import { rememberKind } from "./views/catalogue";
 import { titleOf } from "./views/outputExport";
 import { assistantText } from "./i18n/assistant";
@@ -137,17 +137,19 @@ const WorkspaceApp: React.FC = () => {
   const map = useThesisMap(dataAnalysis, outputs);
   const { snapshot, offer, data: openData, source: openSource } = dataAnalysis;
   const { shelf } = outputs;
-  const isSampleOpen = openSource?.type === "sample";
   /** The place of the data of a result in the list of the data files. */
   const entryOf = useCallback((made: Made) => shelf.all.find((e) => e.id === made.entry?.id) ?? entryFor(shelf, made.work), [shelf]);
   /** The open data as they are prepared now, when the result came from them. */
   const openNow = useCallback(
     (made: Made) => {
-      if (made.work.source.type === "sample") return isSampleOpen ? snapshot() : null;
+      if (made.work.source.type === "sample") {
+        const open = snapshot();
+        return open && isSameSample(made.work, open) ? open : null;
+      }
       const entry = entryOf(made);
       return entry && entry.id === shelf.open ? snapshot() : null;
     },
-    [shelf, entryOf, snapshot, isSampleOpen],
+    [shelf, entryOf, snapshot],
   );
   /** The data of a result as they are prepared today, in its own place in the list of the data files. */
   const preparedNow = useCallback(

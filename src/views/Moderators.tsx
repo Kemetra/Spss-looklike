@@ -22,7 +22,7 @@ export const Moderators: React.FC<{ form: Form; change: (patch: Partial<Choices>
   const able = from < 0 ? [] : ends.filter((m) => m !== from && m !== to && !known(m) && !leadsTo(paths, to, m));
   const chosen = able.find((m) => String(m) === by);
   if (ends.length < 3 || paths.length === 0) return null;
-  const arrowName = ([a, b]: number[]) => `${nameOf(a)} ${locale === "ar" ? "←" : "→"} ${nameOf(b)}`;
+  const arrowName = ([a, b]: number[]) => `${nameOf(a)} ${locale === "ar" ? "\u200f←\u200f" : "\u200e→\u200e"} ${nameOf(b)}`;
   return (
     <details className="da-preview" open={moderations.length > 0 || undefined}>
       <summary>{s.moderators}</summary>
