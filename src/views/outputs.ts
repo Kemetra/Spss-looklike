@@ -300,6 +300,7 @@ function isResult(x: unknown): x is DataAnalysisResult {
     (x.preparation === undefined || isPreparationRecord(x.preparation)) &&
     (["mediation", "moderation", "agreement", "turning"].some((k) => k === x.analysis) ? isModelRecord(x.model) : isNoneOr(isModelRecord, x.model)) &&
     (x.matters === undefined || x.matters === null || isCount(x.matters)) &&
+    (x.saidByOne === undefined || (Array.isArray(x.saidByOne) && x.saidByOne.every(isLabel))) &&
     (x.leftOut === undefined || (Array.isArray(x.leftOut) && x.leftOut.every(isCount))) &&
     (x.only === undefined || (isObject(x.only) && [x.only.column, x.only.text].every(isText) && isCount(x.only.groups))) &&
     (["pls", "sem", "fairness", "method_bias"].some((k) => k === x.analysis) ? isStructureRecord(x.structure) : isNoneOr(isStructureRecord, x.structure)) &&
@@ -482,8 +483,8 @@ export function takesPlaceOf(next: Ran, old: Ran): boolean {
   return separate && old.made.request.variables.every((v) => variables.includes(v));
 }
 
-/** A result without the time and the programs of its run. */
-export const withoutRun = (result: DataAnalysisResult): DataAnalysisResult => ({ ...result, ranAt: "", appVersion: "", engine: 0 });
+/** A result without the time and the programs of its run, and without what only newer ones say about their names. */
+export const withoutRun = ({ saidByOne: _, ...result }: DataAnalysisResult): DataAnalysisResult => ({ ...result, ranAt: "", appVersion: "", engine: 0 });
 /** The entry that holds the result of the page. The list keeps the first of two runs that gave the same, so the time of the page can be a later one. Then `liveId` tells apart entries that differ only in what was asked. */
 export function entryOf(items: OutputItem[], result: DataAnalysisResult | null, liveId: string | null): AnalysisItem | null {
   if (!result) return null;

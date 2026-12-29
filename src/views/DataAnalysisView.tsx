@@ -922,7 +922,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                     <AiResult
                       key={`${result.ranAt}:${locale}`}
                       settings={ai}
-                      result={resultForAi(report, { result, made: made?.made ?? null }, locale)}
+                      result={resultForAi({ result: asItem[0].result, made: made?.made ?? null }, locale)}
                       source={asItem}
                       included={aiDraft}
                       onInclude={(text, by) => {

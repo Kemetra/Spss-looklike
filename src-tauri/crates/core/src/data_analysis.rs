@@ -995,6 +995,9 @@ pub struct DataAnalysisResult {
     /// See [`ENGINE`].
     pub engine: u32,
     pub ran_at: String,
+    /// The answers named in this result that only one person of this run gave. The optional assistant reads
+    /// them under another name. The key is that of the column.
+    pub said_by_one: Vec<ResultLabel>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -2549,6 +2552,7 @@ pub fn run_analysis(
         app_version: env!("CARGO_PKG_VERSION").into(),
         engine: ENGINE,
         ran_at: chrono::Utc::now().to_rfc3339(),
+        said_by_one: vec![],
     };
     result.notes = overlapping_columns(data, req);
     result.notes.extend(rows_together(data, req));
@@ -2648,7 +2652,57 @@ pub fn run_analysis(
     }
     fill_rows(&mut result.tables);
     fill_rows(&mut result.printout);
+    result.said_by_one = said_by_one(data, req, &result);
     Ok(result)
+}
+
+/// Only answers that the result names are kept, so that it does not take in answers that nobody sees in it.
+fn said_by_one(
+    data: &Dataset,
+    req: &DataAnalysisRequest,
+    result: &DataAnalysisResult,
+) -> Vec<ResultLabel> {
+    let labels = (result.tables.iter().chain(&result.printout))
+        .flat_map(|t| {
+            (t.subject.iter())
+                .chain(&t.columns)
+                .chain(t.rows.iter().map(|r| &r.label))
+        })
+        .chain(result.notes.iter().map(|n| &n.detail));
+    let mut columns: BTreeSet<&str> = req.columns().map(String::as_str).collect();
+    let mut named: BTreeSet<&str> = BTreeSet::new();
+    for label in labels {
+        let parts = label.key.split('|').filter_map(|p| p.split_once('='));
+        columns.extend(parts.map(|(column, _)| column.trim_start_matches('~')));
+        named.extend(label.names.iter().map(String::as_str));
+    }
+    for factor in &result.factors {
+        columns.insert(&factor.key);
+        named.extend(factor.groups.iter().map(|g| g.text.as_str()));
+    }
+    named.extend((result.question.iter()).flat_map(|q| [q.from.as_str(), q.to.as_str()]));
+    named.extend((result.shake.iter()).flat_map(|s| s.focal.iter().map(String::as_str)));
+    let mut found = vec![];
+    for (i, column) in data.summary.columns.iter().enumerate() {
+        if !columns.contains(column.key.as_str()) {
+            continue;
+        }
+        let mut people: BTreeMap<u64, usize> = BTreeMap::new();
+        for v in data.columns[i].values.iter().flatten() {
+            if !is_left_out(data, req, i, *v) {
+                *people.entry((v + 0.0).to_bits()).or_default() += 1;
+            }
+        }
+        let alone = (people.into_iter())
+            .filter(|(_, n)| *n == 1)
+            .map(|(v, _)| data.value_text(i, f64::from_bits(v)))
+            .filter(|text| named.contains(text.as_str()));
+        found.extend(alone.map(|text| ResultLabel {
+            key: column.key.clone(),
+            names: vec![text],
+        }));
+    }
+    found
 }
 
 /// The axis that has exactly these items, so that a check of its reliability can carry its name.

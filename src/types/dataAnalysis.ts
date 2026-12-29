@@ -818,6 +818,8 @@ export interface DataAnalysisResult {
   /** The rules by which the numbers were calculated. Missing in results from before there was a second set of rules. */
   engine?: number;
   ranAt: string;
+  /** The answers named here that only one person of this run gave, by the key of their column. Missing in results of an older version, where it is not known. */
+  saidByOne?: ResultLabel[];
 }
 
 /** A finished result in words and formatted numbers. The screen and Word both show exactly this. */

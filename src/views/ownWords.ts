@@ -1,5 +1,6 @@
-import type { AnalysisReport, DataAnalysisResult, ReportTable, ResultLabel } from "../types/dataAnalysis";
+import type { AnalysisReport, DataAnalysisResult, ExcludedPeople, ReportTable, ResultLabel } from "../types/dataAnalysis";
 import { PERSON_TABLES } from "./furtherReport";
+import { withoutOneAnswers, type Instead } from "./oneAnswer";
 import type { AnalysisItem } from "./outputs";
 import { numberOf } from "./repeat";
 
@@ -75,16 +76,33 @@ export function without(report: AnalysisReport, words: string[]): AnalysisReport
   };
 }
 
+/** The columns of a result whose answers are choices: whoever gave them numbers or an order has said so. By name. */
+function choicesIn(made: AnalysisItem["made"]): Set<string> {
+  const known = (keys: string[]) => keys.map((key) => made?.work.columns[Number(numberOf(key)) - 1] ?? "");
+  const preparation = made?.work.preparation;
+  return new Set([...(preparation?.codings ?? []).flatMap((c) => known(c.columns)), ...known((preparation?.orders ?? []).map((o) => o.column))].filter(Boolean));
+}
+
+/** The result for the optional assistant before it is written out: with other words for an answer that one person gave. The columns that `withoutPeople` takes out as a whole stay, so that it finds them. */
+export function withoutRareAnswers({ result, made }: Pick<AnalysisItem, "result" | "made">, instead: Instead) {
+  const clear = choicesIn(made);
+  const { numbers } = wordsOf({ result, made }, { clear, written: new Set() });
+  const leave = (column: string) => numbers.includes(numberOf(column) ?? "") || clear.has(made?.work.columns[Number(numberOf(column)) - 1] ?? "");
+  const found = withoutOneAnswers(result, leave, instead);
+  // An answer whose people were left out of everything: the report says how many they were.
+  const out = result.preparation.excluded;
+  const isRare = (a: ExcludedPeople["answers"][number]) => a.count === 1 && !a.side && !clear.has(a.column);
+  if (!out?.answers.some(isRare)) return found;
+  const answers = out.answers.map((a) => (isRare(a) ? { ...a, text: instead.one(null) } : a));
+  return { ...found, hidden: true, result: { ...found.result, preparation: { ...result.preparation, excluded: { ...out, answers } } } };
+}
+
 /**
  * A result for the optional assistant: without what single people said, in tables and in sentences. An answer that is a number is found by
  * its place in a table, because the same digits stand in many others. `hidden`: whether something was taken out.
  */
 export function withoutPeople(report: AnalysisReport, { result, made }: Pick<AnalysisItem, "result" | "made">): { report: AnalysisReport; hidden: boolean } {
-  const preparation = made?.work.preparation;
-  const known = (keys: string[]) => keys.map((key) => made?.work.columns[Number(numberOf(key)) - 1] ?? "");
-  // Whoever gave the answers of a column numbers or an order has said that they are choices.
-  const clear = new Set([...(preparation?.codings ?? []).flatMap((c) => known(c.columns)), ...known((preparation?.orders ?? []).map((o) => o.column))]);
-  const { numbers, words } = wordsOf({ result, made }, { clear, written: new Set() });
+  const { numbers, words } = wordsOf({ result, made }, { clear: choicesIn(made), written: new Set() });
   const isOwn = (key: string) => {
     const [, column] = /^([VCRU][^=]*)=/.exec(key) ?? [];
     return column !== undefined && numbers.includes(numberOf(column) ?? "");
