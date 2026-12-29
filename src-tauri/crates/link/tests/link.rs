@@ -199,3 +199,66 @@ fn the_extension_speaks_both_versions_and_brings_the_answer_of_the_page() {
     assert_eq!(replies[2]["result"]["isError"], true);
     assert_eq!(replies[3]["error"]["code"], -32022);
 }
+
+#[test]
+fn a_question_that_was_heard_before_is_worth_nothing_after_the_way_was_closed() {
+    let folder = Folder::new("replay");
+    let link = Arc::new(Link::new(&folder.0));
+    link.start().unwrap();
+    let heard = json!({"token": folder.way()["token"], "tool": "list_results"}).to_string();
+    link.stop();
+    link.start().unwrap();
+    // The same words at the new port: no answer, and the page does not hear of them.
+    assert_eq!(say(&folder.way()["port"], &heard), "");
+    let looking = page(&link, 1);
+    let good = json!({"token": folder.way()["token"], "tool": "list_columns"}).to_string();
+    assert!(say(&folder.way()["port"], &good).contains("list_columns null"));
+    looking.join().unwrap();
+}
+
+#[test]
+fn broken_messages_neither_stop_the_way_nor_reach_the_page() {
+    let folder = Folder::new("broken");
+    let link = Arc::new(Link::new(&folder.0));
+    link.start().unwrap();
+    let way = folder.way();
+    let token = way["token"].as_str().unwrap();
+    for bad in [
+        String::new(),
+        "\u{0}".into(),
+        "[]".into(),
+        format!("[{{\"token\": \"{token}\", \"tool\": \"list_columns\"}}]"),
+        json!({"token": token}).to_string(),
+        json!({"token": token, "tool": 7}).to_string(),
+        json!({"token": [token], "tool": "list_columns"}).to_string(),
+        // Cut off at the limit, so it is no whole question.
+        json!({"token": token, "tool": "x", "arguments": "a".repeat(300 * 1024)}).to_string(),
+    ] {
+        assert_eq!(say(&way["port"], &bad), "", "{}", &bad[..bad.len().min(80)]);
+    }
+
+    let file = folder.0.join("x.mcpb");
+    link.save_extension(&file).unwrap();
+    let unpacked = folder.0.join("unpacked");
+    unpack(&file, &unpacked);
+    let looking = page(&link, 1);
+    // Whatever stands before it, the last question is answered.
+    let replies = talk(
+        &unpacked,
+        &[
+            json!([]),
+            json!(7),
+            json!({"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "propose_analyses"}}),
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call"}),
+            json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": ["list_columns"]}}),
+            json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "list_columns"}}),
+        ],
+    );
+    looking.join().unwrap();
+    assert_eq!(replies[0]["error"]["code"], -32602);
+    assert_eq!(replies[1]["error"]["code"], -32602);
+    assert_eq!(
+        replies[2]["result"]["content"][0]["text"],
+        "list_columns {}"
+    );
+}

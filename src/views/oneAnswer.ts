@@ -48,9 +48,9 @@ export interface Instead {
 
 /**
  * The result with other words for each answer that one person gave. `leave`: columns that stay as they are, by key, or by name where a result has no more. `unknown`: whether an answer was
- * taken out because nobody knows how many people gave it.
+ * taken out because nobody knows how many people gave it. `names`: the answers that got other words.
  */
-export function withoutOneAnswers(result: DataAnalysisResult, leave: (column: string) => boolean, instead: Instead, isOwn: (column: string) => boolean = () => false): { result: DataAnalysisResult; hidden: boolean; unknown: boolean } {
+export function withoutOneAnswers(result: DataAnalysisResult, leave: (column: string) => boolean, instead: Instead, isOwn: (column: string) => boolean = () => false): { result: DataAnalysisResult; hidden: boolean; unknown: boolean; names: string[] } {
   const { one, more } = countedIn(result);
   for (const { key, names } of result.saidByOne ?? []) for (const name of names) one.add(placeOf(key, name));
   const factors = result.factors ?? [];
@@ -70,7 +70,7 @@ export function withoutOneAnswers(result: DataAnalysisResult, leave: (column: st
   const own = places.filter(([place]) => written.has(place));
   const alone = places.filter(([place]) => one.has(place) && !written.has(place));
   const unsure = result.saidByOne ? [] : places.filter(([place]) => !one.has(place) && !more.has(place) && !written.has(place));
-  if (own.length + alone.length + unsure.length === 0) return { result, hidden: false, unknown: false };
+  if (own.length + alone.length + unsure.length === 0) return { result, hidden: false, unknown: false, names: [] };
 
   const said = (all: typeof places, word: Instead["one"]) => all.map(([place, name], i) => [place, name, word(all.length > 1 ? i + 1 : null)] as const);
   const changed = [...said(own, instead.own), ...said(alone, instead.one), ...said(unsure, instead.unknown)];
@@ -87,6 +87,7 @@ export function withoutOneAnswers(result: DataAnalysisResult, leave: (column: st
   return {
     hidden: true,
     unknown: unsure.length > 0,
+    names: changed.map(([, name]) => name),
     result: {
       ...result,
       tables: tables(result.tables),
@@ -99,4 +100,26 @@ export function withoutOneAnswers(result: DataAnalysisResult, leave: (column: st
       ...(result.saidByOne && { saidByOne: [] }),
     },
   };
+}
+
+/** What a table says about the numbers of the people in a row. For a row of one person each of these is what that person answered or scored. */
+const VALUES = new Set(["mean", "plain_mean", "weighted_mean", "median", "min", "max", "q1", "q3", "mean_rank", "sum_ranks"]);
+
+/** The result without the numbers of a row that has only one person in it. How many people it has stays. */
+export function withoutLoneValues(result: DataAnalysisResult): { result: DataAnalysisResult; hidden: boolean } {
+  let hidden = false;
+  const tables = (all: DataAnalysisResult["tables"]) =>
+    all.map((t) => {
+      const at = t.columns.findIndex((c) => c.key === "n");
+      if (at < 0) return t;
+      const rows = t.rows.map((r) => {
+        const cells = r.cells[at] === 1 ? r.cells.map((v, i) => (VALUES.has(t.columns[i].key) ? null : v)) : r.cells;
+        if (cells.every((v, i) => v === r.cells[i])) return r;
+        hidden = true;
+        return { ...r, cells };
+      });
+      return { ...t, rows };
+    });
+  const changed = { ...result, tables: tables(result.tables), ...(result.printout && { printout: tables(result.printout) }) };
+  return hidden ? { result: changed, hidden } : { result, hidden };
 }
