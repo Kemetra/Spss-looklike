@@ -137,6 +137,17 @@ Read from the code on `1a175ae`. "There" says what already covers the line; noth
 
 Not eligible now: a public set of failures, a register of recipes, a kit for developers, use by institutions. They need the owner and a shown demand.
 
+## R4.0 and R4.1: what is added to the items above
+
+Read from the code on `63b5ff5`. R4.1 (screens and visuals, UX-01 to UX-07) is part of Lane C.
+
+| Item | State | There | Real gap | Done when |
+|---|---|---|---|---|
+| **R4-A3** From a sentence back to its cell | DONE, with the limits named here ([#212](https://github.com/Kemetra/Thesis-Studio/pull/212)) | “Check my thesis”, evidence behind a claim. Since this change the list names the result, table, row and column of each number that fits, and a number whose result is no evidence (an impossible solution, a test that does not suit rows that go together) gets a remark of its own unless the thesis says so itself | When two cells fit equally only the result is named. Some sentences that admit the fault are not understood, and the remark then appears once too often | Met: `textEvidence.test.ts`, `thesis_whole.py` |
+| **R4 rehearsal** A whole chapter against agreed numbers | DONE for made-up studies ([#212](https://github.com/Kemetra/Thesis-Studio/pull/212)); **the real chapter is BLOCKED OWNER / NOT RUN** | `scripts/rehearsal/accept.R` with R alone, on the researcher's own computer; prints counts and fingerprints only ([guide](CHAPTER-REHEARSAL.md)) | A claim is read only in the listed forms, one number each. The sentence around it and the name of the statistic are for the reader. **NOT RUN:** on Windows, Word itself | Met: two made-up studies in both languages are accepted, and each planted fault stops the acceptance (`whole_program.py`) |
+| **R4-C1** The design of a study is said once | DONE ([#210](https://github.com/Kemetra/Thesis-Studio/pull/210)) | What the sheet for the answers says of pairs, roles and places is offered when whole pairs are counted (3 steps to 1), when the file is prepared (2 or 3 to 1) and when two people are put in one row (0 to 3, to 0). Only after a press, only for a file with at least half of the sheet's questions, and with conflicts shown. A template and a repeated analysis no longer lose that two groups are other people | Another study with the same names and questions gets the offer; templates saved before still stop; no person who did not build the app tried it | Met: `from_the_design.py`, `sheetDesign.test.ts`, `coverage_tests.rs` |
+| **R4-C UX-03** Drawings show every number with its sign | DONE ([#213](https://github.com/Kemetra/Thesis-Studio/pull/213)) | The text beside the mark has the sign of the table; fit, consistency and other drawings of a study in a folder go on where a number lies outside the usual range; what is only in the table is named | With twenty scales the names under the consistency drawing overlap. Saved files not opened in Office | Met: `figureNumbers.test.ts`, `panels.test.tsx` |
+
 ## Value & Complexity Guard
 
 | Increment | User Problem | Reused Pieces | Value Evidence | Risk / Simplest Alternative |
