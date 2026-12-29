@@ -347,3 +347,11 @@ An item that measures nothing goes by chance with the others or against them, so
   the review 20 of 100 weak ones with 120 people of whom 30% stood there, and 9 of 100 with 300. The warning says "may".
 - **Time**: 50,000 people and 8 factors take 0.6 seconds more in a regression, 2.5 in a logistic one, 4 with choices, 7 with
   ordered answers and 8 with counts. The pairs of a correlation take about as long as before.
+
+## A solution that cannot be (2026-12-29)
+
+A model of axes can end at a variance below zero, at two axes that come out as one, or at axes that cannot go together. The
+measures of fit can still look perfect. The report now says, straight after the reason, that the fit and the relationships
+come from the same solution, what can be done, and that the choice is the person's; the thesis keeps only the limit. The
+page for the family or the workplace then gives no finding. A calculation that did not settle says the same kind of thing.
+How a model is judged did not change. Check: `e2e/model_that_failed.py`.

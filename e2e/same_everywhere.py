@@ -173,7 +173,13 @@ def is_in(row, rows):
     want = [tight(c) for c in row]
     while want and not want[-1]:
         want.pop()
-    return any(r[: len(want)] == want for r in rows)
+    # A value that nobody could calculate is empty in the report, so no file may write something there, such as 0.
+    return any(r[: len(want)] == want and not any(r[len(want):]) for r in rows)
+
+
+def values(report):
+    """The numbers of a report, cell by cell, with the empty cells among them. Words are of a language, numbers are not."""
+    return [[NUMBER.findall(c) or bool(c) for c in row[1:]] for t in report["tables"] for row in rows_of(t)]
 
 
 def digits(text):
@@ -262,6 +268,7 @@ def main():
             assert [gone for *_, gone, _ in drawn] == [[[], []], inside, inside, inside, [[], []]], drawn
             assert [n for *_, n in drawn] == [[3, 3], [3, 3], [3, 3], [3, 3], [2, 2]], drawn
             items += [by_factors, by_scores, *together]
+            numbers = {}
             for lang in ("ar", "en"):
                 for preset in PRESETS:
                     dests = {k: str(work / f"{lang}-{preset}.{k}") for k in KINDS}
@@ -271,6 +278,7 @@ def main():
                         cells += sum(len(r) for x in made["told"][kind] for t in x["tables"] for r in t["rows"])
                         if found := compare(name, made["told"][kind], made["whole"], Path(dest)):
                             wrong[name] = found
+                numbers[lang] = [values(r) for r in made["whole"]]
                 deck = page.evaluate(SLIDES, [items, str(work / f"{lang}.pptx"), lang])
                 known = {n for r in made["whole"] for t in [*r["tables"], *(r.get("more") or {"tables": []})["tables"]] for row in rows_of(t) for c in row for n in NUMBER.findall(c)}
                 # A slide in plain words writes two digits.
@@ -281,6 +289,9 @@ def main():
                     for x in said:
                         if lost := {m for m in NUMBER.findall(plain(x)) if m not in known}:
                             wrong.setdefault(f"{lang}.pptx", []).append((n, sorted(lost), plain(x)[:200]))
+            other = [(items[n]["result"]["analysis"], [(x, y) for x, y in zip(a, b) if x != y][:3]) for n, (a, b) in enumerate(zip(numbers["ar"], numbers["en"])) if a != b]
+            if other:
+                wrong["ar beside en"] = other
             for name, found in wrong.items():
                 print(name, len(found), *found[: int(os.environ.get("MOST", 12))], sep="\n   ")
             assert not wrong, {k: len(v) for k, v in wrong.items()}

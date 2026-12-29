@@ -6,6 +6,7 @@ import { limitsOf } from "./chapterCautions";
 import { cell, find, findingsOf } from "./findings";
 import type { AnalysisItem } from "./outputs";
 import { scaleOf } from "./scaleName";
+import { hasImpossibleSolution } from "./semReport";
 import { placeColumns } from "./studyDesign";
 import { inOneRow } from "./testsReport";
 import { documentText } from "../i18n/chapter";
@@ -248,6 +249,10 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
   if (all.length > 0 && (sound.length === 0 || (main.some((f) => f.withheld) && analysis !== "regression"))) {
     say.splice(0, say.length, L("This result cannot answer the question. Some of these people belong together, and the calculation took them for people who have nothing to do with each other.", "لا تستطيع هذه النتيجة أن تجيب عن السؤال. فبعض هؤلاء الأشخاص مرتبطون ببعضهم، والحساب اعتبرهم أشخاصًا لا علاقة بينهم."));
     return { ask, bars, say, clear: null, silent: false };
+  }
+  if (hasImpossibleSolution(result)) {
+    say.splice(0, say.length, L("This result cannot answer the question yet. The calculation ended at numbers that cannot be right together, so nothing is said here from it.", "لا تستطيع هذه النتيجة أن تجيب عن السؤال بعد. فالحساب انتهى إلى أرقام لا يمكن أن تكون صحيحة معًا، لذلك لا يُقال هنا شيء منها."));
+    return { ask, bars: null, say, clear: null, silent: false };
   }
   const places = placeColumns(result).map(quote).join(comma);
   if (places) say.push(L(`Nothing can be said here about ${places}, because everybody in one place has the same value there.`, `ولا يمكن قول شيء هنا عن ${places}، لأن كل أفراد المكان الواحد لهم القيمة نفسها فيه.`));

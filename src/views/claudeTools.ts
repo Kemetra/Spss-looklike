@@ -1,11 +1,12 @@
-import { dataAnalysisText } from "../i18n/dataAnalysis";
+import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import type { ClaudeAnswer } from "../types/ai";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { analysesForAi, byHandForAi, columnsForAi, proposedChoices } from "./assistantPlan";
 import { notHereIn } from "./notHere";
 import type { OutputItem } from "./outputs";
 import { resultsForAi } from "./resultsForAi";
-import type { PlanSession } from "./usePlan";
+import { isStopped } from "./stopping";
+import type { Plan, PlanSession } from "./usePlan";
 
 /** What the app answers when Claude calls one of its tools. The texts are for Claude, so they are in English. */
 
@@ -27,6 +28,18 @@ const NO_DATA = "No data file is open. Ask the person to open one in Thesis Stud
 const BY_HAND_ABOUT = "Thesis Studio has these too, but propose_analyses cannot hold them. Never say that it lacks one of them: name it, and tell the person to open it in Thesis Studio, under Analysis.";
 
 const field = (from: unknown, name: string): unknown => (typeof from === "object" && from !== null ? (from as Record<string, unknown>)[name] : undefined);
+/** The last list that Claude sent, as it sent it, and the proposal that came of it. */
+let sent: { list: string; id: string } | null = null;
+
+/** Why an analysis failed, in the words of the page. The words of R itself could hold a value of the file, so they stay out. */
+function whyFailed(error: unknown): string {
+  const [marker, code] = (error instanceof Error ? error.message : String(error)).split("|");
+  if (isStopped(error)) return "The person stopped it.";
+  const known = dataAnalysisText.en.errors[code];
+  if (marker !== "data_error" || !known) return "Thesis Studio shows the reason to the person.";
+  return code === "r_failed" ? known : explainError(error, "en");
+}
+
 const words = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
 export function answerCall(tool: string, args: unknown, { data, items, locale, plan }: ClaudeContext): ClaudeAnswer {
@@ -51,8 +64,11 @@ export function answerCall(tool: string, args: unknown, { data, items, locale, p
 }
 
 function propose(args: unknown, data: DatasetSummary, locale: "ar" | "en", plan: ClaudeContext["plan"]): ClaudeAnswer {
-  // A list that changes while the person reads it could be approved without being read.
   const now = plan.current();
+  const list = JSON.stringify([field(args, "request"), field(args, "steps")]);
+  // The answer to a call can be lost on its way. The same call again gets the proposal that is there, and shows nothing twice.
+  if (now && now.state !== "finished" && sent?.id === now.id && sent.list === list) return yes({ proposal: now.id, state: stateOf(now), next: "This list was proposed already, and nothing was added. Use check_proposal." });
+  // A list that changes while the person reads it could be approved without being read.
   if (now && now.state !== "finished") return no(now.state === "left" ? "A list of analyses that the person approved did not come to its end. Ask them to go on with it, or to leave the rest, in Thesis Studio first." : "A list of analyses already waits for the person, or is running. Ask them to approve or dismiss it in Thesis Studio first.");
   const given = field(args, "steps");
   if (!Array.isArray(given) || given.length === 0 || given.length > MAX_STEPS) return no(`Give between 1 and ${MAX_STEPS} steps.`);
@@ -71,21 +87,26 @@ function propose(args: unknown, data: DatasetSummary, locale: "ar" | "en", plan:
   if (wrong.length > 0) return no(`Nothing was shown to the person. These steps do not fit the analysis or the columns: ${wrong.join(", ")}. Look at list_analyses and list_columns, and send the whole list again.`);
   const request = words(field(args, "request"), MAX_REQUEST);
   const made = plan.propose({ from: "claude", by: { service: "claude_app", model: "", at: new Date().toISOString() }, request, hypotheses: [], steps, dropped: 0, note: "" });
+  sent = made && { list, id: made.id };
   // The person reads the same beside the proposal.
   const named = notHereIn(request, locale).map(({ name, why }) => ({ name, why }));
   return made ? yes({ proposal: made.id, state: "waiting for approval", ...(named.length > 0 && { named_and_not_in_the_proposal: named }), next: "Ask the person to review and approve the analyses in Thesis Studio, under Analysis. Then use check_proposal." }) : no(NO_DATA);
 }
 
+const stateOf = ({ state, left }: Plan) =>
+  ({ open: "waiting for approval", running: "running", finished: "finished", left: `${left?.stopped ? "stopped by the person" : "interrupted"}: the person can go on with it, or leave the rest, in Thesis Studio, under Analysis` })[state];
+
 function check(id: unknown, items: OutputItem[], locale: "ar" | "en", plan: ClaudeContext["plan"]): ClaudeAnswer {
   const now = plan.current();
   if (!now || now.id !== id) return no("This proposal is no longer open: the person dismissed it or began something else. Results that it gave are in list_results.");
-  const state = { open: "waiting for approval", running: "running", finished: "finished", left: "interrupted: the person can go on with it, or leave the rest, in Thesis Studio, under Analysis" }[now.state];
+  const state = stateOf(now);
   const results = resultsForAi(items, locale);
   return yes({
     state,
     steps: now.steps.map((s) => ({
       analysis: s.choices.kind,
       state: !s.wanted ? "left out by the person" : s.state === "waiting" ? (now.state === "finished" || now.state === "left" ? "not run" : state) : s.state,
+      ...(s.state === "failed" && { why: whyFailed(s.error) }),
       ...(s.itemId && { result: s.itemId, numbers: results.find(({ item }) => item.id === s.itemId)?.text ?? "The person deleted this result." }),
     })),
   });

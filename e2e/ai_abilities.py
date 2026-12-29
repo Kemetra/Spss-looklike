@@ -242,7 +242,8 @@ def main():
             lacks = proposal["named_and_not_in_the_proposal"]
             assert len(lacks) == 2 and all(m["name"] and m["why"] for m in lacks), proposal
             assert claude.tool(page, "check_proposal", proposal=proposal["proposal"])["state"] == "waiting for approval"
-            assert isinstance(claude.tool(page, "propose_analyses", **again), str), "a second list while the first one waits"
+            assert claude.tool(page, "propose_analyses", **again)["proposal"] == proposal["proposal"], "the same call again makes nothing new"
+            assert isinstance(claude.tool(page, "propose_analyses", request="x", steps=again["steps"][:1]), str), "a second list while the first one waits"
             shot("6-claude", way)
             button("اعرضها").click()
             plan.get_by_text("اقتراح من Claude").wait_for()

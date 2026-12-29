@@ -109,6 +109,10 @@ type Guide = keyof typeof GOOD;
 const GUIDES = Object.keys(GOOD) as Guide[];
 const higherIsBetter = (k: Guide) => k === "cfi" || k === "tli";
 
+/** The calculation came to an end, but at numbers that cannot be, or that make two axes one. */
+export const hasImpossibleSolution = ({ analysis, notes }: Pick<DataAnalysisResult, "analysis" | "notes">) =>
+  analysis === "sem" && notes.some((n) => ["negative_variance", "constructs_not_apart", "axes_impossible_together"].includes(n.code));
+
 /** What makes the rest doubtful, then whether the model fits. */
 export function semOpening(result: DataAnalysisResult, { locale, format, pText, ltr }: SemTools): string[] {
   const { find, at } = readers(result);
@@ -137,6 +141,13 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
     say(
       "Do not rely on this solution yet: the relationships between the axes came out so that they cannot all be true at once. It often comes from a small sample, or from axes that say nearly the same.",
       "لا تعتمد على هذه النتيجة بعد: ارتباطات المحاور خرجت بحيث لا يمكن أن تكون كلها صحيحة معًا. السبب في العادة عينة صغيرة، أو محاور تقول الشيء نفسه تقريبًا.",
+    );
+  }
+
+  if (hasImpossibleSolution(result)) {
+    say(
+      "Do not rely on this as a finding, however good the numbers below look: the measures of fit and the relationships come from this same solution. What you can do: look for typing mistakes in these items, give an axis more items, collect more answers, join axes that say the same, or change the model where your theory gives a reason. The app changes nothing by itself. The choice is yours, and the thesis should say what was changed and why.",
+      "لا تعتمد على هذه النتيجة كدليل، مهما بدت الأرقام التالية جيدة: مؤشرات المطابقة والعلاقات محسوبة من هذا الحل نفسه. ما يمكنك فعله: ابحث عن أخطاء كتابة في هذه الفقرات، أو أضف فقرات إلى المحور، أو اجمع إجابات أكثر، أو ادمج المحاور التي تقول الشيء نفسه، أو عدّل النموذج إذا كان في نظريتك سبب لذلك. البرنامج لا يغيّر شيئًا من نفسه. القرار لك، واذكر في الرسالة ما تغيّر ولماذا.",
     );
   }
 

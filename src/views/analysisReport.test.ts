@@ -3,7 +3,10 @@ import { explainError } from "../i18n/dataAnalysis";
 import { DEFAULT_LOOK, changeLook } from "../look";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport, formatNumber, formatP } from "./analysisReport";
+import { limitsOf } from "./chapterCautions";
+import { explain } from "./plainReport";
 import { asHandedIn } from "./publication";
+import { inThesisVoice } from "./thesisVoice";
 
 const word = (key: string) => ({ key, names: [] });
 
@@ -363,6 +366,27 @@ describe("models fitted to covariances", () => {
     const report = text(sem([0.97, 0.96, 0.04, 0.03], [], [{ code: "negative_variance", detail: named("X1") }]));
     expect(report.startsWith("Do not rely on this solution yet: the variance of “X1”")).toBe(true);
     expect(report).toContain("only where your theory");
+  });
+
+  it("says of an impossible solution what can be done and who decides, and that good numbers below it are no finding", () => {
+    for (const code of ["negative_variance", "constructs_not_apart", "axes_impossible_together"]) {
+      const bad = sem([0.99, 0.99, 0.03, 0.03], [[0, 1]], [{ code, detail: { key: "", names: ["X1", "Y1"] } }]);
+      for (const locale of ["en", "ar"] as const) {
+        const { paragraphs, cautions } = buildReport(bad, locale);
+        const advice = paragraphs.findIndex((p) => (locale === "en" ? /^Do not rely on this as a finding.*The choice is yours/ : /^لا تعتمد على هذه النتيجة كدليل.*القرار لك/).test(p));
+        expect(advice, code).toBe(1);
+        expect(cautions).toContain(paragraphs[1]);
+        // A chapter speaks of the study, and tells nobody what to do.
+        expect(inThesisVoice(paragraphs[1], locale)).toMatch(locale === "en" ? /same solution\.$/ : /هذا الحل نفسه\.$/);
+        expect(limitsOf(bad, locale)).toContain(paragraphs[1]);
+      }
+    }
+    // The page for the family or the workplace has no room for a doubt, so it says no finding at all.
+    const plain = (notes: DataAnalysisResult["notes"]) => explain(sem([0.99, 0.99, 0.03, 0.03], [[0, 1]], notes), "en").say.join(" ");
+    expect(plain([{ code: "negative_variance", detail: { key: "", names: ["X1"] } }])).toBe("This result cannot answer the question yet. The calculation ended at numbers that cannot be right together, so nothing is said here from it.");
+    expect(plain([])).toContain("tend to be");
+    // A sound model gets none of this.
+    expect(text(sem([0.99, 0.99, 0.03, 0.03], [[0, 1]]))).not.toMatch(/Do not rely/);
   });
 
   it("does not print a number of people that nobody can find", () => {

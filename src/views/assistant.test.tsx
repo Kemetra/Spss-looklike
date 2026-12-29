@@ -525,6 +525,9 @@ describe("Claude", () => {
     act(() => void (id = read(call("propose_analyses", { request: "x", steps })).proposal));
     expect(read(call("check_proposal", { proposal: id })).state).toBe("waiting for approval");
     expect(api.runDataAnalysis).not.toHaveBeenCalled();
+    // The answer to a call can be lost. The same call again gives the same proposal, and nothing is shown twice.
+    act(() => expect(read(call("propose_analyses", { request: "x", steps }))).toMatchObject({ proposal: id, state: "waiting for approval" }));
+    expect(a.current.plan.plan?.id).toBe(id);
     // What the person reads cannot be changed under their eyes.
     act(() => expect(call("propose_analyses", { request: "y", steps }).ok).toBe(false));
     expect(a.current.plan.plan?.request).toBe("x");
@@ -534,6 +537,24 @@ describe("Claude", () => {
     expect(done).toMatchObject({ state: "finished", steps: [{ analysis: "descriptives", state: "done" }] });
     expect(JSON.stringify(done)).toContain("3.25");
     expect(call("check_proposal", { proposal: "other" }).ok).toBe(false);
+  });
+
+  it("is told why an analysis failed, without the words of R, and that the person pressed Stop", async () => {
+    const a = await app();
+    const call = (tool: string, args: unknown = {}) => answerCall(tool, args, { data: a.current.session.data, items: a.current.outputs.items, locale: "ar", plan: a.current.plan });
+    const steps = [1, 2, 3].map(() => ({ analysis: "descriptives", variables: ["V2"], reason: "r" }));
+    let id = "";
+    act(() => void (id = read(call("propose_analyses", { request: "x", steps })).proposal));
+    vi.mocked(api.runDataAnalysis).mockRejectedValueOnce("data_error|too_few_rows|").mockRejectedValueOnce("data_error|r_failed|Error: ROW-MARKER").mockImplementationOnce(async () => {
+      a.current.plan.stop();
+      throw "data_error|stopped|";
+    });
+    await act(() => a.current.plan.approve(FORM));
+    const told = read(call("check_proposal", { proposal: id }));
+    expect(told.state).toMatch(/^stopped by the person/);
+    expect(told.steps).toMatchObject([{ state: "failed", why: "There are too few complete rows for this analysis." }, { state: "failed", why: "R could not finish the calculation." }, { state: "not run" }]);
+    expect(told.steps[2]).not.toHaveProperty("why");
+    expect(JSON.stringify(told)).not.toContain("ROW-MARKER");
   });
 
   it("is answered only while the switch is on, which it is not at first", async () => {
