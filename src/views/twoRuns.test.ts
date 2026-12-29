@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sayCause } from "../i18n/twoRuns";
+import { sayCause, sayHypothesis } from "../i18n/twoRuns";
 import type { Axis, DataAnalysisRequest, DataAnalysisResult, Preparation, ResultTable, VersionChanges } from "../types/dataAnalysis";
 import { NO_PREPARATION, type SavedSession } from "./analysisChoices";
 import { ENGINE } from "./engineRules";
@@ -469,5 +469,40 @@ describe("the hypotheses", () => {
   it("are paired by their words, then by their place in the file", () => {
     expect(of(chapter({ id: "1", text: "A  leads to B" }), chapter({ id: "9", text: "A leads to B" }))).toEqual([]);
     expect(of(chapter({ id: "1", text: "A" }, { id: "2", text: "C" }), chapter({ id: "1", text: "B" }, { id: "3", text: "D" }))).toEqual([["words", "B"], ["added", "D"], ["gone", "C"]]);
+  });
+
+  it("says that a decision changed although the numbers are the same, because only the newer rules noticed an impossible model", () => {
+    const sem = sample.sem as unknown as DataAnalysisResult;
+    const text = "Ease raises satisfaction";
+    const link = (itemId: string) => ({ itemId, findings: null, expected: 1, skip: [] });
+    const asked = request("sem", { structure: sem.structure as never });
+    const model = (engine: number, notes: string[] = [], tables = sem.tables, id = "m") => {
+      const item = run(asked, {}, {}, {}, { id });
+      return { ...item, result: { ...sem, engine, tables, notes: [...sem.notes, ...notes.map((code) => ({ code, detail: { key: "", names: ["Ease"] } }))] } } as AnalysisItem;
+    };
+    const said = (before: AnalysisItem[], after: AnalysisItem[], expected = 1) => {
+      const chapter = (all: AnalysisItem[], way: number) => ({ title: "", number: "", feminine: false, before: [], hypotheses: [{ id: "h", text, kind: "research", results: all.map((i) => ({ ...link(i.id), expected: way })), comment: "" }] }) as never;
+      const { pairs, hypotheses, form } = compareRuns({ items: before, chapter: chapter(before, 1) }, { items: after, chapter: chapter(after, expected) }, [], "en");
+      return { causes: pairs.map((p) => p.causes.map((c) => c.what)), numbers: pairs.map((p) => p.numbers), found: hypotheses, form };
+    };
+    const BAD = ["axes_impossible_together"];
+    // In whichever order the two are laid beside each other.
+    for (const [b, a] of [[model(13), model(14, BAD)], [model(14, BAD), model(13)]]) {
+      const { causes, numbers, found, form } = said([b], [a]);
+      expect([causes, numbers, form]).toEqual([[["check"]], ["same"], []]);
+      expect(found).toMatchObject([{ what: "decision", isByCheck: true }]);
+      expect(sayHypothesis(found[0], "en", false)).toMatch(/Cannot be judged from this result.*The numbers of the model are the same in both runs\. Only the newer version/);
+      expect(sayHypothesis(found[0], "ar", false)).toContain("أرقام النموذج واحدة في التشغيلين");
+    }
+    // The older rules saw it too, or the newer ones see nothing.
+    expect(said([model(13, BAD)], [model(14, BAD)])).toMatchObject({ causes: [[]], found: [], form: ["rules"] });
+    expect(said([model(13)], [model(14)])).toMatchObject({ causes: [[]], found: [], form: ["rules"] });
+    // Other numbers can be the reason themselves.
+    const others = sem.tables.map((t) => ({ ...t, rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((c) => (c === null ? c : c * 1.1)) })) }));
+    const moved = said([model(13)], [model(14, BAD, others)]);
+    expect([moved.causes[0].includes("check"), moved.found[0].isByCheck]).toEqual([false, undefined]);
+    // Another direction was chosen beside the result as well, and a second result decides: the check alone is not why.
+    const both = said([model(13), model(14, [], sem.tables, "n")], [model(14, BAD), model(14, [], sem.tables, "n")], -1);
+    expect(both.found.map((h) => h.isByCheck)).toEqual([undefined]);
   });
 });

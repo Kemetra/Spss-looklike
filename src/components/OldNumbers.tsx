@@ -64,11 +64,13 @@ export const OldMark: React.FC<{ item: OutputItem }> = ({ item }) => {
   const changed = useChanged(item);
   const unsure = useUnsure(item);
   const isOlder = old.some((o) => o.id === item.id);
-  const { mark, unsure: u } = fileNowText[locale];
+  const { mark, markCheck, unsure: u } = fileNowText[locale];
+  const isNumbers = isOlder || changed.length > 0 || (item.kind === "analysis" && numbersCanDiffer(item.result));
+  const said = isNumbers ? mark : markCheck;
   return (
     <>
-      {(isOlder || changed.length > 0 || byOther(item)) && (
-        <span className="old-mark" role="img" aria-label={mark} title={mark}>
+      {(isNumbers || byOther(item)) && (
+        <span className="old-mark" role="img" aria-label={said} title={said}>
           <RotateCcw size={14} aria-hidden="true" />
         </span>
       )}
