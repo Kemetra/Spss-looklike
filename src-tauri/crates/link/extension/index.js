@@ -110,11 +110,14 @@ const CLOSED = "Thesis Studio is not reachable. Ask the person to open the app a
 /** Asks the open app. The port and the token are read each time, because they change with every start of the app. */
 function askApp(tool, args) {
   return new Promise((resolve) => {
-    const question = (token) => `${JSON.stringify({ token, tool, arguments: args, client })}\n`;
+    // Half of a letter, as a cut text can end with, is no text for the app.
+    const whole = (_, value) => (typeof value === "string" ? value.replace(/\p{Cs}/gu, "\ufffd") : value);
+    const question = (token) => `${JSON.stringify({ token, tool, arguments: args, client }, whole)}\n`;
     if (Buffer.byteLength(question("0".repeat(64))) > LONGEST) return resolve({ ok: false, text: "This call is too long for Thesis Studio, so nothing was sent. Make it shorter: at most 12 steps, each with a short reason." });
     let link;
     try {
       link = JSON.parse(fs.readFileSync(LINK_FILE, "utf8"));
+      if (!Number.isInteger(link.port) || link.port < 1 || link.port > 65535) throw new Error("no port");
     } catch {
       return resolve({ ok: false, text: CLOSED });
     }
@@ -157,7 +160,7 @@ function wrongIn(value, schema, name) {
 let client = null;
 /** Whether an earlier version of the protocol began with "initialize". Without that each request names its version. */
 let begun = false;
-const nameOf = (info) => (typeof info?.name === "string" ? info.name.slice(0, 80) : null);
+const nameOf = (info) => (typeof info?.name === "string" ? [...info.name.slice(0, 200)].slice(0, 80).join("") : null);
 
 const failure = (code, message, data) => ({ error: { code, message, ...(data && { data }) } });
 
@@ -184,7 +187,7 @@ async function answer(method, params) {
       return done({ tools: TOOLS, ...lasting });
     case "tools/call": {
       const tool = TOOLS.find((t) => t.name === params?.name);
-      if (!tool) return failure(-32602, `Unknown tool: ${String(params?.name).slice(0, 80)}`);
+      if (!tool) return failure(-32602, typeof params?.name === "string" ? `Unknown tool: ${params.name.slice(0, 80)}` : "Name the tool");
       const args = params.arguments ?? {};
       const wrong = wrongIn(args, tool.inputSchema, "arguments");
       const said = wrong ? { ok: false, text: `Nothing was done: ${wrong}.` } : await askApp(tool.name, args);
@@ -202,8 +205,14 @@ async function reply(message) {
   if (typeof message !== "object" || message === null) return { id: null, ...failure(-32600, "Invalid Request") };
   const { id, method, params } = message;
   if (id === undefined || id === null || "result" in message || "error" in message) return null;
+  if (typeof id !== "string" && typeof id !== "number") return { id: null, ...failure(-32600, "Invalid Request") };
   if (typeof method !== "string") return { id, ...failure(-32600, "Invalid Request") };
-  return { id, ...(await answer(method, params)) };
+  try {
+    return { id, ...(await answer(method, params)) };
+  } catch {
+    // Whatever one message does, the next one is answered.
+    return { id, ...failure(-32603, "Internal error") };
+  }
 }
 
 readline.createInterface({ input: process.stdin }).on("line", async (line) => {

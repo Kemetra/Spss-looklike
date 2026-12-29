@@ -46,7 +46,9 @@ function whyFailed(error: unknown): string {
   return why.endsWith(":") ? `${why.slice(0, -1)}. Thesis Studio shows the person where.` : why;
 }
 
-const words = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+/** The first signs of a text. A letter outside the first plane of Unicode is two halves here, and one half alone cannot be saved. */
+const cut = (text: string, max: number) => [...text].slice(0, max).join("").replace(/\p{Cs}/gu, "\ufffd");
+const words = (value: unknown, max: number) => (typeof value === "string" ? cut(value.trim(), max) : "");
 
 export function answerCall(tool: string, args: unknown, { data, items, locale, names, plan, client }: ClaudeContext): ClaudeAnswer {
   switch (tool) {
@@ -71,8 +73,7 @@ export function answerCall(tool: string, args: unknown, { data, items, locale, n
 
 /** What the assistant app calls itself is no proof of who it is, so it is only shown: short, as plain text. */
 export function writerOf(client: string | null | undefined): Pick<AiWriter, "service" | "model"> {
-  const model = (typeof client === "string" ? client : "").replace(/[^\p{L}\p{N} ._-]+/gu, " ").trim().slice(0, 40).trim();
-  return { service: /claude/i.test(model) ? "claude_app" : "assistant_app", model };
+  return { service: "assistant_app", model: cut((typeof client === "string" ? client : "").replace(/[^\p{L}\p{N} ._-]+/gu, " ").trim(), 40).trim() };
 }
 
 function propose(args: unknown, data: DatasetSummary, locale: "ar" | "en", plan: ClaudeContext["plan"], client?: string | null): ClaudeAnswer {

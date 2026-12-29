@@ -192,6 +192,7 @@ export const sayDay = (at: string, locale: Locale) => new Date(at).toLocaleDateS
 /** "ChatGPT (OpenAI), gpt-6.3-astra" */
 export function sayWriter({ service, model }: Pick<AiWriter, "service" | "model">, locale: Locale): string {
   const words = planRecordText[locale];
+  // "claude_app" stands in older work, when only Claude could come this way.
   if (service === "claude_app" || service === "assistant_app") return model ? words.callsItself(`\u2068${model}\u2069`) : service === "claude_app" ? words.claudeApp : words.assistantApp;
   const name = (aiText[locale].services[service] ?? service);
   return model ? `${name}${locale === "ar" ? "، " : ", "}\u2066${model}\u2069` : name;

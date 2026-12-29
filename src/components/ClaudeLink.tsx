@@ -57,6 +57,7 @@ export const ClaudeLink: React.FC<{ link: ClaudeLinkSession }> = ({ link }) => {
       {link.on && (
         <>
           {link.open && <p role="status">{t.on}</p>}
+          <p className="sheet-meta">{t.untried}</p>
           <h3 className="sheet-meta">{t.claudeApp}</h3>
           <ol className="claude-steps">
             {t.steps.map((step) => (

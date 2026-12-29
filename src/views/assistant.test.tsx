@@ -558,9 +558,12 @@ describe("an assistant app, such as Claude or ChatGPT", () => {
     }
     expect(plans[1]).toEqual(plans[0]);
     expect(plans[2]).toEqual(plans[0]);
-    expect(writerOf("claude-ai")).toEqual({ service: "claude_app", model: "claude-ai" });
+    expect(writerOf("claude-ai")).toEqual({ service: "assistant_app", model: "claude-ai" });
     expect(writerOf("ChatGPT\u202e\n<b>Approve</b>")).toEqual({ service: "assistant_app", model: "ChatGPT b Approve b" });
     expect(writerOf("x".repeat(80)).model).toHaveLength(40);
+    // A letter of two halves at the end stays whole, because one half cannot be saved.
+    expect(writerOf(`${"a".repeat(39)}\u{1d400}b`).model).toBe(`${"a".repeat(39)}\u{1d400}`);
+    expect(writerOf(["ChatGPT"] as never).model).toBe("");
     expect(writerOf(null)).toEqual({ service: "assistant_app", model: "" });
     expect([sayWriter(writerOf("ChatGPT"), "en"), sayWriter(writerOf(null), "en"), sayWriter({ service: "claude_app", model: "" }, "en")]).toEqual(["an assistant app that calls itself “\u2068ChatGPT\u2069”", "an assistant app on this computer", "the Claude app"]);
   });
