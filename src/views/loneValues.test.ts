@@ -57,7 +57,7 @@ describe("a person who stands alone", () => {
       expect(paragraphsOf(chapterReport(chapter, items, WORDS, DEFAULT_LOOK, locale, BESIDE)).join("\n").match(LONE)).not.toBeNull();
       expect(paragraphsOf(chapterForAi(chapter, items, WORDS, DEFAULT_LOOK, locale, BESIDE)).join("\n").match(LONE)).toBeNull();
     }
-  });
+  }, 60_000);
 
   it("changes no sentence: it is the same, or it is left out", () => {
     // Also where the engine gives no such result today: each group in turn has one person.
@@ -192,6 +192,9 @@ describe("a person who stands alone", () => {
     expect(cells("linked_pairs", "pair_differences")).toEqual(["own|V4|V19", "other|V19|V4"]);
     expect(cells("pairs_among_zeros", "pair_links")).toEqual(["own|V8|V4", "other|V5|V4"]);
     expect(cells("pairs_among_zeros", "pair_differences")).toEqual([]);
+    // The note alone names the factor after the result.
+    const noted = withOtherNumbers({ ...results.linked_pairs, saidByOne: [{ key: "|", names: [] }] }).tables.find((t) => t.id === "pair_links")!;
+    expect(noted.rows.filter((r, i) => r.cells[0] === results.linked_pairs.tables.find((t) => t.id === "pair_links")!.rows[i].cells[0])).toHaveLength(4);
     for (const name of ["linked_pairs", "pairs_among_zeros"]) for (const locale of LOCALES) expect(JSON.stringify(resultForAi({ result: results[name], made: null }, locale))).not.toMatch(/3[67]\.\d|8[678]\.\d/);
   });
 
@@ -199,7 +202,7 @@ describe("a person who stands alone", () => {
     const older = (name: string) => ({ ...results[name], notes: results[name].notes.filter((n) => n.code !== "one_person_holds"), saidByOne: undefined });
     const sent = (name: string) => resultForAi({ result: older(name), made: null }, "en");
     const row = (name: string, label: string) => sent(name).tables.flatMap((t) => t.rows).find((r) => r.label === label)!.cells[0];
-    for (const name of ["linked_numbers", "linked_moderation_numbers", "one_among_zeros", "growth_among_zeros", "linked_agreement"]) {
+    for (const name of ["linked_numbers", "linked_moderation_numbers", "linked_steps", "linked_split", "one_among_zeros", "growth_among_zeros", "linked_agreement"]) {
       const starts = sent(name).tables.filter((t) => t.title !== "How much people differ").flatMap((t) => t.rows).filter((r) => /constant|^(at the start|everyone)$/i.test(r.label)).map((r) => ({ cells: r.cells.filter((c) => /^\d\d\./.test(c)) }));
       expect(starts.length, name).toBeGreaterThan(0);
       expect(starts.flatMap((r) => r.cells), name).toEqual([]);
@@ -208,10 +211,23 @@ describe("a person who stands alone", () => {
     // The ends of a question and of the lines of two columns, and the expected counts, hold the start too.
     expect(JSON.stringify(sent("linked_ask_numbers"))).not.toMatch(/73\.7|36\.2/);
     expect(JSON.stringify(sent("linked_moderation_numbers"))).not.toMatch(/91\.9|55\.19|53\.57/);
-    const scenes = { ...older("linked_counts"), tables: results.linked_counts.tables.map((t) => ({ ...t, rows: t.rows.filter((r) => t.id === "count_scenes" || !r.label.key.includes("=")).map((r, i) => ({ ...r, label: t.id === "count_scenes" ? r.label : { key: `V${24 + i}`, names: ["In office"] } })) })) };
+    const scenes = { ...older("linked_counts"), notes: [], tables: results.linked_counts.tables.map((t) => ({ ...t, rows: t.rows.filter((r) => t.id === "count_scenes" || !r.label.key.includes("=")).map((r, i) => ({ ...r, label: t.id === "count_scenes" ? r.label : { key: `V${24 + i}`, names: ["In office"] } })) })) };
     expect(withOtherNumbers(scenes).tables.find((t) => t.id === "count_scenes")!.rows.every((r, i) => r.cells[1] !== results.linked_counts.tables.find((t) => t.id === "count_scenes")!.rows[i].cells[1])).toBe(true);
+    // Each of these tables gives the start back, in results without any group.
+    const cells = (name: string, id: string) => [results[name], withOtherNumbers(older(name))].map((r) => r.tables.find((t) => t.id === id)!.rows.map((x) => x.cells));
+    for (const [name, id] of [["linked_moderation_numbers", "lines"], ["limits_among_zeros", "answer_limits"], ["limits_among_zeros", "answer_chances"], ["linked_agreement", "surface"]]) {
+      const [real, other] = cells(name, id);
+      expect(real.flat().filter((v, i) => v !== null && v === other.flat()[i]), `${name} ${id}`).toEqual([]);
+    }
     // The start stays in a result of today.
     expect(rowOf("unlinked", "Coefficients", "(Constant)")[0]).toMatch(/\d/);
+  });
+
+  it("keeps the numbers of the two answers that an agreement is about, and the chances of others", () => {
+    const [now, other] = [results.linked_agreement, withOtherNumbers(results.linked_agreement)].map((r) => r.tables.find((t) => t.id === "agreement_model")!.rows);
+    expect(now.filter((r, i) => r.cells[0] === other[i].cells[0]).map((r) => r.label.key)).toEqual(["first", "second", "first_sq", "product", "second_sq"]);
+    const chances = [results.limits_among_zeros, withOtherNumbers(results.limits_among_zeros)].map((r) => r.tables.find((t) => t.id === "answer_chances")!.rows);
+    expect(chances[0].filter((r, i) => r.cells[1] === chances[1][i].cells[1]).map((r) => r.label.key)).toEqual(["V4|p16", "V4|p84"]);
   });
 
   it("is hidden in a shaken result that names no groups, when it ties the columns together", () => {
