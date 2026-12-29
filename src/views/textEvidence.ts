@@ -5,7 +5,7 @@ import { equationsIn, isNumber, type Equation, type Statistic } from "./equation
 import { statisticIn, type Place } from "./numberPlaces";
 import type { NumberFit } from "./numbersInText";
 import type { AnalysisItem } from "./outputs";
-import { hasImpossibleSolution } from "./semReport";
+import { hasImpossibleSolution, isImpossiblePart } from "./semReport";
 import { withheldFrom } from "./studyDesign";
 import { spelled } from "./thesisSentences";
 
@@ -81,6 +81,7 @@ function besides({ cell, names, around, item: { result } }: Place): string[] {
 export function whyWithheld(p: Place): "rows" | "impossible" | null {
   const { result } = p.item;
   if (DESCRIBES.has(p.statistic)) return null;
+  if (p.cell && isImpossiblePart(result, p.cell.table, p.cell.row)) return "impossible";
   // An equation of a longer model does not have to hold the outcome of the whole.
   const own = p.cell?.table === "model_fit" ? p.names[0] : [...p.names.flat(), ...p.implied];
   const names = [...new Set([...own, ...besides(p)])];

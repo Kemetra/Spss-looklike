@@ -146,7 +146,7 @@ def main():
                 fields = page.locator("fieldset.da-question fieldset", has=page.locator("legend", has_text=re.compile(f"^{name}$"))).locator("input[type=number]")
                 for i, mark in enumerate(marks):
                     fields.nth(i).fill(str(mark))
-            run("4-recipes", "تؤدي إلى «النجاح»", "التدريب + الدعم", drawn=False)
+            run("4-recipes", "تؤدي إلى «النجاح»", "التدريب \u200f+\u200f الدعم", drawn=False)
 
             shell.analyses(page)
             button("حلّل بحثًا منشورًا").click()

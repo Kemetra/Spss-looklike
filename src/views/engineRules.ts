@@ -1,9 +1,9 @@
 import type { AnalysisKind, DataAnalysisResult } from "../types/dataAnalysis";
 
-type Ruled = Pick<DataAnalysisResult, "engine" | "analysis" | "joined" | "structure"> & Partial<Pick<DataAnalysisResult, "preparation" | "notes" | "tables">>;
+type Ruled = Pick<DataAnalysisResult, "engine" | "analysis" | "joined" | "structure" | "details"> & Partial<Pick<DataAnalysisResult, "preparation" | "notes" | "tables">>;
 
 /** The rules by which this version calculates: `ENGINE` in data_analysis.rs, which says when it goes up. */
-export const ENGINE = 13;
+export const ENGINE = 14;
 
 /** For each number of the rules, the analyses that can give another number for a request from before it. Numbers and words that only came beside the others do not count. */
 export const CHANGED_BY: Record<number, readonly AnalysisKind[] | "all"> = {
@@ -38,6 +38,9 @@ export const CHANGED_BY: Record<number, readonly AnalysisKind[] | "all"> = {
   // A limit for the people to leave out no longer takes the ones whose number means no answer. People who did not name their
   // group are no longer counted as if they had not answered. People inside places are refused where the factors leave nothing to compare.
   13: "all",
+  // Whether the numbers of a solution can be right together is asked of every solution that is shown. The numbers are the same, but
+  // a decision that rested on such a solution is none any more.
+  14: ["sem", "fairness"],
 };
 
 /** The rules that the numbers of a result follow. A table that is put together only repeats numbers, so it has the rules of its oldest result. */
@@ -57,19 +60,37 @@ const isFull = ({ tables }: Ruled) => {
   return people !== null && all !== null && (table("nested_coefficients")?.rows.length ?? 0) - 1 >= people - all;
 };
 
+/**
+ * Whether the older check could miss that the numbers cannot be right together. With two axes it saw everything, because only their one
+ * correlation can be wrong, and answers taken as an order had their axes looked at already. A result that said so already stays as it is.
+ */
+const wasHalfChecked = ({ analysis, structure, details, notes }: Ruled) =>
+  !(notes ?? []).some((n) => ["negative_variance", "constructs_not_apart", "axes_impossible_together"].includes(n.code)) && (analysis === "fairness" || ((structure?.constructs.length ?? 0) > 2 && details?.ordered !== true) || (structure?.errors?.length ?? 0) > 0);
+
 /** Rules that changed the numbers of some requests only. */
 const ONLY_FOR: Record<number, (result: Ruled) => boolean> = {
   12: isMadeOfAxes,
   13: (r) => (r.preparation?.excluded?.answers ?? []).some((a) => a.side) || (r.analysis === "who_missing" && r.tables?.some((t) => t.id === "asked_people") === true && (r.notes ?? []).some((n) => n.code === "group_unknown")) || (r.analysis === "nested" && isFull(r)),
+  14: wasHalfChecked,
 };
 
-/** Whether the same request can give other numbers by the rules of today, or by those of `until`, only because the rules changed. */
-export function canDiffer(result: Ruled, until = ENGINE): boolean {
-  if (result.joined) return result.joined.sources.some((s) => canDiffer(s.result, until));
+/** Rules that left every number as it was, and changed only what the numbers may be used for. */
+const SAME_NUMBERS = [14];
+
+/** Whether the same request can give another answer by the rules of today, or by those of `until`, only because the rules changed. */
+export const canDiffer = (result: Ruled, until = ENGINE): boolean => differs(result, until, false);
+/** The same for the numbers alone. */
+export const numbersCanDiffer = (result: Ruled, until = ENGINE): boolean => differs(result, until, true);
+
+function differs(result: Ruled, until: number, numbers: boolean): boolean {
+  if (result.joined) return result.joined.sources.some((s) => differs(s.result, until, numbers));
   const had = olderRules(result);
   // The numbers of published studies are typed, and what is calculated from them never changed.
-  return had !== null && result.analysis !== "published" && Object.entries(CHANGED_BY).some(([number, kinds]) => Number(number) > had && Number(number) <= until && (kinds === "all" || (kinds as readonly string[]).includes(result.analysis)) && (ONLY_FOR[Number(number)]?.(result) ?? true));
+  return had !== null && result.analysis !== "published" && Object.entries(CHANGED_BY).some(([number, kinds]) => Number(number) > had && Number(number) <= until && !(numbers && SAME_NUMBERS.includes(Number(number))) && (kinds === "all" || (kinds as readonly string[]).includes(result.analysis)) && (ONLY_FOR[Number(number)]?.(result) ?? true));
 }
+
+/** What a new calculation can bring besides, or instead of, other numbers: that the model came to an impossible solution. */
+export const canProveImpossible = (result: Ruled): boolean => (result.joined ? result.joined.sources.some((s) => canProveImpossible(s.result)) : rulesOf(result) < 14 && ["sem", "fairness"].includes(result.analysis) && wasHalfChecked(result));
 
 /**
  * True when the numbers were calculated by the present rules. A saved result keeps the numbers of its own day,
