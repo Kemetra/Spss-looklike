@@ -146,7 +146,7 @@ fn talk_to(command: &str, args: Vec<String>, lines: &[Value]) -> Vec<Value> {
         writeln!(stdin, "{line}").unwrap();
     }
     let asked = (lines.iter())
-        .filter(|l| l.is_array() || l.get("id").is_some())
+        .filter(|l| !l.is_object() || l.get("id").is_some())
         .count();
     let mut replies: Vec<Value> = BufReader::new(child.stdout.take().unwrap())
         .lines()
@@ -418,6 +418,7 @@ fn broken_messages_neither_stop_the_way_nor_reach_the_page() {
     let replies = talk(
         &unpacked,
         &[
+            json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}),
             json!([]),
             json!(7),
             json!({"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "propose_analyses"}}),
@@ -427,10 +428,11 @@ fn broken_messages_neither_stop_the_way_nor_reach_the_page() {
         ],
     );
     looking.join().unwrap();
-    assert_eq!(replies[0]["error"]["code"], -32602);
-    assert_eq!(replies[1]["error"]["code"], -32602);
+    let codes = |n: usize| replies[n]["error"]["code"].clone();
+    assert_eq!([codes(0), codes(1)], [-32600, -32600]);
+    assert_eq!([codes(3), codes(4)], [-32602, -32602]);
     assert_eq!(
-        replies[2]["result"]["content"][0]["text"],
+        replies[5]["result"]["content"][0]["text"],
         "list_columns {}"
     );
 }
