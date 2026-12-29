@@ -5,7 +5,7 @@ import { equationsIn, isNumber, type Equation, type Statistic } from "./equation
 import { statisticIn, type Place } from "./numberPlaces";
 import type { NumberFit } from "./numbersInText";
 import type { AnalysisItem } from "./outputs";
-import { hasImpossibleSolution, isImpossiblePart } from "./semReport";
+import { hasImpossibleSolution, impossibleSteps, isImpossiblePart } from "./semReport";
 import { withheldFrom } from "./studyDesign";
 import { spelled } from "./thesisSentences";
 
@@ -91,14 +91,19 @@ export function whyWithheld(p: Place): "rows" | "impossible" | null {
 
 /** What a result is worth: nothing in it is evidence, or not all of it. */
 export type Doubt = "impossible" | "rows" | "part";
+/** A sound result with numbers in it that come from an impossible solution: the measures alone, or one step of a comparison. */
+const isImpossibleInPart = (result: DataAnalysisResult) => result.notes.some((n) => n.code === "measures_impossible") || impossibleSteps(result).length > 0;
 /** Whether a whole result, or a part of it, is no evidence. An evidence pack says it of each result. */
 export const evidenceIn = (result: DataAnalysisResult): "" | Doubt =>
-  withheldFrom(result)({ key: "", names: [] }) ? "rows" : hasImpossibleSolution(result) ? "impossible" : withheldFrom(result)({ key: "model", names: [] }) ? "part" : "";
+  withheldFrom(result)({ key: "", names: [] }) ? "rows" : hasImpossibleSolution(result) ? "impossible" : withheldFrom(result)({ key: "model", names: [] }) || isImpossibleInPart(result) ? "part" : "";
 
 /** The same for a number in a table of the thesis. An average or a count describes the answers whatever the result is worth. */
-export const doubtOf = (result: DataAnalysisResult, table: string, column: string): Doubt | null => {
+export const doubtOf = (result: DataAnalysisResult, table: string, column: string): Doubt | "impossible_part" | null => {
   const statistic = statisticIn(table, "", column);
-  return COUNTS.has(column) || (statistic && DESCRIBES.has(statistic)) ? null : evidenceIn(result) || null;
+  if (COUNTS.has(column) || (statistic && DESCRIBES.has(statistic))) return null;
+  const whole = evidenceIn(result);
+  if (whole !== "part" || withheldFrom(result)({ key: "model", names: [] })) return whole || null;
+  return result.tables.some((t) => t.id === table && t.rows.some((r) => isImpossiblePart(result, table, r.label.key))) ? "impossible_part" : null;
 };
 
 /**
