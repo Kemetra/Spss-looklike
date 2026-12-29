@@ -1,6 +1,6 @@
 # Handoff for the next engineering agent
 
-**State of:** 2026-12-29, 00:10 UTC, `main` at `49cbfba`, together with the rows of the ledger for R3-E1, E2, E3 and D2 that come with this version of the page. The [log at the end](#log-of-this-page) says what changed when.
+**State of:** 2026-12-29, 01:05 UTC, `main` at `9975e02`, together with the rows of the ledger for R3-E1, W2, W3 and W4 that come with this version of the page. The [log at the end](#log-of-this-page) says what changed when.
 
 This page says where things stand, what must not break, and what to do next. It does not repeat the evidence. The evidence for each of the 20 items stands in the [ledger](ROADMAP-AND-LEDGER.md#candidate-register-of-the-evolution-program), and for each promise of the brief in [the whole program, tried from end to end](plans/2026-12-28-whole-program.md). Where this page and the ledger differ, the ledger and the code are right.
 
@@ -17,7 +17,7 @@ This page says where things stand, what must not break, and what to do next. It 
 | **`NOT RUN`** | A real assistant service, a person's own Windows computer, Microsoft Office, SPSS, AMOS and SmartPLS, a screen reader, a trial with a person who did not build the app, the whole way with the network cut off, speed on an ordinary laptop |
 
 1. Read this page, then the ledger rows of the items you touch, then the page in `docs/plans/` that the row links to.
-2. Check what changed since the time above: `git fetch origin && git log --oneline 49cbfba..origin/main`, the open pull requests, and the last runs on `main`.
+2. Check what changed since the time above: `git fetch origin && git log --oneline 9975e02..origin/main`, the open pull requests, and the last runs on `main`.
 3. Finish what is open in [section 3](#3-open-work-in-order) before anything new.
 
 **The R3.0 Final Blueprint is not in this repository.** The owner has given it to the lead, and what it asks for was held against the code: the result is the table [R3.0 in the ledger](ROADMAP-AND-LEDGER.md#r30-what-is-added-to-the-items-above), with what is there, the real gap, and when a line is done. The 20 items below come from the brief before it (R2.1).
@@ -26,7 +26,7 @@ This page says where things stand, what must not break, and what to do next. It 
 
 | | |
 |---|---|
-| `main` | `49cbfba` (#203). See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
+| `main` | `9975e02` (#207). See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
 | Rules of calculation | `ENGINE` is 13; in `data_analysis.rs` and `engineRules.ts` |
 | Published release | None |
 | Open issues | None |
@@ -46,14 +46,14 @@ This page says where things stand, what must not break, and what to do next. It 
 | | Next action | Waits for | Done when |
 |---|---|---|---|
 | 1 | **Look at the planned runs** of 2026-12-29 and 2026-12-30 (C5): `gh api "repos/Kemetra/Thesis-Studio/actions/runs?event=schedule"` | Time. Look after about 13:30 UTC; before that a missing run means nothing. Do not wait for it, go on with 2 | Five workflows passed on each of the two nights, or the cause of a failure is repaired. One that is still missing in the evening is started by hand on `main`. Then C5 becomes DONE in the ledger |
-| 2 | **R3.0**, in the order of its table in the ledger | Nothing | As the table says, line by line. E1 (but for one repair), E2, E3, D1, D2, D3, W1 and W5 are done, and `e2e/from_the_design.py` goes the whole road. Two threads go on: a change that is silently not carried out when a newer file has moved columns (from E1); and W2, W3 and W4 held against their acceptance. Up to four pieces can go on side by side. One hand at a time changes the ledger and this page, `columns.json` with `expected.json` and the matrix, `ENGINE`, the format of a saved file, `needs.json` and `what_to_check.py` |
+| 2 | **R3.0**, in the order of its table in the ledger | Nothing | All its lines are done, verified or were satisfied before (W1, W5), with their limits in the table, and `e2e/from_the_design.py` goes the whole road. What is left needs the owner or time (section 6 and line 1), or is one of the small candidates below. Up to four pieces can go on side by side. One hand at a time changes the ledger and this page, `columns.json` with `expected.json` and the matrix, `ENGINE`, the format of a saved file, `needs.json` and `what_to_check.py` |
 
 **Finished:** #192 (the six faults of #186), and the critique of the whole work by three reviewers who wrote none of it. What they found, and what came of it, is in [the ledger](ROADMAP-AND-LEDGER.md#takeover-and-closing-review-2026-12-28). #192 was merged seconds before the third reviewer asked to wait for one more repair (B4 there); that repair came with the closing repairs, #194, which a fourth reviewer tried before they went in.
 
 **Good candidates afterwards**, none of them promised or started. Each needs a reason and a small proof first:
 
 - "Trust predicted commitment. Workload was not significant. Its only predictor was trust (B = 0.475)." passes the check of a written thesis, where an earlier version said "could not be checked" (B3).
-- The Windows test `a_declined_or_cut_reply_is_never_shown_as_an_answer` failed once and passed on its repeat. A guess, not proved: tests side by side reach the Windows credential store at once.
+- The Windows test `a_declined_or_cut_reply_is_never_shown_as_an_answer` failed once and passed on its repeat. It found no key right after it had saved one (`NoKey`, run 52345045923, first attempt). The guess that tests side by side disturb each other in the Windows credential store was tried and not confirmed: eight threads with 60 names each lost none of 480 keys on Windows, without any repair (#206, taken out again). The authors of the store warn only of several threads at the same name, and here each test has its own.
 - The 201 places where axe-core could not decide, nearly all about contrast.
 - When data moved and the person shows a different file, there is a warning, but that file takes the place of the missing one in the list of data files.
 - Eta squared can lie outside its own interval of [0, 0], while partial eta squared shows none in the same case.
@@ -141,6 +141,8 @@ The [architecture decisions](ADR-001-Architecture.md) and the "Structure" part o
 | A public release, and a certificate that signs it | Money, and it goes to other people | Build installers on GitHub only |
 | Trying real data, a person's own Windows computer, Microsoft Office, SPSS, AMOS, SmartPLS | Licences, devices and private files | [Try it yourself](TRY-IT-YOURSELF.md) takes about 20 minutes |
 | Three researchers with a study of their own (B6) | People who are willing | |
+| Whether the assistant may read an answer that only one person gave, such as a rare job, in a table of a question with few different answers (`ownWords.ts`) | It is about what leaves the computer. Asked on 2026-12-29; hiding such an answer is recommended | It is sent as part of the table, as before. Left out already are tables with a row for each person, and the answers of a column with more than 15 different ones, or more than half as many as people who answered, unless the person gave them codes or an order |
+| What the decision on a hypothesis says when it rests on a covariance model with an impossible solution | It is a rule of judging. The report calls such a result no finding, and the decision still says "supported" when p is small. "Cannot be judged from this result" is recommended; `withheld` in `chapter.ts` does that for answers that are not independent. Asked on 2026-12-29 | The decision has a mark, and the limit stands beside it in the chapter and on a slide |
 | The rule for required checks on GitHub | Only the owner's account can change it. It asks for "CI passed", "Numbers and pages passed" and "Windows installer passed" on `main`, and nobody can pass by it | It works; #189 proved it with a planted failing test |
 
 Nothing else waits for the owner.
@@ -211,3 +213,4 @@ A run may be repeated once to see whether a failure is by chance. A failure that
 | 2026-12-28 22:40 | #194 is merged and the 20 items are closed, except for two nights of checks (C5); R3.0 begins with the sheet for the answers |
 | 2026-12-28 23:15 | #195 and #198 are merged (R3-D1, R3-D3); one script goes the whole road from the scales of a study to the pack of a reviewer |
 | 2026-12-29 00:10 | R3-E1 (#196), E2 (#199), E3 (#202) and D2 (#197) are merged; a drop of a file in the scripts waits for the page (#201), and the Windows journey looks at a page of the installer again right before it presses (#203). Two small candidates of section 3 are repaired, and a decision that was kept but no longer shown is now mentioned |
+| 2026-12-29 01:05 | All lines of R3.0 are done, verified or were satisfied before, with their limits (#204, #205, #207); the key that was once not found on Windows could not be made to happen again |

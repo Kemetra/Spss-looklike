@@ -335,3 +335,23 @@ describe("two versions of the data", () => {
     expect(onlyOrder(trend("V1"))).toEqual([]);
   });
 });
+
+it("calls no number of an impossible solution clear on a slide, and says so where the numbers stand", () => {
+  for (const name of ["sem", "sem_ordered"]) for (const locale of LOCALES) {
+    const sound = byName(name);
+    const failed = { ...sound, notes: [...sound.notes, { code: "negative_variance", detail: { key: "", names: ["X1"] } }] };
+    const [yes, none, why] = locale === "ar" ? ["نعم", "ليست دليلًا", "انتهى إلى أرقام لا يمكن أن تكون صحيحة معًا"] : ["Yes", "No evidence", "numbers that cannot be right together"];
+    const numbersOf = (r: DataAnalysisResult) => buildDeck([item(r)], NO_PAPERS, locale).slides.filter((s) => s.table);
+    const verdicts = (r: DataAnalysisResult) => numbersOf(r).flatMap((s) => s.table!.rows.map((row) => row.at(-1)));
+    expect(verdicts(sound), name).toContain(yes);
+    expect(new Set(verdicts(failed)), name).toEqual(new Set([none]));
+    // The slide with the drawing says it once, or the slide with the numbers where there is no drawing.
+    const said = buildDeck([item(failed)], NO_PAPERS, locale).slides.filter((s) => s.table || s.drawing);
+    expect(said.length).toBeGreaterThan(0);
+    for (const s of said.filter((x) => x.drawing || said.length === 1)) expect(s.lines.filter((l) => l.includes(why))).toHaveLength(1);
+    // No arrow of the drawing is explained as evidence.
+    expect(said.flatMap((x) => x.lines).join()).not.toMatch(/dashed|المتقطع/);
+    expect(buildDeck([item(sound)], NO_PAPERS, locale).slides.flatMap((x) => x.lines).join()).toMatch(/dashed|المتقطع/);
+    expect(JSON.stringify(numbersOf(sound))).not.toContain(why);
+  }
+});
