@@ -444,16 +444,47 @@ fn a_person_is_looked_for_among_the_people_of_each_relationship() {
             json!({"analysis": "correlation", "variables": ["V1", "V2", "V3"], "method": method});
         assert_eq!(ask(&one, ranks), ["|", "V1|V2"], "{method}");
     }
-    // Three items and their average, which is there although one person left out an item.
-    let scale = [
-        ("4,5,1,3.3333333333333335,s", 9),
-        ("2,2,3,2.3333333333333335,s", 9),
-        ("5,1,1,2.3333333333333335,s", 9),
-        ("3,4,4,3.6666666666666665,s", 9),
-        ("4,,3,3.5,s", 1),
-    ];
-    let five = json!({"analysis": "correlation", "variables": ["V1", "V2", "V3", "V4", "V5"]});
-    assert_eq!(ask(&scale, five), ["|", "V1|V2|V3|V4"]);
+    // Three or thirteen items and their average, which is there although one person left out an item. Many different rows,
+    // so that nobody is found by chance, also among amounts of a million.
+    for (items, unit) in [(3, 1.0), (13, 1.0), (3, 700_000.0)] {
+        for gap in [true, false] {
+            let rows: Vec<String> = (0..60)
+                .map(|i| {
+                    let mut own: Vec<Option<f64>> = (0..items)
+                        .map(|k| {
+                            Some(f64::from(1 + (i * i * (k + 3) + i * 7 + k * 5) % 11 % 5) * unit)
+                        })
+                        .collect();
+                    if gap && i == 8 {
+                        own[1] = None;
+                    }
+                    let given: Vec<f64> = own.iter().flatten().copied().collect();
+                    let average = given.iter().sum::<f64>() / given.len() as f64;
+                    let cells = own
+                        .iter()
+                        .map(|v| v.map_or(String::new(), |v| v.to_string()));
+                    format!(
+                        "{},{average},{}.5",
+                        cells.collect::<Vec<_>>().join(","),
+                        i * 37 % 97
+                    )
+                })
+                .collect();
+            let cells: Vec<(&str, usize)> = rows.iter().map(|r| (r.as_str(), 1)).collect();
+            let keys: Vec<String> = (1..=items + 2).map(|n| format!("V{n}")).collect();
+            let found = ask(
+                &cells,
+                json!({"analysis": "correlation", "variables": keys}),
+            );
+            let scale = keys[..=items as usize].join("|");
+            let expected = if gap {
+                vec!["|", scale.as_str()]
+            } else {
+                vec!["|"]
+            };
+            assert_eq!(found, expected, "{items} {unit}");
+        }
+    }
     // An answer that means none is a gap.
     let mut coded = json!({"analysis": "correlation", "variables": ["V1", "V3"]});
     let codes = [("0,0,s,n", 20), ("1,0,s,n", 1), ("9,0,s,n", 20)];
