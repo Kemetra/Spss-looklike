@@ -26,6 +26,7 @@ const HIGHEST: [string, RegExp, string][] = [
   ["agreement_first", /^The expected result for each pair|^النتيجة المتوقعة/, "88.8"],
   ["linked_agreement", /^The expected result for each pair|^النتيجة المتوقعة/, "543"],
   ["moderation_first", /Johnson-Neyman|جونسون-نيمان/, "88.800"],
+  ["moderation_amount", /Johnson-Neyman|جونسون-نيمان/, "17.370"],
   ["turning_first", /^The points of the drawing|^نقاط الرسم/, "17.370"],
 ];
 const LOCALES = ["en", "ar"] as const;
@@ -145,6 +146,25 @@ describe("a person who stands alone", () => {
     expect(Number(row("Score"))).not.toBe(0);
   });
 
+  it("is found in each table that tells the same coefficients again", () => {
+    const kept = (name: string, id: string) => {
+      const [real, other] = [results[name], withOtherNumbers(results[name])].map((r) => r.tables.find((t) => t.id === id)!);
+      const b = real.columns.findIndex((c) => c.key === "b");
+      return real.rows.filter((r, i) => r.cells[b] === other.rows[i].cells[b]).map((r) => r.label.key);
+    };
+    // What if the missing results were lower or higher: the average of the others, and this person's distance from it.
+    const moved = ["lower_1", "lower_half", "as_filled", "higher_half", "higher_1"].map((how) => `V4|${how}`);
+    for (const name of ["missing_among_zeros", "linked_gaps"]) {
+      for (const id of ["missing_coefficients", "missing_left_out"]) expect(kept(name, id), `${name} ${id}`).toEqual(["V4"]);
+      expect(kept(name, "missing_if"), name).toEqual(moved);
+    }
+    // The factor of a map that is a column of numbers. Beside another factor this person takes nothing from its effect.
+    for (const name of ["cause_map_among_zeros", "linked_map"]) expect(kept(name, "map_effect"), name).toEqual([]);
+    expect(kept("cause_map_among_zeros", "hidden_cause")).toEqual([]);
+    expect(kept("map_beside_zeros", "map_effect")).toEqual(["alone", "held"]);
+    for (const name of ["missing_among_zeros", "linked_gaps", "cause_map_among_zeros", "linked_map"]) for (const locale of LOCALES) expect(JSON.stringify(resultForAi({ result: results[name], made: null }, locale)), name).not.toMatch(/3[67]\.\d/);
+  });
+
   it("is found in a question about a column of numbers, and by the expected counts of the groups", () => {
     const { tables, notes } = resultForAi({ result: results.ask_among_zeros, made: null }, "en");
     expect(JSON.stringify([tables, notes])).not.toMatch(/91\.8|54\.80|37\.03/);
@@ -215,7 +235,7 @@ describe("a person who stands alone", () => {
     expect(withOtherNumbers(scenes).tables.find((t) => t.id === "count_scenes")!.rows.every((r, i) => r.cells[1] !== results.linked_counts.tables.find((t) => t.id === "count_scenes")!.rows[i].cells[1])).toBe(true);
     // Each of these tables gives the start back, in results without any group.
     const cells = (name: string, id: string) => [results[name], withOtherNumbers(older(name))].map((r) => r.tables.find((t) => t.id === id)!.rows.map((x) => x.cells));
-    for (const [name, id] of [["linked_moderation_numbers", "lines"], ["limits_among_zeros", "answer_limits"], ["limits_among_zeros", "answer_chances"], ["linked_agreement", "surface"]]) {
+    for (const [name, id] of [["linked_moderation_numbers", "lines"], ["moderation_amount", "lines"], ["limits_among_zeros", "answer_limits"], ["limits_among_zeros", "answer_chances"], ["linked_agreement", "surface"]]) {
       const [real, other] = cells(name, id);
       expect(real.flat().filter((v, i) => v !== null && v === other.flat()[i]), `${name} ${id}`).toEqual([]);
     }
@@ -256,7 +276,9 @@ describe("a person who stands alone", () => {
   });
 
   it("does not empty the effects of a cause in which nobody stands alone", () => {
-    const held = { ...results.cause_map_first, notes: [{ code: "reference_group", detail: { key: "V15=1", names: ["Man"] } }] } as DataAnalysisResult;
+    // The same map as if the person stood alone in a column that is held constant, and not in its factor.
+    const tables = results.cause_map_first.tables.map((t) => (t.id === "overturn" ? { ...t, rows: t.rows.map((r) => ({ ...r, label: { key: "V4", names: ["Score"] } })) } : t));
+    const held = { ...results.cause_map_first, tables, notes: [{ code: "reference_group", detail: { key: "V15=1", names: ["Man"] } }] } as DataAnalysisResult;
     const effect = (result: DataAnalysisResult) => resultForAi({ result, made: null }, "en").tables[0].rows[0].cells[0];
     expect(effect(held)).toBe("-37.133");
     expect(effect(results.cause_map_first)).toBe("");
