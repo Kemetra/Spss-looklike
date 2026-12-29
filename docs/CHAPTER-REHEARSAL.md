@@ -39,7 +39,13 @@ A line that differs is a question and not a fault of either side: another data f
 | `source` | Where the agreed number stands: the table, the page, the output. A line without a source is not judged |
 | `claim` | The words of the thesis with this one number, such as `B = 0.476`, `t(184) = 2.31`, `27.1%` or `p < .001`. Its number has to be the expected one, as exactly as it is written there, and the words have to be in the Word file. It can stay empty; the command counts such lines. More about it below |
 
-**One number in each claim.** Of `B = 0.476, p < .001` make two lines, one for B and one for p. With two numbers nobody could say which one is meant. Degrees of freedom behind the letter, as in `F(1, 184) = 26.4`, do not count. A limit (`<`, `>`, "less than", "أقل من", "عند مستوى") is only for a p. A minus sign has to be there, before the number or, as in some Arabic files, behind it. Arabic digits, a decimal comma as in `0,37` and every kind of minus sign are read. What cannot be read is CLAIM NOT UNDERSTOOD, and never passed.
+**One number in each claim.** Of `B = 0.476, p < .001` make two lines, one for B and one for p. With two numbers nobody could say which one is meant. Write claims as short as they can be. These forms are read, and everything else is CLAIM NOT UNDERSTOOD, which is never passed:
+
+- A value: `B = 0.476`, `B = -0.254`, `r (184) = .371`, `F(1, 184) = 26.4`, `χ²(2, N = 186) = 8.1`, `R² = .27`, `p = .031`. The degrees of freedom behind the letter of a test do not count.
+- A limit, only for a p: `p < .001`, `0.001 > p`, "less than", "أقل من", "أكبر من", and `significant at the .05 level` or `دالة عند مستوى 0.05`. With a denial, as in `غير دالة عند مستوى 0.05`, or with a sign on both sides, as in `p = 0.18 > 0.05`, it stays open: write `p > .05` or `p = 0.18` if the thesis has it.
+- A percentage: of R squared (`27.1%` for .271) and of a column of percentages (`43.5%` for 43.5). For another number of 1 or less it stays open.
+
+Arabic digits are read, and a decimal comma after a leading 0, as in `0,37`; `3,48` stays open. A minus before the number, also with a space between, or as in some Arabic files right behind it, belongs to the number, so it has to be in the claim as well.
 
 ## What comes of a line
 

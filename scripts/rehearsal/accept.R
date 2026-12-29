@@ -157,10 +157,12 @@ settings <- lapply(results$result, function(n) {
 # One way of writing for spaces, minus signs and digits. "٠٫٣٧", "0,37" and "0.37" are the same.
 plain <- function(text) {
   text <- gsub("[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u00ad]", "", text)
-  text <- gsub("[\u2212\u2010\u2011\u2013]", "-", text)
+  text <- gsub("[\u2212\u2010\u2011\u2013\u2014]", "-", text)
   text <- chartr("\u066b\u066c\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u06f0\u06f1\u06f2\u06f3\u06f4\u06f5\u06f6\u06f7\u06f8\u06f9\u066a", ".,01234567890123456789%", text)
   text <- gsub("(?<![0-9.,])0,(?=[0-9])", "0.", text, perl = TRUE)
-  trimws(gsub("[[:space:]\u00a0\u202f\u2009]+", " ", text))
+  text <- trimws(gsub("[[:space:]\u00a0\u202f\u2009]+", " ", text))
+  # "= - 0.254" is "= -0.254".
+  gsub("(^|[=:(<>\u2264\u2265]) ?- (?=[.0-9])", "\\1 -", text, perl = TRUE)
 }
 thesis <- NULL
 if (length(files) == 3) {
@@ -179,7 +181,7 @@ if (length(files) == 3) {
   part <- gsub("(?s)<w:(del|moveFrom|instrText)(\\s[^>]*)?/>", "", part, perl = TRUE)
   part <- gsub("(?s)<w:(del|moveFrom|instrText)(\\s[^>]*)?>.*?</w:\\1>", "", part, perl = TRUE)
   runs <- strsplit(part, "</w:r>", fixed = TRUE)[[1]]
-  hidden <- grepl("<w:vanish(\\s*/>|\\s+w:val=\"(1|true|on)\")", runs, perl = TRUE)
+  hidden <- grepl("<w:vanish(\\s*/>|\\s+w:val=\"(1|true|on)\")", sub("(?s)^.*(?=<w:r[\\s>])", "", runs, perl = TRUE), perl = TRUE)
   runs[hidden] <- sub("(?s)<w:r(\\s[^>]*)?>(?:(?!<w:r[\\s>]).)*$", "", runs[hidden], perl = TRUE)
   part <- gsub("<w:noBreakHyphen\\s*/>", "-", runs, perl = TRUE)
   part <- gsub("</w:p>|<w:tab\\s*/>|<w:br[^>]*/>|<w:cr\\s*/>", " ", part, perl = TRUE)
@@ -192,21 +194,31 @@ NUMBER <- "(?<![0-9.,])(?:(?<![0-9] )(?<![0-9)%])[-+])?(?:[0-9]{1,3}(?:,[0-9]{3}
 in_thesis <- function(claim) {
   at <- gregexpr(claim, thesis, fixed = TRUE)[[1]]
   if (at[1] < 0) return(FALSE)
-  before <- substring(thesis, pmax(1, at - 2), at - 1)
+  before <- substring(thesis, pmax(1, at - 4), at - 1)
   after <- substring(thesis, at + nchar(claim), at + nchar(claim) + 3)
   cut <- grepl("[0-9]$", claim) & grepl("^([0-9%]|[.,][0-9]|[eE][-+]?[0-9]|\\)?-([^0-9]|$))", after)
-  cut <- cut | (grepl("^[.0-9]", claim) & (grepl("[0-9.,]$", before) | grepl("^-$|[^0-9]-$", before)))
+  cut <- cut | (grepl("^[.0-9]", claim) & grepl("[0-9.,]$", before))
+  # A minus before the words, also with a space or a bracket between: "0.12-0.45" and "0.12 - 0.45" are ranges.
+  cut <- cut | (grepl("^\\(?[.0-9]", claim) & grepl("- ?\\(?$", before) & !grepl("[0-9)%]( - |-)$", before))
   cut <- cut | (grepl("^[-+]", claim) & grepl("[0-9]$", before)) | (grepl("^[A-Za-z]", claim) & grepl("[A-Za-z]$", before))
   any(!cut)
 }
-BELOW <- "(<=?|\u2264|less than|smaller than|below|under|(\u0623|\u0627)\u0642\u0644 \u0645\u0646) ?\\(?$"
-ABOVE <- "(>=?|\u2265|greater than|larger than|more than|above|(\u0623|\u0627)(\u0643\u0628\u0631|\u0639\u0644\u0649|\u0643\u062b\u0631) \u0645\u0646) ?\\(?$"
-LEVEL <- "(\\bat( the)?|\u0639\u0646\u062f( \u0645\u0633\u062a\u0648\u0649)?( (\u0627\u0644)?\u062f\u0644\u0627\u0644\u0629)?) ?\\(?$"
+# What the one number of a claim says of the expected one. Only the forms below are read, with nothing left over: all else
+# is "unclear", which is never passed. With two numbers nobody could say which one is meant: a "p < .001" fits every
+# estimate below zero, and the 1 of "H1" fits 1.2.
+BELOW <- "(<=?|\u2264|\\b(less|smaller|lower) than|\\bbelow|\\bunder|(?<!\\p{L})(\u0623|\u0627)(\u0642\u0644|\u0635\u063a\u0631) \u0645\u0646) ?\\(?$"
+ABOVE <- "(>=?|\u2265|\\b(greater|larger|more|higher) than|\\babove|(?<!\\p{L})(\u0623|\u0627)(\u0643\u0628\u0631|\u0639\u0644\u0649|\u0643\u062b\u0631) \u0645\u0646) ?\\(?$"
+# "significant at the .05 level", "\u062f\u0627\u0644\u0629 \u0639\u0646\u062f \u0645\u0633\u062a\u0648\u0649 0.05".
+LEVEL <- "(\\bsignificant|(?<!\\p{L})\u062f\u0627\u0644(\u0629|\u0647)?)( \\p{L}+)? (at( the)?|\u0639\u0646\u062f( \u0645\u0633\u062a\u0648\u0649)?( \\p{L}+)?) ?\\(?$"
+DENIED <- "(?<!\\p{L})(no|not|non|none|never|neither|nor|without|cannot|hardly|fail\\p{L}*|in-?significan\\p{L}*|non-?significan\\p{L}*|\\p{L}+n['\u2019]t|\u0648?(\u0644\u0627|\u0644\u0645|\u0644\u0646|\u0645\u0627|\u063a\u064a\u0631|\u0644\u064a\u0633\\p{L}*|\u0639\u062f\u0645|\u0628\u062f\u0648\u0646|\u062f\u0648\u0646|\u0627\u0646\u0639\u062f\u0627\u0645))(?!\\p{L})"
 PERCENT <- "^ ?(%|per ?cent|(\u0628\u0627\u0644|\u0641\u064a \u0627\u0644)\u0645(\u0627)?\u0626\u0629)"
-# What the one number of a claim says of the expected one. With two numbers nobody could say which one is meant: a "p < .001"
-# fits every estimate below zero, and the 1 of "H1" fits 1.2. Degrees of freedom, as in "t(184)" and "F(1, 184)", do not count.
-says <- function(claim, expected, is_p) {
-  claim <- gsub("(?<=[\\p{L}\u00b2]) ?\\( ?[0-9.]+ ?(, ?[0-9.]+ ?)?\\)(?= ?[=<>\u2264\u2265])", "", claim, perl = TRUE)
+# The names of numbers that hold a digit, and degrees of freedom behind the letter of a test: "R2", "t(184)", "F(1, 184)".
+NAMES <- "(?<!\\p{L})(R|Q|f|X|\u03c7|\u03b7|\u0643\u0627)[2\u00b2](?= ?[=(])"
+FREEDOM <- "(?<!\\p{L})(t|F|r|x|z|H|W|\u062a|\u0641|\u0631) ?\\( ?[1-9][0-9]*(\\.[0-9]+)?( ?, ?(N ?= ?)?[1-9][0-9]*(\\.[0-9]+)?)? ?\\)(?= ?[=<>\u2264\u2265])"
+says <- function(claim, expected, column) {
+  has <- function(pattern, text) grepl(pattern, text, perl = TRUE, ignore.case = TRUE)
+  is_p <- has("(^|_)p($|_)|^p[ -]?value|^sig($|[^a-z])", column)
+  claim <- gsub(FREEDOM, "x", gsub(NAMES, "x", claim, perl = TRUE), perl = TRUE)
   at <- gregexpr(NUMBER, claim, perl = TRUE)[[1]]
   if (length(at) != 1 || at < 0) return("unclear")
   text <- substring(claim, at, at + attr(at, "match.length") - 1)
@@ -214,18 +226,42 @@ says <- function(claim, expected, is_p) {
   after <- substring(claim, at + attr(at, "match.length"))
   value <- as.numeric(gsub(",", "", text, fixed = TRUE))
   # In an Arabic file the minus can stand behind the number.
-  if (grepl("^\\)?-([^0-9]|$)", after)) value <- -value
-  is_below <- grepl(BELOW, before, ignore.case = TRUE) || grepl("^ ?>", after)
-  is_above <- grepl(ABOVE, before, ignore.case = TRUE) || grepl("^ ?<", after)
-  is_level <- grepl(LEVEL, before, ignore.case = TRUE)
-  if (is_below || is_above || is_level) {
-    if (!is_p || is_below == is_above && !is_level) return("unclear")
+  if (has("^\\)?-($|[ ).,;\u060c\u061b])", after)) {
+    if (value < 0) return("unclear")
+    value <- -value
+    after <- sub("-", "", after, fixed = TRUE)
+  }
+  # A dash or digit that is left over: "3,48", "0.254-point", "-(0.254)".
+  words <- gsub("(?<=\\p{L})-(?=\\p{L})", "", c(before, after), perl = TRUE)
+  if (any(grepl("[-+0-9\u00b1~\u2248\u2260]", words))) return("unclear")
+  told <- has(BELOW, before) + has(ABOVE, before) + has(LEVEL, before)
+  signs <- lengths(regmatches(words, gregexpr("[<>]=|[=<>\u2264\u2265]", words)))
+  if (sum(signs) > 1) return("unclear")
+  # "0.001 > p": only where the number comes first.
+  if (signs[2] == 1) {
+    if (told > 0 || !has("^\\(?$", before) || !has("^ ?([<>]=?|\u2264|\u2265) ?(p|sig|\u062d)?\\.?\\)?$", after)) return("unclear")
+    is_above <- has("^ ?(<|\u2264)", after)
+    told <- 1
+  } else {
+    is_above <- has(ABOVE, before)
+    if (signs[1] == 1 && !has("([<>]=?|[=\u2264\u2265]) ?\\(?$", before)) return("unclear")
+    if (told == 0 && has("\\b(at|than|below|above|under|over|exceed\\p{L}*|least|most)\\b|(?<!\\p{L})(\u0639\u0646\u062f|\u0645\u0646|[\u064a\u062a]\u062a\u062c\u0627\u0648\u0632|\u062a\u062c\u0627\u0648\u0632\\p{L}*)(?!\\p{L})", before) && is_p) return("unclear")
+  }
+  if (told > 1) return("unclear")
+  if (told == 1) {
+    if (!is_p || value < 0 || has(DENIED, claim) || has(PERCENT, after)) return("unclear")
     return(if (if (is_above) expected >= value else expected <= value) "same" else "other")
   }
+  if (has("(?<!\\p{L})(not|never|isn['\u2019]t|wasn['\u2019]t|\u0644\u0645|\u0644\u064a\u0633\\p{L}*)(?!\\p{L})", before)) return("unclear")
   digits <- nchar(sub("^[^.]*\\.?", "", sub("[eE].*$", "", text)))
   power <- if (grepl("[eE]", text)) as.numeric(sub("^.*[eE]", "", text)) else 0
-  if (grepl(PERCENT, after, ignore.case = TRUE) || grepl("% ?$", before)) {
-    if (abs(expected) <= 1) expected <- 100 * expected
+  if (has(PERCENT, after) || grepl("% ?$", before)) {
+    # 27.1% is .271 of R squared, and 27.1 of a column of percentages. Of another number below 1 nobody could say.
+    if (has("(^|_)r_?(2|sq)", column)) {
+      expected <- 100 * expected
+    } else if (abs(expected) <= 1 && !has("percent|%", column)) {
+      return("unclear")
+    }
   } else if (digits == 0 && power == 0 && abs(expected - round(expected)) > 1e-9) {
     return("unclear")
   }
@@ -240,7 +276,7 @@ cells_of <- function(line) {
     if (line$settings != "") return(list(state = "SETTINGS NOT CHECKED"))
     d <- read(file)
     if (!line$column %in% names(d)) return(list(state = "NOT FOUND"))
-    return(list(values = d[d[[1]] == line$row, line$column], is_p = grepl("^(p($|[^a-z])|sig)", line$column, ignore.case = TRUE)))
+    return(list(values = d[d[[1]] == line$row, line$column], name = line$column))
   }
   mine <- which(results$analysis == line$analysis & (line$title == "" | results$title == line$title))
   if (length(mine) == 0) return(list(state = "NOT FOUND"))
@@ -256,7 +292,7 @@ cells_of <- function(line) {
   again <- sure[[mine]]
   value <- number(d$number)
   known <- nrow(d) == 1 && !is.na(value) && !is.null(again) && any((again$column == d$column_key | grepl("^[0-9]+$", again$column)) & abs(number(again$value) - value) <= 1e-9 * max(1e-300, abs(value)))
-  list(values = d$number, known = known, is_p = any(grepl("^p($|_)", d$column_key)))
+  list(values = d$number, known = known, name = d$column_key[1])
 }
 judge <- function(line) {
   said <- function(state, got = NA_real_) list(state = state, got = got)
@@ -274,7 +310,7 @@ judge <- function(line) {
   if (abs(got - expected) > tolerance * (1 + 1e-9) + 1e-14) return(said("DIFFERS", got))
   if (line$claim != "") {
     claim <- plain(line$claim)
-    told <- says(claim, expected, isTRUE(found$is_p))
+    told <- says(claim, expected, found$name)
     if (told == "other") return(said("CLAIM HAS ANOTHER NUMBER", got))
     if (told == "unclear") return(said("CLAIM NOT UNDERSTOOD", got))
     if (is.null(thesis)) return(said("CLAIM NOT CHECKED", got))
