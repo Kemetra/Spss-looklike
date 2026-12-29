@@ -122,9 +122,11 @@ export const impossibleSteps = (result: Pick<DataAnalysisResult, "analysis" | "n
 export const isImpossiblePart = (result: DataAnalysisResult, table: string, row: string) =>
   (["sem_measurement", "fornell_larcker"].includes(table) && result.notes.some((n) => n.code === "measures_impossible")) || (["fair_steps", "fair_changes"].includes(table) && impossibleSteps(result).includes(row));
 
+/** Whether the measures alone, or a step of a comparison, came to such numbers. */
+export const isImpossibleInPart = (result: DataAnalysisResult) => result.notes.some((n) => n.code === "measures_impossible") || impossibleSteps(result).length > 0;
 /** The sentences of a report that name an impossible solution: of the whole, of the measures alone, or of one step. */
 export const impossibleIn = (paragraphs: string[]) =>
-  paragraphs.filter((p) => /^(Do not rely on this (solution|result) yet|لا تعتمد على هذه النتيجة بعد|The measurement model alone|نموذج القياس وحده)|so it says nothing|فلا تدل على شيء|فلا معنى لها وحدها/.test(p));
+  paragraphs.filter((p) => /^(Do not rely on this (solution|result) yet|لا تعتمد على هذه النتيجة بعد)|cannot be right together|لا يمكن أن تكون صحيحة معًا/.test(p));
 
 const passesGuide = (k: Guide, v: number | null, limits: typeof GOOD) => v !== null && (higherIsBetter(k) ? v >= limits[k] : v <= limits[k]);
 /** Whether the report says that a model does not fit well enough. A model whose fit cannot be tested has none to blame. */

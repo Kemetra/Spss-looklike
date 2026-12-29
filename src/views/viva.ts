@@ -11,8 +11,8 @@ import { isOrdered } from "./orderedAnswers";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { agreesWeakly } from "./ratersReport";
-import { fitsPoorly, hasImpossibleSolution, impossibleIn } from "./semReport";
-import { GUESSES, ROW_NOTES, isWithheld } from "./studyDesign";
+import { fitsPoorly, hasImpossibleSolution, impossibleIn, isImpossibleInPart } from "./semReport";
+import { GUESSES, ROW_NOTES, placeColumns } from "./studyDesign";
 import { evidenceIn } from "./textEvidence";
 import { inThesisVoice } from "./thesisVoice";
 import { cutAround } from "./planText";
@@ -34,12 +34,16 @@ export type VivaEye = "statistics" | "method" | "reviewer" | "repeat";
 /** Pieces of evidence from one saved result; `source` is null for what no result says. */
 export interface Evidence {
   source: { id: string; title: string } | null;
-  /** Why these numbers are no evidence for or against a hypothesis. */
-  doubt?: "rows" | "impossible";
+  /** Why these numbers are no evidence for or against a hypothesis; "part" when that is so of some of what the result says. */
+  doubt?: "rows" | "impossible" | "part";
   texts: string[];
 }
-/** `is`: a count of rows or a rule is a fact, whatever the result is worth; the person's own reason is no evidence at all. */
-type Piece = { item: AnalysisItem | null; text: string; is?: "fact" | "reason" };
+/**
+ * `is`: a count of rows or a rule is a fact, whatever the result is worth. A size or a spread describes the answers and the
+ * person's own reason is theirs, so both stand without a mark. `doubt`: what is known of this
+ * piece alone.
+ */
+type Piece = { item: AnalysisItem | null; text: string; is?: "fact" | "describes" | "reason"; doubt?: Evidence["doubt"] };
 
 /** What a committee may ask about the saved results, and what an answer rests on. */
 export interface VivaQuestion {
@@ -120,11 +124,17 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   /** Entries whose method has a question of its own. */
   const asked = new Set<string>();
 
-  /** Why nothing that a result says is evidence. A result that is so in part says it beside each number. */
-  const doubtOf = ({ item, is }: Piece): Evidence["doubt"] => {
-    const doubt = item && !is ? evidenceIn(item.result) : "";
-    return doubt === "rows" || doubt === "impossible" ? doubt : undefined;
+  const worth = new Map<DataAnalysisResult, Evidence["doubt"]>();
+  /** What a whole result is worth. Where columns say the same for everybody of a place, all that it found can rest on them, or some of it. */
+  const doubtIn = (result: DataAnalysisResult): Evidence["doubt"] => {
+    if (!worth.has(result)) {
+      const whole = evidenceIn(result);
+      const found = whole === "part" && placeColumns(result).length > 0 ? findingsOf(result, locale) : [];
+      worth.set(result, whole === "rows" || whole === "impossible" ? whole : found.length === 0 ? undefined : found.every((f) => f.withheld === "rows") ? "rows" : "part");
+    }
+    return worth.get(result);
   };
+  const doubtOf = ({ item, is, doubt }: Piece): Evidence["doubt"] => (item && !is ? (doubt ?? doubtIn(item.result)) : undefined);
   /** Without a `kind`, a question that no number can help to answer is "not assessed", and any other is only a question. */
   const add = (topic: Topic, id: string, ask: string, pieces: Piece[], cover: string[], kind?: VivaKind) => {
     const seen = new Set<string>();
@@ -139,27 +149,28 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       const { item } = piece;
       const doubt = doubtOf(piece);
       // The reason stands once above them all, and not again behind every number.
-      const text = doubt ? piece.text.replace(` (${noEvidence(doubt, locale)})`, "") : piece.text;
+      const text = doubt && doubt !== "part" ? piece.text.replace(` (${noEvidence(doubt, locale)})`, "") : piece.text;
       const same = evidence.find((e) => (e.source?.id ?? null) === (item?.id ?? null) && e.doubt === doubt);
       if (same) same.texts.push(text);
       else evidence.push({ source: item && { id: item.id, title: titleOf(item, locale) }, ...(doubt && { doubt }), texts: [text] });
     }
-    const helps = distinct.some((x) => x.is !== "reason" && !doubtOf(x));
+    const helps = distinct.some((x) => x.is !== "reason" && [undefined, "part"].includes(doubtOf(x.is === "describes" ? { ...x, is: undefined } : x)));
     out.push({ id, topic, kind: kind ?? (helps ? "question" : "unassessed"), eye: eyeOf(id), ask, evidence, cover });
   };
   const from = (item: AnalysisItem, text: string): Piece => ({ item, text: sayLevel(text, item.result) });
   const fact = (item: AnalysisItem, text: string): Piece => ({ ...from(item, text), is: "fact" });
   const said = (f: Finding) => saidWithNumbers(f, locale);
+  const statOf = (f: Finding) => `${f.stat}${f.withheld ? ` (${noEvidence(f.withheld, locale)})` : ""}`;
   /** The person's own reason stands before the numbers of the entry. */
   const reason = (i: AnalysisItem): Piece[] => (i.why?.trim() ? [{ item: i, is: "reason", text: L(`The reason you wrote: ${i.why.trim()}`, `السبب الذي كتبته: ${i.why.trim()}`) }] : []);
   const main = (i: AnalysisItem) => findingsOf(i.result, locale).filter((f) => f.main);
 
   /** One question about a choice, with evidence from every entry that made it. */
-  const method = (id: string, applies: (r: DataAnalysisResult) => boolean, ask: string, evidence: (i: AnalysisItem) => (string | null)[], cover: string[], kind?: VivaKind) => {
+  const method = (id: string, applies: (r: DataAnalysisResult) => boolean, ask: string, evidence: (i: AnalysisItem) => (string | { describes: string } | null)[], cover: string[], kind?: VivaKind) => {
     const those = used.filter((i) => applies(i.result));
     if (those.length === 0) return;
     those.forEach((i) => asked.add(i.id));
-    add("method", `method:${id}`, ask, those.flatMap((i) => [...reason(i), ...evidence(i).flatMap((text) => (text ? [from(i, text)] : []))]), cover, kind);
+    add("method", `method:${id}`, ask, those.flatMap((i) => [...reason(i), ...evidence(i).flatMap((text) => (!text ? [] : typeof text === "string" ? [from(i, text)] : [{ ...from(i, text.describes), is: "describes" as const }]))]), cover, kind);
   };
   const has = (...ids: string[]) => (r: DataAnalysisResult) => ids.some((id) => find(r, id));
   const kind = (...kinds: string[]) => (r: DataAnalysisResult) => kinds.includes(r.analysis);
@@ -258,7 +269,8 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     return { h, linked, decision: decide(h.kind, linked, h.text) };
   });
   /** A hypothesis that nothing decides asks about these itself. */
-  const throughHypothesis = new Set(decided.flatMap(({ h, linked, decision }) => (decision.kind === "withheld" && h.kind !== "question" ? linked.map((l) => l.item.id) : [])));
+  const throughHypothesis = new Set(decided.flatMap(({ linked, decision }) => (decision.kind === "withheld" && decision.why !== "rows" ? linked.map((l) => l.item.id) : [])));
+  const rowsAskedOf = new Set(decided.flatMap(({ linked, decision }) => (decision.kind === "withheld" && decision.why !== "impossible" ? linked.map((l) => l.item.result) : [])));
   const failed = used.filter((i) => hasImpossibleSolution(i.result) && !throughHypothesis.has(i.id));
   const saysItself = (i: AnalysisItem) => impossibleIn(buildReport(i.result, locale).paragraphs).map((text) => fact(i, text));
   if (failed.length > 0) {
@@ -267,7 +279,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("Say what may cause it, and what you did about it. The result names the usual causes.", "اذكر ما قد يسبب ذلك وما فعلته بشأنه. والنتيجة تذكر الأسباب المعتادة."),
     ], "defect");
   }
-  const failedInPart = used.filter((i) => evidenceIn(i.result) === "part" && saysItself(i).length > 0);
+  const failedInPart = used.filter((i) => !hasImpossibleSolution(i.result) && isImpossibleInPart(i.result));
   if (failedInPart.length > 0) {
     add("method", "impossible_part", L("One part of a result comes from an impossible solution. Which part is it, and what still stands without it?", "جزء من إحدى نتائجك مأخوذ من حل مستحيل. ما هذا الجزء؟ وما الذي يبقى صالحًا بدونه؟"), failedInPart.flatMap(saysItself), [
       L("That the numbers of this part are not used as evidence.", "أن أرقام هذا الجزء لا تُستخدم كدليل."),
@@ -283,7 +295,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     ({ result }) => {
       const [groups, t, levene, welch, anova] = ["group_stats", "t_test", "levene", "welch_anova", "anova"].map((id) => find(result, id));
       return [
-        ...rows(groups, (i) => facts(is("n", "n", cell(groups, i, "n")), is("SD", "sd", cell(groups, i, "sd")))),
+        ...rows(groups, (i) => facts(is("n", "n", cell(groups, i, "n")), is("SD", "sd", cell(groups, i, "sd")))).map((describes) => ({ describes })),
         t ? join(named(L("Welch", "ولش"), pIs(cell(t, "welch", "p"))), named(L("equal variances assumed", "بافتراض تساوي التباين"), pIs(cell(t, "equal", "p")))) : null,
         welch ? join(named(L("Welch", "ولش"), pIs(cell(welch, 0, "p"))), named(L("equal variances assumed", "بافتراض تساوي التباين"), pIs(cell(anova, 0, "p")))) : null,
         named(L("Levene's test", "اختبار ليفين"), pIs(cell(levene, 0, "p"))),
@@ -304,7 +316,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       const sizes = rows(t, (row) => facts(is("n", "n", cell(t, row, "n")))).join(and);
       const ranks = items.filter((x): x is AnalysisItem => x.kind === "analysis" && x.result.fileSha256 === i.result.fileSha256 && x.result.outcome === i.result.outcome && x.result.group === i.result.group && x.result.analysis === i.result.analysis && has("mann_whitney", "kruskal", "wilcoxon", "friedman")(x.result));
       const same = (x: AnalysisItem) => main(x).some((f) => main(i).some((g) => g.about === f.about));
-      return [sizes, ...ranks.filter(same).flatMap((x) => main(x).map((f) => L(`A rank test of the same question: ${f.stat}`, `اختبار رتب لنفس السؤال: ${f.stat}`)))];
+      return [{ describes: sizes }, ...ranks.filter(same).flatMap((x) => main(x).map((f) => L(`A rank test of the same question: ${statOf(f)}`, `اختبار رتب لنفس السؤال: ${statOf(f)}`)))];
     },
     [
       L("The test needs the averages to behave normally, not every answer. With larger groups they usually do.", "الاختبار يحتاج أن تكون المتوسطات طبيعية التوزيع، وليس كل إجابة. ومع المجموعات الأكبر يتحقق هذا في العادة."),
@@ -356,8 +368,13 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("How the answers were collected: which people belong together, and by what.", "كيف جُمعت الإجابات: أي الأشخاص مرتبطون ببعضهم، وبماذا."),
       L("Which results do not allow for it, and that they are not used as evidence.", "أي النتائج لا تراعي ذلك، وأنها لا تُستخدم كدليل."),
     ],
-    // The file only looks so, and nobody has said it: then the app does not know.
-    together.some(isWithheld) ? "defect" : together.some((r) => r.notes.some((n) => ROW_NOTES.includes(n.code) && !GUESSES.includes(n.code))) ? "limitation" : together.some((r) => r.preparation.design) ? undefined : "unassessed",
+    // A hypothesis that nothing decides asks about its own result. A column that names the rows shows how many go together.
+    // Without one, or as long as nobody has said it, the app does not know.
+    together.some((r) => doubtIn(r) === "rows" && !rowsAskedOf.has(r))
+      ? "defect"
+      : together.some((r) => doubtIn(r) !== "rows" && (r.preparation.design?.unit || r.notes.some((n) => ROW_NOTES.includes(n.code) && !GUESSES.includes(n.code))))
+      ? "limitation"
+      : "unassessed",
   );
   const PAIRS: [id: string, p: string][] = [["games_howell", "p"], ["dunn", "p_holm"], ["repeated_pairs", "p_holm"], ["signed_rank_pairs", "p_holm"]];
   method(
@@ -1312,8 +1329,10 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       const said = [...new Set(linked.map((l) => sayLevel(words, l.item.result)))];
       return said.length > 1 ? L("Which values are still possible: the confidence interval shows them.", "ما القيم التي ما زالت ممكنة: فترة الثقة تعرضها.") : (said[0] ?? words);
     };
-    const numbers = linked.flatMap((l) => l.chosen.map((f) => from(l.item, said(f))));
-    const size = linked.flatMap((l) => [...effectOf(l.item), ...intervalOf(l.item)].map((s) => from(l.item, s)));
+    /** What is chosen of a result can be no evidence although other parts of it are. */
+    const about = (l: (typeof linked)[number], text: string): Piece => ({ ...from(l.item, text), ...(l.chosen.length > 0 && l.chosen.every((f) => f.withheld) && { doubt: l.chosen[0].withheld }) });
+    const numbers = linked.flatMap((l) => l.chosen.map((f) => about(l, said(f))));
+    const size = linked.flatMap((l) => [...effectOf(l.item), ...intervalOf(l.item)].map((s) => about(l, s)));
     tests += numbers.length;
     if (decision === "untested") {
       if (h.kind !== "question") add("hypothesis", `${id}:test`, L(`How did you test this: ${text}?`, `كيف اختبرت هذا: ${text}؟`), [], [open ? L("Choose beside the result of the pairs which of its tests decides.", "حدد بجانب نتيجة الأزواج أي اختبار فيها يحسم.") : L("Link it to a result in the results chapter first.", "اربطه أولًا بنتيجة في فصل النتائج.")]);
@@ -1458,7 +1477,8 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       const before = findingsOf(i.earlier!.at(-1)!.result, locale);
       return main(i).flatMap((f) => {
         const old = before.find((b) => b.key === f.key);
-        return old ? [from(i, L(`Before: ${old.stat}. Now: ${f.stat}`, `قبل: ${old.stat}. الآن: ${f.stat}`))] : [];
+        // Each of the two is worth something of its own: often the first was impossible, and that is why it was changed.
+        return old ? [{ ...from(i, L(`Before: ${statOf(old)}. Now: ${statOf(f)}`, `قبل: ${statOf(old)}. الآن: ${statOf(f)}`)), is: "fact" as const }] : [];
       });
     }), [
       L("What was corrected or added, and when.", "ما الذي تم تصحيحه أو إضافته، ومتى."),

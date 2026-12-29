@@ -142,7 +142,7 @@ export const VivaView: React.FC<{
       </p>
       {kindsIn(questions, locale) && (
         <p className="sheet-meta vv-kinds">
-          <Mixed>{kindsIn(questions, locale)}</Mixed>
+          <Mixed>{kindsIn(questions, locale)}</Mixed>. {t.rules}
         </p>
       )}
       <PickList
@@ -168,16 +168,18 @@ export const VivaView: React.FC<{
           />
           <article className="stack pick-open" aria-label={t.place(index + 1, questions.length)}>
             <p className="sheet-meta">{t.place(index + 1, questions.length)}</p>
-            <h2 className="pick-title vv-question" aria-live="polite">
-              <Mixed>{question.ask}</Mixed>
-            </h2>
-            <div className={`vv-kind vv-is-${question.kind}`}>
-              <p>
-                <strong>{t.kinds[question.kind][0]}.</strong> {t.kinds[question.kind][1]}
-              </p>
-              <p className="sheet-meta">
-                {t.asks} {t.eyes[question.eye]}.
-              </p>
+            <div className="stack" aria-live="polite">
+              <h2 className="pick-title vv-question">
+                <Mixed>{question.ask}</Mixed>
+              </h2>
+              <div className={`vv-kind vv-is-${question.kind}`}>
+                <p>
+                  <strong>{t.kinds[question.kind][0]}.</strong> {t.kinds[question.kind][1]}
+                </p>
+                <p className="sheet-meta">
+                  {t.asks} {t.eyes[question.eye]}.
+                </p>
+              </div>
             </div>
             <div className="row-wrap">
               <label className="row-wrap">

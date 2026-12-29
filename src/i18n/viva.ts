@@ -14,12 +14,13 @@ const en = {
     defect: ["Critical defect", "The saved result itself says that it is no evidence. Settle this before the defence."],
     unsupported: ["Unsupported statement", "Your thesis says more here than the saved result shows."],
     limitation: ["Limitation", "The saved result shows this limit. Name it, and say how far it reaches."],
-    unassessed: ["Not assessed", "The saved results hold no evidence that answers this, so the app does not judge it."],
+    unassessed: ["Not assessed", "The saved results do not settle this, so the app does not judge it."],
     question: ["Question", "Something to be ready for. It does not say that anything is wrong."],
   } satisfies Record<VivaKind, [name: string, means: string]>,
   doubts: {
     rows: "These numbers are no evidence for or against a hypothesis, because the test does not suit the way the answers were collected.",
     impossible: "These numbers are no evidence for or against a hypothesis, because the model came to an impossible solution.",
+    part: "Some of what this result says is no evidence: it compares places, and the test counts people. The result marks which.",
   },
   asks: "Asked about",
   eyes: { statistics: "the statistics", method: "the method", reviewer: "the claims, as a reviewer reads them", repeat: "whether the work can be repeated" } satisfies Record<VivaEye, string>,
@@ -68,12 +69,13 @@ const ar: typeof en = {
     defect: ["خلل جوهري", "النتيجة المحفوظة نفسها تقول إنها ليست دليلًا. عالج هذا قبل المناقشة."],
     unsupported: ["عبارة بلا سند كافٍ", "رسالتك تقول هنا أكثر مما تُظهره النتيجة المحفوظة."],
     limitation: ["قيد", "النتيجة المحفوظة تُظهر هذا القيد. اذكره، واذكر إلى أي مدى يؤثر."],
-    unassessed: ["لم يُقيَّم", "لا يوجد في النتائج المحفوظة دليل يجيب عن هذا، لذلك لا يحكم البرنامج عليه."],
+    unassessed: ["لم يُقيَّم", "النتائج المحفوظة لا تحسم هذا، لذلك لا يحكم البرنامج عليه."],
     question: ["سؤال", "للاستعداد فقط، ولا يعني أن هناك خطأ."],
   },
   doubts: {
     rows: "هذه الأرقام ليست دليلًا مع فرض أو ضده، لأن الاختبار لا يناسب طريقة جمع الإجابات.",
     impossible: "هذه الأرقام ليست دليلًا مع فرض أو ضده، لأن النموذج انتهى إلى حل مستحيل.",
+    part: "بعض ما تقوله هذه النتيجة ليس دليلًا، لأنه يقارن أماكن بينما يحسب الاختبار الأشخاص. والنتيجة توضح أي جزء.",
   },
   asks: "السؤال عن",
   eyes: { statistics: "الإحصاء", method: "المنهج", reviewer: "ما تقوله الرسالة، كما يقرؤه المحكّم", repeat: "إمكانية تكرار العمل" },
@@ -121,4 +123,4 @@ export const kindsIn = (questions: VivaQuestion[], locale: "ar" | "en"): string 
     .join(locale === "ar" ? "، " : ", ");
 
 /** Said above numbers that are no evidence. */
-export const doubtText = (doubt: "rows" | "impossible", locale: "ar" | "en"): string => vivaText[locale].doubts[doubt];
+export const doubtText = (doubt: "rows" | "impossible" | "part", locale: "ar" | "en"): string => vivaText[locale].doubts[doubt];

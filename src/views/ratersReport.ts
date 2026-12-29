@@ -125,16 +125,20 @@ const PARADOX = { agree: 80, kappa: 0.4 };
 /** A gap this wide between "same order" and "same mark" comes from raters who are stricter than others. */
 const STRICTER = 0.1;
 
-/** Whether the report calls the agreement of raters weak, or leaves open that it is no more than chance. ICC is read by the lower end of its interval. */
+/**
+ * Whether the report calls the agreement of raters weak, or leaves open that it is no more than chance. ICC is read by the
+ * lower end of its interval, for one rater and for their average: which of the two a study uses, only the person knows.
+ */
 export function agreesWeakly(result: DataAnalysisResult): boolean {
   if (result.analysis !== "raters") return false;
   const find = (id: string) => result.tables.find((t) => t.id === id);
   const [kappa, order, icc] = [find("kappa") ?? find("fleiss"), find("kendall_w"), find("icc")];
   if ([kappa, order].some((t) => (at(t, 0, "p") ?? 0) >= 0.05)) return true;
-  const [value, same, low] = [at(kappa, 0, "kappa"), at(kappa, 0, "agree_percent"), at(icc, 0, "ci_low")];
+  const [value, same] = [at(kappa, 0, "kappa"), at(kappa, 0, "agree_percent")];
+  const lows = [0, 1].map((row) => at(icc, row, "ci_low"));
   // Kappa stays low where nearly everything got the same answer. That is not yet weak agreement.
   const isParadox = columnOf(kappa, "luck_percent") >= 0 && (same ?? 0) >= PARADOX.agree;
-  return (value !== null && value <= PARADOX.kappa && !isParadox) || (low !== null && nameOf(ICC, low) === ICC[0][1]);
+  return (value !== null && value <= PARADOX.kappa && !isParadox) || lows.every((low) => low !== null && nameOf(ICC, low) === ICC[0][1]);
 }
 
 const columnOf = (t: ResultTable | undefined, key: string) => t?.columns.findIndex((c) => c.key === key) ?? -1;

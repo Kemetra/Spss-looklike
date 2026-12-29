@@ -68,7 +68,64 @@ describe("the kind of a question", () => {
     // How many people there were is a fact, whatever the test is worth.
     expect(questions.find((q) => q.id === "sample")).toMatchObject({ kind: "question", evidence: [{ texts: [expect.any(String)] }] });
     expect(questions.find((q) => q.id === "sample")!.evidence[0].doubt).toBeUndefined();
-    expect(questions.find((q) => q.id === "method:welch")!.evidence.every((e) => e.doubt === "rows")).toBe(true);
+    const welch = questions.find((q) => q.id === "method:welch")!;
+    expect(welch.kind).toBe("unassessed");
+    for (const e of welch.evidence) for (const text of e.texts) expect(e.doubt, text).toBe(/^“/.test(text) ? undefined : "rows");
+    // Said by the person, with a column that counts how many go together, or without one.
+    const said = (unit: string | null) => {
+      const result = noted("welch", "rows_may_share", "", ["Branch"]);
+      return { ...result, preparation: { ...result.preparation, design: { rows: "pairs" as const, unit, units: 60, shared: unit ? 6 : 0 } } };
+    };
+    const asked = (...of: DataAnalysisResult[]) => kindOf(vivaQuestions(of.map((r, i) => item(`${i}`, r)), null, "en"), "method:rows_together");
+    expect([asked(said("Branch")), asked(said(null)), asked(said("Branch"), noted("welch", "rows_may_share"))]).toEqual(["limitation", "unassessed", "limitation"]);
+  });
+
+  /** A test that compares places, and the other tests of the same result. */
+  const places = (id: string, names: string[]): DataAnalysisResult => {
+    const result = noted(id, "same_for_place", "", names);
+    return { ...result, notes: [...result.notes, { code: "places_ignored", detail: { key: "", names: ["School"] } }], preparation: { ...result.preparation, design: { rows: "places", unit: "School", units: 12, shared: 120 } } };
+  };
+
+  it("marks what a column that belongs to the places leaves without evidence, all of it or a part", () => {
+    for (const locale of LANGUAGES) {
+      const group = results.welch.group!;
+      const all = item("welch", places("welch", [group]));
+      const ranks = item("ranks", places("mann_whitney", [group]));
+      const alone = vivaQuestions([all, ranks], null, locale);
+      expect(kindOf(alone, "method:rows_together")).toBe("defect");
+      const through = vivaQuestions([all], linked("welch", "Men and women differ in satisfaction"), locale);
+      expect(through.filter((q) => q.kind === "defect").map((q) => q.id)).toEqual(["hypothesis:h:rows"]);
+      for (const q of [...alone, ...through]) for (const e of q.evidence) for (const text of e.texts) if (/\bp [=<]|d: |95% CI/.test(text)) expect(e.doubt, `${q.id} ${text}`).toBe("rows");
+      // Of several predictors only one belongs to the places.
+      const some = vivaQuestions([item("regression", places("regression", [results.regression.tables.find((t) => t.id === "coefficients")!.rows[1].label.names[0]]))], null, locale);
+      expect(kindOf(some, "method:rows_together")).toBe("limitation");
+      expect(some.find((q) => q.id === "method:r2")!.evidence.map((e) => e.doubt)).toEqual(["part"]);
+      // An ordinary step without clear support is no impossible solution.
+      const steps = vivaQuestions([item("unfair", places("unfair", [results.unfair.group!]))], null, locale);
+      expect(steps.some((q) => q.id === "impossible_part")).toBe(false);
+    }
+  });
+
+  it("says what each of two versions of a result is worth", () => {
+    const [sound, failed] = [results.sem, noted("sem", "negative_variance")];
+    for (const locale of LANGUAGES) for (const [now, before, bad] of [[sound, failed, 0], [failed, sound, 1]] as const) {
+      const one = { ...item("sem", now), earlier: [{ result: before }] } as unknown as AnalysisItem;
+      const texts = vivaQuestions([one], null, locale).find((q) => q.id === "changed")!.evidence.flatMap((e) => (expect(e.doubt).toBeUndefined(), e.texts));
+      for (const text of texts) expect(text.split(/Now: |الآن: /).map((x) => /no evidence|ليست دليلًا/.test(x))).toEqual([bad === 0, bad === 1]);
+    }
+  });
+
+  it("asks once about one defect, and loses neither of two", () => {
+    const question: Chapter = { ...NEW_CHAPTER, hypotheses: [{ ...linked("sem", "Does ease raise satisfaction?").hypotheses[0], kind: "question" }] };
+    const defects = (result: DataAnalysisResult, chapter: Chapter | null) => vivaQuestions([item("sem", result)], chapter, "en").filter((q) => q.kind === "defect").map((q) => q.id);
+    expect(defects(noted("sem", "negative_variance"), question)).toHaveLength(1);
+    const both = noted("sem", "negative_variance");
+    both.notes = [...both.notes, { code: "rows_not_apart", detail: { key: "", names: ["Branch"] } }];
+    expect(defects(both, null)).toEqual(["impossible", "method:rows_together"]);
+    expect(defects(both, linked("sem", "Ease raises satisfaction"))).toEqual(["impossible", "hypothesis:h:rows"]);
+    const part = noted("sem", "measures_impossible");
+    part.notes = [...part.notes, { code: "rows_not_apart", detail: { key: "", names: ["Branch"] } }];
+    expect(vivaQuestions([item("sem", part)], null, "en").some((q) => q.id === "impossible_part")).toBe(true);
   });
 
   it("calls weak agreement and poor fit limits, and not faults", () => {
@@ -80,6 +137,14 @@ describe("the kind of a question", () => {
     };
     expect([kappa(0.4), kappa(0.41), kappa(0.2, 92)].map(agreesWeakly)).toEqual([true, false, false]);
     expect(agreesWeakly(change("raters_two", "kappa", 0, "p", 0.05))).toBe(true);
+    const icc = (single: number, average: number) => {
+      const t = change("raters_amounts", "icc", 0, "ci_low", single).tables;
+      const rows = t.find((x) => x.id === "icc")!;
+      rows.rows[1].cells[rows.columns.findIndex((c) => c.key === "ci_low")] = average;
+      return { ...results.raters_amounts, tables: t };
+    };
+    // Whether the study uses one rater or their average, only the person knows.
+    expect([icc(0.45, 0.77), icc(0.3, 0.45)].map(agreesWeakly)).toEqual([false, true]);
     const misfit = change("sem", "sem_fit", results.sem.tables.find((t) => t.id === "sem_fit")!.rows.findIndex((r) => r.label.key === "cfi"), "value", 0.8);
     expect([fitsPoorly(misfit), fitsPoorly(results.sem)]).toEqual([true, false]);
     for (const locale of LANGUAGES) {
