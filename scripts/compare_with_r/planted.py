@@ -112,6 +112,7 @@ def main(work, words):
     wrong = [f"{p[0]}: {why}" for p in PLANTS if (why := stale(p))]
     if wrong: sys.exit("\n".join(wrong))
     plants = [p for p in PLANTS if not words or any(w == p[1] or len(w) > 4 and w in p[0] for w in words)]
+    if not plants: sys.exit(f"No mistake has this case or these words: {' '.join(words)}")
     real, expected, late = shutil.which("Rscript"), json.loads(gate.EXPECTED.read_text(encoding="utf-8")), []
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder); front = folder / "front"; front.mkdir()

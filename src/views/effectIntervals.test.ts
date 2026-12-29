@@ -92,6 +92,7 @@ describe("the intervals of the effect sizes", () => {
     expect(withoutEmptyIntervals(none)).toBe(none);
     const several = result({ analysis: "outcomes", tables: [table("outcome_tests", ["f", "eta_squared", "effect_low", "effect_high"], [["y", ["Y"], [0.01, 0.0004, 0, 0]], ["z", ["Z"], [4, 0.1, 0.01, 0.2]]])] });
     expect(withoutEmptyIntervals(several).tables[0].rows.map((r) => r.cells.slice(2))).toEqual([[null, null], [0.01, 0.2]]);
+    expect(buildReport(several, "en").footnotes.join(" ")).toContain("This does not prove that there is no difference.");
   });
 
   it("have a name in both languages", () => {

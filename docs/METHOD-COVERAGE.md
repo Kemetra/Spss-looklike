@@ -2,9 +2,9 @@
 
 Written by `scripts/method_coverage.py` from the registers that the app itself reads. Do not change it by hand: `test_gate.py` fails when it is out of date.
 
-**56 analyses of the menu**, each calculated by R alone. Three ways exist for a method:
+**56 analyses**, each calculated by R alone. Five of them start from a result or from published numbers, and not from the menu: `ask`, `prediction`, `checkup`, `shake` and `published`. Three ways exist for a method:
 
-- **Native**: in the menu, compared with other programs. The first table.
+- **Native**: part of the app, compared with packages of R, or with a second calculation written by hand where no package has it. The first table.
 - **By an R method of one's own**: a screen for a command of R, with its source and an example ([how](plans/2026-12-28-own-methods.md)). The app checks the example and not the method. The second and third table. Where a command wants a fitted model first, it takes a few lines on the page “R scripts” instead. None of the commands named there was tried in the app: NOT RUN.
 - **Not supported**: nothing in the app does it.
 
@@ -12,8 +12,8 @@ Written by `scripts/method_coverage.py` from the registers that the app itself r
 
 The four columns of the design say what happens after each answer to “How were these answers collected?”:
 
-- **yes**: the analysis is made for such rows, or allows for them.
-- **no evidence**: it takes every row for another person. The result is shown and says so first, and decides no hypothesis. Beside it stands the analysis that is offered instead, once both people or all times are in one row.
+- **yes**: the analysis is made for such rows, or allows for them, or only describes and gives no test that they would mislead.
+- **no evidence**: it takes every row for another person. The result is shown and says so first, and decides no hypothesis. Beside it stands the analysis that is offered instead, once both people or all times are in one row. Where fewer than 5 in 100 rows go together, it is warned about only.
 - **warned**: the same, with a warning, and the result still counts. About a column that a whole place shares it is no evidence. Beside it stands the analysis that is offered.
 - **counts rows**: it only describes, and a line says that somebody stands in several rows. When groups are compared in it, it is treated as an analysis that takes rows for people.
 - **needs the column**: it asks for the column that says which rows belong together.
@@ -23,7 +23,7 @@ The four columns of the design say what happens after each answer to “How were
 
 | Analysis | Method | Estimator | Errors, tests and intervals | Every row another person | Pairs | Several times | People in places | Compared with |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `descriptives` | Descriptive statistics | Sample moments and quantiles as in SPSS | t interval of an average; Shapiro-Wilk and Kolmogorov-Smirnov (Lilliefors) for the shape | yes | counts rows | counts rows | yes | stats, psych, nortest; a p above .1 by other draws |
+| `descriptives` | Descriptive statistics | Sample moments and quantiles as in SPSS | none of an average; Shapiro-Wilk and Kolmogorov-Smirnov (Lilliefors) for the shape | yes | counts rows | counts rows | yes | stats, psych, nortest; a p above .1 by other draws |
 | `item_table` | Item analysis of a scale: means and relative weights | Averages, spreads and relative weights of answers | none: it describes | yes | counts rows | counts rows | yes | by hand |
 | `compare_groups` | Independent t test and one-way ANOVA (Welch), or ranks | Averages by least squares, Welch or equal spreads; or ranks (Mann-Whitney, Kruskal-Wallis) | Welch, pooled, Games-Howell, Tukey, Scheffé, Dunn with Holm and Bonferroni; exact ranks in small files | yes | no evidence; `repeated` | no evidence; `repeated` | warned; `nested` | stats, car, coin, effectsize |
 | `repeated` | Paired t test and repeated measures ANOVA, or ranks | Averages of the same people; or ranks (Wilcoxon, Friedman) | Paired t; Greenhouse-Geisser and Huynh-Feldt; exact ranks in small files; Holm | yes | no evidence | no evidence | warned | stats, car, effectsize, coin |
@@ -32,18 +32,18 @@ The four columns of the design say what happens after each answer to “How were
 | `association` | Chi-square test of independence, with Cramer's V | Table of counts; McNemar for the same people | Chi-square with n - 1, Pearson, Fisher (exact or simulated) | yes | no evidence; `association` | no evidence; `association` | warned | stats, vcd, by hand; a simulated p by other draws |
 | `many_choices` | Multiple response analysis | Share of people for each choice | Wilson; chi-square for each choice with Holm | yes | counts rows | counts rows | warned | stats, by hand |
 | `weighted` | Survey weighting (post-stratification and raking) | Weighted averages and shares; weights from a column or by raking | Linearisation of survey statistics, one stage, no strata | yes | no evidence | no evidence | warned | survey |
-| `who_missing` | Attrition and non-response analysis | Shares and averages of those who stayed and those who left; weights by inverse chance | Chi-square or exact, Welch | yes | no evidence | no evidence | warned | stats, effectsize, vcd, by hand |
+| `who_missing` | Attrition and non-response analysis | Shares and averages of those who stayed and those who left | Chi-square or exact, Welch | yes | no evidence | no evidence | warned | stats, effectsize, vcd, by hand |
 | `answer_map` | Correspondence analysis | Correspondence analysis (singular values of the table) | Chi-square of the table | yes | no evidence | no evidence | warned | MASS |
 | `preferences` | Bradley-Terry and Plackett-Luce models of preference | Plackett-Luce and Bradley-Terry by maximum likelihood | Errors by person | yes | no evidence | no evidence | warned | survival, by hand |
-| `choices` | Discrete choice experiment (conditional logit) | Conditional logit by maximum likelihood | Errors by person, with t and F | needs the column | yes | yes | yes | survival, by hand; intervals of the shares by other draws |
-| `correlation` | Correlation: Pearson, Spearman, Kendall | Pearson, Spearman, Kendall's tau-b | Fisher's z, with Bonett and Wright's spread for ranks | yes | no evidence | no evidence | warned; `nested` | stats, psych |
+| `choices` | Discrete choice experiment (conditional logit) | Conditional logit by maximum likelihood | Errors by person, with t and F | yes | no evidence | yes, by the column of the person | warned | survival, by hand; intervals of the shares by other draws |
+| `correlation` | Correlation: Pearson, Spearman, Kendall | Pearson, Spearman, Kendall's tau-b | Fisher's z, with the spread of Bonett and Wright for Spearman and of Fieller, Hartley and Pearson for Kendall | yes | no evidence | no evidence | warned; `nested` | stats, psych |
 | `partial` | Partial correlation | Partial correlation, of values or ranks | t and Fisher's z; Holm | yes | no evidence | no evidence | warned; `nested` | stats |
-| `outcomes` | One comparison for many results, with Holm's correction | One comparison for each of many results | Welch, with Holm over all results | yes | no evidence; `repeated` | no evidence; `repeated` | warned; `nested` | stats, effectsize |
+| `outcomes` | One comparison for many results, with Holm's correction | One comparison of averages, or one Pearson correlation, for each of many results | Welch, or Fisher's z; Holm over all results | yes | no evidence; `repeated` | no evidence; `repeated` | warned; `nested` | stats, effectsize |
 | `manova` | Multivariate analysis of variance (MANOVA and MANCOVA), with discriminant functions | Least squares for several results at once | Pillai, Wilks, Hotelling, Roy; Johansen for unequal spreads | yes | no evidence; `repeated` | no evidence; `repeated` | warned; `nested` | stats, car, MASS, by hand |
 | `pair_links` | Actor-partner model for two people in different roles, with a test of the difference | Actor-partner model for two people with different roles; same estimates as two regressions | Satterthwaite; Holm over all differences | yes | no evidence | no evidence | warned | nlme, numDeriv, stats |
 | `regression` | Multiple linear regression | Least squares | Errors of the model, or HC3 | yes | no evidence | no evidence | warned; `nested` | stats, sandwich, car, effectsize |
 | `blocks` | Hierarchical multiple regression | Least squares in steps | F of the change, or HC3 | yes | no evidence | no evidence | warned; `nested` | stats, car |
-| `mediation` | Mediation analysis with bootstrap | Least squares for each arrow; side by side, in a chain, or with a moderator | Percentile or bias-corrected bootstrap; errors of the model, or HC3 | yes | no evidence | no evidence | warned | stats, sandwich; intervals and moderated mediation by `lm(` on the same draws) |
+| `mediation` | Mediation analysis with bootstrap | Least squares for each arrow; side by side, in a chain, or with a moderator | Percentile or bias-corrected bootstrap; errors of the model, or HC3 | yes | no evidence | no evidence | warned | stats, sandwich; intervals and moderated mediation by `lm()` on the same draws |
 | `moderation` | Moderation analysis (interaction) | Least squares with a product | Errors of the model, or HC3; simple slopes and Johnson-Neyman | yes | no evidence | no evidence | warned | stats, sandwich |
 | `pls` | Partial least squares structural equation modelling | PLS path model, weights by correlation or regression, path or factor scheme | Bootstrap, percentile or bias-corrected | yes | no evidence | no evidence | warned | plspm, semTools, nortest; moderators, samples, hidden people and groups by hand, same draws |
 | `sem` | Confirmatory factor analysis and covariance-based SEM, by maximum likelihood or for ordered answers (WLSMV) | Maximum likelihood on covariances; WLSMV for answers as an order | Expected information, bootstrap intervals, and robust errors with a scaled chi-square | yes | no evidence | no evidence | warned | lavaan, semTools, nortest; intervals by hand, same draws; 40,502 of them of axes made of axes; answers as an order: lavaan, semTools, psych, nortest; the reliability of the sum with pbivnorm |
@@ -51,7 +51,7 @@ The four columns of the design say what happens after each answer to “How were
 | `method_bias` | Harman's test and full collinearity | Share of one factor; full collinearity | none: it describes | yes | counts rows | counts rows | yes | stats, by hand |
 | `theories` | Bayesian comparison of informative hypotheses | Approximate adjusted fractional Bayes factor | Volumes of the normal distribution | yes | no evidence | no evidence | warned | mvtnorm, bain |
 | `cause_map` | Causal graph with sensitivity analysis | Least squares with what the drawing says to hold constant | Errors of the model; sensitivity by Cinelli and Hazlett | yes | no evidence | no evidence | warned | stats, sensemakr |
-| `nested` | Multilevel (mixed) model | Mixed model by restricted maximum likelihood, one kind of place, random averages | Satterthwaite; errors by place (CR2) beside them on request | needs the column | yes | yes | yes | lme4, lmerTest, performance |
+| `nested` | Multilevel (mixed) model | Mixed model by restricted maximum likelihood, one kind of place, random averages | Satterthwaite | needs the column | yes | yes | yes | lme4, lmerTest, performance |
 | `growth` | Linear growth model (mixed model) | Mixed model by restricted maximum likelihood, a line for each person | Satterthwaite, Fai and Cornelius | yes | no evidence | no evidence | warned | lme4, lmerTest, numDeriv |
 | `trend_change` | Interrupted time series | Two lines with AR(1) errors by restricted maximum likelihood | Satterthwaite | — | — | — | — | nlme, numDeriv |
 | `missing_answers` | Regression after multiple imputation | Least squares after multiple imputation by chained equations | Rubin, Barnard and Rubin, Li-Raghunathan-Rubin | yes | no evidence | no evidence | warned | stats, lavaan, mice; filled answers by the same and by other draws |
@@ -69,18 +69,18 @@ The four columns of the design say what happens after each answer to “How were
 | `waiting` | Survival analysis: Kaplan-Meier, log-rank and Cox | Kaplan-Meier; Cox with Efron's ties | Greenwood on the log-log scale, log-rank, Wald, Grambsch-Therneau | yes | no evidence | no evidence | warned | survival |
 | `factorial` | Two-way ANOVA and ANCOVA | Least squares, two columns of groups and covariates | Partial F, or HC3 | yes | no evidence; `mixed_design` | no evidence; `mixed_design` | warned; `nested` | stats, car, emmeans |
 | `reliability` | Internal consistency: Cronbach's alpha | Cronbach's alpha | Feldt, from the F distribution | yes | counts rows | counts rows | warned | psych |
-| `steadiness` | McDonald's omega, split halves, Guttman and test-retest | Omega by one factor (maximum likelihood), halves, Guttman; test and retest | Bootstrap for omega | yes | no evidence | no evidence | warned | stats, psych, lavaan; the interval of omega by `factanal(`, same draws) |
+| `steadiness` | McDonald's omega, split halves, Guttman and test-retest | Omega by one factor (maximum likelihood), halves, Guttman; test and retest | Bootstrap for omega | yes | no evidence | no evidence | warned | stats, psych, lavaan; the interval of omega by `factanal()`, same draws |
 | `test_items` | Classical item analysis: difficulty, discrimination, KR-20 | Difficulty, discrimination, KR-20 | F distribution for the reliability | yes | counts rows | counts rows | warned | psych, by hand |
 | `find_factors` | Exploratory factor analysis | Principal axis or principal components; varimax, promax, oblimin | none: Bartlett, KMO and parallel analysis say how many | yes | counts rows | counts rows | yes | psych, GPArotation, own loop |
 | `raters` | Interrater agreement: kappa, ICC, Kendall's W and content validity | Kappa (also weighted, and Fleiss), intraclass correlation, Kendall's W, content validity | Published formulas; F distribution and bootstrap for the ICC | — | — | — | — | psych; bootstrap intervals by hand, same draws |
 | `answer_signs` | Indices of careless responding | Indices of careless answers for each person | none: signs, no test | — | — | — | — | by hand |
 | `published` | Published study | Effects by random effects (REML); a model on correlation tables in two stages; checks of printed numbers | Knapp and Hartung; weighted least squares | — | — | — | — | metafor, stats, car, by hand |
 | `ask` | Ask the result | The regression, read at two values | Errors of the model, or HC3 | yes | no evidence | no evidence | warned | stats, emmeans |
-| `prediction` | Prediction for new people | Least squares, tried on people it did not see | Ten divisions, repeated | yes | no evidence | no evidence | warned | by hand, same draws |
+| `prediction` | Prediction for new people | Least squares, tried on people it did not see | Each person left out once; beside it ten divisions, repeated | yes | no evidence | no evidence | warned | by hand, same draws |
 | `checkup` | Check-up of the regression | The regression once more, with tests of its assumptions | Koenker, RESET, Shapiro-Wilk, Durbin-Watson, and each person left out once | yes | no evidence | no evidence | warned | stats, lmtest, psych |
 | `shake` | Shake the result | The same claim by other defensible ways, in a fixed order | That of each way | yes | no evidence | no evidence | warned | stats, sandwich, lmtest |
 
-“Compared with” is about numbers on made-up files. SPSS, AMOS and SmartPLS themselves were not run. What was compared, how closely and what was not: [verification matrix](VERIFICATION-MATRIX.md).
+“Compared with” is about numbers on made-up files, and “by hand” is a second calculation that uses no package for it. SPSS, AMOS and SmartPLS themselves were not run. What was compared, how closely and what was not: [verification matrix](VERIFICATION-MATRIX.md).
 
 ## A method that is there, for a design that it does not allow for
 
@@ -88,7 +88,7 @@ The four columns of the design say what happens after each answer to “How were
 | --- | --- | --- | --- |
 | A result with two answers, or a count, for people inside places | `nested` takes a number as its result only | `lme4::glmer` | lme4, comes with the app |
 | People in classes in schools (three levels), or in two kinds of places at once | `nested` knows one kind of place | `lme4::lmer` | lme4, comes with the app |
-| A factor whose relationship differs from place to place | `nested` warns of it (`changes_by_place`) and offers errors by place, but does not fit the spread of the slopes | `lme4::lmer` | lme4, comes with the app |
+| A factor whose relationship differs from place to place | `nested` warns of it (`changes_by_place`), but does not fit the spread of the slopes | `lme4::lmer` | lme4, comes with the app |
 | Two people of a pair whose roles cannot be told apart, such as twins or friends | `pair_links` needs a role for each of the two | `lavaan::sem` | lavaan, comes with the app |
 | Mediation or a model of axes for people inside places | `mediation`, `pls` and `sem` take every row for another person | `lavaan::sem` | lavaan, comes with the app |
 | A sample in stages or strata | `weighted` knows weights only | `survey::svydesign` | survey, has to be installed |
