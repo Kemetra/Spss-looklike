@@ -160,6 +160,11 @@ describe("the kind of a question", () => {
     };
     // Whether the study uses one rater or their average, only the person knows.
     expect([icc(0.45, 0.77), icc(0.3, 0.45), icc(0.1, null)].map(agreesWeakly)).toEqual([false, true, true]);
+    // Raters who contradict each other: the page then shows no interval.
+    const none = icc(0, null);
+    const table = none.tables.find((x) => x.id === "icc")!;
+    for (const row of table.rows) for (const [key, v] of [["ci_low", null], ["ci_high", null], ["icc", -0.2]] as const) row.cells[table.columns.findIndex((c) => c.key === key)] = v;
+    expect(agreesWeakly(none)).toBe(true);
     const misfit = change("sem", "sem_fit", results.sem.tables.find((t) => t.id === "sem_fit")!.rows.findIndex((r) => r.label.key === "cfi"), "value", 0.8);
     expect([fitsPoorly(misfit), fitsPoorly(results.sem)]).toEqual([true, false]);
     for (const locale of LANGUAGES) {
