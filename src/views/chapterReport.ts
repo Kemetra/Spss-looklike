@@ -7,6 +7,7 @@ import { decide, isTold, resolve, type Chapter, type ChapterChange, type Hypothe
 import { disagreeing, isLimited, leftOut, leftOutLine, plannedFor, rereadOf, testedTogether } from "./chapterCautions";
 import { laterChanges } from "./chapterLater";
 import { NOT_BESIDE, behind, besidePlan, lockedOn, wholeBehind, type Beside } from "./chapterPlan";
+import { decisionWithReasons, reasonsOf, shortWithReasons } from "./chapterReasons";
 import { isReliability, likeItems, shownOf, type Drawn, type Entry } from "./chapterTables";
 import { findingsNamed, noEvidence, testName, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -96,7 +97,7 @@ export function partNames(hypotheses: Hypothesis[], d: ChapterWords): string[] {
   });
 }
 
-/** One row of the decisions: the hypothesis, its test, the numbers and the decision, with a star where its result has a limit. Each finding has a line of its own. */
+/** One row of the decisions: the hypothesis, its test, the numbers and the decision, with the reasons against it and a star where its result has a limit. Each finding has a line of its own. */
 export function decisionRow(name: string, h: Hypothesis, linked: Linked[], locale: Locale, d: ChapterWords): string[] {
   const found = linked.flatMap((l) => l.chosen);
   const short = shortLabels(found);
@@ -108,7 +109,9 @@ export function decisionRow(name: string, h: Hypothesis, linked: Linked[], local
   // The person can have chosen a test that the hypothesis does not name.
   const named = linked.flatMap(({ all, chosen }) => findingsNamed(all, h.text).filter((f) => chosen.includes(f))).length;
   const only = left.some((f) => f.between) ? ` (${d.eachAlone})` : out > 0 ? ` (${d.chosenOnly(named, named + out)})` : "";
-  return [`${name}: ${h.text.trim()}`, tests, stats.join("\n"), `${d.short(decide(h.kind, linked, h.text))}${only}${isLimited(linked, locale) ? " *" : ""}`];
+  const decision = decide(h.kind, linked, h.text);
+  const said = shortWithReasons(`${d.short(decision)}${only}`, reasonsOf(decision, linked, locale, d), d);
+  return [`${name}: ${h.text.trim()}`, tests, stats.join("\n"), `${said}${isLimited(linked, locale) ? " *" : ""}`];
 }
 
 type ReportOf = (r: DataAnalysisResult) => AnalysisReport;
@@ -336,7 +339,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
     const decision = decide(h.kind, linked, h.text);
     if (h.kind !== "question") {
       say(leftOutLine(linked, h.text, d, locale));
-      say(`${d.decisionLabel}: ${d.decision(decision)}`, "strong");
+      say(`${d.decisionLabel}: ${decisionWithReasons(decision, reasonsOf(decision, linked, locale, d), d)}`, "strong");
       summary.push(decisionRow(name, h, linked, locale, d));
     }
     const own = h.comment.split("\n").filter((line) => line.trim());
