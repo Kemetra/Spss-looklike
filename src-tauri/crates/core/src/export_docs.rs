@@ -5,7 +5,7 @@ use crate::models::{
     ParsedTable, ProcessStatus, ReproducibilityPassport, ResearchHypothesis, ResearchPlanRevision,
     RunRecord, ScientificStatus, Workspace, WorkspaceHealth,
 };
-use crate::table_shape::{closed, pieces, unbroken, Head};
+use crate::table_shape::{marked, unbroken, Head};
 use std::fmt::Write as _;
 use std::io::{Cursor, Write};
 use std::path::Path;
@@ -268,9 +268,9 @@ pub(crate) fn w_line(text: &str, style: &str, rtl: bool, place: &str, letters: &
         format!("<w:r>{rpr}{}</w:r>", lines.join("<w:br/>"))
     };
     let runs: String = if rtl {
-        (pieces(text).iter())
+        (marked(text).iter())
             .map(|(part, left)| match left {
-                true => run(&closed(part), false),
+                true => run(part, false),
                 false => run(part, true),
             })
             .collect()

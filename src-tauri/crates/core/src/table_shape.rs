@@ -209,19 +209,33 @@ fn bracket(all: &[char], done: usize, from: usize, to: usize) -> Option<(usize, 
 /// The same line for a program that decides the direction by itself: marks close each part that
 /// begins or ends with a sign.
 pub(crate) fn with_marks(text: &str) -> String {
-    pieces(text)
-        .into_iter()
-        .map(|(part, left)| if left { closed(&part) } else { part })
+    marked(text).into_iter().map(|(part, _)| part).collect()
+}
+
+/// The parts of a line, as `pieces`, each with the marks that it needs.
+pub(crate) fn marked(text: &str) -> Vec<(String, bool)> {
+    let mut arabic = false;
+    (pieces(text).into_iter())
+        .map(|(part, left)| {
+            arabic |= part.contains(|c: char| is_arabic(c) && c.is_alphabetic());
+            // A line across turns the numbers at its sides round after Arabic letters: "2026-12-29"
+            // would be drawn as "29-12-2026". Before them only "2–4" and "2 - 4" are turned.
+            let safe = |c: char| c.is_ascii_digit() || ".,:/".contains(c) || (c == '-' && !arabic);
+            let number = part.starts_with(|c: char| c.is_ascii_digit())
+                && !part.chars().all(safe)
+                && !part.chars().all(char::is_alphanumeric);
+            match left {
+                true if number => (format!("\u{200e}{part}\u{200e}"), true),
+                true => (closed(&part), true),
+                false => (part, false),
+            }
+        })
         .collect()
 }
 
-pub(crate) fn closed(part: &str) -> String {
+fn closed(part: &str) -> String {
     let ends = |c: Option<char>| c.is_some_and(|c| !c.is_alphanumeric());
-    // After Arabic letters a line across turns the numbers at its sides round: "2026-12-29" would
-    // be drawn as "29-12-2026", and "1-5" as "5-1".
-    let apart = part.starts_with(|c: char| c.is_ascii_digit())
-        && part.contains(|c: char| !c.is_ascii_digit() && !".,:/".contains(c));
-    if apart || ends(part.chars().next()) || ends(part.chars().last()) {
+    if ends(part.chars().next()) || ends(part.chars().last()) {
         format!("\u{200e}{part}\u{200e}")
     } else {
         part.to_string()
@@ -747,7 +761,22 @@ mod tests {
                 format!("بتاريخ \u{200e}{part}\u{200e} هنا")
             );
         }
-        assert_eq!(with_marks("إصدار 4.3.3 هنا"), "إصدار 4.3.3 هنا");
+        for part in ["2–4", "2 - 4"] {
+            assert_eq!(with_marks(part), format!("\u{200e}{part}\u{200e}"));
+        }
+        // Alone, or before the first Arabic letter, these are not turned round, and a cell of Excel
+        // can still be found by what it says.
+        for text in [
+            "2026-12-29",
+            "3a",
+            "العمر 3a",
+            "إصدار 4.3.3 هنا",
+            "18-25",
+            "2024-001",
+            "18-25 سنة",
+        ] {
+            assert_eq!(with_marks(text), text);
+        }
         // A name in Arabic quotation marks ends at them, whatever follows.
         assert_eq!(
             left("الأكثر: «Facebook» (78.9%)، «TikTok» (36.8%)."),

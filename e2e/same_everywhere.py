@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
@@ -217,7 +218,9 @@ def compare(name, reports, whole, path):
                 continue
             start = over[-1 - again]
             said = [(what, x) for what in ("paragraphs", "footnotes") for x in r[what]] + [("note", t["note"]) for t in r["tables"] if t.get("note")] + [("caution", x) for x in (whole[n].get("cautions") or [] if whole else [])]
-            wrong += [(what, x) for what, x in said if plain(x) and not any(start < p.at < end for p in paper.places(x))]
+            # A sentence that the report has twice has to stand there twice. A caution is one of the sentences already.
+            times = Counter(plain(x) for what, x in said if what != "caution")
+            wrong += [(what, x) for what, x in said if plain(x) and len({p.at for p in paper.places(x) if start < p.at < end}) < max(1, times[plain(x)])]
             end = start
         return wrong + [("people", t["title"]) for t in people if any(paper.row(row)[1] for row in t["rows"] if len([c for c in row[1:] if c]) > 2)]
     rows, lines = {"docx": word_rows, "xlsx": excel_rows, "html": page_rows}[kind](path)
@@ -271,6 +274,12 @@ def planted(reports):
     spoil("two rows change places", "row", lambda t: swap(t["rows"], 0, 1), full)
     spoil("a number is missing", "row", lambda t: t["rows"][0].__setitem__(2, ""), full)
     spoil("two headings change places", "heading", lambda t: swap(t["headers"], 1, 2), lambda t: full(t) and t["headers"][1] != t["headers"][2])
+    spoil("a row too many", "a row too many", lambda t: t["rows"].insert(1, [t["rows"][1][0], *(f"{n}.777" for n in range(1, len(t["headers"])))]), full)
+    # Two numbers of a sentence, each still a number of it.
+    apart = re.compile(r"(?<![\d.-])(\d+\.\d+)(?![\d.])(.*?)(?<![\d.-])(\d+\.\d+)(?![\d.])", re.S)
+    r, n, x, m = next((r, n, x, m) for r in reports for n, x in enumerate(r["paragraphs"]) if (m := apart.search(x)) and m[1] != m[3])
+    r["paragraphs"][n] = x[: m.start()] + m[3] + m[2] + m[1] + x[m.end() :]
+    known.append(("two numbers of a sentence change places", "paragraphs", x))
     # A date or an interval in a sentence, turned round.
     for r in reports:
         for what in ("paragraphs", "footnotes"):

@@ -9,6 +9,12 @@ export const directionOf = (text: string): "rtl" | "ltr" => (text.includes("\u20
  */
 export const directionOn = (page: "rtl" | "ltr", text: string): "rtl" | "ltr" | "auto" => (directionOf(text) === "ltr" || page === "rtl" ? directionOf(text) : "auto");
 
+const LETTER_FROM_RIGHT = /[\p{Script=Arabic}\p{Script=Hebrew}]/u;
+/** A dash that touches a word is no minus, but "و-0.5" is "and -0.5": Arabic writes these words of one letter without a space. */
+const NUMBER = String.raw`(?:(?<!(?!ـ)[\p{L}\p{N}]|[\p{N}%]\s)[-−+]|(?<=(?<!\p{L})[وفبكل])[-−+])?\.?\d(?:[\d.,:/]*\d)?%?`;
+/** A range, a date or a difference, such as "18-25" and "-0.2 - -0.1", or the two ends of an interval in their brackets. What is marked already stays as it is. */
+const PAIR = new RegExp(String.raw`\u2066[^\u2069]*\u2069|\u200e[^\u200e]*\u200e|(?<![\w.%])(?:${NUMBER}(?:\s?[-−–—\u2011×+]\s?${NUMBER.replace("|[\\p{N}%]\\s", "")})+|\[${NUMBER}, ${NUMBER}\])`, "gu");
+
 /**
  * For a line that is read from the right, with English names in it. A question keeps its question mark at its end, where
  * the line would else show "?How old are you", and a name keeps both of its quotation marks before a bracket: «A» (5%).
@@ -20,7 +26,9 @@ export const signsInPlace = (text: string): string =>
     // Only where English or a number comes next, or before: Arabic letters keep the marks in place by themselves.
     .replace(/(?<=[A-Za-z0-9][^\p{L}\p{N}»]*)«(?=[A-Za-z0-9])/gu, "\u200f«")
     .replace(/(?<=[A-Za-z0-9)\]%?!.\u200e])»(?=[^\p{L}\p{N}\u200f]*[A-Za-z0-9])/gu, "»\u200f")
-    .replace(/(?<![\w.\u200e\u2066-])([-−]?\d[\d.,:/]*(?:\s?[-−–×+]\s?[\d.]*\d)+)/g, "\u200e$1");
+    .replace(PAIR, (pair, at: number, all: string) =>
+      /^[\u2066\u200e]/.test(pair) || (/^\d[\d.,:/-]*$/.test(pair) && !LETTER_FROM_RIGHT.test(all.slice(0, at))) ? pair : `\u2066${pair}\u2069`,
+    );
 
 const MARK = { ltr: "\u2066", rtl: "\u2067", auto: "\u2068" };
 /** A name inside a sentence of the page, which keeps its own direction. Only for text on the screen. */

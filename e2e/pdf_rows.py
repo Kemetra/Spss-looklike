@@ -6,17 +6,21 @@ and each number is drawn with its own sign in front. The reader gives Arabic let
 import html
 import re
 import subprocess
-from bisect import bisect_left
-from collections import Counter, defaultdict
+from collections import defaultdict
 
 MARKS = re.compile("[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\u064b-\u065f\u0670]")
 WORD = re.compile(r'<word xMin="([\d.-]+)" yMin="([\d.-]+)" xMax="([\d.-]+)" yMax="([\d.-]+)">(.*?)</word>|(<page )', re.S)
 MARK = re.compile("[\u064b-\u065f]")
 TWICE = re.compile("([\u0620-\u064a]{0,2}[\u064b-\u065f]+[\u0620-\u064a]?)(?:\\s*\\1)+")
 ARABIC = re.compile("[\u0620-\u064a]")
-SIGNED = re.compile(r"[-−]?\d+(?:\.\d+)?|[-−]?\.\d+")
-# Numbers with a sign between them, such as a date, a range of a scale or the two ends of an interval.
-RANGE = re.compile(r"\d[\d.]*(?:(?:\s*[-–/×]\s*|, )[-−]?[\d.]*\d)+")
+# What has to stand in its order: numbers with their signs, English words, and stretches of Arabic letters.
+TOKEN = re.compile(r"[-−]?\d+(?:\.\d+)?|[-−]?\.\d+|[A-Za-z]+|ا+")
+# A name in Arabic inside an English sentence, with the numbers in it. A list of names follows from the left where the app marked it for that,
+# and from the right elsewhere.
+NAMES = [
+    re.compile("[\u0620-\u064a](?:(?:[\u0620-\u064a\\s\\d.،:/×↔+%s-]|\\([^()A-Za-z]*\\))*(?:[\u0620-\u064a]|\\([^()A-Za-z]*\\)))?(?:[\\s\\d:+-]*$)?" % comma)
+    for comma in ("", ",")
+]
 # Points. The cells of a row have the same middle, and two rows are further apart than that.
 LINE = 6.0
 
@@ -50,20 +54,23 @@ class Piece:
         self.letters = "".join(sorted(self.text))
 
 
-def space(word):
-    """More than the space between two words of one cell: the letters of an Arabic font are higher, and its spaces are smaller."""
-    return (word[3] - word[1]) * (0.36 if ARABIC.search(word[4]) else 0.42)
+# The space between two words, as a share of the height of the letters, is not the same in every font: a line is cut at each of these, and
+# a text counts as found if one of the cuts shows it. A text with another order or another number is found in none.
+SPACES = (0.24, 0.3, 0.36, 0.42, 0.6)
+USUAL = 0.36
 
 
 def pieces(path):
+    """The pieces of every line, those that the usual space makes first, and the height of a page."""
     out = subprocess.run(["pdftotext", "-bbox", path, "-"], capture_output=True, check=True, text=True).stdout
     pages = []
     for x0, y0, x1, y1, text, new in WORD.findall(out):
         if new:
             pages.append([])
-        elif bare(html.unescape(text)):
+        # A small mark over a letter is drawn higher and takes no room. Its text is the whole letter, which is there already.
+        elif bare(html.unescape(text)) and not (ARABIC.search(text) and float(x1) - float(x0) < 0.01):
             pages[-1].append((float(x0), float(y0), float(x1), float(y1), html.unescape(text)))
-    found = []
+    usual, other = [], []
     for n, words in enumerate(pages):
         lines = []
         for w in sorted(words, key=lambda w: w[1] + w[3]):
@@ -74,18 +81,68 @@ def pieces(path):
                 lines.append((y, [w]))
         for _, line in lines:
             line.sort()
-            cell = [line[0]]
-            for w in line[1:]:
-                if w[0] - max(c[2] for c in cell) > min(space(w), space(cell[-1])):
-                    found.append(Piece(cell, n))
-                    cell = []
-                cell.append(w)
-            found.append(Piece(cell, n))
-    return found
+            known = set()
+            for share in (USUAL, *SPACES):
+                start, end = 0, line[0][2]
+                for i, w in enumerate([*line[1:], None], 1):
+                    if w is None or w[0] - end > share * min(w[3] - w[1], line[i - 1][3] - line[i - 1][1]):
+                        if (start, i) not in known:
+                            known.add((start, i))
+                            (usual if share == USUAL else other).append(Piece(line[start:i], n))
+                        start, end = i, 0
+                    end = max(end, w[2]) if w else 0
+    return usual, other, float(re.search(r'<page width="[\d.]+" height="([\d.]+)"', out)[1])
 
 
-def phrases(text):
-    return Counter("".join(sorted(re.sub(r"\s", "", p))) for p in re.findall(r"[\u0620-\u064a][\u0620-\u064a\s]*", MARKS.sub("", text)))
+def comma(words):
+    """Inside a bracket of numbers the files write the English comma, which does not cut it in two."""
+    return re.sub("\\([^()\u0620-\u064a]*[<>=][^()\u0620-\u064a]*(?=[()])", lambda m: m[0].replace("،", ","), words)
+
+
+def drawn_from_right(words):
+    """An Arabic line as it is drawn, from left to right: what is not Arabic keeps its own direction, and the parts follow each other from the right."""
+    parts = re.findall("[^\u0620-\u064a،؛؟«»←\n]+|[\u0620-\u064a،؛؟«»←\n]+", words)
+    # In "عددها 5 (n = 220)" the number belongs to the words before it.
+    parts = [q for part in parts for q in (re.split(r"(?<=[\d%]) (?=\()", part, maxsplit=1) if re.match(r"\s*[\d.,%+−-]+ \(", part) else [part])]
+    out = []
+    for part in parts:
+        if ARABIC.search(part) or not re.search("[A-Za-z0-9]", part):
+            out.append(part[::-1])
+            continue
+        # The spaces, dashes and brackets at the sides of a part are not of it.
+        first, inner, last = re.fullmatch(r"([^\w.<>=≤≥+−-]*)(.*?)([^\w%*]*)", part, re.S).groups()
+        out += [first[::-1], inner, last[::-1]]
+    return " ".join(out[::-1])
+
+
+def tokens(text):
+    """Where the numbers, the English words and the Arabic letters stand, in the order of the line. Two letters that are drawn as one come out in either order, so only their number counts here."""
+    return TOKEN.findall(re.sub(r"(?<=ا)\s+(?=ا)", "", ARABIC.sub("ا", MARKS.sub("", text))))
+
+
+def named(text, names, turn=False):
+    """An English line as it is drawn. The Arabic names in it are read from the right, each stretch of letters in one order."""
+
+    def name(found):
+        shown = drawn_from_right(found[0]) if turn else found[0]
+        return re.sub("[\u0620-\u064a][\u0620-\u064a\\s]*", lambda m: "".join(sorted(re.sub(r"\s", "", m[0]))), shown)
+
+    # A colon or a comma may stand at either side of the number that it touches.
+    return re.findall(r"[-−]?\d[\d.]*\d|[-−]?\.?\d|[^:,;.]", bare(names.sub(name, MARKS.sub("", text))))
+
+
+def from_right(piece, words):
+    """Whether the piece shows an Arabic line. A sign that slipped behind its number makes another number, and a range, a date or two numbers that changed places are another order."""
+    if tokens(piece.drawn) != tokens(drawn_from_right(comma(words))):
+        return False
+    # The Arabic words, from the right, each as its letters.
+    letters = "".join(ARABIC.findall(piece.text))[::-1]
+    at = 0
+    for word in re.findall("[\u0620-\u064a]+", MARKS.sub("", words)):
+        if sorted(letters[at : at + len(word)]) != sorted(word):
+            return False
+        at += len(word)
+    return True
 
 
 def same(piece, words, whole, rtl):
@@ -93,26 +150,13 @@ def same(piece, words, whole, rtl):
     want = bare(words)
     if piece.text == want:
         return True
-    if not ARABIC.search(whole):
-        # Numbers and English are drawn as they are written. An arrow from one English name to another is read from the right, in Arabic.
-        turned = [sorted(p) for p in piece.text.split("←")][::-1]
-        return "←" in want and rtl and turned == [sorted(p) for p in want.split("←")]
     if piece.letters != "".join(sorted(want)):
         return False
-    # A sign that slipped behind its number makes another number, and so does a range or a date that is turned round.
-    words = MARKS.sub("", words)
-    if Counter(SIGNED.findall(MARKS.sub("", piece.drawn))) != Counter(SIGNED.findall(words)) or any(bare(r) not in piece.text for r in RANGE.findall(words)):
-        return False
-    if not rtl:
-        return phrases(piece.drawn) == phrases(words)
-    # The Arabic words, from the right. Two letters that are drawn as one come out in either order, so each word is taken as its letters.
-    letters = "".join(ARABIC.findall(piece.text))[::-1]
-    at = 0
-    for word in re.findall("[\u0620-\u064a]+", words):
-        if sorted(letters[at : at + len(word)]) != sorted(word):
-            return False
-        at += len(word)
-    return True
+    if rtl:
+        return bool(re.search("[\u0620-\u064a،؛←]", whole)) and from_right(piece, words)
+    # A label that begins with an Arabic word is read from the right in an English file too.
+    first = re.search(r"[^\W\d_]", whole)
+    return bool(ARABIC.search(whole)) and (any(named(piece.drawn, n) == named(words, n, turn=True) for n in NAMES) or bool(ARABIC.match(first[0])) and from_right(piece, words))
 
 
 class Place:
@@ -128,11 +172,13 @@ class Place:
 class Paper:
     def __init__(self, path, rtl):
         self.rtl = rtl
-        self.all = pieces(path)
+        self.all, other, self.high = pieces(path)
         self.by = defaultdict(list)
-        for p in self.all:
+        for p in [*self.all, *other]:
             self.by[p.letters].append(p)
         self.kept = {}
+        # The pieces that belong to a row that was looked for.
+        self.used = defaultdict(list)
 
     def places(self, words):
         """Every place where these words stand, on one line or on lines under each other."""
@@ -154,15 +200,19 @@ class Paper:
             for p in self.by.get("".join(sorted(bare(line))), []):
                 if above:
                     under = p.page == above.page and 0 < p.y - above.y < 1.9 * max(p.high, above.high, 11) and any(abs(a - b) < 3 for a, b in ((p.x0, above.x0), (p.x1, above.x1), (p.x0 + p.x1, above.x0 + above.x1)))
-                    if not under and not (p.page == above.page + 1 and p.y < 130 and above.y > 680):
+                    if not under and not (p.page == above.page + 1 and p.y < 0.16 * self.high and above.y > 0.8 * self.high):
                         continue
                 if same(p, line, whole, self.rtl):
                     rest = words[end:].strip()
                     found += [[p, *more] for more in self.stacks(rest, whole, p)] if rest else [[p]]
         return found
 
+    def span(self, p):
+        """From where to where, in the direction of the table."""
+        return (-p.x1, -p.x0) if self.rtl else (p.x0, p.x1)
+
     def heads(self, text, start, end):
-        return [(p.x0, p.x1) if not self.rtl else (-p.x1, -p.x0) for name in names(text) for p in self.cells(name) if start < p.at < end]
+        return [self.span(p) for name in names(text) for p in self.cells(name) if start < p.at < end]
 
     def row(self, cells, after=(-1, 0.0), before=(10**6, 0.0)):
         """The first place of a row between two places: its cells on one line, one after the other in the direction of the table."""
@@ -176,12 +226,15 @@ class Paper:
             edge = None
             for c, places in full:
                 level = [p for p in places if p.at[0] == first.at[0] and abs(p.at[1] - first.at[1]) < LINE]
-                level = [(p.x0, p.x1) if not self.rtl else (-p.x1, -p.x0) for p in level]
+                level = [(*self.span(p), p) for p in level]
                 level = [p for p in level if edge is None or p[0] > edge]
                 if not level:
                     break
-                found[c] = min(level)
+                nearest = min(level, key=lambda p: p[:2])
+                found[c] = nearest[:2]
                 edge = found[c][1]
+                for line in nearest[2].lines:
+                    self.used[line.page].append(line)
             else:
                 return first.at, found
         return None, {}
@@ -235,11 +288,29 @@ class Paper:
                 wrong.append(("columns over each other", table["title"], table["headers"][a], table["headers"][b]))
         for cells, here, _ in rows:
             for c, text in enumerate(cells[: len(strips)]):
-                if not bare(text) and strips[c] and c:
+                if not bare(text) and strips[c]:
                     low, high = strips[c]
-                    if any(p.page == here[0] and abs(p.y - here[1]) < LINE and (p.x0 < high and low < p.x1 if not self.rtl else -p.x1 < high and low < -p.x0) for p in self.all):
+                    if any(p.page == here[0] and abs(p.y - here[1]) < LINE and self.span(p)[0] < high and low < self.span(p)[1] for p in self.all):
                         wrong.append(("something in an empty cell", table["title"], cells))
-        return wrong
+        return wrong + self.more(table, rows, strips, start, end)
+
+    def more(self, table, rows, strips, start, end):
+        """Lines between the rows of the table, or right under one, with a number under a heading and something else beside it, that no row of the report has."""
+        ys = defaultdict(list)
+        for _, (page, y), _ in rows:
+            ys[page].append(y)
+        apart = max([b - a for on in ys.values() for a, b in zip(sorted(on), sorted(on)[1:])], default=26)
+        lines = defaultdict(set)
+        for p in self.all:
+            on = ys.get(p.page)
+            if not on or not start < (p.page, p.y) < end or any(abs(u.y - p.y) < LINE and u.x0 < p.x1 and p.x0 < u.x1 for u in self.used[p.page]):
+                continue
+            if min(on) < p.y < max(on) + 1.3 * apart:
+                low, high = self.span(p)
+                under = [c for c, s in enumerate(strips) if s and low < s[1] + 1 and s[0] - 1 < high]
+                if len(under) == 1:
+                    lines[p.page, round(p.y)].add((under[0], bool(under[0] and re.search(r"\d", p.text))))
+        return [("a row too many", table["title"], where) for where, columns in lines.items() if len({c for c, _ in columns}) > 1 and any(number for _, number in columns)]
 
 
 def lowest(table):

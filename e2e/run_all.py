@@ -90,7 +90,8 @@ def main():
     if shared := shared_ports():
         sys.exit("\n".join(f"Port {port} is used by more than one script: {', '.join(files)}" for port, files in sorted(shared.items())))
     known = everything()
-    jobs = list(dict.fromkeys([*(SMALL if chosen.small else []), *chosen.names])) or known
+    # A pull request names every file that it changes, also one that does nothing by itself.
+    jobs = list(dict.fromkeys([*(SMALL if chosen.small else []), *(n for n in chosen.names if n not in HELPERS)])) or known
     if strange := [j for j in jobs if j not in known]:
         sys.exit(f"No such script: {', '.join(strange)}")
     which, of = map(int, chosen.part.split("/"))

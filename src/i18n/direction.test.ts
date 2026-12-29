@@ -32,7 +32,20 @@ it("keeps the question mark of an English question at its end in an Arabic line"
 });
 
 it("keeps the two ends of a range, a date and a difference in their order after Arabic letters", () => {
-  expect(signsInPlace("متوسط «18-25» أعلى من «26-35»")).toBe("متوسط «\u200e18-25» أعلى من «\u200e26-35»");
-  expect(signsInPlace("بتاريخ 2026-12-29، من 2–4 و3×2 و5 - 1")).toBe("بتاريخ \u200e2026-12-29، من \u200e2–4 و\u200e3×2 و\u200e5 - 1");
-  for (const text of ["متوسط 3.5 من 5", "الأول - الثاني", "من -0.2 إلى 0.3", "بتاريخ \u200e2026-12-29\u200e", "نموذج Q1-Q5", "إصدار 4.3.3"]) expect(signsInPlace(text)).toBe(text);
+  const kept = (text: string) => signsInPlace(text).replace(/\u2066/g, "{").replace(/\u2069/g, "}");
+  expect(kept("متوسط «18-25» أعلى من «26-35»")).toBe("متوسط «{18-25}» أعلى من «{26-35}»");
+  expect(kept("بتاريخ 2026-12-29، من 2–4 و3×2 و5 - 1")).toBe("بتاريخ {2026-12-29}، من {2–4} و{3×2} و{5 - 1}");
+  expect(kept("من .05-.10 و95%-99% و -0.2 - -0.1 و18\u201125 و18—25")).toBe("من {.05-.10} و{95%-99%} و {-0.2 - -0.1} و{18\u201125} و{18—25}");
+  expect(kept("الفترة [0.066, 0.934] هنا")).toBe("الفترة {[0.066, 0.934]} هنا");
+  // Each range is a part of its own, so a list keeps the order of its parts.
+  expect(kept("الأسئلة 1، 2-3، 5 فقط")).toBe("الأسئلة 1، {2-3}، 5 فقط");
+  expect(kept("الفئات: 18-25 (30%)، 26-35 (70%)")).toBe("الفئات: {18-25} (30%)، {26-35} (70%)");
+  // A dash that touches a word belongs to the word.
+  expect(kept("التاريخ-2026-12-29")).toBe("التاريخ-{2026-12-29}");
+  expect(kept("أ-2-3 و-0.2 - -0.1 وبـ-3 - 2")).toBe("أ-{2-3} و{-0.2 - -0.1} وبـ{-3 - 2}");
+  // With another sign or a space, also before the first Arabic letter.
+  expect(kept("2–4 سنوات، 5 - 6 سنوات، +966-555-1234")).toBe("{2–4} سنوات، {5 - 6} سنوات، {+966-555-1234}");
+  // Before the first Arabic letter a plain range is not turned round.
+  for (const text of ["18-25، 26-35، 36-45 سنة", "2-3 (30%) سنة", "18-25", "متوسط 3.5 من 5", "الأول - الثاني", "من -0.2 إلى 0.3", "بتاريخ \u200e2026-12-29\u200e", "نموذج Q1-Q5", "إصدار 4.3.3"]) expect(signsInPlace(text)).toBe(text);
+  for (const text of ["من −2 - 3 - 4 هنا", "العمر 18-25"]) expect(signsInPlace(signsInPlace(text))).toBe(signsInPlace(text));
 });
