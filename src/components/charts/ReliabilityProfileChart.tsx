@@ -79,12 +79,12 @@ export const ReliabilityProfileChart: React.FC<{
       animation: false,
       tooltip: {
         trigger: "axis",
-        // The whole name, of which the drawing can leave out the middle.
+        // The whole name, of which the drawing can leave out the middle. ECharts itself breaks no line here.
         ...(inRows && {
           formatter: (params) => {
             const { name, est, lo, hi } = items[[params].flat()[0].dataIndex];
             const shown = (v: number | null) => (v === null ? "NA" : formatNumber(v, 4));
-            return `${name.map(escapeHtml).join("<br/>")}<br/>${tx("Estimate", "التقدير")}: <bdi dir="ltr">${shown(est)}</bdi><br/>${tx("Confidence interval", "فترة الثقة")}: <bdi dir="ltr">[${shown(lo)}, ${shown(hi)}]</bdi>`;
+            return `${name.flatMap((part) => inLines(part, 48).split("\n")).map(escapeHtml).join("<br/>")}<br/>${tx("Estimate", "التقدير")}: <bdi dir="ltr">${shown(est)}</bdi><br/>${tx("Confidence interval", "فترة الثقة")}: <bdi dir="ltr">[${shown(lo)}, ${shown(hi)}]</bdi>`;
           },
         }),
       },

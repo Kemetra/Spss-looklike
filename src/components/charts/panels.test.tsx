@@ -203,7 +203,9 @@ describe("many scales", () => {
     const [first, second] = (s.option.yAxis as unknown as { data: string[] }).data;
     expect(first).not.toBe(second);
     const { formatter } = (s.option as unknown as { tooltip: { formatter: (p: unknown) => string } }).tooltip;
-    expect(formatter([{ dataIndex: 0 }])).toContain(names[0].replace("<b>", "&#60;b&#62;"));
+    const told = formatter([{ dataIndex: 0 }]).split("<br/>");
+    expect(told.join(" ")).toContain(names[0].replace("<b>", "&#60;b&#62;"));
+    for (const line of told.slice(0, -2)) expect(line.replace(/&#\d+;/g, "x").length).toBeLessThanOrEqual(48);
     expect(formatter([{ dataIndex: 0 }])).toContain("[NA, 0.9000]");
   });
 
