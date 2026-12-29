@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import directions from "./directions.json";
 import { directionOn, isolated, signsInPlace, withNumbers } from "./direction";
 
 const code = import.meta.glob(["../**/*.{ts,tsx}", "!../**/*.test.*", "!./direction.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
@@ -7,10 +8,14 @@ it("takes the direction of a name from the page, and not from its first word", (
   expect(directionOn("rtl", "BIC لمجموعة واحدة")).toBe("rtl");
   // Statistics and names in English stay as they are: in an Arabic page t(38) would turn into (38)t.
   expect(directionOn("rtl", "t(38)")).toBe("ltr");
-  // An English page can show a sentence with one Arabic word, which decides for itself.
-  expect(directionOn("ltr", "Differences in الرضا")).toBe("auto");
   expect(isolated("QU1: المكان هادئ", "ar")).toBe("\u2067QU1: المكان هادئ\u2069");
   expect(isolated("a3", "ar")).toBe("\u2066a3\u2069");
+});
+
+it("gives each text of the list its direction, as the page for a browser does", () => {
+  for (const { page, text, way } of directions) expect([text, directionOn(page === "ar" ? "rtl" : "ltr", text)]).toEqual([text, way]);
+  // An address and a file are no words of a sentence.
+  for (const text of ["البريد name@site.org", "الملف answers.csv", "رابط site.org/page"]) expect([text, directionOn("ltr", text)]).toEqual([text, "auto"]);
 });
 
 it("leaves no name to the guess of the browser", () => {

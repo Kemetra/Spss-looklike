@@ -34,6 +34,35 @@ pub(crate) fn is_arabic(c: char) -> bool {
     matches!(c, '\u{600}'..='\u{6ff}' | '\u{750}'..='\u{77f}' | '\u{8a0}'..='\u{8ff}' | '\u{fb50}'..='\u{fdff}' | '\u{fe70}'..='\u{feff}')
 }
 
+/// The direction of a name or a cell, on a page for a browser and in Excel, by the rule of `directionOn` in direction.ts: both are
+/// held against directions.json. Left to guess, both take it from the first letter. An
+/// Arabic page would show "QU1: المكان هادئ" from its end, and an English one would turn "البعدي minus
+/// القبلي" round, so that it says the opposite.
+pub(crate) fn way(rtl: bool, text: &str) -> &'static str {
+    let from_right = |c: char| is_arabic(c) || matches!(c, '\u{590}'..='\u{5ff}');
+    let Some(last) = text.rfind(|c| from_right(c) || c == '\u{200f}') else {
+        return "ltr";
+    };
+    if rtl {
+        return "rtl";
+    }
+    // A word of the app that joins names. A code, a file, an address or the name of a brand is none.
+    let joins = |c: char| c.is_alphanumeric() || "_@/-.".contains(c);
+    let small_word = (text.split(|c| !joins(c))).any(|word| {
+        let word = word.trim_end_matches('.');
+        word.len() > 1 && word.chars().all(|c| c.is_ascii_lowercase())
+    });
+    // English after a colon, behind the last letter of the name: "القياس القبلي: Mean".
+    let end = &text[last..];
+    let end = end.trim_start_matches(|c: char| from_right(c) || !c.is_alphabetic());
+    let named = text[..text.len() - end.len()].ends_with(": ")
+        && end.starts_with(|c: char| c.is_ascii_alphabetic());
+    match small_word || named {
+        true => "ltr",
+        false => "auto",
+    }
+}
+
 /// The parts of a line that is read from the right: `true` marks one that is read from the left,
 /// such as "(p < .001)" or "SPSS". Without this, its brackets and signs change places.
 pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
@@ -701,6 +730,25 @@ pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The same list as in direction.test.ts.
+    #[test]
+    fn each_text_of_the_list_has_its_direction() {
+        let list = include_str!("../../../../src/i18n/directions.json");
+        let list: Vec<serde_json::Value> = serde_json::from_str(list).unwrap();
+        assert!(list.len() > 30);
+        for line in list {
+            let text = line["text"].as_str().unwrap();
+            assert_eq!(way(line["page"] == "ar", text), line["way"], "{text}");
+        }
+        for text in [
+            "البريد name@site.org",
+            "الملف answers.csv",
+            "رابط site.org/page",
+        ] {
+            assert_eq!(way(false, text), "auto", "{text}");
+        }
+    }
 
     #[test]
     fn a_sign_and_its_number_stay_in_one_line() {

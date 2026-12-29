@@ -5,7 +5,7 @@
 use crate::export_docs::{
     html_escape, Mark, Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable, Spot, Tone,
 };
-use crate::table_shape::{has_two_rows, plain, term_of, Head};
+use crate::table_shape::{has_two_rows, plain, term_of, unbroken, way, with_marks, Head};
 use base64::Engine;
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
@@ -49,6 +49,26 @@ fn text(raw: &str) -> String {
         .filter(|c| !c.is_control() || "\n\t".contains(*c))
         .collect();
     html_escape(&clean)
+}
+
+/// What stands on the page in its direction. After Arabic letters, "18-25" is marked, or it would be
+/// drawn as "25-18".
+fn directed(rtl: bool, sign: &str, name: &str) -> String {
+    let way = way(rtl, name);
+    let shown = match way {
+        "rtl" => text(&with_marks(name)),
+        _ => text(name),
+    };
+    format!("<bdi dir=\"{way}\">{sign}{shown}</bdi>")
+}
+
+fn name_html(rtl: bool, name: &str) -> String {
+    directed(rtl, "", name)
+}
+
+/// A sentence, with "p = .002" in one piece.
+fn sentence(raw: &str) -> String {
+    text(&unbroken(raw))
 }
 
 /// A fixed word of the page.
@@ -134,7 +154,7 @@ fn answer_card<'a>(doc: &SimpleDoc, part: &str, name: &str) -> Option<Card<'a>> 
                 true => " class=\"lead\"",
                 false => "",
             };
-            format!("<p{class}>{}</p>", text(p))
+            format!("<p{class}>{}</p>", sentence(p))
         })
         .collect();
     (!html.is_empty()).then(|| Card::of_html(part, name, html))
@@ -242,7 +262,7 @@ fn cards(doc: &SimpleDoc) -> Vec<Card<'_>> {
                 true => "note source",
                 false => "note",
             };
-            format!("<p class=\"{class}\">{}</p>", text(note))
+            format!("<p class=\"{class}\">{}</p>", sentence(note))
         })
         .collect();
     if !notes.is_empty() {
@@ -291,14 +311,14 @@ fn block_cards(doc: &SimpleDoc) -> Vec<Card<'_>> {
         card.panes[0].parts.push(match block {
             SimpleBlock::Table(table) => Part::Tables(vec![table]),
             SimpleBlock::Picture(picture) => Part::Picture(picture),
-            other => Part::Html(block_html(other)),
+            other => Part::Html(block_html(other, rtl)),
         });
     }
     all.retain(|c| !c.panes.is_empty());
     all
 }
 
-fn block_html(block: &SimpleBlock) -> String {
+fn block_html(block: &SimpleBlock, rtl: bool) -> String {
     match block {
         SimpleBlock::Text { text: t, tone } => {
             let class = match tone {
@@ -306,7 +326,7 @@ fn block_html(block: &SimpleBlock) -> String {
                 Tone::Strong => " class=\"strong\"",
                 Tone::Note => " class=\"note\"",
             };
-            format!("<p{class}>{}</p>", text(t))
+            format!("<p{class}>{}</p>", sentence(t))
         }
         SimpleBlock::Heading { text: t, .. } => format!("<h4 class=\"name\">{}</h4>", text(t)),
         SimpleBlock::Code { text: t } => format!("<pre dir=\"ltr\">{}</pre>", text(t)),
@@ -334,8 +354,8 @@ fn block_html(block: &SimpleBlock) -> String {
                 };
                 let _ = write!(
                     out,
-                    "<li><bdi>{}</bdi><span><i style=\"width:{share:.2}%\"></i></span><bdi dir=\"ltr\">{}</bdi></li>",
-                    text(&bar.name),
+                    "<li>{}<span><i style=\"width:{share:.2}%\"></i></span><bdi dir=\"ltr\">{}</bdi></li>",
+                    name_html(rtl, &bar.name),
                     text(&bar.text)
                 );
             }
@@ -379,7 +399,7 @@ fn drawing(
         text(last_line(name))
     );
     for line in reading {
-        let _ = write!(out, "<p class=\"reading\">{}</p>", text(line));
+        let _ = write!(out, "<p class=\"reading\">{}</p>", sentence(line));
     }
     out + "</figure>"
 }
@@ -427,7 +447,7 @@ fn number_columns(tables: &[&SimpleTable], columns: usize) -> Vec<bool> {
 }
 
 /// `caption`: no title where the card has said it already.
-fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool) -> String {
+fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool, rtl: bool) -> String {
     let first = tables[0];
     let numbers = number_columns(tables, first.headers.len());
     let class = |c: usize| {
@@ -500,16 +520,16 @@ fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool) -> S
             let about = table.about.as_deref().unwrap_or_default();
             let _ = write!(
                 out,
-                "<tr class=\"group\"><th scope=\"rowgroup\" colspan=\"{}\"><bdi>{}</bdi></th></tr>",
+                "<tr class=\"group\"><th scope=\"rowgroup\" colspan=\"{}\">{}</th></tr>",
                 first.headers.len(),
-                text(about)
+                name_html(rtl, about)
             );
         }
         for (r, row) in table.rows.iter().enumerate() {
             out.push_str("<tr>");
             for (c, cell) in row.iter().enumerate() {
                 if c == 0 {
-                    let _ = write!(out, "<th scope=\"row\"><bdi>{}</bdi></th>", text(cell));
+                    let _ = write!(out, "<th scope=\"row\">{}</th>", name_html(rtl, cell));
                     continue;
                 }
                 // Thousands of answers: the style of the whole table says what each cell would.
@@ -544,16 +564,7 @@ fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool) -> S
                     "" => String::new(),
                     all => format!(" class=\"{all}\""),
                 };
-                let way = if cell.contains(char::is_alphabetic) {
-                    "auto"
-                } else {
-                    "ltr"
-                };
-                let _ = write!(
-                    out,
-                    "<td{classes}><bdi dir=\"{way}\">{sign}{}</bdi></td>",
-                    text(cell)
-                );
+                let _ = write!(out, "<td{classes}>{}</td>", directed(rtl, sign, cell));
             }
             out.push_str("</tr>");
         }
@@ -572,20 +583,20 @@ fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool) -> S
         }
     }
     if let Some(longest) = said.iter().max_by_key(|l| l.chars().count()) {
-        let _ = write!(out, "<p class=\"legend\">{}</p>", text(longest));
+        let _ = write!(out, "<p class=\"legend\">{}</p>", sentence(longest));
     }
     let mut noted: Vec<&str> = Vec::new();
     for table in tables {
         if !table.note.is_empty() && !noted.contains(&table.note.as_str()) {
             noted.push(&table.note);
-            let _ = write!(out, "<p class=\"legend\">{}</p>", text(&table.note));
+            let _ = write!(out, "<p class=\"legend\">{}</p>", sentence(&table.note));
         }
     }
     out + "</figure>"
 }
 
 /// `tabs`: how many tabs its card has.
-fn pane_html(pane: &Pane, id: &str, tabs: usize, inside: bool) -> String {
+fn pane_html(pane: &Pane, id: &str, tabs: usize, inside: bool, rtl: bool) -> String {
     let below = tabs > 0 && pane.tab.is_empty();
     let mut out = match below {
         true => "<div class=\"below\">".into(),
@@ -625,7 +636,7 @@ fn pane_html(pane: &Pane, id: &str, tabs: usize, inside: bool) -> String {
                 } else {
                     tables[0].name()
                 };
-                out.push_str(&table_html(tables, named(&name).as_deref(), inside));
+                out.push_str(&table_html(tables, named(&name).as_deref(), inside, rtl));
             }
             // A drawing that cannot be read is left out, as in the other files.
             Part::Picture(p) => {
@@ -646,7 +657,7 @@ fn pane_html(pane: &Pane, id: &str, tabs: usize, inside: bool) -> String {
         }
     }
     for line in &shared {
-        let _ = write!(out, "<p class=\"reading for-all\">{}</p>", text(line));
+        let _ = write!(out, "<p class=\"reading for-all\">{}</p>", sentence(line));
     }
     out + "</div>"
 }
@@ -675,9 +686,9 @@ fn heading(doc: &SimpleDoc, level: &str, cite: Option<usize>) -> String {
     if !about.is_empty() {
         let _ = write!(
             out,
-            "<p class=\"about\">{} <bdi>{}</bdi></p>",
+            "<p class=\"about\">{} {}</p>",
             tr(rtl, "Report on", "تقرير عن"),
-            text(about)
+            name_html(rtl, about)
         );
     }
     if let Some(card) = cite {
@@ -687,16 +698,16 @@ fn heading(doc: &SimpleDoc, level: &str, cite: Option<usize>) -> String {
             tr(rtl, "How to cite this result", "مراجع تُكتب مع هذه النتيجة")
         );
     }
-    out + &facts(&doc.facts)
+    out + &facts(&doc.facts, rtl)
 }
 
-fn facts(list: &[(String, String)]) -> String {
+fn facts(list: &[(String, String)], rtl: bool) -> String {
     let all: String = (list.iter())
         .map(|(name, value)| {
             format!(
-                "<div><dt>{}</dt><dd><bdi>{}</bdi></dd></div>",
+                "<div><dt>{}</dt><dd>{}</dd></div>",
                 text(name),
-                text(value)
+                name_html(rtl, value)
             )
         })
         .collect();
@@ -741,12 +752,12 @@ pub fn page(docs: &[SimpleDoc], name: &str) -> String {
                 .first()
                 .filter(|_| twin)
                 .map_or(String::new(), |(_, file)| {
-                    format!("<small><bdi>{}</bdi></small>", text(file))
+                    format!("<small>{}</small>", name_html(dir == "rtl", file))
                 });
             let _ = write!(
                 menu,
-                "<details{open}><summary><bdi>{}</bdi>{file}</summary><div>",
-                text(&doc.title)
+                "<details{open}><summary>{}{file}</summary><div>",
+                name_html(dir == "rtl", &doc.title)
             );
         }
         let mut part = "";
@@ -770,8 +781,8 @@ pub fn page(docs: &[SimpleDoc], name: &str) -> String {
             }
             let _ = write!(
                 menu,
-                "<li><a href=\"#c{count}\"><bdi>{}</bdi></a></li>",
-                text(&card.name)
+                "<li><a href=\"#c{count}\">{}</a></li>",
+                name_html(dir == "rtl", &card.name)
             );
             let _ = write!(
                 body,
@@ -790,7 +801,13 @@ pub fn page(docs: &[SimpleDoc], name: &str) -> String {
                 && card.part == tr(doc.locale == "ar", "The content", "المحتوى");
             let tabs = card.panes.iter().filter(|p| !p.tab.is_empty()).count();
             for (p, pane) in card.panes.iter().enumerate() {
-                body.push_str(&pane_html(pane, &format!("c{count}-{p}"), tabs, inside));
+                body.push_str(&pane_html(
+                    pane,
+                    &format!("c{count}-{p}"),
+                    tabs,
+                    inside,
+                    dir == "rtl",
+                ));
             }
             body.push_str("</section>");
         }
@@ -815,7 +832,7 @@ pub fn page(docs: &[SimpleDoc], name: &str) -> String {
             tr(rtl, "Results", "عدد النتائج").into(),
             docs.len().to_string(),
         );
-        top = format!("<h1>{}</h1>{}", text(title), facts(&[all]));
+        top = format!("<h1>{}</h1>{}", text(title), facts(&[all], rtl));
     }
     let (lang, dir) = if rtl { ("ar", "rtl") } else { ("en", "ltr") };
     // A browser reads every end of line as one sign, and the sum in the rules has to be of what it reads.
