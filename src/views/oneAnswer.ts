@@ -263,11 +263,14 @@ function withoutOne(result: DataAnalysisResult): ((t: Table, row: Table["rows"][
   const at = shaken.columns.findIndex((c) => c.key === "n");
   const kept = new Set<number>();
   const counts = shaken.rows.flatMap((r) => r.cells[at] ?? []);
-  // The way with the most people comes first and stays.
-  for (const n of [...new Set(counts)].sort((a, b) => b - a)) if (!kept.has(n + 1)) kept.add(n);
-  if (counts.every((n) => kept.has(n))) return null;
+  // The main way comes first and stays, then the one with the most people.
+  for (const n of new Set([...counts.slice(0, 1), ...[...counts].sort((a, b) => b - a)])) if (!kept.has(n + 1) && !kept.has(n - 1)) kept.add(n);
+  // A column that one person holds takes this person out of the model, so a way without the column has one person more.
+  const held = (result.saidByOne ?? []).flatMap((l) => (l.key.includes("|") ? l.key.split("|").filter(Boolean) : []));
+  const isBack = (key: string) => key.includes("|without|") && key.split("|").some((p) => held.includes(p));
+  if (counts.every((n) => kept.has(n)) && !shaken.rows.some((r) => isBack(r.label.key))) return null;
   // p and the number of people give the effect.
-  return (t, { cells }, column) => t.id === "shake" && /^(estimate|ci_low|ci_high|p)$/.test(column) && !kept.has(cells[at] ?? NaN);
+  return (t, { label, cells }, column) => t.id === "shake" && /^(estimate|ci_low|ci_high|p)$/.test(column) && (isBack(label.key) || !kept.has(cells[at] ?? NaN));
 }
 
 /** Another number that also reads as another one, written with about as many digits. */

@@ -655,6 +655,18 @@ fn the_number_of_one_person_stands_in_these_results() {
             json!({"analysis": "ask", "outcome": "V5", "variables": ["V14", "V4"], "question": {"factor": "V14", "from": 1, "to": 2}}),
         ),
         (
+            "shake_with_last",
+            json!({"analysis": "shake", "outcome": "V5", "variables": ["V4", "V18"], "shake": {"base": "regression", "focal": ["V4"], "debated": ["V18"], "reason": "Written in the plan"}}),
+        ),
+        (
+            "shake_groups_with_last",
+            json!({"analysis": "shake", "outcome": "V5", "variables": ["V3", "V18"], "shake": {"base": "regression", "focal": ["V3=2"], "debated": ["V18"], "reason": "Written in the plan"}}),
+        ),
+        (
+            "shake_with_zeros",
+            json!({"analysis": "shake", "outcome": "V5", "variables": ["V3", "V23"], "shake": {"base": "regression", "focal": ["V3=2"], "debated": ["V23"], "reason": "Written in the plan"}}),
+        ),
+        (
             "shake_first",
             json!({"analysis": "shake", "outcome": "V5", "variables": ["V14", "V4"], "shake": {"base": "regression", "focal": ["V14=2"], "reason": "Written in the plan"}}),
         ),

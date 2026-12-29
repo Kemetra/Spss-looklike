@@ -2717,6 +2717,11 @@ fn said_by_one(
         sets.push(whole);
     }
     let factors = factors_of_model(data, req);
+    let is_shaken = |key: &String| {
+        req.shake.as_ref().is_some_and(|s| {
+            s.debated.contains(key) || req.model.as_ref().is_some_and(|m| m.focal == *key)
+        })
+    };
     if req.analysis == AnalysisKind::Growth {
         // Whoever was measured once takes part.
         let times: Vec<usize> = (req.variables.iter())
@@ -2783,8 +2788,13 @@ fn said_by_one(
             if codes.len() < 2 || (!is_text && codes.len() > 2) {
                 continue;
             }
-            let people = |code| answers.iter().filter(|a| **a == Some(code)).count();
-            if !is_text && (people(0) == 1 || people(1) == 1) {
+            let mut people = vec![0; codes.len()];
+            for code in answers.iter().flatten() {
+                people[*code as usize] += 1;
+            }
+            // A shaken result does not name the groups of its factors, so such a column is named like an amount.
+            let is_named = is_text && !is_shaken(&column.key);
+            if !is_named && people.contains(&1) {
                 keys.insert(format!("{}|", column.key));
             }
             columns.push((i, answers));
