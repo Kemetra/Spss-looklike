@@ -135,10 +135,10 @@ export function agreesWeakly(result: DataAnalysisResult): boolean {
   const [kappa, order, icc] = [find("kappa") ?? find("fleiss"), find("kendall_w"), find("icc")];
   if ([kappa, order].some((t) => (at(t, 0, "p") ?? 0) >= 0.05)) return true;
   const [value, same] = [at(kappa, 0, "kappa"), at(kappa, 0, "agree_percent")];
-  const lows = [0, 1].map((row) => at(icc, row, "ci_low"));
+  const lows = [0, 1].map((row) => at(icc, row, "ci_low")).filter((low) => low !== null);
   // Kappa stays low where nearly everything got the same answer. That is not yet weak agreement.
   const isParadox = columnOf(kappa, "luck_percent") >= 0 && (same ?? 0) >= PARADOX.agree;
-  return (value !== null && value <= PARADOX.kappa && !isParadox) || lows.every((low) => low !== null && nameOf(ICC, low) === ICC[0][1]);
+  return (value !== null && value <= PARADOX.kappa && !isParadox) || (lows.length > 0 && lows.every((low) => nameOf(ICC, low) === ICC[0][1]));
 }
 
 const columnOf = (t: ResultTable | undefined, key: string) => t?.columns.findIndex((c) => c.key === key) ?? -1;

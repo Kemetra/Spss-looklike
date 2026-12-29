@@ -117,7 +117,7 @@ export const vivaText = { en, ar };
 export const kindsIn = (questions: VivaQuestion[], locale: "ar" | "en"): string =>
   KINDS.filter((k) => k !== "question")
     .flatMap((k) => {
-      const n = questions.filter((q) => q.kind === k).length;
+      const n = questions.filter((q) => q.kind === k && !q.again).length;
       return n > 0 ? [`${vivaText[locale].kinds[k][0]}: ${n}`] : [];
     })
     .join(locale === "ar" ? "، " : ", ");

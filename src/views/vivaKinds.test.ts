@@ -94,12 +94,27 @@ describe("the kind of a question", () => {
       const alone = vivaQuestions([all, ranks], null, locale);
       expect(kindOf(alone, "method:rows_together")).toBe("defect");
       const through = vivaQuestions([all], linked("welch", "Men and women differ in satisfaction"), locale);
-      expect(through.filter((q) => q.kind === "defect").map((q) => q.id)).toEqual(["hypothesis:h:rows"]);
+      expect(through.filter((q) => q.kind === "defect" && !q.again).map((q) => q.id)).toEqual(["hypothesis:h:rows"]);
+      expect(through.find((q) => q.id === "method:rows_together")).toMatchObject({ kind: "defect", again: true });
+      expect(kindsIn(through, locale)).toContain(`${vivaText[locale].kinds.defect[0]}: 1`);
       for (const q of [...alone, ...through]) for (const e of q.evidence) for (const text of e.texts) if (/\bp [=<]|d: |95% CI/.test(text)) expect(e.doubt, `${q.id} ${text}`).toBe("rows");
       // Of several predictors only one belongs to the places.
       const some = vivaQuestions([item("regression", places("regression", [results.regression.tables.find((t) => t.id === "coefficients")!.rows[1].label.names[0]]))], null, locale);
       expect(kindOf(some, "method:rows_together")).toBe("limitation");
-      expect(some.find((q) => q.id === "method:r2")!.evidence.map((e) => e.doubt)).toEqual(["part"]);
+      expect(some.find((q) => q.id === "method:r2")!.evidence.map((e) => e.doubt)).toEqual(["rows"]);
+      // The sound factor of the same model keeps its evidence.
+      const other = results.regression.tables.find((t) => t.id === "coefficients")!.rows[2].label;
+      const about: Chapter = { ...NEW_CHAPTER, hypotheses: [{ ...linked("regression", "Interaction raises satisfaction").hypotheses[0], results: [{ itemId: "regression", findings: [`factor:${other.key}`], expected: 1, skip: [] }] }] };
+      const sound = vivaQuestions([item("regression", places("regression", ["Mean ease"]))], about, locale).find((q) => q.id.startsWith("hypothesis:"))!;
+      expect(sound.evidence.flatMap((e) => e.texts).join()).toContain(other.names[0]);
+      expect(sound.evidence.every((e) => !e.doubt)).toBe(true);
+      // Tables without a single finding are marked too.
+      for (const id of ["theories", "prediction", "checkup", "who_late"]) {
+        const result = results[id];
+        const own = vivaQuestions([item(id, places(id, [(result.group ?? result.outcome)!]))], null, locale).filter((q) => q.topic === "method");
+        for (const q of own) for (const e of q.evidence) if (e.texts.some((x) => /R²|\bp [=<>]|t\(|< 0/.test(x))) expect(e.doubt, `${id} ${q.id}`).toBe("rows");
+        expect(own.some((q) => q.evidence.some((e) => e.doubt)), id).toBe(true);
+      }
       // An ordinary step without clear support is no impossible solution.
       const steps = vivaQuestions([item("unfair", places("unfair", [results.unfair.group!]))], null, locale);
       expect(steps.some((q) => q.id === "impossible_part")).toBe(false);
@@ -117,7 +132,7 @@ describe("the kind of a question", () => {
 
   it("asks once about one defect, and loses neither of two", () => {
     const question: Chapter = { ...NEW_CHAPTER, hypotheses: [{ ...linked("sem", "Does ease raise satisfaction?").hypotheses[0], kind: "question" }] };
-    const defects = (result: DataAnalysisResult, chapter: Chapter | null) => vivaQuestions([item("sem", result)], chapter, "en").filter((q) => q.kind === "defect").map((q) => q.id);
+    const defects = (result: DataAnalysisResult, chapter: Chapter | null) => vivaQuestions([item("sem", result)], chapter, "en").filter((q) => q.kind === "defect" && !q.again).map((q) => q.id);
     expect(defects(noted("sem", "negative_variance"), question)).toHaveLength(1);
     const both = noted("sem", "negative_variance");
     both.notes = [...both.notes, { code: "rows_not_apart", detail: { key: "", names: ["Branch"] } }];
@@ -137,14 +152,14 @@ describe("the kind of a question", () => {
     };
     expect([kappa(0.4), kappa(0.41), kappa(0.2, 92)].map(agreesWeakly)).toEqual([true, false, false]);
     expect(agreesWeakly(change("raters_two", "kappa", 0, "p", 0.05))).toBe(true);
-    const icc = (single: number, average: number) => {
+    const icc = (single: number, average: number | null) => {
       const t = change("raters_amounts", "icc", 0, "ci_low", single).tables;
       const rows = t.find((x) => x.id === "icc")!;
       rows.rows[1].cells[rows.columns.findIndex((c) => c.key === "ci_low")] = average;
       return { ...results.raters_amounts, tables: t };
     };
     // Whether the study uses one rater or their average, only the person knows.
-    expect([icc(0.45, 0.77), icc(0.3, 0.45)].map(agreesWeakly)).toEqual([false, true]);
+    expect([icc(0.45, 0.77), icc(0.3, 0.45), icc(0.1, null)].map(agreesWeakly)).toEqual([false, true, true]);
     const misfit = change("sem", "sem_fit", results.sem.tables.find((t) => t.id === "sem_fit")!.rows.findIndex((r) => r.label.key === "cfi"), "value", 0.8);
     expect([fitsPoorly(misfit), fitsPoorly(results.sem)]).toEqual([true, false]);
     for (const locale of LANGUAGES) {
