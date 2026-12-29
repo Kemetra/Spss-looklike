@@ -546,11 +546,13 @@ describe("an assistant app, such as Claude or ChatGPT", () => {
       const a = await app();
       const call = (tool: string, args: unknown = {}) => answerCall(tool, args, { data: a.current.session.data, items: a.current.outputs.items, locale: "en", plan: a.current.plan, client });
       let id = "";
-      act(() => void (id = read(call("propose_analyses", { request: "x", steps: [{ analysis: "descriptives", variables: ["V2"], reason: "r" }] })).proposal));
+      act(() => void (id = read(call("propose_analyses", { request: `x\ud83d${"y".repeat(1997)}\u{1f600}`, steps: [{ analysis: "descriptives", variables: ["V2"], reason: "r\ud83d" }] })).proposal));
       expect(api.runDataAnalysis).not.toHaveBeenCalled();
       await act(() => a.current.plan.approve(FORM));
       expect(read(call("check_proposal", { proposal: id })).state).toBe("finished");
       const [record] = a.current.outputs.plans;
+      // Half a letter cannot be saved.
+      expect(record.text).not.toMatch(/\\ud[89a-f]/i);
       const { by, ...plan } = JSON.parse(record.text);
       plans.push({ ...plan, at: null });
       expect(by).toMatchObject(writerOf(client));
@@ -564,6 +566,8 @@ describe("an assistant app, such as Claude or ChatGPT", () => {
     // A letter of two halves at the end stays whole, because one half cannot be saved.
     expect(writerOf(`${"a".repeat(39)}\u{1d400}b`).model).toBe(`${"a".repeat(39)}\u{1d400}`);
     expect(writerOf(["ChatGPT"] as never).model).toBe("");
+    // An older plan of an app with a name does not say more than the app said.
+    expect(sayWriter({ service: "claude_app", model: "Other" }, "en")).toBe("an assistant app that calls itself “\u2068Other\u2069”");
     expect(writerOf(null)).toEqual({ service: "assistant_app", model: "" });
     expect([sayWriter(writerOf("ChatGPT"), "en"), sayWriter(writerOf(null), "en"), sayWriter({ service: "claude_app", model: "" }, "en")]).toEqual(["an assistant app that calls itself “\u2068ChatGPT\u2069”", "an assistant app on this computer", "the Claude app"]);
   });
