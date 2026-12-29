@@ -12,7 +12,6 @@ export interface Panel {
 /** More panels than this are a long page of dots; the table is better then. */
 export const MOST_PANELS = 6;
 
-const TOP = 36;
 const HEAD = 30;
 const FOOT = 34;
 /** The marks of one row stand below each other. */
@@ -46,11 +45,17 @@ function heights(rows: string[], series: number) {
   return { all, each: HEAD + all + FOOT };
 }
 
-export const panelsHeight = (panels: number, rows: string[], series = 1) => TOP + panels * heights(rows, series).each;
+/** The room for the names of the series: another line for each 60 letters, with the room of a mark for each. */
+const topOf = (series: string[]) => 36 + 18 * Math.floor(series.reduce((n, name) => n + name.length + 6, 0) / 60);
+
+export const panelsHeight = (panels: number, rows: string[], series: string[] = [""]) => topOf(series) + panels * heights(rows, series.length).each;
+
+/** The drawing goes from left to right. A name that begins in Arabic keeps its own way, also with English words in it. */
+const ownWay = (line: string) => (/^[^\p{L}]*\p{Script=Arabic}/u.test(line) ? `\u2067${line}\u2069` : line);
 
 /** A short form of a number beside its mark. A number that is not zero is never written as zero. */
 export function shortNumber(value: number): string {
-  if (Math.abs(value) >= 1e9) return value.toExponential(2);
+  if (Math.abs(value) >= 1e15) return value.toExponential(2);
   if (value !== 0 && Math.abs(value) < 0.001) return String(Number(value.toPrecision(2)));
   return String(Number(value.toFixed(3)));
 }
@@ -68,21 +73,20 @@ export function rangeOf(values: (number | null)[], usual?: [number, number]): [n
 const SYMBOLS = ["circle", "emptyCircle", "diamond", "emptyTriangle", "rect", "emptyDiamond"];
 /** Six symbols and four colours, so that no two of the first twelve series look alike. */
 const colourOf = (s: number) => CHART_SERIES[(s + Math.floor(s / SYMBOLS.length)) % CHART_SERIES.length];
-/** The whole name of a column is in the table. */
-const cut = (name: string) => (name.length > 80 ? `${name.slice(0, 79)}…` : name);
 
 /**
  * A panel for each measure, each with an axis of its own, and a dot for each number. Measures of different size do not hide each other, and since
  * a dot is read by its place and not by its length, the axis can begin where the numbers are.
  */
 export function dotPanels(rows: string[], series: string[], panels: Panel[]): echarts.EChartsOption {
+  const top = topOf(series);
   const { all, each } = heights(rows, series.length);
   return {
     animation: false,
     tooltip: { trigger: "item" },
     legend: series.length > 1 ? { top: 4, data: series, textStyle: CHART_TEXT } : undefined,
-    title: panels.map((p, i) => ({ text: cut(p.name), left: 12, top: TOP + i * each, textStyle: { ...CHART_TEXT, fontSize: 13, fontWeight: 600 } })),
-    grid: panels.map((_, i) => ({ left: 220, right: 64, top: TOP + i * each + HEAD, height: all })),
+    title: panels.map((p, i) => ({ text: p.name, left: 12, top: top + i * each, textStyle: { ...CHART_TEXT, fontSize: 13, fontWeight: 600, width: 600, overflow: "truncate" as const } })),
+    grid: panels.map((_, i) => ({ left: 220, right: 64, top: top + i * each + HEAD, height: all })),
     xAxis: panels.map((p, i) => {
       const [min, max] = rangeOf(p.values.flat(), p.usual);
       return {
@@ -93,14 +97,14 @@ export function dotPanels(rows: string[], series: string[], panels: Panel[]): ec
         splitNumber: 4,
         splitLine: { ...CHART_SPLIT_LINE, showMinLine: false, showMaxLine: false },
         // The two ends say nothing where they are not round numbers.
-        axisLabel: { ...CHART_AXIS_LABEL, color: CHART.muted, showMinLabel: min === p.usual?.[0], showMaxLabel: max === p.usual?.[1], formatter: (v: number) => (Math.abs(v) >= 1e9 ? v.toExponential(2) : String(Number(v.toPrecision(4)))) },
+        axisLabel: { ...CHART_AXIS_LABEL, color: CHART.muted, showMinLabel: min === p.usual?.[0], showMaxLabel: max === p.usual?.[1], formatter: (v: number) => (Math.abs(v) >= 1e15 ? v.toExponential(2) : String(Number(v.toPrecision(4)))) },
       };
     }),
     yAxis: panels.map((_, i) => ({
       type: "category",
       gridIndex: i,
       inverse: true,
-      data: rows.map((r) => inLines(r)),
+      data: rows.map((r) => inLines(r).split("\n").map(ownWay).join("\n")),
       axisTick: { show: false },
       axisLabel: { ...CHART_AXIS_LABEL, interval: 0, lineHeight: LINE },
     })),

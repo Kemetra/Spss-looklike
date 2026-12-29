@@ -106,10 +106,16 @@ describe("names and rows", () => {
   });
 
   it("gives a model that is there twice a row of its own each time", () => {
-    const s = fit([["a", "Scaled", "0.95", "0.05", "TRUE"], ["a", "Scaled", "0.62", "0.21", "FALSE"]]);
-    expect(s.option.series[0].data).toEqual([[0.95, 0], [0.62, 1]]);
-    expect(s.option.yAxis[0].data?.[0]).toBe("a");
-    expect(s.option.yAxis[0].data?.[1]).toMatch(/^a \(2\)\n\(/);
+    const s = fit(
+      [["a", "Scaled", "ML", "0.95", "0.05", "TRUE"], ["a", "Scaled", "WLSMV", "0.62", "0.21", "FALSE"], ["a", "Robust", "WLSMV", "0.61", "0.22", "FALSE"], ["b", "Scaled", "ML", "0.9", "0.1", "TRUE"]],
+      ["model_id", "fit_type", "estimator", "cfi", "rmsea", "admissible"],
+    );
+    expect(s.option.series.slice(0, 2).map((x) => x.data)).toEqual([[[0.95, 0], [0.62, 1], [0.9, 3]], [[0.61, 2]]]);
+    const names = s.option.yAxis[0].data ?? [];
+    expect(names[0]).toBe("a, ML");
+    expect(names[1]).toMatch(/^a, WLSMV\n\(/);
+    expect(names[2]).toMatch(/^a, WLSMV \(2\)\n\(/);
+    expect(names[3]).toBe("b");
     // Without a column of models the first column names the rows.
     expect(fit([["x", "0.95", "0.05"], ["y", "0.62", "0.21"]], ["model", "cfi", "rmsea"]).option.yAxis[0].data).toEqual(["x", "y"]);
   });
@@ -126,10 +132,19 @@ describe("names and rows", () => {
   });
 });
 
+it("keeps the order of an Arabic name with English words in it, and gives long names of types their lines", () => {
+  const { yAxis } = dotPanels(["نموذج CFA معدل", "CFA معدل"], [""], [{ name: "p", values: [[1, 2]] }]) as { yAxis: { data: string[] }[] };
+  expect(yAxis[0].data).toEqual(["\u2067نموذج CFA معدل\u2069", "CFA معدل"]);
+  const long = Array.from({ length: 6 }, (_, i) => `Satorra-Bentler scaled and shifted ${i}`);
+  expect(panelsHeight(1, ["a"], long) - panelsHeight(1, ["a"], long.map((_, i) => String(i)))).toBeGreaterThan(40);
+});
+
 it("agreement below zero stays in the drawing", () => {
   const s = drawn(<ReliabilityProfileChart table={table("icc", ["construct", "statistic_type", "estimate", "ci_lower", "ci_upper"], [["x", "ICC", "-0.31", "-0.52", "-0.12"], ["y", "ICC", "0.8", "0.7", "0.9"]])} />);
   expect(s.option.yAxis.min).toBeLessThanOrEqual(-0.52);
   expect(s.option.yAxis.max).toBe(1);
+  const names = drawn(<ReliabilityProfileChart nameOf={() => "الموثوقية التشغيلية"} table={table("icc", ["construct", "statistic_type", "estimate"], [["x", "ICC", "0.5"]])} />);
+  expect(wordsOf(names)).toMatch(/الموثوقية\|التشغيلية\|ICC/);
   const usual = drawn(<ReliabilityProfileChart table={table("icc", ["construct", "statistic_type", "estimate", "ci_lower", "ci_upper"], [["y", "ICC", "0.8", "0.7", "0.9"]])} />);
   expect([usual.option.yAxis.min, usual.option.yAxis.max]).toEqual([0, 1]);
 });

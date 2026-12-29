@@ -14,19 +14,25 @@ export const FitComparisonChart: React.FC<{ table: ParsedTable; onTraceSource?: 
   const ftIdx = idx(table.headers, "fit_type");
   const cfiIdx = idx(table.headers, "cfi");
   const rmseaIdx = idx(table.headers, "rmsea");
+  const estIdx = idx(table.headers, "estimator");
   const admIdx = idx(table.headers, "admissible");
 
   const { option, height } = useMemo(() => {
-    // One row of the drawing for each model. When a file has a model twice with the same type, the second one gets a row of its own.
+    // One row of the drawing for each model. When a file has a model twice with the same type, nothing says which of its rows belong together, so each has a
+    // row of its own, with its estimator.
+    const typeOf = (r: ParsedTable["rows"][number]) => r[ftIdx]?.raw || tx("type not given", "النوع غير مذكور");
+    const nameOf = (r: ParsedTable["rows"][number]) => r[mIdx < 0 ? 0 : mIdx]?.raw ?? "";
+    const keys = table.rows.map((r) => JSON.stringify([nameOf(r), typeOf(r)]));
+    const repeated = new Set(table.rows.filter((_, i) => keys.indexOf(keys[i]) !== i).map(nameOf));
     const models: { name: string; notAcceptable: boolean; byType: Map<string, ParsedTable["rows"][number]> }[] = [];
     const types: string[] = [];
     for (const r of table.rows) {
-      const name = r[mIdx < 0 ? 0 : mIdx]?.raw ?? "";
-      const type = r[ftIdx]?.raw || tx("type not given", "النوع غير مذكور");
-      if (!types.includes(type)) types.push(type);
-      let model = models.find((m) => m.name === name && !m.byType.has(type));
+      const own = repeated.has(nameOf(r));
+      const name = [nameOf(r), own && r[estIdx]?.raw].filter(Boolean).join(", ");
+      if (!types.includes(typeOf(r))) types.push(typeOf(r));
+      let model = own ? undefined : models.find((m) => m.name === name);
       if (!model) models.push((model = { name, notAcceptable: false, byType: new Map() }));
-      model.byType.set(type, r);
+      model.byType.set(typeOf(r), r);
       if (r[admIdx]?.raw.toUpperCase() === "FALSE") model.notAcceptable = true;
     }
     const pick = (metricIdx: number) => types.map((type) => models.map((m) => m.byType.get(type)?.[metricIdx]?.numeric ?? null));
@@ -39,8 +45,8 @@ export const FitComparisonChart: React.FC<{ table: ParsedTable; onTraceSource?: 
       { name: tx("CFI (higher is a better fit)", "CFI (الأعلى مطابقة أفضل)"), values: pick(cfiIdx), usual: [0.8, 1] as [number, number] },
       { name: tx("RMSEA (lower is a better fit)", "RMSEA (الأقل مطابقة أفضل)"), values: pick(rmseaIdx), usual: [0, 0.12] as [number, number] },
     ].filter((p) => p.values.flat().some((v) => v !== null));
-    return { option: dotPanels(labels, types, panels), height: panelsHeight(panels.length, labels, types.length) };
-  }, [table, mIdx, ftIdx, cfiIdx, rmseaIdx, admIdx, tx]);
+    return { option: dotPanels(labels, types, panels), height: panelsHeight(panels.length, labels, types) };
+  }, [table, mIdx, ftIdx, cfiIdx, rmseaIdx, estIdx, admIdx, tx]);
 
   return (
     <ChartFrame

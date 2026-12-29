@@ -3,6 +3,7 @@ import type * as echarts from "echarts";
 import type { ParsedTable } from "../../types/domain";
 import { useI18n } from "../../i18n";
 import { ChartFrame } from "./ChartFrame";
+import { inLines } from "./panels";
 import { CHART, CHART_AXIS_LABEL, CHART_SPLIT_LINE, columnIndex as idx } from "./theme";
 
 export const ReliabilityProfileChart: React.FC<{
@@ -24,7 +25,7 @@ export const ReliabilityProfileChart: React.FC<{
 
   const option = useMemo<echarts.EChartsOption>(() => {
     const items = table.rows.map((r) => ({
-      label: `${nameOf(r[cIdx]?.raw ?? "")}\n${(r[stIdx]?.raw ?? "").replaceAll("_", " ")}`,
+      label: inLines(`${nameOf(r[cIdx]?.raw ?? "")}\n${(r[stIdx]?.raw ?? "").replaceAll("_", " ")}`, 16),
       est: r[estIdx]?.numeric ?? null,
       lo: r[loIdx]?.numeric ?? null,
       hi: r[hiIdx]?.numeric ?? null,
@@ -37,13 +38,13 @@ export const ReliabilityProfileChart: React.FC<{
     return {
       animation: false,
       tooltip: { trigger: "axis" },
-      grid: { left: 52, right: 24, top: 28, bottom: 84 },
+      grid: { left: 52, right: 24, top: 28, bottom: 12 + 18 * Math.max(4, ...items.map((i) => i.label.split("\n").length)) },
       xAxis: {
         type: "category",
         // The names stay below the drawing when a bar goes below zero.
         axisLine: { onZero: false },
         data: items.map((i) => i.label),
-        axisLabel: { ...CHART_AXIS_LABEL, interval: 0, lineHeight: 18, width: 104, overflow: "break" },
+        axisLabel: { ...CHART_AXIS_LABEL, interval: 0, lineHeight: 18 },
       },
       yAxis: {
         type: "value",
