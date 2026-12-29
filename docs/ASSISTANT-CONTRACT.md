@@ -10,7 +10,7 @@ One server, `src-tauri/crates/link/extension/index.js`, lets an assistant app on
 | **Versions** | 2026-07-28, where each request names its version and its abilities in `_meta`, and 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05, which begin with `initialize`. `server/discover` lists them. The version of the server is the one of the app. |
 | **Tools** | `list_columns`, `list_analyses`, `list_results`, `read_result`, `check_proposal` only read. `propose_analyses` shows a list to the person. No tool returns a row of the data or runs anything. |
 | **Session** | None. The server keeps nothing but the name that the client gives itself. It reads the port and the token again for each call, so it goes on after Thesis Studio is closed and opened. |
-| **Name of the client** | Shown to the person, and kept in the plan that they approve, as what the app calls itself: at most 40 letters, digits, spaces, dots, lines and dashes. It is no proof, and nothing depends on it. |
+| **Name of the client** | Shown to the person, and kept in the plan that they approve, as what the app calls itself: at most 40 letters, digits, spaces, dots, lines and dashes. It is no proof, and nothing depends on it: new work is saved as that of “an assistant app”, whatever the name. |
 | **The same call again** | Reading changes nothing. The same `propose_analyses` again gives the proposal that is there while it waits, runs or was interrupted. After it finished or was dismissed, the same call makes a new one, which again waits for the person. |
 | **Another list** | Is refused while one waits, runs or was interrupted. |
 | **Approval** | Only in the window of Thesis Studio, and the same for each client. |
@@ -36,9 +36,10 @@ Within an analysis of the first table, a step takes the usual form. The person m
 
 | What happened | Answer |
 | :--- | :--- |
-| A line that is no JSON, or no message | `-32700`, `-32600` |
+| A line that is no JSON, or no message; an id that is neither a text nor a number | `-32700`, `-32600` |
+| A message without an id, or with an empty one | No answer: it counts as a notification |
 | No version, or no abilities, in a request that stands alone | `-32602` |
-| A version that is not in the list | `-32022`, with the list |
+| A version that is not in the list | `-32022`, with the list. `initialize` is answered with 2025-11-25 instead, and the client decides |
 | An unknown method, an unknown tool | `-32601`, `-32602` |
 | Arguments that do not fit the tool, or a call that is too long | A result with `isError` that says what is wrong. Nothing reaches the app. |
 | Thesis Studio is closed, or its switch is off | A result with `isError` that asks the person to open it |

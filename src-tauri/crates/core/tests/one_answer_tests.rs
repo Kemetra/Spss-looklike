@@ -310,6 +310,27 @@ fn a_person_who_alone_ties_the_groups_of_a_model_together_is_found() {
     // The only one with a value is said by the column, without the value.
     let zeros = [("a,0,e", 20), ("b,1,e", 1), ("b,0,e", 20)];
     assert_eq!(found(&zeros, model(&["V1", "V2"])), ["|", "V2|"]);
+    // The relationships of all columns together say what a model says. Each is about the people who have both numbers.
+    let related = |columns: [&str; 2]| json!({"analysis": "correlation", "variables": columns});
+    let numbers = [("0,0,4", 20), ("0,1,5", 1), ("1,1,6", 20), ("1,0,", 1)];
+    assert_eq!(found(&zeros, related(["V2", "V4"])), ["|", "V2|"]);
+    assert_eq!(found(&numbers, related(["V2", "V4"])), ["|"]);
+    assert_eq!(
+        found(
+            &numbers,
+            json!({"analysis": "correlation", "variables": ["V1", "V2", "V4"]})
+        ),
+        ["|"]
+    );
+    let gaps = [("0,1,4", 20), ("0,0,5", 1), ("1,0,", 9), ("1,1,6", 20)];
+    assert_eq!(found(&gaps, related(["V2", "V3"])), ["|", "V2|"]);
+    assert_eq!(found(&gaps, related(["V2", "V4"])), ["|"]);
+    // What is held constant can also be groups.
+    let held = |other: &str| json!({"analysis": "partial", "variables": ["V4", "V5"], "further": {"others": [other]}});
+    let groups = [("Clerk,0,e", 20), ("Nurse,1,e", 20), ("Imam,1,e", 1)];
+    assert_eq!(found(&groups, held("V1")), ["|", "V1|"]);
+    assert_eq!(found(&groups, held("V2")), ["|"]);
+    assert_eq!(found(&zeros, held("V2")), ["|", "V2|"]);
     // The two people of a pair: what either of them scored is a result, also one with two values.
     let pairs = |factors: [&str; 2], partner: &str| json!({"analysis": "pair_links", "outcome": "V4", "variables": factors, "further": {"others": [partner]}});
     let both = [("0,0,p", 20), ("0,1,p", 1), ("1,1,q", 20)];
@@ -685,6 +706,30 @@ fn the_number_of_one_person_stands_in_these_results() {
         (
             "moderation_amount",
             json!({"analysis": "moderation", "outcome": "V5", "variables": [], "model": {"focal": "V24", "mediators": [], "moderator": "V4"}}),
+        ),
+        (
+            "correlation_among_zeros",
+            json!({"analysis": "correlation", "variables": ["V5", "V23"]}),
+        ),
+        (
+            "correlations_among_zeros",
+            json!({"analysis": "correlation", "variables": ["V5", "V4", "V23"]}),
+        ),
+        (
+            "ranks_among_zeros",
+            json!({"analysis": "correlation", "variables": ["V5", "V23"], "method": "spearman"}),
+        ),
+        (
+            "linked_correlations",
+            json!({"analysis": "correlation", "variables": ["V5", "V4", "V24", "V25"]}),
+        ),
+        (
+            "partial_among_zeros",
+            json!({"analysis": "partial", "variables": ["V5", "V23"], "further": {"others": ["V4"]}}),
+        ),
+        (
+            "partial_beside_one",
+            json!({"analysis": "partial", "variables": ["V5", "V4", "V8"], "further": {"others": ["V1"]}}),
         ),
         (
             "ask_two",
