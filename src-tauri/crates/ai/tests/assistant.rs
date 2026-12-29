@@ -676,6 +676,7 @@ fn a_repeated_step_is_left_out_of_every_reply_and_not_counted() {
                 {"id": "association", "purpose": "x", "needsOutcome": true, "needsGroup": true, "minVariables": 0},
                 {"id": "factorial", "purpose": "x", "needsOutcome": true, "needsGroup": true, "minVariables": 1},
                 {"id": "moderation", "purpose": "x", "needsOutcome": true, "needsGroup": true, "minVariables": 1},
+                {"id": "partial", "purpose": "x", "needsOutcome": true, "needsGroup": true, "minVariables": 1},
             ],
         });
         let fields = own.as_object().unwrap().clone();
@@ -694,6 +695,10 @@ fn a_repeated_step_is_left_out_of_every_reply_and_not_counted() {
         step(1, "moderation", "V1", "V2", &["V3"]),
         step(1, "moderation", "V1", "V3", &["V2"]),
         step(1, "moderation", "V1", "V2", &["V3"]),
+        // The two that are related can change places, and what is held constant cannot.
+        step(1, "partial", "V1", "V2", &["V3"]),
+        step(1, "partial", "V2", "V1", &["V3"]),
+        step(1, "partial", "V1", "V3", &["V2"]),
         step(1, "correlation", "", "", &["V1", "V9"]),
     ]);
     let changes = json!({"bring_back": [], "cannot": [], "join": [], "leave_out": [], "note": "", "scales": [], "steps": proposed});
@@ -747,6 +752,8 @@ fn a_repeated_step_is_left_out_of_every_reply_and_not_counted() {
                 ("factorial", "V1"),
                 ("moderation", "V2"),
                 ("moderation", "V3"),
+                ("partial", "V2"),
+                ("partial", "V3"),
             ]
         );
         assert_eq!(dropped, 1, "only the column that does not exist");

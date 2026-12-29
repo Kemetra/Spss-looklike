@@ -37,7 +37,7 @@ describe("a method that the app lacks", () => {
   });
 
   it("chooses nothing about the people for the person", () => {
-    for (const open of [...Object.values(SAME_QUESTION), ...Object.values(CHOSEN_IN)]) expect(Object.keys(open.set ?? {}).filter((name) => !["ranks", "second", "method"].includes(name))).toEqual([]);
+    for (const open of [...Object.values(SAME_QUESTION), ...Object.values(CHOSEN_IN)]) expect(Object.keys(open.set ?? {}).filter((name) => !["ranks", "second", "method", "task"].includes(name))).toEqual([]);
   });
 
   it("is found in what somebody asks for", () => {

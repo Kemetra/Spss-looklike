@@ -143,7 +143,7 @@ export function recordOf(planned: Noted[], data: DatasetSummary, items: OutputIt
 export const signed = (text: string, locale: "ar" | "en") => (fingerprint: string | null) => (fingerprint ? `${text}\n\n${assistantText[locale].plan.recordFingerprint(fingerprint)}` : text);
 
 /** What the parts of a planned analysis are called. `usual`: the words of the page, where the analysis has none of its own. */
-export function partNames(kind: AnalysisKind, locale: "ar" | "en", usual: { group: string; factor: string; variables: string } = assistantText[locale].plan): { group: string; variables: string } {
+export function partNames(kind: AnalysisKind, locale: "ar" | "en", usual: { group: string; factor: string; variables: string } = assistantText[locale].plan): { outcome?: string; group: string; variables: string } {
   const t = assistantText[locale].plan;
   switch (kind) {
     case "mediation":
@@ -158,6 +158,16 @@ export function partNames(kind: AnalysisKind, locale: "ar" | "en", usual: { grou
       return { group: usual.group, variables: t.results };
     case "mixed_design":
       return { group: usual.group, variables: t.times };
+    case "partial":
+      return { outcome: t.oneOfTwo, group: t.otherOfTwo, variables: t.heldConstant };
+    case "blocks":
+      return { group: t.entersLast, variables: t.entersFirst };
+    case "turning":
+      return { group: usual.factor, variables: usual.variables };
+    case "many_answers":
+      return { outcome: t.answered, group: usual.group, variables: t.factors };
+    case "steadiness":
+      return { group: usual.group, variables: t.twoTimes };
     default:
       return { group: usual.group, variables: usual.variables };
   }
@@ -168,7 +178,7 @@ export const columnsOf = (data: DatasetSummary, { choices }: Pick<PlanStep, "cho
   const { outcome, group, variables } = namesOf(data, choices);
   const names = partNames(choices.kind, locale);
   const parts: [string, string[]][] = [
-    [t.outcome, outcome],
+    [names.outcome ?? t.outcome, outcome],
     [names.group, group],
     [names.variables, variables],
   ];

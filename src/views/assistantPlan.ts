@@ -2,6 +2,7 @@ import { analysisStart } from "../look";
 import type { AiAnalysis, AiColumn, AiOther, AiStep } from "../types/ai";
 import type { AnalysisKind, DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { KINDS, NO_CHOICES, besideName, placeOptions, readChoices, type Choices } from "./analysisChoices";
+import { stepOf } from "./moreChoices";
 import { takes, type Limits } from "./register";
 import { NEEDS, fitOf } from "./studyDesign";
 
@@ -39,6 +40,13 @@ const PLANNED = {
   manova: { about: "Only for results that are sides of one thing and are asked about together.", group: "the column with the groups. For different people in each group.", variables: `the results, ${NUMERIC}` },
   mixed_design: { about: "For groups of different people who were all measured two or more times, such as a taught group and a control group before and after.", group: "the column with the groups.", variables: "the same measure at each time, one numeric column for each time, in the order of time." },
   nested: { about: "For people who stand in places such as schools, classes or companies, with many people of each place in the file.", outcome: "numeric.", group: "the column that names the place of each person, and never a factor.", variables: "the factors." },
+  blocks: { about: "What one factor adds beyond others (hierarchical regression in two steps). The person can make more steps in the form.", outcome: "numeric.", group: `the one factor that enters last, ${NO_FACTOR}`, variables: "the factors that enter before it, without it." },
+  partial: { about: "The relationship of two numeric columns with others held constant.", outcome: "the one of the two.", group: `the other of the two, numeric, ${NO_FACTOR}`, variables: "the columns to hold constant." },
+  counts: { about: "Only for a result that counts how many times something happened, such as visits or days of absence.", outcome: "numeric, whole numbers from 0.", variables: "the factors." },
+  turning: { about: "Whether the result rises up to a point and falls after it, or the other way round.", outcome: "numeric.", group: `the one factor, numeric, ${NO_FACTOR}` },
+  many_answers: { about: "For one question whose answers go from low to high, such as a degree of agreement or a level. Answers without an order are a choice in its form, which the person makes.", outcome: "the column with the answers, three to ten of them.", variables: "the factors." },
+  missing_answers: { about: "Whether the people with a gap change what a regression says.", outcome: "numeric.", variables: "the factors." },
+  steadiness: { about: "For the same scale answered twice by the same people (test-retest). McDonald's omega and split halves are choices in its form, which the person makes.", variables: "exactly two numeric columns, the score of the first time and that of the second." },
 } satisfies Partial<Record<AnalysisKind, Parts>>;
 export type PlannedKind = keyof typeof PLANNED;
 const isPlanned = (kind: string): kind is PlannedKind => Object.hasOwn(PLANNED, kind);
@@ -47,7 +55,47 @@ const isPlanned = (kind: string): kind is PlannedKind => Object.hasOwn(PLANNED, 
 export const PLANNED_KINDS = Object.keys(PLANNED) as PlannedKind[];
 
 /** How many columns stand under "variables": what the form calls its list, the mediators, or the one column more. */
-const listOf = (kind: PlannedKind): Limits => (kind === "mediation" ? takes(kind, "mediators") : kind === "moderation" || kind === "factorial" ? { least: 1, most: 1 } : takes(kind, "columns"));
+function listOf(kind: PlannedKind): Limits {
+  switch (kind) {
+    case "mediation":
+      return takes(kind, "mediators");
+    case "moderation":
+    case "factorial":
+      return { least: 1, most: 1 };
+    case "partial":
+      return takes(kind, "others");
+    case "steadiness":
+      return takes(kind, "columns", "twice");
+    case "blocks": {
+      // One of its columns is the factor that enters last.
+      const { least, most } = takes(kind, "columns");
+      return { least: least - 1, most: most - 1 };
+    }
+    default:
+      return takes(kind, "columns");
+  }
+}
+
+interface Step {
+  outcome: string;
+  group: string;
+  variables: string[];
+}
+/** Where the parts of a step stand in the form, and how they are read there again, for the analyses that have other places than the usual three. */
+const PLACES: Partial<Record<AnalysisKind, { fill: (s: Step) => Partial<Choices>; read: (c: Choices) => Step }>> = {
+  mediation: { fill: (s) => ({ outcome: s.outcome, focal: s.group, mediators: s.variables }), read: (c) => ({ outcome: c.outcome, group: c.focal, variables: c.mediators }) },
+  moderation: { fill: (s) => ({ outcome: s.outcome, focal: s.group, moderator: s.variables[0] }), read: (c) => ({ outcome: c.outcome, group: c.focal, variables: [c.moderator] }) },
+  turning: { fill: (s) => ({ outcome: s.outcome, focal: s.group }), read: (c) => ({ outcome: c.outcome, group: c.focal, variables: [] }) },
+  factorial: { fill: (s) => ({ outcome: s.outcome, group: s.group, second: s.variables[0] }), read: (c) => ({ outcome: c.outcome, group: c.group, variables: [c.second] }) },
+  // Its second list holds what stays constant.
+  partial: { fill: (s) => ({ chosen: [s.outcome, s.group], others: s.variables }), read: (c) => ({ outcome: c.chosen[0] ?? "", group: c.chosen[1] ?? "", variables: c.others }) },
+  blocks: {
+    fill: (s) => ({ outcome: s.outcome, chosen: [...s.variables, s.group], steps: { ...Object.fromEntries(s.variables.map((k) => [k, "1"])), [s.group]: "2" } }),
+    read: (c) => ({ outcome: c.outcome, group: c.chosen.find((k) => stepOf(c.steps, k) === 2) ?? "", variables: c.chosen.filter((k) => stepOf(c.steps, k) === 1) }),
+  },
+  many_answers: { fill: (s) => ({ outcome: s.outcome, chosen: s.variables, task: "ordered" }), read: (c) => ({ outcome: c.outcome, group: "", variables: c.chosen }) },
+  steadiness: { fill: (s) => ({ chosen: s.variables, task: "twice" }), read: (c) => ({ outcome: "", group: "", variables: c.chosen }) },
+};
 
 function needed(kind: PlannedKind): Needs {
   const { about, ...parts }: Parts = PLANNED[kind];
@@ -116,23 +164,21 @@ export function stepChoices(data: DatasetSummary, step: Pick<AiStep, "analysis" 
   const outcome = needsOutcome ? (step.outcome ?? "") : "";
   const group = needsGroup ? (step.group ?? "") : "";
   if ((needsOutcome && !outcome) || (needsGroup && !group) || variables.length < minVariables || variables.length > maxVariables) return null;
-  const start = { ...NO_CHOICES, ...analysisStart() };
-  const choices: Choices =
-    kind === "mediation"
-      ? { ...start, kind, outcome, focal: group, mediators: variables }
-      : kind === "moderation"
-        ? { ...start, kind, outcome, focal: group, moderator: variables[0] }
-        : kind === "factorial"
-          ? { ...start, kind, outcome, group, second: variables[0] }
-          : { ...start, kind, outcome, group, chosen: minVariables > 0 ? variables : [] };
+  const parts = { outcome, group, variables: minVariables > 0 ? variables : [] };
+  // No analysis takes a column twice.
+  const named = [outcome, group, ...parts.variables].filter(Boolean);
+  if (PLACES[kind] && new Set(named).size < named.length) return null;
+  const choices: Choices = { ...NO_CHOICES, ...analysisStart(), kind, ...(PLACES[kind]?.fill(parts) ?? { outcome, group, chosen: parts.variables }) };
   // The form drops what does not fit it, so a step fits when nothing was dropped.
   const form = readChoices(data, choices);
   const same = (a: string[], b: string[]) => a.length === b.length && a.every((k) => b.includes(k));
-  const kept =
-    form.model !== null
-      ? form.model.outcome === outcome && form.model.focal === group && (kind === "mediation" ? same(form.model.mediators, variables) : form.model.moderator === variables[0])
-      : form.outcome === outcome && form.group === group && (kind === "factorial" ? form.second === variables[0] : same(form.variables, choices.chosen));
-  return kept ? choices : null;
+  if (form.model !== null) {
+    const { model } = form;
+    return model.outcome === outcome && model.focal === group && (kind === "mediation" ? same(model.mediators, variables) : kind === "turning" || model.moderator === variables[0]) ? choices : null;
+  }
+  const kept = form.outcome === choices.outcome && form.group === choices.group && (kind === "factorial" ? form.second === variables[0] : same(form.variables, choices.chosen));
+  // An order that only the alphabet gives has to be put right by the person, who finds that question in the form alone.
+  return kept && same(form.more?.others ?? [], choices.others) && (form.more?.order?.known ?? true) && !form.more?.wrongNumber ? choices : null;
 }
 
 /** The same for a step that somebody else proposes: what it takes for the place must be one. */
@@ -141,13 +187,13 @@ export const proposedChoices = (data: DatasetSummary, step: Parameters<typeof st
 
 /** The columns of a step by key, each in its place in the form. Places that the analysis does not have can still hold columns of the one before it. */
 export function partsOf(choices: Choices): { outcome: string[]; group: string[]; variables: string[] } {
-  const model = choices.kind === "mediation" || choices.kind === "moderation";
   const { needsOutcome, needsGroup, minVariables } = needsOf(choices.kind) ?? { needsOutcome: true, needsGroup: true, minVariables: 1 };
+  const step = PLACES[choices.kind]?.read(choices) ?? { outcome: choices.outcome, group: choices.group, variables: choices.chosen };
   const list = (has: boolean, keys: string[]) => (has ? keys.filter(Boolean) : []);
   return {
-    outcome: list(needsOutcome, [choices.outcome]),
-    group: list(needsGroup, [model ? choices.focal : choices.group]),
-    variables: list(minVariables > 0, choices.kind === "mediation" ? choices.mediators : choices.kind === "moderation" ? [choices.moderator] : choices.kind === "factorial" ? [choices.second] : choices.chosen),
+    outcome: list(needsOutcome, [step.outcome]),
+    group: list(needsGroup, [step.group]),
+    variables: list(minVariables > 0, step.variables),
   };
 }
 
