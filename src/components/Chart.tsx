@@ -1,5 +1,6 @@
 import React from "react";
 import { useI18n } from "../i18n";
+import { numbersInPlace } from "../i18n/direction";
 import { widthOf } from "./Words";
 
 export interface ChartKey {
@@ -56,7 +57,7 @@ export const Chart: React.FC<{
             {k.mark === "patch" && <rect x={middle - 11} y={up - 7} width={22} height={14} rx={2} fill={k.colour} stroke="var(--border-strong)" strokeWidth={0.75} />}
             {!k.mark && <line x1={middle - MARK / 2} x2={middle + MARK / 2} y1={up} y2={up} stroke={k.colour} strokeWidth={3} strokeDasharray={k.dash} />}
             <text className="chart-key" {...words} x={side(k.start + MARK + 8)} y={up + 5}>
-              {k.name}
+              {numbersInPlace(k.name)}
             </text>
           </g>
         );
@@ -64,13 +65,13 @@ export const Chart: React.FC<{
       {y && (
         // Above the numbers of the upright side, which stand on the left in both languages.
         <text className="chart-side" x={4} y={legend + 14} direction={words.direction} textAnchor={ar ? "end" : "start"}>
-          {y}
+          {numbersInPlace(y)}
         </text>
       )}
       <g transform={`translate(0 ${top})`}>{children}</g>
       {x && (
         <text className="chart-side" x={w / 2} y={top + h + 16} direction={words.direction} textAnchor="middle">
-          {x}
+          {numbersInPlace(x)}
         </text>
       )}
     </svg>

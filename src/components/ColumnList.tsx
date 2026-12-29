@@ -70,7 +70,7 @@ export const ColumnList: React.FC<{
             <li key={key}>
               <button type="button" onClick={() => onToggle(key)} aria-label={tx(`Take out ${names.get(key) ?? key}`, `أزل ${names.get(key) ?? key}`)}>
                 {ordered && <span className="col-order">{i + 1}</span>}
-                <span dir="auto">{names.get(key) ?? key}</span>
+                <Mixed>{names.get(key) ?? key}</Mixed>
                 <X size={13} aria-hidden="true" />
               </button>
             </li>

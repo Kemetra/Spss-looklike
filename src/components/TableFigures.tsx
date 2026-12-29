@@ -1,6 +1,6 @@
 import React from "react";
 import { useI18n } from "../i18n";
-import { withNumbers } from "../i18n/direction";
+import { numbersInPlace, withNumbers } from "../i18n/direction";
 import { shade, shadeInk, twoSided, twoSidedInk } from "../shades";
 import type { ReportFigure } from "../types/dataAnalysis";
 import { Chart, type ChartKey } from "./Chart";
@@ -83,7 +83,7 @@ export const MatrixFigure: React.FC<{ figure: Matrix }> = ({ figure: { caption, 
                     <rect x={left(k) + 1} y={y + 1} width={cell - 2} height={tallness - 2} rx={2} fill={two ? twoSided(share(c.value)) : shade(share(c.value))} />
                     <text x={left(k) + cell / 2} y={y + tallness / 2 + 4.5} textAnchor="middle" direction="ltr" style={{ fill: two ? twoSidedInk(share(c.value)) : shadeInk(share(c.value)), fontWeight: 500 }}>
                       {c.text}
-                      <title>{`${r.name}, ${columns[k]}: ${c.text}`}</title>
+                      <title>{withNumbers(`${r.name}, ${columns[k]}`, c.text)}</title>
                     </text>
                   </g>
                 ),
@@ -133,7 +133,7 @@ export const StackedFigure: React.FC<{ figure: Stacked }> = ({ figure: { caption
                       {p.text}
                     </text>
                   )}
-                  <title>{`${r.name}, ${keys[k]}: ${p.text}%`}</title>
+                  <title>{withNumbers(`${r.name}, ${keys[k]}`, `${p.text}%`)}</title>
                 </g>
               );
             })}
@@ -260,7 +260,7 @@ export const DotsFigure: React.FC<{ figure: Dots }> = ({ figure: { caption, x: a
                 {last.text}
               </text>
             )}
-            <title>{`${r.name}: ${seen.map((v) => `${keys[v.k]} ${v.text}`).join(", ")}`}</title>
+            <title>{numbersInPlace(`${r.name}: ${seen.map((v) => `${keys[v.k]} ${v.text}`).join(", ")}`)}</title>
           </g>
         );
       })}

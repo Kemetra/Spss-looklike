@@ -4,7 +4,7 @@ import { loadAiSettings } from "../ai";
 import { AiSend } from "../components/AiSend";
 import { CopyButton } from "../components/CopyButton";
 import { Disclosure } from "../components/Disclosure";
-import { Mixed } from "../components/Mixed";
+import { Mixed, PiecesInOrder } from "../components/Mixed";
 import { NumberRoad, PressNumber } from "../components/NumberRoad";
 import { NumberOwners } from "../components/NumberOwners";
 import { UnverifiedNumbers, keepSigns, plainText } from "../components/Segments";
@@ -87,15 +87,17 @@ const Answer: React.FC<{
           return (
             <div key={i} className="as-sentence">
               <p className="ai-reply" dir="auto">
-                {pieces.map((piece, p) =>
-                  piece.place ? (
-                    <PressNumber key={p} text={keepSigns(piece.text)} label={thesisMapText[locale].results.source(piece.text)} pressed={p === at} onPress={() => setPicked(p === at ? null : `${i}|${p}`)} />
-                  ) : piece.unverified ? (
-                    <mark key={p}>{keepSigns(piece.text)}</mark>
-                  ) : (
-                    <React.Fragment key={p}>{keepSigns(piece.text)}</React.Fragment>
-                  ),
-                )}
+                <PiecesInOrder of={pieces} whole={(p) => !!(p.place || p.unverified)}>
+                  {(piece, text, p) =>
+                    piece.place ? (
+                      <PressNumber text={keepSigns(text)} label={thesisMapText[locale].results.source(piece.text)} pressed={p === at} onPress={() => setPicked(p === at ? null : `${i}|${p}`)} />
+                    ) : piece.unverified ? (
+                      <mark>{keepSigns(text)}</mark>
+                    ) : (
+                      keepSigns(text)
+                    )
+                  }
+                </PiecesInOrder>
               </p>
               {now?.place && source && <NumberRoad number={now.text} place={now.place} about={aboutOf(source.id)} item={source} onTable={() => onShowResult(source.id)} onCode={() => onCode(source.id)} />}
               <NumberOwners found={owners} marked={pieces.filter((p) => p.unverified).map((p) => p.text)} />
