@@ -4,7 +4,7 @@
 use crate::export_docs::{contents, Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable};
 use crate::look::{excel_color, head_rows, Down, Look, Place};
 use crate::table_shape::{
-    has_two_rows, is_arabic, lowest_heads, plain, sentences, term_of, way, width, with_marks,
+    has_two_rows, is_arabic, line_of, lowest_heads, plain, sentences, term_of, way, width,
 };
 use rust_xlsxwriter::{
     Format, FormatAlign, FormatUnderline, Image, Workbook, Worksheet, XlsxError,
@@ -92,11 +92,7 @@ struct Formats<'a> {
 
 impl Formats<'_> {
     fn text(&self, text: &str) -> String {
-        cell_text(&if self.rtl {
-            with_marks(text)
-        } else {
-            text.to_string()
-        })
+        cell_text(&line_of(self.rtl, text))
     }
 
     fn directed(&self, text: &str, format: Format) -> Format {
@@ -431,11 +427,11 @@ fn put_blocks(
             }
             SimpleBlock::Bars(bars) => {
                 let format = formats.directed(&bars.caption, formats.plain.clone());
-                sheet.write_string_with_format(at, 0, cell_text(&bars.caption), &format)?;
+                sheet.write_string_with_format(at, 0, formats.text(&bars.caption), &format)?;
                 for bar in &bars.bars {
                     at += 1;
                     let format = formats.directed(&bar.name, formats.plain.clone());
-                    sheet.write_string_with_format(at, 0, cell_text(&bar.name), &format)?;
+                    sheet.write_string_with_format(at, 0, formats.text(&bar.name), &format)?;
                     sheet.write_number(at, 1, bar.value)?;
                 }
             }
@@ -464,12 +460,7 @@ fn put_contents(
     const WIDE: (f64, f64) = (72.0, 80.0);
     let (size, _) = look.sizes();
     let (ink, _) = look.inks();
-    let shown = |text: &str| {
-        cell_text(&match rtl {
-            true => with_marks(text),
-            false => text.to_string(),
-        })
-    };
+    let shown = |text: &str| cell_text(&line_of(rtl, text));
     let mut plain = (Format::new().set_font_name(look.font()).set_font_size(size))
         .set_reading_direction(if rtl { 2 } else { 0 })
         .set_align(FormatAlign::Top)

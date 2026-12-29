@@ -5,7 +5,7 @@ use crate::models::{
     ParsedTable, ProcessStatus, ReproducibilityPassport, ResearchHypothesis, ResearchPlanRevision,
     RunRecord, ScientificStatus, Workspace, WorkspaceHealth,
 };
-use crate::table_shape::{marked, unbroken, Head};
+use crate::table_shape::{marked, unbroken, with_numbers_kept, Head};
 use std::fmt::Write as _;
 use std::io::{Cursor, Write};
 use std::path::Path;
@@ -275,7 +275,7 @@ pub(crate) fn w_line(text: &str, style: &str, rtl: bool, place: &str, letters: &
             })
             .collect()
     } else {
-        run(text, false)
+        run(&with_numbers_kept(text), false)
     };
     format!("<w:p><w:pPr>{p_style}{bidi}{place}</w:pPr>{runs}</w:p>")
 }
