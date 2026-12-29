@@ -30,19 +30,26 @@ export const ReliabilityProfileChart: React.FC<{
       hi: r[hiIdx]?.numeric ?? null,
     }));
 
+    // A coefficient of agreement or consistency can be below zero, and that is the most important thing to see.
+    const lowest = Math.min(0, ...items.flatMap((i) => [i.est, i.lo]).filter((v) => v !== null));
+    const highest = Math.max(1, ...items.flatMap((i) => [i.est, i.hi]).filter((v) => v !== null));
+
     return {
       animation: false,
       tooltip: { trigger: "axis" },
       grid: { left: 52, right: 24, top: 28, bottom: 84 },
       xAxis: {
         type: "category",
+        // The names stay below the drawing when a bar goes below zero.
+        axisLine: { onZero: false },
         data: items.map((i) => i.label),
         axisLabel: { ...CHART_AXIS_LABEL, interval: 0, lineHeight: 18, width: 104, overflow: "break" },
       },
       yAxis: {
         type: "value",
-        min: 0,
-        max: 1,
+        min: Math.floor(lowest * 5) / 5,
+        max: Math.ceil(highest * 5) / 5,
+        interval: highest - lowest <= 2 ? 0.2 : undefined,
         splitLine: CHART_SPLIT_LINE,
       },
       series: [
@@ -52,6 +59,7 @@ export const ReliabilityProfileChart: React.FC<{
           barMaxWidth: 34,
           data: items.map((i) => i.est),
           itemStyle: { color: CHART.tint },
+          markLine: lowest < 0 ? { silent: true, symbol: "none", label: { show: false }, lineStyle: { color: CHART.ink, type: "solid", width: 1 }, data: [{ yAxis: 0 }] } : undefined,
         },
         {
           name: tx("Confidence interval", "فترة الثقة"),

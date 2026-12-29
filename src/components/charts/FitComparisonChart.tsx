@@ -1,9 +1,9 @@
 import React, { useMemo } from "react";
-import type * as echarts from "echarts";
 import type { ParsedTable } from "../../types/domain";
 import { useI18n } from "../../i18n";
 import { ChartFrame } from "./ChartFrame";
-import { CHART, CHART_AXIS_LABEL, CHART_SPLIT_LINE, CHART_TEXT, columnIndex as idx } from "./theme";
+import { dotPanels, panelsHeight } from "./panels";
+import { columnIndex as idx } from "./theme";
 
 export const FitComparisonChart: React.FC<{ table: ParsedTable; onTraceSource?: () => void }> = ({
   table,
@@ -16,54 +16,20 @@ export const FitComparisonChart: React.FC<{ table: ParsedTable; onTraceSource?: 
   const rmseaIdx = idx(table.headers, "rmsea");
   const admIdx = idx(table.headers, "admissible");
 
-  const option = useMemo<echarts.EChartsOption>(() => {
+  const { option, height } = useMemo(() => {
     const models = Array.from(new Set(table.rows.map((r) => r[mIdx]?.raw ?? "")));
-    const pick = (fitType: string, metricIdx: number) =>
-      models.map((m) => {
-        const row = table.rows.find(
-          (r) => r[mIdx]?.raw === m && r[ftIdx]?.raw.toLowerCase() === fitType.toLowerCase(),
-        );
-        const val = row?.[metricIdx]?.numeric;
-        return val === undefined || val === null ? null : val;
-      });
-    const admLabels = models.map((m) => {
-      const row = table.rows.find((r) => r[mIdx]?.raw === m);
-      return row?.[admIdx]?.raw.toUpperCase() === "FALSE" ? `${m}\n(${tx("not acceptable", "غير مقبول")})` : m;
-    });
-
-    return {
-      animation: false,
-      tooltip: { trigger: "axis" },
-      legend: { top: 0, textStyle: CHART_TEXT },
-      grid: { left: 56, right: 56, top: 52, bottom: 56 },
-      xAxis: {
-        type: "category",
-        data: admLabels,
-        axisLabel: { ...CHART_AXIS_LABEL, lineHeight: 18 },
-      },
-      yAxis: [
-        {
-          type: "value",
-          name: "CFI",
-          min: 0.8,
-          max: 1.0,
-          splitLine: CHART_SPLIT_LINE,
-        },
-        {
-          type: "value",
-          name: "RMSEA",
-          min: 0,
-          max: 0.12,
-          splitLine: { show: false },
-        },
-      ],
-      series: [
-        { name: "CFI (Scaled)", type: "bar", data: pick("Scaled", cfiIdx), itemStyle: { color: CHART.accent }, barMaxWidth: 28 },
-        { name: "CFI (Robust)", type: "bar", data: pick("Robust", cfiIdx), itemStyle: { color: CHART.tint }, barMaxWidth: 28 },
-        { name: "RMSEA (Scaled)", type: "line", yAxisIndex: 1, data: pick("Scaled", rmseaIdx), symbolSize: 8, itemStyle: { color: CHART.amber } },
-        { name: "RMSEA (Robust)", type: "line", yAxisIndex: 1, data: pick("Robust", rmseaIdx), symbolSize: 8, lineStyle: { type: "dashed" }, itemStyle: { color: CHART.ink } },
-      ],
-    };
+    // Every type that the file has, so that none is left out in silence.
+    const types = Array.from(new Set(table.rows.map((r) => r[ftIdx]?.raw ?? "")));
+    const pick = (metricIdx: number) =>
+      types.map((type) => models.map((m) => table.rows.find((r) => (r[mIdx]?.raw ?? "") === m && (r[ftIdx]?.raw ?? "") === type)?.[metricIdx]?.numeric ?? null));
+    const labels = models.map((m) =>
+      table.rows.some((r) => r[mIdx]?.raw === m && r[admIdx]?.raw.toUpperCase() === "FALSE") ? `${m}\n(${tx("not acceptable", "غير مقبول")})` : m,
+    );
+    const panels = [
+      { name: tx("CFI (higher is a better fit)", "CFI (الأعلى مطابقة أفضل)"), values: pick(cfiIdx), usual: [0.8, 1] as [number, number] },
+      { name: tx("RMSEA (lower is a better fit)", "RMSEA (الأقل مطابقة أفضل)"), values: pick(rmseaIdx), usual: [0, 0.12] as [number, number] },
+    ].filter((p) => p.values.flat().some((v) => v !== null));
+    return { option: dotPanels(labels, types, panels), height: panelsHeight(panels.length, models.length, types.length) };
   }, [table, mIdx, ftIdx, cfiIdx, rmseaIdx, admIdx, tx]);
 
   return (
@@ -72,10 +38,11 @@ export const FitComparisonChart: React.FC<{ table: ParsedTable; onTraceSource?: 
       subtitle={tx(`Sample size: ${table.sampleNSummary ?? "NA"}`, `حجم العيّنة: ${table.sampleNSummary ?? "NA"}`)}
       sourcePath={table.relativePath}
       option={option}
+      height={height}
       table={table}
       caveat={tx(
-        "No cutoff lines are drawn, because no cutoff suits every model. Unacceptable models stay visible with a label. The CFI axis starts at 0.80.",
-        "لا نرسم حدود قبول لأنها لا تناسب كل نموذج. النماذج غير المقبولة تبقى ظاهرة ومكتوبًا عليها ذلك. محور CFI يبدأ من 0.80.",
+        "No cutoff lines are drawn, because no cutoff suits every model. Unacceptable models stay visible with a label. The CFI axis starts at 0.80, or lower when a model lies below it.",
+        "لا نرسم حدود قبول لأنها لا تناسب كل نموذج. النماذج غير المقبولة تبقى ظاهرة ومكتوبًا عليها ذلك. محور CFI يبدأ من 0.80، أو من أقل منها إذا كان أحد النماذج تحتها.",
       )}
       onTraceSource={onTraceSource}
     />
