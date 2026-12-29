@@ -80,7 +80,7 @@ impl Assistant {
         } else {
             "models"
         };
-        let mut request = agent(Duration::from_secs(20)).get(self.url(to, path));
+        let mut request = agent(to, Duration::from_secs(20)).get(self.url(to, path));
         for (name, value) in self.headers(to)? {
             request = request.header(name, value);
         }
@@ -113,7 +113,7 @@ impl Assistant {
                 chat_body(model, &preview, task.schema(to.provider == Provider::Local)),
             )
         };
-        let mut request = agent(REPLY_WAIT)
+        let mut request = agent(to, REPLY_WAIT)
             .post(self.url(to, path))
             .header("content-type", "application/json");
         for (name, value) in self.headers(to)? {
@@ -168,8 +168,14 @@ impl Drop for Assistant {
     }
 }
 
-fn agent(wait: Duration) -> Agent {
-    Agent::config_builder()
+fn agent(to: &Connection, wait: Duration) -> Agent {
+    let config = Agent::config_builder();
+    // The proxy of a university or a company is another computer, and a model on this one needs none.
+    let config = match to.provider {
+        Provider::Local => config.proxy(None),
+        _ => config,
+    };
+    config
         .timeout_global(Some(wait))
         .timeout_connect(Some(Duration::from_secs(15)))
         // A redirect could carry the key to another address.

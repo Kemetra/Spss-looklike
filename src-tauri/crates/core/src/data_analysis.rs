@@ -1003,7 +1003,9 @@ pub struct DataAnalysisResult {
     pub ran_at: String,
     /// The answers named in this result that only one person gave, of all in this run or of those without a gap
     /// where only these were counted. The optional assistant reads them under another name. The key is that of
-    /// the column.
+    /// the column. For a person who alone ties the groups of several
+    /// columns of a model together, the key has all of these columns, "V1|V2", and no names. The key "|" says that such
+    /// people were looked for.
     pub said_by_one: Vec<ResultLabel>,
 }
 
@@ -2704,28 +2706,43 @@ fn said_by_one(
         .max()
         .unwrap_or(0);
     let asked: Vec<usize> = req.columns().filter_map(|key| data.index_of(key)).collect();
-    let whole: Vec<usize> = (rows.clone())
+    // The people of the run, and those whom the analysis used, where these are others.
+    let mut sets = vec![rows.collect::<Vec<usize>>()];
+    let whole: Vec<usize> = (sets[0].iter().copied())
         .filter(|row| asked.iter().all(|i| value(*i, *row).is_some()))
         .collect();
     // An analysis that takes each column with its own gaps used other rows than these.
     // The one for missing answers sets both ways beside each other.
-    let is_whole = whole.len() == result.rows_used || req.analysis == AnalysisKind::MissingAnswers;
+    if whole.len() == result.rows_used || req.analysis == AnalysisKind::MissingAnswers {
+        sets.push(whole);
+    }
+    let factors = factors_of_model(data, req);
+    if req.analysis == AnalysisKind::Growth {
+        // Whoever was measured once takes part.
+        let times: Vec<usize> = (req.variables.iter())
+            .filter_map(|key| data.index_of(key))
+            .collect();
+        let takes_part = |row: &usize| {
+            times.iter().any(|i| value(*i, *row).is_some())
+                && factors.iter().all(|i| value(*i, *row).is_some())
+        };
+        sets.push(sets[0].iter().copied().filter(takes_part).collect());
+    }
+    // Each of them is a part of the longer ones.
+    sets.sort_by_key(Vec::len);
+    sets.dedup_by_key(|rows| rows.len());
     let mut found = vec![];
     for (i, column) in data.summary.columns.iter().enumerate() {
         if !columns.contains(column.key.as_str()) {
             continue;
         }
-        let alone_in = |rows: &mut dyn Iterator<Item = usize>| {
+        let mut alone: BTreeSet<u64> = BTreeSet::new();
+        for rows in &sets {
             let mut people: BTreeMap<u64, usize> = BTreeMap::new();
-            for v in rows.filter_map(|row| value(i, row)) {
+            for v in rows.iter().filter_map(|row| value(i, *row)) {
                 *people.entry((v + 0.0).to_bits()).or_default() += 1;
             }
-            people.retain(|_, n| *n == 1);
-            people.into_keys().collect::<BTreeSet<u64>>()
-        };
-        let mut alone = alone_in(&mut rows.clone());
-        if is_whole {
-            alone.extend(alone_in(&mut whole.iter().copied()));
+            alone.extend(people.iter().filter(|(_, n)| **n == 1).map(|(v, _)| *v));
         }
         let alone = (alone.into_iter())
             .map(|v| data.value_text(i, f64::from_bits(v)))
@@ -2735,7 +2752,268 @@ fn said_by_one(
             names: vec![text],
         }));
     }
+    let entry = |key: String| ResultLabel { key, names: vec![] };
+    // Says that these were counted: a result of an older version does not know.
+    found.push(entry("|".into()));
+    let mut keys: BTreeSet<String> = BTreeSet::new();
+    for rows in &sets {
+        let mut columns: Vec<(usize, Vec<Option<u32>>)> = vec![];
+        for &i in &factors {
+            let mut codes: BTreeMap<u64, u32> = BTreeMap::new();
+            let answers: Vec<Option<u32>> = (rows.iter())
+                .map(|row| {
+                    let next = u32::try_from(codes.len()).ok()?;
+                    Some(
+                        *codes
+                            .entry((value(i, *row)? + 0.0).to_bits())
+                            .or_insert(next),
+                    )
+                })
+                .collect();
+            let column = &data.summary.columns[i];
+            let is_text = column.kind == ColumnKind::Text || req.categories.contains(&column.key);
+            // An amount with two values says the same as two groups.
+            if codes.len() < 2 || (!is_text && codes.len() > 2) {
+                continue;
+            }
+            let people = |code| answers.iter().filter(|a| **a == Some(code)).count();
+            if !is_text && (people(0) == 1 || people(1) == 1) {
+                keys.insert(format!("{}|", column.key));
+            }
+            columns.push((i, answers));
+        }
+        // The first two are those of a moderation, which has a number for each pair of their answers.
+        let is_each = req.analysis == AnalysisKind::Moderation
+            && (columns.iter().map(|(i, _)| *i).take(2)).eq(factors.iter().copied().take(2));
+        let people = (0..rows.len()).filter_map(|n| columns.iter().map(|(_, a)| a[n]).collect());
+        for set in tied_by_one(people, columns.len(), is_each) {
+            let names = set
+                .iter()
+                .map(|n| data.summary.columns[columns[*n].0].key.as_str());
+            keys.insert(names.collect::<Vec<_>>().join("|"));
+        }
+    }
+    found.extend(keys.into_iter().map(entry));
     found
+}
+
+/// The columns that a model adds up. The two of a moderation come first.
+fn factors_of_model(data: &Dataset, req: &DataAnalysisRequest) -> Vec<usize> {
+    use AnalysisKind::{
+        Agreement, Ask, Blocks, Checkup, Counts, Factorial, Growth, Importance, Logistic,
+        ManyAnswers, Mediation, MissingAnswers, Moderation, Nested, Regression, Shake, Turning,
+        Waiting,
+    };
+    if !matches!(
+        req.analysis,
+        Regression
+            | Mediation
+            | Moderation
+            | AnalysisKind::CauseMap
+            | Agreement
+            | Importance
+            | Turning
+            | Logistic
+            | ManyAnswers
+            | Factorial
+            | Ask
+            | Shake
+            | Checkup
+            | Nested
+            | Growth
+            | MissingAnswers
+            | Blocks
+            | Counts
+            | Waiting
+    ) {
+        return vec![];
+    }
+    let factors = (req.model.iter())
+        .flat_map(|m| std::iter::once(&m.focal).chain(&m.moderator))
+        .chain(req.variables.iter().filter(|_| req.analysis != Growth))
+        .chain(req.group.iter().filter(|_| req.analysis != Nested))
+        .chain(&req.second)
+        .chain(req.map.iter().flat_map(|m| m.columns()))
+        .chain(&req.further.others)
+        .filter(|key| Some(*key) != req.outcome.as_ref());
+    let mut found = vec![];
+    for key in factors {
+        if let Some(i) = data.index_of(key).filter(|i| !found.contains(i)) {
+            found.push(i);
+        }
+    }
+    found
+}
+
+/// The groupings, by place, that one person alone ties together, such as the only one of the laboratory on the night
+/// shift: the numbers of these groups add up to exactly what this person scored. `people`: the answers of each.
+/// `each`: the model has a number for every pair of the first two, which fits whoever is alone in one.
+fn tied_by_one(
+    people: impl Iterator<Item = Vec<u32>>,
+    groupings: usize,
+    each: bool,
+) -> Vec<Vec<usize>> {
+    if groupings < 2 {
+        return vec![];
+    }
+    let mut counts: BTreeMap<Vec<u32>, usize> = BTreeMap::new();
+    for answers in people {
+        *counts.entry(answers).or_default() += 1;
+    }
+    let part = |answers: &[u32], set: &[usize]| set.iter().map(|n| answers[*n]).collect::<Vec<_>>();
+    let counted_for = |a: usize, b: usize| {
+        let mut own: BTreeMap<(u32, u32), usize> = BTreeMap::new();
+        for (answers, n) in &counts {
+            *own.entry((answers[a], answers[b])).or_default() += n;
+        }
+        without_single_answers(own.into_iter().map(|((a, b), n)| (vec![a, b], n)).collect())
+    };
+    let mut found = vec![];
+    if each && counted_for(0, 1).values().any(|n| *n == 1) {
+        found.push(vec![0, 1]);
+    }
+    // Whoever ties two groupings together also does it beside others. Each two are looked at, because an analysis can
+    // have models without some of the columns.
+    let all: Vec<usize> = (0..groupings).collect();
+    let mut alone = only_links(&without_single_answers(counts.clone()));
+    for a in 0..groupings {
+        for b in a + 1..groupings {
+            let pair = only_links(&counted_for(a, b));
+            if !pair.is_empty() {
+                alone.retain(|answers| !pair.contains(&part(answers, &[a, b])));
+                if !found.contains(&vec![a, b]) {
+                    found.push(vec![a, b]);
+                }
+            }
+        }
+    }
+    if !alone.is_empty() {
+        found.push(all);
+    }
+    found
+}
+
+/// Whoever gave an answer alone is known by that answer, and has a number of the model for themselves.
+fn without_single_answers(mut counts: BTreeMap<Vec<u32>, usize>) -> BTreeMap<Vec<u32>, usize> {
+    let mut given: BTreeMap<(usize, u32), usize> = BTreeMap::new();
+    for (answers, n) in &counts {
+        for answer in answers.iter().copied().enumerate() {
+            *given.entry(answer).or_default() += n;
+        }
+    }
+    counts.retain(|answers, _| answers.iter().copied().enumerate().all(|a| given[&a] > 1));
+    counts
+}
+
+/// The combinations of one person that no sum of the other combinations gives, where each is a line with 1 for
+/// everybody and for each of its answers. The numbers are whole ones modulo a prime, so that nothing is rounded.
+fn only_links(counts: &BTreeMap<Vec<u32>, usize>) -> BTreeSet<Vec<u32>> {
+    const PRIME: u64 = 2_147_483_647;
+    if !counts.values().any(|n| *n == 1) {
+        return BTreeSet::new();
+    }
+    let mut places: BTreeMap<(usize, u32), usize> = BTreeMap::new();
+    // Whoever brings a new answer comes first, because such a line depends on none before it.
+    let (mut order, mut rest) = (vec![], vec![]);
+    for answers in counts.keys() {
+        let known = places.len();
+        for answer in answers.iter().copied().enumerate() {
+            let next = places.len() + 1;
+            places.entry(answer).or_insert(next);
+        }
+        let at = if places.len() > known {
+            &mut order
+        } else {
+            &mut rest
+        };
+        at.push(answers);
+    }
+    let brought = order.len();
+    order.append(&mut rest);
+    let width = places.len() + 1;
+    let groupings = counts.keys().next().map_or(0, Vec::len);
+    // No more lines than this can be independent.
+    let most = width - groupings;
+    let take = |line: &mut [u64], from: &[u64], times: u64| {
+        for (v, f) in line.iter_mut().zip(from) {
+            *v = (*v + (PRIME - times) * f) % PRIME;
+        }
+    };
+    // Independent lines, reduced, with the sum of combinations that each one is.
+    let mut lines: Vec<(usize, Vec<u64>, Vec<u64>)> = vec![];
+    let mut independent: Vec<&Vec<u32>> = vec![];
+    // All others together, each a chance number of times. A combination that is in one of them is in this sum.
+    let mut others = vec![0; width];
+    let mut chance = 48_271;
+    let mut next_chance = move || {
+        chance = chance * 48_271 % PRIME;
+        chance
+    };
+    // A chance number for each place, with which every line so far comes to nothing. So does each sum of them, and
+    // no other line, but for one time in two thousand million.
+    let mut nothing: Vec<u64> = vec![];
+    for (n, answers) in order.into_iter().enumerate() {
+        let at = std::iter::once(0).chain(answers.iter().copied().enumerate().map(|a| places[&a]));
+        if n >= brought && nothing.is_empty() {
+            nothing = (0..width).map(|_| next_chance()).collect();
+            for (pivot, own, _) in lines.iter().rev() {
+                nothing[*pivot] = 0;
+                let sum = (own.iter().zip(&nothing)).fold(0, |sum, (a, b)| (sum + a * b) % PRIME);
+                nothing[*pivot] = (PRIME - sum) % PRIME;
+            }
+        }
+        if n >= brought && at.clone().map(|i| nothing[i]).sum::<u64>() % PRIME == 0 {
+            let times = next_chance();
+            at.for_each(|i| others[i] = (others[i] + times) % PRIME);
+            continue;
+        }
+        let mut line = vec![0; width];
+        at.for_each(|i| line[i] = 1);
+        let mut sum = vec![0; most];
+        sum[lines.len()] = 1;
+        for (pivot, own, of) in &lines {
+            let times = line[*pivot];
+            if times != 0 {
+                take(&mut line, own, times);
+                take(&mut sum, of, times);
+            }
+        }
+        // There is one, because the line is no sum of those before it.
+        let Some(pivot) = line.iter().position(|v| *v != 0) else {
+            continue;
+        };
+        let inverse = power(line[pivot], PRIME - 2, PRIME);
+        for v in line.iter_mut().chain(&mut sum) {
+            *v = *v * inverse % PRIME;
+        }
+        lines.push((pivot, line, sum));
+        independent.push(answers);
+        nothing.clear();
+    }
+    let mut used = vec![0; most];
+    for (pivot, own, of) in &lines {
+        let times = others[*pivot];
+        if times != 0 {
+            take(&mut others, own, times);
+            take(&mut used, of, times);
+        }
+    }
+    (independent.into_iter().zip(used))
+        .filter(|(answers, times)| *times == 0 && counts[*answers] == 1)
+        .map(|(answers, _)| answers.clone())
+        .collect()
+}
+
+fn power(mut base: u64, mut times: u64, modulo: u64) -> u64 {
+    let mut result = 1;
+    while times > 0 {
+        if times % 2 == 1 {
+            result = result * base % modulo;
+        }
+        base = base * base % modulo;
+        times /= 2;
+    }
+    result
 }
 
 /// The axis that has exactly these items, so that a check of its reliability can carry its name.
@@ -2921,4 +3199,87 @@ pub(crate) fn add_cell(
         cells.resize(c + 1, None);
     }
     cells[c] = value.parse::<f64>().ok().filter(|v| v.is_finite());
+}
+
+#[cfg(test)]
+mod tied_tests {
+    use super::{tied_by_one, without_single_answers};
+    use std::collections::BTreeMap;
+
+    /// The rank by elimination, over a second prime.
+    fn rank(lines: &[Vec<u32>]) -> usize {
+        const P: i64 = 1_000_003;
+        let mut rows: Vec<Vec<i64>> = (lines.iter())
+            .map(|a| {
+                let own = a
+                    .iter()
+                    .flat_map(|x| (0..4).map(move |v| i64::from(v == *x)));
+                std::iter::once(1).chain(own).collect()
+            })
+            .collect();
+        let mut rank = 0;
+        for c in 0..rows.first().map_or(0, Vec::len) {
+            let Some(at) = (rank..rows.len()).find(|r| rows[*r][c] != 0) else {
+                continue;
+            };
+            rows.swap(rank, at);
+            let pivot = rows[rank].clone();
+            for row in rows.iter_mut().skip(rank + 1) {
+                let times = row[c];
+                for (v, p) in row.iter_mut().zip(&pivot) {
+                    *v = (*v * pivot[c] - p * times).rem_euclid(P);
+                }
+            }
+            rank += 1;
+        }
+        rank
+    }
+
+    #[test]
+    fn whoever_alone_ties_groupings_is_whoever_lowers_the_rank() {
+        let mut seed = 7u32;
+        let mut next = |n: u32| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) % n
+        };
+        let (mut ties, mut none) = (0, 0);
+        for _ in 0..3000 {
+            let (groupings, answers) = (2 + next(3) as usize, 2 + next(3));
+            let some: Vec<Vec<u32>> = (0..3 + next(6))
+                .map(|_| (0..groupings).map(|_| next(answers)).collect())
+                .collect();
+            let people: Vec<Vec<u32>> = (some.iter())
+                .flat_map(|a| vec![a.clone(); 1 + next(2) as usize])
+                .collect();
+            let by_rank = |set: &[usize]| {
+                let mut counts: BTreeMap<Vec<u32>, usize> = BTreeMap::new();
+                for a in &people {
+                    *counts
+                        .entry(set.iter().map(|n| a[*n]).collect())
+                        .or_default() += 1;
+                }
+                let counts = without_single_answers(counts);
+                let all: Vec<Vec<u32>> = counts.keys().cloned().collect();
+                all.iter().any(|one| {
+                    let others: Vec<_> = all.iter().filter(|a| *a != one).cloned().collect();
+                    counts[one] == 1 && rank(&others) < rank(&all)
+                })
+            };
+            let found = tied_by_one(people.iter().cloned(), groupings, false);
+            for a in 0..groupings {
+                for b in a + 1..groupings {
+                    assert_eq!(found.contains(&vec![a, b]), by_rank(&[a, b]), "{people:?}");
+                }
+            }
+            let all: Vec<usize> = (0..groupings).collect();
+            if by_rank(&all) {
+                assert!(!found.is_empty(), "{people:?}");
+                ties += 1;
+            } else {
+                assert!(groupings == 2 || !found.contains(&all), "{people:?}");
+                none += 1;
+            }
+        }
+        assert!(ties > 200 && none > 200, "{ties} {none}");
+    }
 }
