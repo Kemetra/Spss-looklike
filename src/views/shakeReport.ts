@@ -109,13 +109,19 @@ const lostIn = (result: DataAnalysisResult): Lost[] => {
 /** What a way stands on, apart from the kind of its interval. */
 const peopleAndFactors = (key: string) => key.split("|").slice(1).join("|");
 
+/** Whether the interval of a way stands on too few samples. Monte Carlo uses none of them. */
+export function unsureWays(result: DataAnalysisResult): (key: string) => boolean {
+  const rows = result.tables.find((t) => t.id === "shake")?.rows ?? [];
+  const doubtful = new Set(lostIn(result).flatMap((l) => (l.unsure && rows[l.row] ? [peopleAndFactors(rows[l.row].label.key)] : [])));
+  return (key) => !key.startsWith("monte_carlo") && doubtful.has(peopleAndFactors(key));
+}
+
 /** The tables with the choices in words. How many people each rule leaves out goes to the notes below. */
 export function shapeShake(result: DataAnalysisResult, t: ShownTable, locale: Locale): ShownTable {
   if (!result.shake || !(t.id in SHAKE_TABLES)) return t;
   const { at, name, number } = wordsOf(result, locale);
   const same = t.columns.findIndex((c) => c.format === "same");
-  const doubtful = new Set(t.id === "shake" ? lostIn(result).flatMap((l) => (l.unsure && t.rows[l.row] ? [peopleAndFactors(t.rows[l.row].label.key)] : [])) : []);
-  const isDoubtful = (key: string) => !key.startsWith("monte_carlo") && doubtful.has(peopleAndFactors(key));
+  const isDoubtful = unsureWays(result);
   const verdict = (v: unknown, key: string) => word((isDoubtful(key) && (v === 1 || v === 0) ? UNSURE[at] : "") + SHAKE_WORDS[v === 1 ? "same_result" : v === 0 ? "other_result" : "not_calculated"][at]);
   return {
     ...t,
@@ -332,6 +338,7 @@ export function describeShake(result: DataAnalysisResult, { locale, num, pText }
   );
 
   const headed = shake.debated.length > 0;
+  const isUnsure = unsureWays(result);
   figures.push({
     type: "ways",
     caption: [
@@ -345,7 +352,7 @@ export function describeShake(result: DataAnalysisResult, { locale, num, pText }
       const { test, people, factors } = parts(w.label);
       const before = i > 0 ? parts(all[i - 1].label).factors : null;
       const group = factors ? factors.charAt(0).toUpperCase() + factors.slice(1) : name({ key: "all_factors", names: [] });
-      return { name: `${test}${locale === "ar" ? "، " : ", "}${people}`, group: headed && before !== factors ? group : null, estimate: w.estimate, low: w.low, high: w.high, clear: clear(w) };
+      return { name: `${isUnsure(w.label.key) ? UNSURE[at] : ""}${test}${locale === "ar" ? "، " : ", "}${people}`, group: headed && before !== factors ? group : null, estimate: w.estimate, low: w.low, high: w.high, clear: clear(w) };
     }),
   });
   return { paragraphs, footnotes, figures };
