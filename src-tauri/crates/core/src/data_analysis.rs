@@ -2934,7 +2934,7 @@ fn weights_of(own: &[Option<f64>]) -> Vec<u64> {
         .iter()
         .flatten()
         .fold(1e-9_f64, |max, v| max.max(v.abs()));
-    let parts = if highest < 1e6 { 720_720.0 } else { 1.0 };
+    let parts = if highest < 3e8 { 720_720.0 } else { 1.0 };
     let times = parts * 10_f64.powi((2_f64.powi(48) / (highest * parts)).log10().floor() as i32);
     let whole = |v: f64| (v * times).round().rem_euclid(PRIME as f64) as u64;
     let own: Vec<Option<u64>> = own.iter().map(|v| v.map(whole)).collect();
