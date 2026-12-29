@@ -505,6 +505,11 @@ describe("the hypotheses", () => {
     const digits = said([model(13)], [model(14, BAD, sem.tables.map((t) => ({ ...t, rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((c) => (c === null ? c : c * (1 + 1e-10))) })) })))]);
     expect([digits.numbers, digits.found.map((h) => h.byCheck)]).toEqual([["digits"], ["digits"]]);
     expect(sayHypothesis(digits.found[0], "en", false)).toContain("the same in both runs, apart from their last digits.");
+    // Each hypothesis goes by its own result.
+    const near = sem.tables.map((t) => ({ ...t, rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((c) => (c === null ? c : c * (1 + 1e-10))) })) }));
+    const chapter = { title: "", number: "", feminine: false, before: [], hypotheses: ["m", "n"].map((id) => ({ id, text: `${text} (${id})`, kind: "research", results: [link(id)], comment: "" })) } as never;
+    const two = compareRuns({ items: [model(13), model(13, [], sem.tables, "n")], chapter }, { items: [model(14, BAD), model(14, BAD, near, "n")], chapter }, [], "en");
+    expect(two.hypotheses.map((h) => h.byCheck)).toEqual(["same", "digits"]);
     // What the person said of the rows since then is another reason, in whichever run and order.
     const ROWS = "rows_not_apart";
     for (const [b, a] of [[model(13), model(14, [...BAD, ROWS])], [model(14, [...BAD, ROWS]), model(13)], [model(13, [ROWS]), model(14, BAD)], [model(14, BAD), model(13, [ROWS])]]) {
