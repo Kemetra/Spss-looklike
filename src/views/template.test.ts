@@ -226,6 +226,26 @@ describe("a template that is opened", () => {
     ]);
   });
 
+  it("compares groups in other data also when only the answer about the whole file said that they are other people", async () => {
+    // The form does not ask about two groups once the file has an answer, so nothing about them stands in the choices.
+    const of = (rows: "apart" | "pairs") => {
+      const design = { rows, unit: rows === "apart" ? null : "V1" };
+      const prepared = { ...PREPARED, design };
+      const told: DatasetSummary = { ...data, design: { rows, unit: null, units: 0, shared: 0 } };
+      const choices: Choices = { ...NO_CHOICES, kind: "compare_groups", outcome: "S1", group: "V2" };
+      const request = readChoices(told, choices).request!;
+      expect(request.analysis).toBe("compare_groups");
+      const work = sessionOf(told, source, choices, prepared, true, true);
+      const one: AnalysisItem = { ...difference, made: { work, request: { ...request, token: "" }, followUp: null } };
+      return readTemplate(JSON.parse(JSON.stringify(templateOf({ items: [one], chapter: null, look: keptLook(DEFAULT_LOOK), work, data: told, now: () => work }).file)))!;
+    };
+    const { place, work, steps, renames } = await begin(other({}), {}, of("apart"));
+    await repeatStep(steps[0], place, renames, { today: { work, whole: true } });
+    expect(run.mock.lastCall![0]).toMatchObject({ analysis: "compare_groups", outcome: "S1" });
+    // Pairs are not other people, so nothing is said of their groups.
+    expect(of("pairs").steps[0].made.work.choices.paired).toBeNull();
+  });
+
   it("follows an answer by its words, and never takes the one that has its number now", async () => {
     const { place, work, steps } = await begin(other({ passed: ["passed", words("PASS", "yes")] }));
     await repeatStep(steps[4], place, {}, { today: { work, whole: true } });

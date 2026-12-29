@@ -21,10 +21,31 @@
 - The file of meanings says which version it has, and a newer one is refused. It holds no answers and no places of files.
 - What the person chose is kept on this computer like the other parts of "Plan" (`answer_sheet`), and is no part of a thesis file.
 
+## Said once
+
+The sheet says who answers: single people, pairs with a role for each of the two, or people of places. The same was asked again in two places, so what the sheet said is offered there:
+
+| Where | What is offered | Steps before | Now |
+| --- | --- | --- | --- |
+| "Who has answered so far?" | The columns of the pair, the role and the place, and the two people | 3 | 1 |
+| "How were these answers collected?" | The answer, with its column | 2, or 3 without a sign in the file | 1 |
+| Two people in one row (step 3) | The column of the role and which of the two comes first, filled in and named as from the sheet | 0 to 3 | 0 |
+
+- **Nothing is taken over before a press.** No answer is marked, and the questions stay below the offer.
+- **Only for the file of this study.** At least half of the questions of the sheet have to be in the file, by their names. With less, nothing is said, and also when a scale of the sheet is no longer in the library, because its questions are not known then. In an SPSS file the short name or the name beside it counts. A sheet with few questions is a weak sign: another study with the same names gets the offer too.
+- **What does not fit is shown:** a column that is gone, codes that no two rows share, one code in all rows, more than two rows for each pair on average, other people than the two of the sheet, one person in several rows, or rows that seem to go together although the sheet names no pairs. "Who has answered so far?" names nobody, so it says only that the file has others there, not whom. The app then offers only what can still be so.
+- **An answer that differs from the sheet stays as it was given**, and the page says what the sheet said. The same two people in the other order are no difference for the count of pairs.
+- **Pairs and places at once:** an answer holds one of the two, so both are offered and neither is suggested.
+- A sheet of single people only did not ask about places, so it contradicts no answer.
+
+The rehearsal of a study ("people in places") is not joined with the sheet. The sheet that is open under "Plan" counts, not a file of meanings from another computer.
+
+An older fault came to light: when the answer about the whole file was given, a template lost what it said of the groups, and a comparison of two groups in other data stopped with "another kind of answers". It now takes that answer along, unless the rows were pairs or times. A template that was saved before this still stops there.
+
 ## Limits
 
 One row for each person: repeated times have no codes of their own. At most 1,000 columns and 5,000 codes. Codes that the app gave and that never came back are not named. A question that begins with `=`, `+`, `-` or `@` stands as it is in the CSV file, where Excel can take it for a formula; in the Excel file it is text. The table must begin with the names of its columns; a title above them is named and not skipped. When two scales hold the same sentence and the column of one was deleted, the column of the other is marked for a look only if the file gives a sign of it: a question of the other scale, or a second column with the sentence. Without such a sign the check of the sheet still names the deleted column. A whole file can also be marked for a look when one scale holds only sentences of the other. An empty Excel sheet saved in one language of the app and saved again at the same place in the other is refused, although it is empty. The result of a check is gone when the person leaves the tab. At most a few examples of each kind of mistake are listed, with the number of all. The cells of the Excel file offer the known answers as a list; a CSV file cannot. Excel itself is NOT RUN; the files were opened with `openpyxl` and with the reader of the app.
 
 ## Where it is
 
-`answer_sheet.rs` (files and comparison), `answerSheet.ts` (what the sheet holds), `sheetCheck.ts` (the sentences), `AnswerSheetPanel.tsx` (the page). Tests: `answer_sheet_tests.rs`, `answerSheet.test.ts`, `e2e/answer_sheet.py`.
+`answer_sheet.rs` (files and comparison), `answerSheet.ts` (what the sheet holds), `sheetCheck.ts` (the sentences), `sheetDesign.ts` (what is offered later), `AnswerSheetPanel.tsx` (the page). Tests: `answer_sheet_tests.rs`, `answerSheet.test.ts`, `e2e/answer_sheet.py`.

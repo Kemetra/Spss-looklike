@@ -26,6 +26,18 @@ pub struct Frame {
     pub group: Option<String>,
     /// The column that tells whether somebody answered twice. It can name people.
     pub person: Option<String>,
+    /// The two people whom the sheet for the answers names. Empty: it names none.
+    #[serde(default)]
+    pub expected: Vec<String>,
+}
+
+/// What a role column has of the two people of the sheet. Any other answer is only said to be there: it can be a name.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoleFit {
+    /// Those of the two that are there, in the order of the sheet and as the file writes them.
+    pub found: Vec<Option<String>>,
+    pub others: bool,
 }
 
 /// Every code is in exactly one of `whole`, `halves`, `same_role`, `too_many` and `unclear_role`.
@@ -65,8 +77,12 @@ pub struct Coverage {
     /// Rows with an answer to at least one question.
     pub rows: usize,
     pub only_codes: usize,
+    /// The names of all columns, which tell whether this is the file of a given questionnaire.
+    pub columns: Vec<String>,
     pub pair_columns: Vec<String>,
     pub role_columns: Vec<String>,
+    /// For each of the role columns, in their order.
+    pub role_fits: Vec<RoleFit>,
     pub group_columns: Vec<String>,
     /// Choices that cannot be followed: the column is gone, or what stands in it could name people.
     pub refused: Vec<String>,
@@ -88,6 +104,22 @@ impl Table {
         (1..=most).contains(&distinct)
             && distinct * 3 <= filled
             && !self.rows.iter().any(|r| r[column].contains('@'))
+    }
+}
+
+fn texts_of(table: &Table, column: usize) -> Vec<String> {
+    let all: BTreeSet<&String> = table.rows.iter().map(|r| &r[column]).collect();
+    all.into_iter().filter(|t| !t.is_empty()).cloned().collect()
+}
+
+fn fit_of(texts: &[String], expected: &[String]) -> RoleFit {
+    let expected: Vec<String> = expected.iter().map(|e| person_text(e)).collect();
+    let is = |text: &String, e: &String| person_text(text) == *e;
+    RoleFit {
+        found: (expected.iter())
+            .map(|e| texts.iter().find(|t| is(t, e)).cloned())
+            .collect(),
+        others: texts.iter().any(|t| !expected.iter().any(|e| is(t, e))),
     }
 }
 
@@ -146,6 +178,10 @@ pub fn coverage(path: &Path, frame: &Frame) -> CoreResult<Coverage> {
         !form.contains(&c) && table.filled(c) > 0 && table.distinct(c) * 3 >= table.filled(c)
     });
     let role_columns = names(&|c| shown(c, MOST_ROLES));
+    let role_fits = (0..table.names.len())
+        .filter(|c| shown(*c, MOST_ROLES))
+        .map(|c| fit_of(&texts_of(&table, c), &frame.expected))
+        .collect();
     let group_columns = names(&|c| shown(c, MOST_GROUPS));
     let refused = [
         ("pair", &frame.pair, pair),
@@ -170,10 +206,7 @@ pub fn coverage(path: &Path, frame: &Frame) -> CoreResult<Coverage> {
         (table.rows).retain(|r| questions.iter().any(|c| !r[*c].is_empty()));
     }
 
-    let role_answers: BTreeSet<String> = (showing.iter())
-        .flat_map(|c| table.rows.iter().map(|r| r[*c].clone()))
-        .filter(|t| !t.is_empty())
-        .collect();
+    let role_answers = showing.map(|c| texts_of(&table, c)).unwrap_or_default();
     let roles = frame.roles.each_ref().map(|r| person_text(r));
     let role = role.filter(|_| roles.iter().all(|r| !r.is_empty()) && roles[0] != roles[1]);
 
@@ -218,11 +251,13 @@ pub fn coverage(path: &Path, frame: &Frame) -> CoreResult<Coverage> {
     Ok(Coverage {
         rows: table.rows.len(),
         only_codes: before - table.rows.len(),
+        columns: table.names,
         pair_columns,
         role_columns,
+        role_fits,
         group_columns,
         refused,
-        role_answers: role_answers.into_iter().collect(),
+        role_answers,
         pairs: pair.map(|_| pairs),
         groups,
     })

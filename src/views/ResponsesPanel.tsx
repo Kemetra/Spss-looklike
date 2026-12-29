@@ -248,7 +248,7 @@ export const ResponsesPanel: React.FC<{ planning: Planning; onAnalyse: (path: st
           )}
         </section>
       )}
-      {now && missing === null && shown && !look && <CoveragePanel key={now.id} following={now} sha256={shown.sha256} onChange={(coverage) => change({ coverage })} />}
+      {now && missing === null && shown && !look && <CoveragePanel key={now.id} planning={planning} following={now} sha256={shown.sha256} onChange={(coverage) => change({ coverage })} />}
       <ConfirmDialog
         open={forgetting && now !== null}
         title={t.forget}
