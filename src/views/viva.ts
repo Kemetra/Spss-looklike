@@ -6,6 +6,7 @@ import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { unsureWays } from "./shakeReport";
 import { isObject } from "./analysisChoices";
 import { buildReport, formatNumber, formatP, levelLimits } from "./analysisReport";
+import { reasonsOf } from "./chapterReasons";
 import { decide, disagreements, resolve, tableKeys, type Chapter } from "./chapter";
 import { cell, find, findingsOf, hasErrorsByPlace, noEvidence, saidWithNumbers, testName, type Finding } from "./findings";
 import { isOrdered } from "./orderedAnswers";
@@ -19,6 +20,7 @@ import { inThesisVoice } from "./thesisVoice";
 import { cutAround } from "./planText";
 import { missingGaps, missingTest, whoMissingWords } from "./whoMissingReport";
 import { effectsIn, type CauseClaim, type EveryoneClaim, type WideClaim } from "./wideClaims";
+import { documentText } from "../i18n/chapter";
 import { quotedNames } from "../i18n/thesisWording";
 
 type Locale = "ar" | "en";
@@ -1367,7 +1369,8 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
   /** What another result says about the same question, when it is the opposite. */
   const against = (f: Finding, i: AnalysisItem) => findingsOf(i.result, locale).filter((g) => g.about === f.about && !g.withheld && !f.withheld && g.clear !== f.clear);
   let tests = 0;
-  for (const { h, linked, decision: { kind: decision, why, open } } of decided) {
+  for (const { h, linked, decision: whole } of decided) {
+    const { kind: decision, why, open } = whole;
     const text = quote(h.text.trim());
     const id = `hypothesis:${h.id}`;
     /** The level that the results behind this hypothesis have. With two different ones no number is named. */
@@ -1383,6 +1386,9 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
     const numbers = linked.flatMap((l) => l.chosen.map((f) => withWorth(l.item, f)));
     const size = linked.flatMap((l) => [...effectOf(l.item), ...intervalOf(l.item)].map((s) => about(l, s)));
     tests += numbers.length;
+    /** What the chapter says beside its decision, which an answer has to say too. */
+    const reasons = reasonsOf(whole, linked, locale, documentText(locale, chapter?.feminine ?? false)).said;
+    const limiting = reasons.length > 0 ? [L(`Say yourself what limits this answer: ${reasons.join("; ")}.`, `اذكر بنفسك ما يحد من هذه الإجابة: ${reasons.join("؛ ")}.`)] : [];
     if (decision === "untested") {
       if (h.kind !== "question") add("hypothesis", `${id}:test`, L(`How did you test this: ${text}?`, `كيف اختبرت هذا: ${text}؟`), [], [open ? L("Choose beside the result of the pairs which of its tests decides.", "حدد بجانب نتيجة الأزواج أي اختبار فيها يحسم.") : L("Link it to a result in the results chapter first.", "اربطه أولًا بنتيجة في فصل النتائج.")]);
       continue;
@@ -1408,6 +1414,7 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
     }
     if (decision === "supported" || decision === "rejected" || decision === "partly" || decision === "partly_rejected") {
       add("hypothesis", `${id}:size`, decision.startsWith("partly") ? L(`Only a part of the results for ${text} is statistically significant. What do you conclude?`, `جزء فقط من نتائج ${text} دال إحصائيًا. ماذا تستنتج؟`) : L(`The result for ${text} is statistically significant. Is it large enough to matter?`, `نتيجة ${text} دالة إحصائيًا. هل هي كبيرة بقدر يجعلها مهمة؟`), [...numbers, ...size], [
+        ...limiting,
         L("The p-value does not give the size. The difference, the relationship or the effect size does.", "القيمة الاحتمالية لا تعطي الحجم، بل الفرق أو العلاقة أو حجم الأثر."),
         L("What that size means in real life, and compared with earlier studies.", "معنى هذا الحجم في الواقع، ومقارنته بالدراسات السابقة."),
         ...(decision.startsWith("partly") ? [L("Which part of the results does not agree, and why.", "أي جزء من النتائج لا يتفق، ولماذا.")] : []),
@@ -1415,6 +1422,7 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
     }
     if (decision === "unsupported" || decision === "not_rejected") {
       add("hypothesis", `${id}:nothing`, L(`There was no sufficient evidence in the test of ${text}. Does that mean that there is nothing there?`, `لم توجد أدلة كافية عند اختبار ${text}. هل يعني هذا أنه لا يوجد شيء؟`), [...numbers, ...size], [
+        ...limiting,
         L("No. Lack of evidence is not evidence of absence.", "لا. عدم كفاية الأدلة ليس دليلًا على عدم الوجود."),
         shown(L("Which values are still possible: the 95% interval shows them.", "ما القيم التي ما زالت ممكنة: فترة الثقة 95% تعرضها.")),
         L("Possible reasons: the size of the sample, the measurement, or a small or absent difference.", "أسباب محتملة: حجم العينة، أو القياس، أو أن الفرق صغير أو غير موجود."),
@@ -1422,6 +1430,7 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
     }
     if (decision === "opposite") {
       add("hypothesis", `${id}:opposite`, L(`The result for ${text} came out in the opposite direction. How do you explain it?`, `نتيجة ${text} جاءت في عكس الاتجاه المتوقع. كيف تفسر ذلك؟`), [...numbers, ...size], [
+        ...limiting,
         L("That the hypothesis was written before the result, and stays as it was.", "أن الفرض كُتب قبل النتيجة، وبقي كما هو."),
         L("A check that no item or code is turned round.", "التحقق من عدم وجود فقرة أو ترميز معكوس."),
         L("Explanations, stated as ideas for a new study.", "تفسيرات محتملة تُقدم كأفكار لدراسة جديدة."),
