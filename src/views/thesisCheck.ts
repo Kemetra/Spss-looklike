@@ -141,8 +141,9 @@ function versionsOf(items: OutputItem[]): { item: AnalysisItem; result: DataAnal
 function savedLines(items: OutputItem[]): Line[] {
   const lines: Line[] = [];
   for (const { item, result, version, later } of versionsOf(items)) {
-    // An interval that the page leaves out, because it cannot be right, confirms nothing.
-    withoutEmptyIntervals(result).tables.forEach((table, t) => {
+    // An interval that the page leaves out, because it cannot be right, confirms nothing. One of an
+    // earlier time never confirms, and is recognised so that its number is called old.
+    (version > 0 ? result : withoutEmptyIntervals(result)).tables.forEach((table, t) => {
       if (NOT_A_SOURCE.has(table.id)) return;
       const outcome = table.id === "group_stats" || !["descriptives", "correlation", "reliability", "item_table"].includes(result.analysis) ? result.outcome : null;
       // Which axis an item belongs to is not needed to recognise the item.
