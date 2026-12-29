@@ -310,6 +310,11 @@ fn a_person_who_alone_ties_the_groups_of_a_model_together_is_found() {
     // The only one with a value is said by the column, without the value.
     let zeros = [("a,0,e", 20), ("b,1,e", 1), ("b,0,e", 20)];
     assert_eq!(found(&zeros, model(&["V1", "V2"])), ["|", "V2|"]);
+    // The two people of a pair: what either of them scored is a result, also one with two values.
+    let pairs = |factors: [&str; 2], partner: &str| json!({"analysis": "pair_links", "outcome": "V4", "variables": factors, "further": {"others": [partner]}});
+    let both = [("0,0,p", 20), ("0,1,p", 1), ("1,1,q", 20)];
+    assert_eq!(found(&both, pairs(["V1", "V2"], "V5")), ["|", "V1|V2"]);
+    assert_eq!(found(&both, pairs(["V1", "V6"], "V2")), ["|"]);
     // In a model of change whoever was measured once takes part, and nobody else.
     let growth = json!({"analysis": "growth", "variables": ["V4", "V5", "V6"], "further": {"times": [0, 1, 2], "others": ["V1", "V2"]}});
     assert_eq!(found(&two, growth.clone()), ["|", "V1|V2"]);
@@ -629,6 +634,18 @@ fn the_number_of_one_person_stands_in_these_results() {
         (
             "pairs_among_zeros",
             json!({"analysis": "pair_links", "outcome": "V5", "variables": ["V23", "V4"], "further": {"others": ["V8"]}}),
+        ),
+        (
+            "linked_steps",
+            json!({"analysis": "blocks", "outcome": "V5", "variables": ["V24", "V25"], "more": {"task": "", "steps": [1, 2]}}),
+        ),
+        (
+            "linked_split",
+            json!({"analysis": "nested", "outcome": "V5", "group": "V17", "variables": ["V24", "V25"], "further": {"split": true}}),
+        ),
+        (
+            "limits_among_zeros",
+            json!({"analysis": "many_answers", "outcome": "V27", "variables": ["V23", "V4"], "more": {"task": "ordered", "order": [3, 4, 5]}}),
         ),
         (
             "limits_first",

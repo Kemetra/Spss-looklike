@@ -169,26 +169,37 @@ function restsOnLone(result: DataAnalysisResult, lone: string[][]): { row: (t: T
   if (models.length === 0 && !result.question) return null;
   const compared = result.notes.filter((n) => COMPARED.includes(n.code)).flatMap((n) => answersIn(n.detail.key).map((part) => ({ part, code: n.code })));
   const own = new Set(models.flatMap((t) => t.rows.flatMap((r) => answersIn(r.label.key).map(columnOf))));
+  /** A column of numbers has its row under its own key. */
+  const numbers = new Set(models.flatMap((t) => t.rows.map((r) => columnOf(r.label.key))));
   const groups = new Set([...own, ...compared.map((c) => columnOf(c.part))]);
   /** The groupings in which somebody stands alone, and those in which everybody else is compared with this one person. */
   const people = new Set(lone.filter((one) => one.length === 1).flat().filter((p) => groups.has(columnOf(p))));
   const linked = linkedIn(result, groups);
   const columns = new Set([...[...people].map(columnOf), ...linked]);
   // An older result does not say which numbers are only 0 and 1. Without the start of a model its numbers add up to nobody.
-  const unsure = !isLookedAt(result) && models.some((t) => t.rows.some((r) => columnOf(r.label.key) && !ANSWER.test(r.label.key)));
+  /** A column that enters with one coefficient, also within and between places, in a step, or for one of several answers. */
+  const isNumber = (key: string) => {
+    const last = PART.exec(key.replace(/\|(within|between|time)$/, "").split("|").at(-1) ?? "");
+    return last !== null && last[2] === undefined;
+  };
+  const unsure = !isLookedAt(result) && models.some((t) => {
+    const b = t.columns.findIndex((c) => /^(b(_plain)?|estimate)$/.test(c.key));
+    // A factor with groups has a row without a coefficient.
+    return t.rows.some((r) => r.cells[b] !== null && isNumber(r.label.key));
+  });
   if (columns.size === 0 && !unsure) return null;
   const against = new Set([...compared.filter((c) => c.code === "reference_group" && people.has(c.part)).map((c) => columnOf(c.part)), ...linked]);
   /** The columns that a model is about. Where nothing names them, a grouping without a row of its own is one. */
   const about = result.tables.filter((t) => /^(indirect|interaction|turning_point)\b/.test(t.id)).flatMap((t) => t.rows.flatMap((r) => r.label.key.split("|").map(columnOf)));
   const ofMap = compared.filter((c) => c.code === "two_groups").map((c) => columnOf(c.part));
   const start = against.size > 0 || unsure;
-  const main = [...columns].some((c) => (result.analysis === "cause_map" ? ofMap.includes(c) : result.analysis === "shake" && compared.length > 0 ? compared.some(({ part }) => columnOf(part) === c) : about.length > 0 ? about.includes(c) : !own.has(c)));
+  const main = [...columns].some((c) => (result.analysis === "cause_map" ? ofMap.includes(c) : result.analysis === "shake" && compared.length > 0 ? compared.some(({ part }) => columnOf(part) === c) : about.length > 0 ? about.includes(c) : !own.has(c) && !numbers.has(c)));
   const row = (t: Table, key: string): boolean => {
     // The ends of the lines are what the model expects of each group.
-    if (t.id === "growth_lines") return unsure;
+    if (t.id === "growth_lines" || t.id === "surface") return unsure;
     if (t.id === "lines") return main || (unsure && result.analysis === "moderation");
     // With the number of people in each group, the expected counts give the coefficients back. So do the chances of each answer.
-    if (t.id === "count_scenes" || t.id === "answer_chances") return (unsure && t.id === "count_scenes") || key.split("|").some((p) => linked.includes(columnOf(p) ?? ""));
+    if (t.id === "count_scenes" || t.id === "answer_chances") return unsure || key.split("|").some((p) => linked.includes(columnOf(p) ?? ""));
     if (t.id === "pair_differences") return key.split("|").some((p) => columns.has(columnOf(p)));
     if (!isModel(t)) return false;
     // A model for an answer in steps has a start between each two of them, which is where the people of the first group stand.
@@ -199,7 +210,7 @@ function restsOnLone(result: DataAnalysisResult, lone: string[][]): { row: (t: T
     if (t.id === "pair_links") return columns.has(columnOf(key.split("|").at(-1) ?? ""));
     const answers = answersIn(key);
     if (answers.length > 0) return answers.some((p) => against.has(columnOf(p)));
-    const parts = key.split("|").filter((p) => !/^(step\d+|time)$/.test(p));
+    const parts = key.split("|").filter((p) => !/^(step\d+|time|within|between)$/.test(p));
     // "V4|x1" is the effect again, beside a hidden cause as strong as this column.
     return parts.every(columnOf) ? parts.some((p) => columns.has(columnOf(p))) : main;
   };
