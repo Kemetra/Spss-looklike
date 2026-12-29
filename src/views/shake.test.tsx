@@ -186,6 +186,20 @@ describe("an indirect relationship", () => {
     expect(said).toContain("Some ways have an interval without zero. This can happen by chance");
   });
 
+  it("counts the samples that each way lost, and marks the intervals that stand on too few", () => {
+    const lost = (at: number, n: number, robust = false) => ({ ...route(), robust, notes: [...route().notes, { code: `lost_in_${at}`, detail: word(String(n)) }] });
+    const verdicts = (r: DataAnalysisResult) => buildReport(r, "en").tables[0].rows.map((x) => x.at(-1));
+    // The three kinds of interval stand on one drawing, and Monte Carlo on none.
+    expect(verdicts(lost(1, 1798))).toEqual(["Unsure: Main", "Unsure: Same result", "Another result", "Not calculated"]);
+    expect(text(lost(1, 1798))).toContain("Many of the 5000 repeated samples could not be calculated here: Everyone (1798).");
+    expect(text(lost(1, 1798), "ar")).toContain("كل الأشخاص (1798)");
+    const few = buildReport(lost(1, 12), "en");
+    expect(verdicts(lost(1, 12))[0]).toBe("Main");
+    expect(few.footnotes.join(" ")).toContain("left out: Everyone (12).");
+    expect(JSON.stringify(buildReport(route(), "en"))).not.toMatch(/could not be calculated and|HC3/);
+    expect(buildReport(lost(1, 12, true), "en").footnotes.join(" ")).toContain("robust errors (HC3)");
+  });
+
   it("keeps the total and the direct relationship out of the ways", () => {
     const report = buildReport(route(), "en");
     expect(report.tables[0].rows).toHaveLength(4);
