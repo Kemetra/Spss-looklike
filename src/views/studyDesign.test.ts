@@ -15,13 +15,14 @@ import { limitsOf } from "./chapterCautions";
 import { claimInterval } from "./claim";
 import { numbersFor, typedCards } from "./comments";
 import { withMendsOf } from "./decisions";
-import { findingsOf } from "./findings";
+import { findingsOf, saidWithNumbers } from "./findings";
+import { nextSteps } from "./nextSteps";
 import { buildMethod } from "./methodReport";
 import type { AnalysisItem } from "./outputs";
 import { NO_PAPERS } from "./papers";
-import { buildPlain } from "./plainReport";
+import { buildPlain, explain } from "./plainReport";
 import { groundOf } from "./planGround";
-import { buildPrior } from "./priorReport";
+import { buildPrior, clearText } from "./priorReport";
 import { newEntry, newQuestion, sizeOf, sizeRequest, type PriorBoard } from "./priorStudies";
 import { buildDeck } from "./slides";
 import { NEEDS, ROW_NOTES, designOfJoined, fitOf, isWithheld, rowNotes, sayChance, sharedRows, withChanceOf, withheldFrom } from "./studyDesign";
@@ -29,6 +30,10 @@ import sample from "./testData/sampleResults.json";
 import { TO_THE_PERSON, inThesisVoice } from "./thesisVoice";
 import { readSentences } from "./thesisSentences";
 import { vivaQuestions } from "./viva";
+import { NO_WORDS } from "./thesisWords";
+import { NO_BOARD } from "./priorStudies";
+import { NO_PLANS } from "./plansNow";
+import { reportPoints } from "./toReport";
 import { trialIn } from "./wideClaims";
 
 /** Real results of the app's own sample questionnaire, which holds invented answers. */
@@ -134,6 +139,63 @@ describe("a result whose rows go together", () => {
     const deck = JSON.stringify(buildDeck(items, NO_PAPERS, "en", { chapter: chapterOf(h), items }));
     expect(deck).toMatch(/[Nn]o evidence/);
     expect(vivaQuestions(items, chapterOf(h), "en").some((q) => q.id.endsWith(":rows") || q.id.includes("rows_together"))).toBe(true);
+  });
+
+  it("decides nothing from a model that came to an impossible solution, and says why", () => {
+    const TEXT = "Ease raises satisfaction";
+    for (const code of ["negative_variance", "constructs_not_apart", "axes_impossible_together"]) for (const name of ["sem", "sem_ordered"]) {
+      const sound = results[name];
+      const failed = { ...sound, notes: [...sound.notes, { code, detail: { key: "", names: ["Ease", "Satisfaction"] } }] };
+      const items = [item("t", failed)];
+      const h: Hypothesis = { ...hypothesis(TEXT, "t"), results: [{ itemId: "t", findings: null, expected: 1, skip: [] }] };
+      expect(entriesOf(chapterOf(h), [item("t", sound)], "en")[0].decision.kind, name).not.toBe("withheld");
+      const [{ decision }] = entriesOf(chapterOf(h), items, "en");
+      expect(decision, name).toMatchObject({ kind: "withheld", good: 0, why: "impossible" });
+      for (const [locale, short, why, supported] of [["en", "Cannot be judged from this result", "came to an impossible solution", /is supported|statistically significant/], ["ar", "لا يمكن الحكم من هذه النتيجة", "انتهى النموذج إلى حل مستحيل", /مدعوم|دالة إحصائيًا/]] as const) {
+        expect(documentText(locale, false).short(decision)).toBe(short);
+        const page = plain(buildChapter(chapterOf(h), items, DEFAULT_LOOK, locale).blocks!.flatMap((b) => (b.type === "text" ? [b.text] : [])));
+        expect(page).toContain(why);
+        expect(page).not.toMatch(supported);
+      }
+      const yours = yoursIn(chapterOf(h), items, "en");
+      expect([yours.unfit, yours.impossible]).toEqual([[], [h]]);
+      const asked = vivaQuestions(items, chapterOf(h), "en").map((q) => q.id);
+      expect(asked.some((id) => id.endsWith(":impossible"))).toBe(true);
+      expect(asked.some((id) => id.endsWith(":rows"))).toBe(false);
+      // No step promises a decision, or a fit that means something.
+      expect(nextSteps(failed, { inChapter: false, done: new Set(), tabs: null }).map((s) => s.id)).toEqual(["doubt"]);
+      expect(nextSteps(sound, { inChapter: false, done: new Set(), tabs: null }).map((s) => s.id)).toContain("chapter");
+      for (const [locale, why] of [["en", "the model came to an impossible solution"], ["ar", "النموذج انتهى إلى حل مستحيل"]] as const) {
+        const found = findingsOf(failed, locale)[0];
+        expect(saidWithNumbers(found, locale)).toContain(why);
+        expect(clearText(found, locale)).toContain(why);
+        expect(JSON.stringify(reportPoints({ items, words: NO_WORDS, chapter: chapterOf(h), prior: NO_BOARD, data: null, plans: NO_PLANS }, {}, locale).flatMap((x) => x.lacks))).toMatch(locale === "en" ? /impossible solution/ : /حل مستحيل/);
+      }
+    }
+  });
+
+  it("gives the reason of the rows where a model has both, and both reasons where two results have one each", () => {
+    const TEXT = "Ease raises satisfaction";
+    const failed = { ...results.sem, notes: [...results.sem.notes, { code: "negative_variance", detail: { key: "", names: ["Ease"] } }] };
+    const rows = told("sem", PAIRS, ["rows_not_apart", "Branch"]);
+    const both = { ...rows, notes: [...rows.notes, ...failed.notes] };
+    expect(new Set(findingsOf(both, "en").map((f) => f.withheld))).toEqual(new Set(["rows"]));
+    for (const locale of ["en", "ar"] as const) expect(explain(both, locale).say).toEqual(explain(rows, locale).say);
+    const linked: Hypothesis = { ...hypothesis(TEXT, "a", "b"), results: ["a", "b"].map((itemId) => ({ itemId, findings: null, expected: 1, skip: [] })) };
+    const why = (...of: DataAnalysisResult[]) => entriesOf(chapterOf(linked), of.map((r, i) => item("ab"[i], r)), "en")[0].decision;
+    expect(why(both, both).why).toBe("rows");
+    expect(why(failed, rows)).toMatchObject({ kind: "withheld", why: "mixed" });
+    expect(documentText("en", false).short(why(failed, rows))).toBe("Cannot be judged from these results");
+    expect(documentText("ar", false).short(why(failed, rows))).toBe("لا يمكن الحكم من هذه النتائج");
+    expect(documentText("en", false).decision(why(failed, rows))).toMatch(/rows that go together.*impossible solution/);
+    expect(documentText("ar", false).decision(why(failed, rows))).toMatch(/الصفوف المرتبطة.*حل مستحيل/);
+    // One sound result decides alone.
+    expect(why(failed, results.sem).kind).toBe(why(results.sem, results.sem).kind);
+    const items = [item("a", failed), item("b", rows)];
+    const yours = yoursIn(chapterOf(linked), items, "en");
+    expect([yours.unfit, yours.impossible]).toEqual([[linked], [linked]]);
+    const asked = vivaQuestions(items, chapterOf(linked), "en").map((q) => q.id);
+    expect(["impossible", "rows"].every((end) => asked.some((id) => id.endsWith(`:${end}`)))).toBe(true);
   });
 
   it("leaves the decision to a result that suits the rows", () => {

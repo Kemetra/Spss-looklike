@@ -201,6 +201,8 @@ export interface Yours {
   untested: Hypothesis[];
   /** Their results are no evidence, because the tests do not suit the way the answers were collected. */
   unfit: Hypothesis[];
+  /** Their model came to an impossible solution. */
+  impossible: Hypothesis[];
   /** Their words name a direction that nobody has pointed out beside the result, so there is no decision. */
   direction: Hypothesis[];
   /** Their numbers were calculated again, and the words or the decision rest on the older ones. */
@@ -215,9 +217,11 @@ export interface Yours {
 export function yoursIn(chapter: Chapter, items: OutputItem[], locale: "ar" | "en"): Yours {
   const all = chapter.hypotheses.map((h) => ({ h, linked: resolve(h.results, items, h.text, locale) }));
   const tested = all.filter((x) => x.linked.length > 0);
+  const withheld = tested.map((x) => ({ ...x, decision: decide(x.h.kind, x.linked, x.h.text) })).filter((x) => x.decision.kind === "withheld");
   return {
     untested: all.filter((x) => x.linked.length === 0).map((x) => x.h),
-    unfit: tested.filter(({ h, linked }) => decide(h.kind, linked, h.text).kind === "withheld").map((x) => x.h),
+    unfit: withheld.filter((x) => x.decision.why !== "impossible").map((x) => x.h),
+    impossible: withheld.filter((x) => x.decision.why !== "rows").map((x) => x.h),
     direction: tested.filter(({ h, linked }) => decide(h.kind, linked, h.text).kind === "undecided").map((x) => x.h),
     reread: tested.filter(({ h }) => rereadOf(h, chapter, items, locale) !== null).map((x) => x.h),
     reasons: (chapter.changes ?? []).filter((c) => isTold(c) && !c.why.trim()),
