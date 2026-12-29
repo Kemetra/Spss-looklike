@@ -176,6 +176,15 @@ describe("the effect of a change", () => {
     expect(againFor(chapter, copies, data, base, [out], "second").map((s) => s.id)).toEqual(["b", "c"]);
   });
 
+  it("leaves the results of the made-up answers in another order as they are", () => {
+    const reading = { header: null, decimalComma: false, answerOrder: 1 };
+    const sample = saved.map((s): OutputItem =>
+      s.kind === "analysis" && s.made ? { ...s, made: { ...s.made, work: { ...s.made.work, source: { type: "sample", locale: "ar" }, reading: s.id === "a" ? reading : undefined } } } : s,
+    );
+    const reached = [data, { ...data, reading }].map((d) => againFor(chapter, sample, d, base, [out], null).map((s) => s.id));
+    expect(reached).toEqual([["b", "c"], ["a"]]);
+  });
+
   it("counts the people and the groups, and names what it does not reach", async () => {
     const other = { ...made("old", {}, ["V1"]), made: null } as OutputItem;
     const more: Chapter = { ...chapter, before: [newLink("old")] };

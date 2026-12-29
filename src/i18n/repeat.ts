@@ -17,6 +17,9 @@ const en = {
   intro: "The app remembers the choices behind every result. Choose a data file with the same questions, and it runs all of them again. Your saved output file holds the same steps, so you can open it and repeat them at any time.",
   close: "Close",
   from: "Results that came from",
+  /** The two orders of the made-up answers, where the list has results of both. */
+  byMeaning: "answers in their natural order",
+  byAlphabet: "answers in the order of the alphabet",
   entries: (n: number) => (n === 1 ? "1 result" : `${n} results`),
   which: "What to repeat",
   whichAgain: "Which results",
@@ -112,6 +115,8 @@ const ar: typeof en = {
   intro: "البرنامج يتذكر الاختيارات وراء كل نتيجة. اختر ملف بيانات فيه نفس الأسئلة، وسيشغّلها كلها مرة أخرى. ملف المخرجات الذي تحفظه يحمل نفس الخطوات، فيمكنك فتحه وتكرارها في أي وقت.",
   close: "إغلاق",
   from: "النتائج التي جاءت من",
+  byMeaning: "الإجابات بترتيبها الطبيعي",
+  byAlphabet: "الإجابات بترتيب الحروف",
   entries: (n) => (n === 1 ? "نتيجة واحدة" : n === 2 ? "نتيجتان" : n <= 10 ? `${n} نتائج` : `${n} نتيجة`),
   which: "ما الذي تكرّره",
   whichAgain: "أي نتائج",

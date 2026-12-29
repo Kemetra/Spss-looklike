@@ -129,6 +129,10 @@ describe("a model on published studies", () => {
     good = changed(good, "joint_fit", "srmr", { value: 0.03 });
     expect(text(good)).toMatch(/agrees well/);
     expect(text(good)).not.toMatch(/It misses most/);
+    const chi = (x: DataAnalysisResult) => buildReport(x, "en").tables.flatMap((t) => t.rows).find((row) => row[0] === "Chi-square");
+    expect(chi(r)).toEqual(["Chi-square", "196.42", "2", "< .001", "", ""]);
+    // A model that fits exactly: the statistic is written as zero in the table too, and nothing beside it changes.
+    expect(chi(changed(r, "joint_fit", "chi_square", { value: 3e-29 }))).toEqual(["Chi-square", "0.000", "2", "< .001", "", ""]);
     expect(buildReport(r, "en").footnotes.join(" ")).toMatch(/typed by the researcher/);
     expect(buildReport(r, "en").title).toMatch(/A model tested on published studies/);
   });

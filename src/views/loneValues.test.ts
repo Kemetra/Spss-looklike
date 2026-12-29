@@ -36,6 +36,7 @@ const BESIDE = { standing: () => null, stale: new Set<string>() };
 const itemsOf = (all: Record<string, DataAnalysisResult>) => Object.entries(all).map(([id, result]) => ({ id, kind: "analysis", title: null, result, made: null, addedAt: "", aiDraft: null, earlier: [] })) as unknown as AnalysisItem[];
 const chapterOf = (items: AnalysisItem[]) => ({ ...NEW_CHAPTER, hypotheses: items.map(({ id }) => ({ id, text: "It matters", kind: "research", comment: "", results: [{ itemId: id, findings: null, expected: null, skip: [] }] })) }) as unknown as Chapter;
 const rowOf = (name: string, table: string, label: string) => resultForAi({ result: results[name], made: null }, "en").tables.find((t) => t.title === table)!.rows.find((r) => r.label === label)!.cells;
+const rowsWithEffect = (result: DataAnalysisResult) => resultForAi({ result, made: null }, "en").tables[0].rows.map((r) => r.cells.slice(0, 4).filter((c) => c !== "").length);
 const plain = (s: string) => s.replace(/[\u200e\u200f\u2066-\u2069]/g, "");
 const sentences = (texts: string[]) => texts.flatMap((t) => plain(t).split(/(?<=[.!?؟])\s+/));
 
@@ -219,8 +220,19 @@ describe("a person who stands alone", () => {
     expect(ways(120, 119, 118)).toEqual([[], effect, []]);
     expect(ways(120, 118, 119, 117)).toEqual([[], [], effect, effect]);
     expect(ways(120, 118, 115)).toEqual([[], [], []]);
+    // One person with a gap is only in one way. The main one stays.
+    expect(ways(120, 119, 121)).toEqual([[], effect, effect]);
+    // The ways without the column of one person have this person in the model again. The others do not.
+    const without = (name: string) => rowsWithEffect(results[name]);
+    expect(without("shake_groups_with_last")).toEqual([4, 0, 0, 0]);
+    expect(without("shake_with_zeros")).toEqual([4, 0, 0, 0]);
+    // The p of the main way stays. Robust errors cannot be calculated beside one person.
+    expect(without("shake_with_last")).toEqual([1, 0, 0, 0, 0, 0, 0, 0]);
     const looked = { ...shakeRegression, saidByOne: [{ key: "|", names: [] }] };
     expect(withOtherNumbers(looked)).toEqual(looked);
+    const ends = checkup.tables.find((t) => t.id === "without_one")!;
+    const kept = withOtherNumbers(checkup).tables.find((t) => t.id === "without_one")!.rows[0].cells;
+    expect(ends.columns.map((c) => c.key).filter((_, i) => kept[i] !== ends.rows[0].cells[i])).toEqual(["b_lowest", "b_highest", "p_lowest", "p_highest"]);
     for (const locale of LOCALES) {
       const { tables, notes } = resultForAi({ result: { ...results.shake_first, saidByOne: [{ key: "|", names: [] }], notes: [] }, made: null }, locale);
       expect(tables[0].rows.map((r) => r.cells.filter((c) => /\d\d\.\d/.test(c)).length)).toEqual([3, 0, 0, 0]);

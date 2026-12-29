@@ -1,3 +1,4 @@
+import { noAgreementInterval, noSecondInterval } from "./agreementInterval";
 import { isClear } from "./chosenSettings";
 import { OTHERS } from "./factorWords";
 import { leftOutSamples } from "./lostSamples";
@@ -44,9 +45,10 @@ export const AGAIN: Record<string, Pair> = {
 };
 /** Below this many rows a percentile interval of an ICC is clearly too narrow (docs/VERIFICATION-MATRIX.md). */
 export const FEW_FOR_AGAIN = 30;
-export const aboutAgain = (samples: string, seed: string, ltr: (s: string) => string, [others, othersArabic]: Pair): Pair => [
-  `The bootstrap interval is the percentile one: ${samples} samples of whole rows, seed ${seed}. It does not assume that the values follow the normal curve. The first interval comes from the F distribution and does assume it. For absolute agreement it also allows for ${others}, so it can be much wider.`,
-  `فترة الثقة بإعادة المعاينة (Percentile bootstrap) من ${ltr(samples)} عينة من الصفوف الكاملة، ببداية ثابتة ${ltr(seed)}. وهي لا تفترض أن القيم تتبع التوزيع الطبيعي، أما الفترة الأولى فمن توزيع F وتفترض ذلك. وفي الاتفاق المطلق تراعي الأولى أيضًا ${othersArabic}، لذلك قد تكون أوسع بكثير.`,
+/** `others`: what the interval from F allows for besides; null where the page shows none for the same mark. */
+export const aboutAgain = (samples: string, seed: string, ltr: (s: string) => string, others: Pair | null): Pair => [
+  `The bootstrap interval is the percentile one: ${samples} samples of whole rows, seed ${seed}. It does not assume that the values follow the normal curve. ${others ? `The first interval comes from the F distribution and does assume it. For absolute agreement it also allows for ${others[0]}, so it can be much wider.` : "The intervals in the other columns come from the F distribution and do assume it."}`,
+  `فترة الثقة بإعادة المعاينة (Percentile bootstrap) من ${ltr(samples)} عينة من الصفوف الكاملة، ببداية ثابتة ${ltr(seed)}. وهي لا تفترض أن القيم تتبع التوزيع الطبيعي، ${others ? `أما الفترة الأولى فمن توزيع F وتفترض ذلك. وفي الاتفاق المطلق تراعي الأولى أيضًا ${others[1]}، لذلك قد تكون أوسع بكثير.` : "أما الفترات في الأعمدة الأخرى فمن توزيع F وتفترض ذلك."}`,
 ];
 const WORDS: Record<string, Record<string, Pair>> = {
   raters: {
@@ -280,7 +282,8 @@ function describeJudges({ result, say, warn, foot, quote, list, share, find, not
 
   const icc = find("icc");
   if (icc) {
-    const [single, average] = icc.rows.map((_, i) => at(icc, i, "icc") ?? 0);
+    const single = at(icc, 0, "icc") ?? 0;
+    const average = at(icc, 1, "icc");
     const alike = at(icc, 2, "icc") ?? 0;
     say(
       `How far do the raters give the same mark? For one rater alone, the intraclass correlation is ${num("icc", single)} (${support(icc, 0, "icc")}).`,
@@ -294,12 +297,18 @@ function describeJudges({ result, say, warn, foot, quote, list, share, find, not
         `حسب تصنيف شائع (كو ولي) يعتمد على فترة الثقة وليس على الرقم وحده، هذا ${from === to ? from[1] : `من ${from[1]} إلى ${to[1]}`}.`,
       );
     }
-    say(
+    if (average !== null) say(
       `For the average of the ${team.length} raters, it is ${num("icc", average)}${range(icc, 1, "icc") ? ` (95% interval ${range(icc, 1, "icc")})` : ""}. This number fits a study that uses that average, and the first one fits a study that uses the mark of one rater.`,
       `ولمتوسط المحكمين (عددهم ${team.length}) هو ${num("icc", average)}${range(icc, 1, "icc") ? ` (فترة الثقة 95% ${range(icc, 1, "icc")})` : ""}. هذا الرقم يناسب دراسة تستخدم المتوسط، والأول يناسب دراسة تستخدم درجة محكم واحد.`,
     );
     const again = range(icc, 0, "icc", "boot_low", "boot_high");
-    if (again) {
+    if (again && low === null && noAgreementInterval(icc, false)) {
+      say(
+        `Drawing the rows again at random (bootstrap) gives a 95% interval of ${again} for one rater. It is about these raters only, and not about others like them.`,
+        `إعادة المعاينة من الصفوف (Bootstrap) تعطي فترة ثقة 95%: ${again} لمحكم واحد. وهي تخص هؤلاء المحكمين فقط، وليس محكمين آخرين مثلهم.`,
+      );
+      if (total < FEW_FOR_AGAIN) warn(`With fewer than ${FEW_FOR_AGAIN} rows, the bootstrap interval is often too narrow.`, `عندما يقل عدد الصفوف عن ${FEW_FOR_AGAIN}، تكون فترة إعادة المعاينة في الغالب أضيق من اللازم.`);
+    } else if (again) {
       const both = range(icc, 1, "icc", "boot_low", "boot_high");
       say(
         `Drawing the rows again at random (bootstrap) gives a second 95% interval: ${again} for one rater${both ? `, and ${both} for the average` : ""}. It is about these raters only, while the first interval also allows for other raters like them. Report one of the two intervals and name its method.`,
@@ -364,13 +373,17 @@ function describeJudges({ result, say, warn, foot, quote, list, share, find, not
   }
   if (fleiss) foot("The interval of Fleiss' kappa uses the spread between the rows (Gwet, 2008), so it differs from SPSS's.", "فترة الثقة لكابا فليس محسوبة من التباين بين الصفوف (Gwet, 2008)، لذلك تختلف عن فترة SPSS.");
   if (icc) {
+    const none = noAgreementInterval(icc, false);
+    if (none) foot(...none);
+    const noSecond = noSecondInterval(icc, false);
+    if (noSecond) foot(...noSecond);
     foot(
       `Two-way model with the same team for every row. “The same mark” is absolute agreement, ${ltr("ICC(A,1)")} and ${ltr("ICC(A,k)")}; “the same order” is consistency, ${ltr("ICC(C,1)")} and ${ltr("ICC(C,k)")} (McGraw and Wong, 1996).`,
       `نموذج ثنائي الاتجاه، ونفس المحكمين لكل الصفوف. «نفس الدرجة» هو الاتفاق المطلق ${ltr("ICC(A,1)")} و${ltr("ICC(A,k)")}، و«نفس الترتيب» هو الاتساق ${ltr("ICC(C,1)")} و${ltr("ICC(C,k)")} (McGraw and Wong, 1996).`,
     );
     const [[samples], [seed]] = [notes("boot_samples"), notes("boot_seed")];
     if (samples && seed) {
-      foot(...aboutAgain(samples, seed, ltr, ["raters other than these", "محكمين غير هؤلاء"]));
+      foot(...aboutAgain(samples, seed, ltr, none ? null : ["raters other than these", "محكمين غير هؤلاء"]));
       const lost = leftOutSamples(result, ltr);
       if (lost) foot(...lost);
     }

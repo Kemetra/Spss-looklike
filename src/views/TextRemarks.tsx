@@ -11,6 +11,7 @@ import { reasonOf, wordingText } from "../i18n/thesisWording";
 import { useLook } from "../look";
 import { usePlansNow } from "./plansNow";
 import { saveReports } from "./saveReports";
+import { noEvidence } from "./findings";
 import { evidenceOf } from "./textEvidence";
 import { sayBasis, sayCell, textReport } from "./textReport";
 import { useThesisSave } from "./thesisFiles";
@@ -56,7 +57,7 @@ const Sources: React.FC<{ wording: Wording; resultLink: (itemId: string | null) 
           <tbody>
             {sentences.flatMap((s, i) => {
               const lines = s.numbers.flatMap((n) => n.sources.map((source, k) => ({ n, source, isFirst: k === 0 })));
-              return lines.map(({ n, source: { item, cells }, isFirst }, k) => (
+              return lines.map(({ n, source: { item, cells, why }, isFirst }, k) => (
                 <tr key={`${i}-${k}`}>
                   {k === 0 && (
                     <td rowSpan={lines.length} dir={directionOn(dir, s.text)}>
@@ -71,6 +72,7 @@ const Sources: React.FC<{ wording: Wording; resultLink: (itemId: string | null) 
                   <td>
                     {resultLink(item.id)}
                     <div className="sheet-meta">{sayBasis(item, standing, locale)}</div>
+                    {why && <div>{t.sourceWithheld(noEvidence(why, locale))}</div>}
                   </td>
                   <td>
                     {cells.length === 0 ? t.noCell : cells.map((c) => (
@@ -153,6 +155,16 @@ export const TextRemarks: React.FC<{
           </ul>
           {review.length === 0 ? <p>{t.nothing}</p> : <h3 className="da-table-title">{`${t.toReview} (${review.length})`}</h3>}
           {review.length > 0 && list(review)}
+          {wording.admitted.map((a) => (
+            <div key={`${a.itemId}|${a.text}`} className="callout callout-info"><div className="stack">
+              <p>
+                <Mixed>{t.admitted(a.text, noEvidence(a.why, locale))}</Mixed>
+              </p>
+              <p>
+                {t.result}: {resultLink(a.itemId)}
+              </p>
+            </div></div>
+          ))}
           {unread.length > 0 && <Disclosure title={t.unread(unread.length)}>{list(unread)}</Disclosure>}
           {wording.numbers.length > 0 && (
             <Disclosure title={t.where(wording.numbers.reduce((n, f) => n + f.numbers.length, 0))}>

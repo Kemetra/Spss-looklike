@@ -2717,6 +2717,11 @@ fn said_by_one(
         sets.push(whole);
     }
     let factors = factors_of_model(data, req);
+    let is_shaken = |key: &String| {
+        req.shake.as_ref().is_some_and(|s| {
+            s.debated.contains(key) || req.model.as_ref().is_some_and(|m| m.focal == *key)
+        })
+    };
     if req.analysis == AnalysisKind::Growth {
         // Whoever was measured once takes part.
         let times: Vec<usize> = (req.variables.iter())
@@ -2783,8 +2788,13 @@ fn said_by_one(
             if codes.len() < 2 || (!is_text && codes.len() > 2) {
                 continue;
             }
-            let people = |code| answers.iter().filter(|a| **a == Some(code)).count();
-            if !is_text && (people(0) == 1 || people(1) == 1) {
+            let mut people = vec![0; codes.len()];
+            for code in answers.iter().flatten() {
+                people[*code as usize] += 1;
+            }
+            // A shaken result does not name the groups of its factors, so such a column is named like an amount.
+            let is_named = is_text && !is_shaken(&column.key);
+            if !is_named && people.contains(&1) {
                 keys.insert(format!("{}|", column.key));
             }
             columns.push((i, answers));
@@ -2865,6 +2875,9 @@ fn alone_in_pairs(
         }
         found
     };
+    let held: Vec<&String> = (req.further.others.iter())
+        .filter(|_| req.analysis == AnalysisKind::Partial)
+        .collect();
     let mut keys = BTreeSet::new();
     let mut left = columns.to_vec();
     loop {
@@ -2872,6 +2885,13 @@ fn alone_in_pairs(
         // The scores that the same people have. Sums that give nobody away do not when there are fewer of them.
         let mut scores: BTreeMap<Vec<usize>, Vec<usize>> = BTreeMap::new();
         for &score in &left {
+            // Nothing is said of the scores of what is held constant.
+            if held
+                .iter()
+                .any(|key| **key == data.summary.columns[score].key)
+            {
+                continue;
+            }
             let people = (whole.iter().copied())
                 .filter(|row| value(score, *row).is_some())
                 .collect();
@@ -2908,7 +2928,15 @@ const PRIME: u64 = 2_147_483_647;
 /// How far each person is from the average of a column, times the number of people, modulo a prime, so that nothing is
 /// rounded. Whoever has a gap has no weight.
 fn weights_of(own: &[Option<f64>]) -> Vec<u64> {
-    let whole = |v: f64| (v * 1e6).round().rem_euclid(PRIME as f64) as u64;
+    // A whole number for each value, also for the average of up to 16 items (720,720 can be divided by all of them),
+    // with as many decimals as fit. The columns need no common scale.
+    let highest = own
+        .iter()
+        .flatten()
+        .fold(1e-9_f64, |max, v| max.max(v.abs()));
+    let parts = if highest < 1e6 { 720_720.0 } else { 1.0 };
+    let times = parts * 10_f64.powi((2_f64.powi(48) / (highest * parts)).log10().floor() as i32);
+    let whole = |v: f64| (v * times).round().rem_euclid(PRIME as f64) as u64;
     let own: Vec<Option<u64>> = own.iter().map(|v| v.map(whole)).collect();
     let people = own.iter().flatten().count() as u64;
     let sum = own.iter().flatten().fold(0, |sum, v| (sum + v) % PRIME);

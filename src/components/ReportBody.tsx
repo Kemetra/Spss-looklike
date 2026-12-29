@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useMemo } from "react";
 import { useI18n } from "../i18n";
 import { directionOn } from "../i18n/direction";
-import { listInOrder, setText } from "../look";
+import { inOnePiece, listInOrder, setText } from "../look";
 import type { AnalysisReport, CellSource } from "../types/dataAnalysis";
 import { Disclosure } from "./Disclosure";
 import { LookFrame } from "./LookFrame";
@@ -145,9 +145,9 @@ export const ReportTable: React.FC<{ table: AnalysisReport["tables"][number]; id
                   ) : (
                     <td key={j} className={told[j] ? "told" : words[j] ? undefined : "tabular"}>
                       {road && cell && table.from?.[i]?.[j - 1] ? (
-                        <PressNumber text={<Mixed>{cell}</Mixed>} label={thesisMapText[locale].results.source(cell)} pressed={isAt(road.at, table.from[i][j - 1]!)} onPress={() => road.show(cell, table.from![i][j - 1]!)} />
+                        <PressNumber text={<Mixed>{inOnePiece(cell)}</Mixed>} label={thesisMapText[locale].results.source(cell)} pressed={isAt(road.at, table.from[i][j - 1]!)} onPress={() => road.show(cell, table.from![i][j - 1]!)} />
                       ) : (
-                        <Mixed>{cell}</Mixed>
+                        <Mixed>{inOnePiece(cell)}</Mixed>
                       )}
                     </td>
                   ),

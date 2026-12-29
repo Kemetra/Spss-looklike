@@ -2,12 +2,16 @@
 //! for development, keep it in memory until the app closes.
 
 use crate::{AiError, Provider};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
+
+/// One call at a time for the whole program, as a precaution. The authors of the Windows store warn only of one entry used
+/// by several threads, and each test has its own. But twice on Windows a test found no key right after it had saved one,
+/// and the cause is not known.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 pub struct Keys {
     service: String,
-    /// Also makes calls to the Windows store happen one at a time, as its authors advise.
-    lock: Mutex<store::State>,
+    state: Mutex<store::State>,
 }
 
 impl Default for Keys {
@@ -20,7 +24,7 @@ impl Keys {
     pub(crate) fn named(service: &str) -> Self {
         Self {
             service: service.into(),
-            lock: Mutex::default(),
+            state: Mutex::default(),
         }
     }
 
@@ -29,11 +33,11 @@ impl Keys {
         if key.is_empty() || key.len() > 1000 || !key.chars().all(|c| c.is_ascii_graphic()) {
             return Err(AiError::BadKey);
         }
-        store::set(&mut *self.state()?, &self.service, provider.id(), key)
+        store::set(&mut self.state()?.1, &self.service, provider.id(), key)
     }
 
     pub fn delete(&self, provider: Provider) -> Result<(), AiError> {
-        store::delete(&mut *self.state()?, &self.service, provider.id())
+        store::delete(&mut self.state()?.1, &self.service, provider.id())
     }
 
     pub fn exists(&self, provider: Provider) -> Result<bool, AiError> {
@@ -41,11 +45,12 @@ impl Keys {
     }
 
     pub(crate) fn get(&self, provider: Provider) -> Result<Option<String>, AiError> {
-        store::get(&mut *self.state()?, &self.service, provider.id())
+        store::get(&mut self.state()?.1, &self.service, provider.id())
     }
 
-    fn state(&self) -> Result<std::sync::MutexGuard<'_, store::State>, AiError> {
-        self.lock.lock().map_err(|_| AiError::KeyStore)
+    fn state(&self) -> Result<(MutexGuard<'static, ()>, MutexGuard<'_, store::State>), AiError> {
+        let turn = ONE_AT_A_TIME.lock().map_err(|_| AiError::KeyStore)?;
+        Ok((turn, self.state.lock().map_err(|_| AiError::KeyStore)?))
     }
 }
 

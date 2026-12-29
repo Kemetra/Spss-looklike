@@ -53,6 +53,38 @@ describe("the page of the results chapter", () => {
     expect(head("Hypothesis 1")).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("asks whether a sentence that says there is no effect is a null hypothesis, and changes only that when told to", () => {
+    const first = hypothesis("a", "There are no differences in satisfaction between the study years", ["anova"], { comment: "My words" });
+    render(<Page items={[item("anova")]} at="a" first={{ ...NEW_CHAPTER, hypotheses: [first] }} />);
+    const decision = () => document.querySelector(".ch-decision")!.textContent;
+    const before = decision();
+    expect(before).toMatch(/support/);
+    fireEvent.click(screen.getByRole("button", { name: "It expects none at all: null hypothesis" }));
+    expect(now!.hypotheses).toEqual([{ ...first, kind: "null" }]);
+    expect(decision()).toMatch(/null hypothesis is rejected/);
+    expect(screen.queryByText(/There is a “no” in this sentence/)).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "It says that" }), { target: { value: "research" } });
+    expect(now!.hypotheses).toEqual([first]);
+    expect(decision()).toBe(before);
+  });
+
+  it("asks which group is higher, and takes no answer for given", () => {
+    render(<Page items={[item("anova")]} at="a" first={{ ...NEW_CHAPTER, hypotheses: [hypothesis("a", "Satisfaction is higher among the first years", ["anova"])] }} />);
+    const before = document.querySelector(".ch-decision")!.textContent;
+    expect(screen.getByText(/seems to say where something is stronger or higher\. If it does/)).toBeInTheDocument();
+    const select = screen.getByRole("combobox", { name: "The group expected to be higher" });
+    expect(select).toHaveValue("");
+    fireEvent.change(select, { target: { value: "0" } });
+    expect(screen.queryByText(/If it does, say here which way/)).toBeNull();
+    expect(document.querySelector(".ch-decision")!.textContent).toBe(before);
+  });
+
+  it("says that a relationship alone does not test for whom it is stronger, and asks for no direction", () => {
+    render(<Page items={[item("correlation")]} at="a" first={{ ...NEW_CHAPTER, hypotheses: [hypothesis("a", "The relationship of climate with stress is stronger for the deputy", ["correlation"])] }} />);
+    expect(screen.getByText(/The test that counts here does not test that/)).toBeInTheDocument();
+    expect(screen.queryByText(/If it does, say here which way/)).toBeNull();
+  });
+
   it.each(["research", "null"] as const)("asks which test of a pair decides, before there is a decision on the hypothesis (%s)", async (kind) => {
     render(<Page items={[item("pair_links")]} at="a" first={{ ...NEW_CHAPTER, hypotheses: [hypothesis("a", "Climate matters for stress above all for the deputy", ["pair_links"], { kind })] }} />);
     if (head("Hypothesis 1").getAttribute("aria-expanded") !== "true") await press(head("Hypothesis 1"));
