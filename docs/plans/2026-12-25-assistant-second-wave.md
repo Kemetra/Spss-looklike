@@ -43,3 +43,13 @@ Claude  <- stdio ->  index.js in the .mcpb  <- 127.0.0.1, one line each way ->  
 - Writing the discussion chapter, or an answer for the viva.
 - Choosing a test after seeing p: a plan is made from names, never from results. Claude can read results, so its extension tells it not to propose another test because p was large, and the person sees each proposal first.
 - Changing Claude's own settings file. The person installs the extension with a double click, and removes it in Claude.
+
+## The same by hand and from Claude (2026-12-29)
+
+- The same call of `propose_analyses` again, while its proposal is not finished, gives that proposal back and shows nothing
+  twice. Another list is refused as before.
+- `check_proposal` says that the person stopped a list, and why an analysis failed. The words of R and the name of a group
+  stay out, because they could be an answer of one person.
+- The notice about a proposal is there while an analysis is open too, and leads past it to the proposal.
+- `e2e/same_by_claude.py` does three analyses by hand and through the real extension with a pretend client, and compares the
+  tables. A real Claude or ChatGPT client: not run.

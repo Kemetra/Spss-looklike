@@ -378,6 +378,12 @@ const WorkspaceApp: React.FC = () => {
     dataAnalysis.setPicking(true);
     setStartChooser(true);
   };
+  /** Leads to the list of analyses, above which a proposal of Claude stands. An analysis that is open would hide it. */
+  const showProposal = () => {
+    openMenu("analyse");
+    if (dataAnalysis.look || dataAnalysis.measuring) dataAnalysis.cancelLook();
+    dataAnalysis.setPicking(true);
+  };
   /** Leads to the plan that did not come to its end, with its data open. */
   const showUnfinished = async ({ record, rest }: NonNullable<typeof plan.unfinished>) => {
     openMenu("analyse");
@@ -663,10 +669,10 @@ const WorkspaceApp: React.FC = () => {
           onCheck={(ids) => again(outputs.items.filter(isStep).filter((i) => ids.includes(i.id)))}
         />
         {aboutData && <DataNotice analysis={dataAnalysis} onCheck={activeSection === "data" && !analysing} onResults={activeSection === "outputs"} onOpenNew={openNew} combined={combined} onCombine={combineAgain} />}
-        {plan.plan?.from === "claude" && plan.plan.state === "open" && !(activeSection === "data" && analysing) && (
+        {plan.plan?.from === "claude" && plan.plan.state === "open" && !(activeSection === "data" && analysing && dataAnalysis.picking) && (
           <div className="callout callout-info row-wrap" role="status">
             <span>{assistantText[locale].claude.proposal(plan.plan.steps.length)}</span>
-            <button type="button" className="btn btn-sm" onClick={() => openMenu("analyse")}>
+            <button type="button" className="btn btn-sm" onClick={showProposal}>
               {assistantText[locale].claude.look}
             </button>
           </div>

@@ -80,6 +80,8 @@ const ENGLISH: Rule[] = [
   [/^The table shows the first .* people, those with most signs first\.$/, ""],
   ["The last tables show what the model leaves over.", "The tables of what is left over show what the model does not account for."],
   ["Do not rely on this solution yet: ", "This solution is not dependable yet: "],
+  ["Do not rely on this as a finding, however good the numbers below look: ", "It is no finding, however good its numbers look: "],
+  [/ What you can do: look for typing mistakes .*$/, ""],
   [" Read the relationships with care until the model fits.", " Until the model fits, its relationships are uncertain."],
   ["so read it with the measures above", "so it is read together with the fit measures"],
   [" Think again about whether they belong in one axis.", ""],
@@ -192,6 +194,8 @@ const ARABIC: Rule[] = [
   [/ يمكن لنموذج المجموعة الواحدة أن يأخذ الإجابات كترتيب .*$/, ""],
   [/^لمن يريد المراجعة، هذا السطر من .*$/, ""],
   // Is the comparison fair?
+  ["لا تعتمد على هذه النتيجة كدليل، مهما بدت الأرقام التالية جيدة: ", "هذه النتيجة ليست دليلًا، مهما بدت أرقامها جيدة: "],
+  [/ ما يمكنك فعله: ابحث عن أخطاء كتابة .*$/, ""],
   ["لا تعتمد على هذه النتيجة بعد: ", "لا يُعتمد على هذه النتيجة بعد: "],
   [" راجع نموذج المحاور أولًا.", ""],
   [/^إذا كانت صياغة فقرة أو معناها يفسر الاختلاف.*$/, ""],
