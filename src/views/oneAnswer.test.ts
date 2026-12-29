@@ -8,7 +8,7 @@ import { NEW_CHAPTER, type Chapter, type ChapterChange, type LinkedResult } from
 import { entriesOf } from "./chapterEntries";
 import { chapterForAi, chapterReport } from "./chapterFile";
 import type { AnalysisItem, OutputItem } from "./outputs";
-import { withoutRareAnswers } from "./ownWords";
+import { withoutRareAnswers, wordsOf } from "./ownWords";
 import { paragraphsOf } from "./ReviewPanel";
 import { resultForAi, resultsForAi, studyWithoutRare } from "./resultsForAi";
 import kept from "./testData/oneAnswer.json";
@@ -98,6 +98,9 @@ describe("an answer that only one person gave", () => {
   it("stays among the points of a scale and the options that people compare", () => {
     const { descriptives } = results;
     for (const analysis of ["item_table", "preferences"] as const) expect(withoutRareAnswers(item({ ...descriptives, analysis }), instead("en")).hidden).toBe(false);
+    const points = Array.from({ length: 20 }, (_, i) => ({ key: `count|V1=${i + 1}`, names: [`Point ${i + 1}`] }));
+    const long = { ...descriptives, analysis: "item_table", tables: [{ id: "item_counts:S1", subject: null, columns: points, rows: [{ label: { key: "V1", names: ["Job"] }, cells: points.map(() => 6) }] }] } as unknown as DataAnalysisResult;
+    expect(wordsOf(item(long), { clear: new Set(), written: new Set() }).words).toEqual([]);
     const made = { work: { columns: ["Job", "Smokes"], preparation: { codings: [], axes: [{ items: ["V1"] }] } }, request: {} } as unknown as AnalysisItem["made"];
     expect(sent(descriptives, "en", made)).toContain("Imam");
     expect(sent(descriptives, "en", made)).toContain(aiText.en.oneAnswer(null));

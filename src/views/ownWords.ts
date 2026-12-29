@@ -12,6 +12,8 @@ const labelsOf = (result: DataAnalysisResult): ResultLabel[] =>
 /** The answers that stand in a result as names of rows or columns, such as "V3=2", by the number of their column. */
 function answersIn(result: DataAnalysisResult): Map<string, Set<string>> {
   const found = new Map<string, Set<string>>();
+  // Its headings are the points of a scale, however long, and no words of people.
+  if (result.analysis === "item_table") return found;
   const add = (column: string, name: string | undefined) => {
     const n = numberOf(column);
     if (n && name) found.set(n, (found.get(n) ?? new Set()).add(name));
