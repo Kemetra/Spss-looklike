@@ -2801,8 +2801,8 @@ fn said_by_one(
 fn factors_of_model(data: &Dataset, req: &DataAnalysisRequest) -> Vec<usize> {
     use AnalysisKind::{
         Agreement, Ask, Blocks, Checkup, Counts, Factorial, Growth, Importance, Logistic,
-        ManyAnswers, Mediation, MissingAnswers, Moderation, Nested, Regression, Shake, Turning,
-        Waiting,
+        ManyAnswers, Mediation, MissingAnswers, Moderation, Nested, PairLinks, Regression, Shake,
+        Turning, Waiting,
     };
     if !matches!(
         req.analysis,
@@ -2825,6 +2825,7 @@ fn factors_of_model(data: &Dataset, req: &DataAnalysisRequest) -> Vec<usize> {
             | Blocks
             | Counts
             | Waiting
+            | PairLinks
     ) {
         return vec![];
     }
@@ -2834,7 +2835,8 @@ fn factors_of_model(data: &Dataset, req: &DataAnalysisRequest) -> Vec<usize> {
         .chain(req.group.iter().filter(|_| req.analysis != Nested))
         .chain(&req.second)
         .chain(req.map.iter().flat_map(|m| m.columns()))
-        .chain(&req.further.others)
+        // That of the second person of a pair is a result too.
+        .chain((req.further.others.iter()).filter(|_| req.analysis != PairLinks))
         .filter(|key| Some(*key) != req.outcome.as_ref());
     let mut found = vec![];
     for key in factors {
