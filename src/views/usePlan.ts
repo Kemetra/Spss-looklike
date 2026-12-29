@@ -138,14 +138,14 @@ export function usePlan(session: ReturnType<typeof useDataAnalysis>, outputs: Re
   useEffect(() => {
     if (!data || !source) return;
     for (const { record: { id }, rest } of unfinished) {
-      const names = isOpenData(rest, source, shelf) && newNames(rest, calledNow, data);
+      const names = isOpenData(rest, { source, reading: data.reading }, shelf) && newNames(rest, calledNow, data);
       if (names) outputs.planNames(id, names);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the names are for the data that are open.
   }, [unfinished, calledNow, data, source, shelf]);
   /** The one of the open data, as the person would go on with it. */
   const here = useMemo((): { of: Progress; plan: Plan } | null => {
-    const open = data && source ? unfinished.filter(({ rest }) => isOpenData(rest, source, shelf)) : [];
+    const open = data && source ? unfinished.filter(({ rest }) => isOpenData(rest, { source, reading: data.reading }, shelf)) : [];
     const of = open.find(({ rest }) => !rest.stopped) ?? open[0];
     const now = of && stepsNow(of, data!, session.planned);
     if (!of || !now) return null;

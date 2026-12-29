@@ -78,7 +78,7 @@ shaken_route <- function(case, debated, chain) {
     # Where fewer than half of the samples have a regression, the app says that this way was not calculated.
     # For the main way it then gives no result at all.
     if (length(boot) < 2500 && !nzchar(set) && rule == "all") stop("the main way was not calculated")
-    if (length(boot) < 2500) { all <- rbind(all, data.frame(row = paste(c("percentile", "corrected", "monte_carlo"), rule, sep = "|"), how = c("percentile", "corrected", "monte_carlo"), rule, set = if (nzchar(set)) set else "all_factors", p = NA, side = NA)); next }
+    if (length(boot) < 2500) { all <- rbind(all, data.frame(row = paste0(paste(c("percentile", "corrected", "monte_carlo"), rule, sep = "|"), if (nzchar(set)) paste0("|", set)), how = c("percentile", "corrected", "monte_carlo"), rule, set = if (nzchar(set)) set else "all_factors", p = NA, side = NA)); next }
     # In a file of ten people a sample can be the file itself. It is then as large as the value, up to rounding, and may count on either side.
     tie <- abs(boot - value[[1]]) < 1e-9 * max(1, abs(value)); corrected_at <- function(share) quantile(boot, pnorm(2 * qnorm(mean(boot < value[[1]] & !tie) + share * mean(tie)) + qnorm(c(.025, .975))), type = 6); by_tie <- if (any(tie)) max(abs(corrected_at(0) - corrected_at(1))) else NA
     side <- qnorm(mean(boot < value[[1]] & !tie) + mean(tie) / 2); ends <- list(percentile = quantile(boot, c(.025, .975), type = 6), corrected = quantile(boot, pnorm(2 * side + qnorm(c(.025, .975))), type = 6))
