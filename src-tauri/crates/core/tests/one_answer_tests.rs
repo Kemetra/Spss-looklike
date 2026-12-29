@@ -232,6 +232,7 @@ fn a_person_who_alone_ties_the_groups_of_a_model_together_is_found() {
                 // Somebody without any measurement, and people with a gap.
                 text += &match i {
                     _ if answers.ends_with("none") => format!("{answers},,,\n"),
+                    _ if answers.ends_with("twice") => format!("{answers},{score},{amount},\n"),
                     3 => format!("{answers},{score},{amount},\n"),
                     _ => format!("{answers},{score},{amount},{third}\n"),
                 };
@@ -319,7 +320,15 @@ fn a_person_who_alone_ties_the_groups_of_a_model_together_is_found() {
         ("b,c,none", 1),
         ("a,d,some", 0),
     ];
-    assert_eq!(found(&unmeasured, growth), ["|", "V1|V2"]);
+    assert_eq!(found(&unmeasured, growth.clone()), ["|", "V1|V2"]);
+    // The one who ties the groups was not measured each time, and another one like this never.
+    let twice = [
+        ("a,c,p", 20),
+        ("a,d,twice", 1),
+        ("a,d,none", 1),
+        ("b,d,p", 20),
+    ];
+    assert_eq!(found(&twice, growth), ["|", "V1|V2"]);
     // Where the only pilot is known by the job, the other of the same shift is the only one on it who is left.
     let after = [("a,c,e", 20), ("b,c,e", 20), ("Pilot,d,e", 1), ("a,d,e", 1)];
     assert_eq!(found(&after, model(&["V1", "V2"])), ["|", "V1|V2"]);
@@ -338,7 +347,7 @@ fn alone() -> Dataset {
         f64::from(seed >> 8) / f64::from(1u32 << 24)
     };
     let mut text =
-        "Job,Sex,Ward,Score,Again,Days,Happened,Far,Farther,Item one,Item two,Item three,Rare,Post,Only,Visits,Place,Last,With a gap,Unit,Shift,Few,Among zeros\n"
+        "Job,Sex,Ward,Score,Again,Days,Happened,Far,Farther,Item one,Item two,Item three,Rare,Post,Only,Visits,Place,Last,With a gap,Unit,Shift,Few,Among zeros,In office,By night,Boy,Steps\n"
             .to_string();
     for i in 0..81 {
         let imam = i == 40;
@@ -378,7 +387,7 @@ fn alone() -> Dataset {
         let mut item = || 3 + (next() * 3.0) as u32;
         let (one, two) = (item(), item());
         text += &format!(
-            "{job},{},{ward},{score},{again},{days},{happened},{far},{farther},{one},{two},{},{},{},{},{},P{},{},{},{},{},{},{}\n",
+            "{job},{},{ward},{score},{again},{days},{happened},{far},{farther},{one},{two},{},{},{},{},{},P{},{},{},{},{},{},{},{},{},{},{}\n",
             if man { "Man" } else { "Woman" },
             if imam { "2" } else { "" },
             if imam { "63.21" } else { "" },
@@ -403,6 +412,10 @@ fn alone() -> Dataset {
             // The only boy in the laboratory.
             if imam || i % 4 == 1 { "Boys" } else { "Girls" },
             usize::from(imam),
+            i % 2,
+            usize::from(i % 2 == 1 || imam),
+            usize::from(imam || i % 4 == 1),
+            if imam { 4 } else { 3 + i * i % 7 % 3 },
         );
     }
     let data = load_built_in_csv("alone.csv", text.as_bytes()).unwrap();
@@ -591,6 +604,39 @@ fn the_number_of_one_person_stands_in_these_results() {
         (
             "growth_among_zeros",
             json!({"analysis": "growth", "variables": ["V5", "V8", "V9"], "further": {"times": [0, 1, 3], "others": ["V23"]}}),
+        ),
+        // Two columns of numbers that say the same as the laboratory and the night.
+        (
+            "linked_numbers",
+            json!({"analysis": "nested", "outcome": "V5", "group": "V17", "variables": ["V24", "V25"]}),
+        ),
+        (
+            "linked_moderation_numbers",
+            json!({"analysis": "moderation", "outcome": "V5", "variables": [], "model": {"focal": "V24", "mediators": [], "moderator": "V26"}}),
+        ),
+        (
+            "linked_ask_numbers",
+            json!({"analysis": "ask", "outcome": "V5", "variables": ["V24", "V25"], "question": {"factor": "V24", "from": 0, "to": 1}}),
+        ),
+        (
+            "linked_agreement",
+            json!({"analysis": "agreement", "outcome": "V5", "variables": ["V24", "V25"], "model": {"focal": "V4", "mediators": [], "moderator": "V6"}}),
+        ),
+        (
+            "linked_pairs",
+            json!({"analysis": "pair_links", "outcome": "V5", "variables": ["V24", "V25", "V4", "V19"], "further": {"others": ["V8"]}}),
+        ),
+        (
+            "pairs_among_zeros",
+            json!({"analysis": "pair_links", "outcome": "V5", "variables": ["V23", "V4"], "further": {"others": ["V8"]}}),
+        ),
+        (
+            "limits_first",
+            json!({"analysis": "many_answers", "outcome": "V27", "variables": ["V14"], "more": {"task": "ordered", "order": [3, 4, 5]}}),
+        ),
+        (
+            "limits",
+            json!({"analysis": "many_answers", "outcome": "V27", "variables": ["V22", "V4"], "more": {"task": "ordered", "order": [3, 4, 5]}}),
         ),
         (
             "ask_two",
