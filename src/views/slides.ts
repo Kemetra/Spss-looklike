@@ -9,6 +9,7 @@ import { findingsOf, pairCounts, peopleOf, testName } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { onSlides, overTime, sameWork, type Papers } from "./papers";
 import { explain } from "./plainReport";
+import { hasImpossibleSolution } from "./semReport";
 import { inThesisVoice } from "./thesisVoice";
 import { planRecordText } from "../i18n/planRecord";
 import { NOT_BESIDE, planLine, type Beside } from "./chapterPlan";
@@ -133,11 +134,13 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
     const findings = counts.size > 0 ? all.filter((f) => counts.has(f.key)) : all;
     const main = findings.filter((f) => f.main);
     const test = testName(result, locale);
+    // Numbers that cannot be right together answer nothing, however clear one of them looks.
+    const impossible = hasImpossibleSolution(result);
     // One number stands in the note; several need a table.
-    const lines = findings.map((f) => [f.label, f.stat, f.withheld ? L("No evidence", "ليست دليلًا") : f.clear ? L("Yes", "نعم") : L("No", "لا")]);
+    const lines = findings.map((f) => [f.label, f.stat, f.withheld || impossible ? L("No evidence", "ليست دليلًا") : f.clear ? L("Yes", "نعم") : L("No", "لا")]);
     // Bars can be changed in PowerPoint, so a result that has them needs no picture.
     const drawing = bars ? null : drawingOf(result, locale);
-    const doubts = doubtsOf(result, locale);
+    const doubts = [...doubtsOf(result, locale), ...(impossible ? say.slice(0, 1) : [])];
     // Under a table there is less room for its rows when a doubt stands there too.
     const under = drawing ? 0 : doubts.reduce((h, x) => h + lineHeight(x), 0);
     const rows = !bars && lines.length > 1 ? pages(lines.slice(0, MOST_ROWS), rowHeight, ROOM - HEADINGS - under)[0] : null;
@@ -149,7 +152,7 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
     // What a dashed arrow or a hollow circle means stands on the slide too.
     const reading = drawing && drawing.figure.type !== "map" ? [figureWords(drawing.figure, locale).reading.join(" ")].filter(Boolean) : [];
     const whole = slide(rows && drawing ? `${ask} ${L("(the numbers)", "(الأرقام)")}` : ask, {
-      lines: rows ? (drawing ? [] : doubts) : [...doubts, ...(silent && drawing ? [] : say.slice(0, MOST_LINES)), ...reading],
+      lines: rows ? (drawing ? [] : doubts) : [...doubts, ...(impossible || (silent && drawing) ? [] : say.slice(0, MOST_LINES)), ...reading],
       bars,
       drawing: rows ? null : drawing,
       table: rows && { headers: [L("Question", "السؤال"), L("Numbers", "الأرقام"), L("Clear?", "واضح؟")], rows },
