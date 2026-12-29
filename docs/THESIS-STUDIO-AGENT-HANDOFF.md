@@ -1,6 +1,6 @@
 # Handoff for the next engineering agent
 
-**State of:** 2026-12-28, 23:15 UTC, `main` at `5ab34c7`, together with the trial of the whole road from the scales to the reviewer that comes with this version of the page. The [log at the end](#log-of-this-page) says what changed when.
+**State of:** 2026-12-29, 00:10 UTC, `main` at `bd8e3ca`, together with the rows of the ledger for R3-E1, E2, E3 and D2 that come with this version of the page. The [log at the end](#log-of-this-page) says what changed when.
 
 This page says where things stand, what must not break, and what to do next. It does not repeat the evidence. The evidence for each of the 20 items stands in the [ledger](ROADMAP-AND-LEDGER.md#candidate-register-of-the-evolution-program), and for each promise of the brief in [the whole program, tried from end to end](plans/2026-12-28-whole-program.md). Where this page and the ledger differ, the ledger and the code are right.
 
@@ -17,7 +17,7 @@ This page says where things stand, what must not break, and what to do next. It 
 | **`NOT RUN`** | A real assistant service, a person's own Windows computer, Microsoft Office, SPSS, AMOS and SmartPLS, a screen reader, a trial with a person who did not build the app, the whole way with the network cut off, speed on an ordinary laptop |
 
 1. Read this page, then the ledger rows of the items you touch, then the page in `docs/plans/` that the row links to.
-2. Check what changed since the time above: `git fetch origin && git log --oneline 5ab34c7..origin/main`, the open pull requests, and the last runs on `main`.
+2. Check what changed since the time above: `git fetch origin && git log --oneline bd8e3ca..origin/main`, the open pull requests, and the last runs on `main`.
 3. Finish what is open in [section 3](#3-open-work-in-order) before anything new.
 
 **The R3.0 Final Blueprint is not in this repository.** The owner has given it to the lead, and what it asks for was held against the code: the result is the table [R3.0 in the ledger](ROADMAP-AND-LEDGER.md#r30-what-is-added-to-the-items-above), with what is there, the real gap, and when a line is done. The 20 items below come from the brief before it (R2.1).
@@ -26,7 +26,7 @@ This page says where things stand, what must not break, and what to do next. It 
 
 | | |
 |---|---|
-| `main` | `5ab34c7`, 2026-12-28 23:07 UTC (#198). See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
+| `main` | `bd8e3ca`, 2026-12-29 00:01 UTC (#202). See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
 | Rules of calculation | `ENGINE` is 13; in `data_analysis.rs` and `engineRules.ts` |
 | Published release | None |
 | Open issues | None |
@@ -46,7 +46,7 @@ This page says where things stand, what must not break, and what to do next. It 
 | | Next action | Waits for | Done when |
 |---|---|---|---|
 | 1 | **Look at the planned runs** of 2026-12-29 and 2026-12-30 (C5): `gh api "repos/Kemetra/Thesis-Studio/actions/runs?event=schedule"` | Time. Look after about 13:30 UTC; before that a missing run means nothing. Do not wait for it, go on with 2 | Five workflows passed on each of the two nights, or the cause of a failure is repaired. One that is still missing in the evening is started by hand on `main`. Then C5 becomes DONE in the ledger |
-| 2 | **R3.0**, in the order of its table in the ledger | Nothing | As the table says, line by line. R3-D1 and R3-D3 are on `main`. R3-E1 (#196), R3-E2 (#199) with E3, and R3-D2 (#197) are each worked on in a thread of their own. When E3 and D2 are on `main`, `e2e/from_the_design.py` gets their steps. Up to four pieces can go on side by side. One hand at a time changes the ledger and this page, `columns.json` with `expected.json` and the matrix, `ENGINE`, the format of a saved file, `needs.json` and `what_to_check.py` |
+| 2 | **R3.0**, in the order of its table in the ledger | Nothing | As the table says, line by line. E1, E2, E3, D1, D2, D3, W1 and W5 are done, and `e2e/from_the_design.py` goes the whole road. Three threads go on: a change that is silently not carried out when a newer file has moved columns (from E1); the button presser of the Windows journey (from D2); and W2, W3 and W4 held against their acceptance. Up to four pieces can go on side by side. One hand at a time changes the ledger and this page, `columns.json` with `expected.json` and the matrix, `ENGINE`, the format of a saved file, `needs.json` and `what_to_check.py` |
 
 **Finished:** #192 (the six faults of #186), and the critique of the whole work by three reviewers who wrote none of it. What they found, and what came of it, is in [the ledger](ROADMAP-AND-LEDGER.md#takeover-and-closing-review-2026-12-28). #192 was merged seconds before the third reviewer asked to wait for one more repair (B4 there); that repair came with the closing repairs, #194, which a fourth reviewer tried before they went in.
 
@@ -73,7 +73,7 @@ This page says where things stand, what must not break, and what to do next. It 
 | **A5** Locked plan | Completed | #140, #141, #182 | [Rules](plans/2026-12-27-locked-plan.md), `locked_plan.py` | The time is that of the computer. What was run outside the app is not known |
 | **A6** Register, a method of one's own | Verified for what a row is, how many columns an analysis takes, and a method of one's own | #143, #166, #179 | `needs.json`, `register_tests.rs`, [own methods](plans/2026-12-28-own-methods.md), `own_method.py` | Which kinds of columns suit still stands in the pages and the engine |
 | **A7** Who is missing | Completed | #172 | [Rules](plans/2026-12-28-who-is-missing.md), `who_missing.py` | No weights for those who stayed. No score, on purpose |
-| **B1** From question to claim | Completed | #140, #153, #187 | [Tried from end to end](plans/2026-12-28-whole-program.md), `e2e/whole_program.py` | A model whose axis the person renamed keeps its own questions, and nothing is said about it. A model that holds both people of a pair was tried in tests only, not in the browser |
+| **B1** From question to claim | Completed | #140, #153, #187 | [Tried from end to end](plans/2026-12-28-whole-program.md), `e2e/whole_program.py` | A result that the app cannot judge after a change gets a question mark, not a yes or no. A model that holds both people of a pair was tried in tests only, not in the browser |
 | **B2** Planner with approval | Verified with a pretend service | #152, #164, #179 | `going_on.py`, `ai_abilities.py`, [kinds](plans/2026-12-28-plan-more-and-say-what-is-missing.md) | **Real service: blocked by the owner.** 18 of 50 kinds of analysis fit into a plan |
 | **B3** Check of claims | Completed; real service `NOT RUN` | #129, #134, #180 | `numbersInText.test.ts`, `numbersInAiText.test.ts`, [wide claims](plans/2026-12-28-claims-wider-than-the-study.md) | It knows words, not meaning. 14 of 90 unseen sentences that claim too much are found. The ledger lists the known misses |
 | **B4** Trust tests of the assistant | Completed with a false service | #134, #140 | `crates/ai/tests/assistant.rs` | **Real service: blocked by the owner** |
@@ -212,3 +212,4 @@ A run may be repeated once to see whether a failure is by chance. A failure that
 | 2026-12-28 20:45 | #192 is merged; three reviewers looked at the whole work, and their findings are repaired; `ENGINE` 13; the Blueprint is here and has its table in the ledger |
 | 2026-12-28 22:40 | #194 is merged and the 20 items are closed, except for two nights of checks (C5); R3.0 begins with the sheet for the answers |
 | 2026-12-28 23:15 | #195 and #198 are merged (R3-D1, R3-D3); one script goes the whole road from the scales of a study to the pack of a reviewer |
+| 2026-12-29 00:10 | R3-E1 (#196), E2 (#199), E3 (#202) and D2 (#197) are merged; a drop of a file in the scripts waits for the page (#201) |
