@@ -201,24 +201,34 @@ in_thesis <- function(claim) {
   # A minus before the words, also with a space or a bracket between: "0.12-0.45" and "0.12 - 0.45" are ranges.
   cut <- cut | (grepl("^\\(?[.0-9]", claim) & grepl("- ?\\(?$", before) & !grepl("[0-9)%]( - |-)$", before))
   cut <- cut | (grepl("^[-+]", claim) & grepl("[0-9]$", before)) | (grepl("^[A-Za-z]", claim) & grepl("[A-Za-z]$", before))
+  # "significant at .05" is not what "was not significant at .05" says.
+  if (grepl("^\\(?(\u062f\u0627\u0644|(statistically )?significant)", claim, ignore.case = TRUE)) {
+    clause <- sub("^.*[.;\u060c\u061b:]", "", letters_of(substring(thesis, pmax(1, at - 60), at - 1)))
+    cut <- cut | grepl(DENIED, clause, perl = TRUE, ignore.case = TRUE)
+  }
   any(!cut)
 }
-# What the one number of a claim says of the expected one. Only the forms below are read, with nothing left over: all else
-# is "unclear", which is never passed. With two numbers nobody could say which one is meant: a "p < .001" fits every
-# estimate below zero, and the 1 of "H1" fits 1.2.
-BELOW <- "(<=?|\u2264|\\b(less|smaller|lower) than|\\bbelow|\\bunder|(?<!\\p{L})(\u0623|\u0627)(\u0642\u0644|\u0635\u063a\u0631) \u0645\u0646) ?\\(?$"
-ABOVE <- "(>=?|\u2265|\\b(greater|larger|more|higher) than|\\babove|(?<!\\p{L})(\u0623|\u0627)(\u0643\u0628\u0631|\u0639\u0644\u0649|\u0643\u062b\u0631) \u0645\u0646) ?\\(?$"
-# "significant at the .05 level", "\u062f\u0627\u0644\u0629 \u0639\u0646\u062f \u0645\u0633\u062a\u0648\u0649 0.05".
-LEVEL <- "(\\bsignificant|(?<!\\p{L})\u062f\u0627\u0644(\u0629|\u0647)?)( \\p{L}+)? (at( the)?|\u0639\u0646\u062f( \u0645\u0633\u062a\u0648\u0649)?( \\p{L}+)?) ?\\(?$"
-DENIED <- "(?<!\\p{L})(no|not|non|none|never|neither|nor|without|cannot|hardly|fail\\p{L}*|in-?significan\\p{L}*|non-?significan\\p{L}*|\\p{L}+n['\u2019]t|\u0648?(\u0644\u0627|\u0644\u0645|\u0644\u0646|\u0645\u0627|\u063a\u064a\u0631|\u0644\u064a\u0633\\p{L}*|\u0639\u062f\u0645|\u0628\u062f\u0648\u0646|\u062f\u0648\u0646|\u0627\u0646\u0639\u062f\u0627\u0645))(?!\\p{L})"
-PERCENT <- "^ ?(%|per ?cent|(\u0628\u0627\u0644|\u0641\u064a \u0627\u0644)\u0645(\u0627)?\u0626\u0629)"
+# What the one number of a claim says of the expected one. The whole claim has to have one of the forms below: the name of a
+# statistic and its number, or a limit of a p. Any other word makes it "unclear", which is never passed, because a word can turn
+# the sentence round ("not", "negative"). With two numbers nobody could say which one is meant: a "p < .001" fits every estimate
+# below zero, and the 1 of "H1" fits 1.2.
+NAME <- paste0("(x|(partial |adjusted |adj\\.? )x|b|beta|\u03b2|r|t|f|z|u|h|w|v|q|g|d|cohen['\u2019]s d|hedges['\u2019] g|n|m|mean|sd|s\\.d\\.|se|s\\.e\\.|or|hr|df|alpha|omega|\u03b1|\u03c9|\u03c1|\u03c4|\u03ba|\u03bb|\u03c6|\u03b7|\u03c7|icc|cfi|tli|rmsea|srmr|aic|bic|cr|ave|vif|htmt|",
+  "\u062a|\u0641|\u0631|\u0628|\u0646|\u0645|\u0639|\u0628\u064a\u062a\u0627|\u0627\u0644\u0641\u0627|\u0627\u0648\u0645\u064a\u063a\u0627|(\u0627\u0644)?\u0645\u062a\u0648\u0633\u0637( \u0627\u0644\u062d\u0633\u0627\u0628\u064a)?|\u0627\u0644\u0627\u0646\u062d\u0631\u0627\u0641 \u0627\u0644\u0645\u0639\u064a\u0627\u0631\u064a|\u0642\u064a\u0645\u0629 (\u062a|\u0641|\u0631|\u0628|z|t|f|r|b))")
+P_NAME <- "(p([ -]?value)?|sig\\.?|(\u0627\u0644)?\u0642\u064a\u0645\u0629 (\u0627\u0644)?\u0627\u062d\u062a\u0645\u0627\u0644\u064a\u0629|\u0642\u064a\u0645\u0629 (\u0627\u0644\u062f\u0644\u0627\u0644\u0629|p)|\u0645\u0633\u062a\u0648\u0649 \u0627\u0644\u062f\u0644\u0627\u0644\u0629|\u0627\u0644\u062f\u0644\u0627\u0644\u0629|\u062d)"
+BELOW <- "(<=?|\u2264|( is| was)? (less|smaller|lower) than|( is| was)? below| ?(\u0627\u0642\u0644|\u0627\u0635\u063a\u0631) \u0645\u0646)"
+ABOVE <- "(>=?|\u2265|( is| was)? (greater|larger|higher|more) than|( is| was)? above| ?(\u0627\u0643\u0628\u0631|\u0627\u0639\u0644\u0649|\u0627\u0643\u062b\u0631) \u0645\u0646)"
+LEVEL <- "^\\(?(((statistically )?significant at( the)?) \\(?#\\)?( level)?|\u062f\u0627\u0644\u0647?( \u0627\u062d\u0635\u0627\u0626\u064a\u0627)? \u0639\u0646\u062f( \u0645\u0633\u062a\u0648\u0649)?( (\u0627\u0644)?(\u062f\u0644\u0627\u0644\u0647|\u0645\u0639\u0646\u0648\u064a\u0647))? ?\\(?#\\)?)\\)?\\.?$"
+DENIED <- "(?<!\\p{L})(no|not|non|none|never|neither|nor|without|cannot|\\p{L}+n['\u2019]t|[\u0648\u0641]?(\u0644\u0627|\u0644\u0645|\u0644\u0646|\u0645\u0627|\u063a\u064a\u0631|\u0644\u064a\u0633\\p{L}*|\u0639\u062f\u0645|\u0628\u062f\u0648\u0646|\u062f\u0648\u0646))(?!\\p{L})|(?<!\\p{L})[\u0648\u0641]?\u0644\u0627\u062a\u0648\u062c\u062f"
+PERCENT <- " ?(%|per ?cent|(\u0628\u0627\u0644|\u0641\u064a \u0627\u0644)\u0645(\u0627)?\u0626[\u0647\u0629])"
 # The names of numbers that hold a digit, and degrees of freedom behind the letter of a test: "R2", "t(184)", "F(1, 184)".
 NAMES <- "(?<!\\p{L})(R|Q|f|X|\u03c7|\u03b7|\u0643\u0627)[2\u00b2](?= ?[=(])"
 FREEDOM <- "(?<!\\p{L})(t|F|r|x|z|H|W|\u062a|\u0641|\u0631) ?\\( ?[1-9][0-9]*(\\.[0-9]+)?( ?, ?(N ?= ?)?[1-9][0-9]*(\\.[0-9]+)?)? ?\\)(?= ?[=<>\u2264\u2265])"
+# One spelling of Arabic letters, without vowel marks.
+letters_of <- function(text) chartr("\u0623\u0625\u0622\u0629", "\u0627\u0627\u0627\u0647", gsub("[\u064b-\u0652\u0640]", "", text))
 says <- function(claim, expected, column) {
   has <- function(pattern, text) grepl(pattern, text, perl = TRUE, ignore.case = TRUE)
   is_p <- has("(^|_)p($|_)|^p[ -]?value|^sig($|[^a-z])", column)
-  claim <- gsub(FREEDOM, "x", gsub(NAMES, "x", claim, perl = TRUE), perl = TRUE)
+  claim <- letters_of(gsub(FREEDOM, "x", gsub(NAMES, "x", claim, perl = TRUE), perl = TRUE))
   at <- gregexpr(NUMBER, claim, perl = TRUE)[[1]]
   if (length(at) != 1 || at < 0) return("unclear")
   text <- substring(claim, at, at + attr(at, "match.length") - 1)
@@ -226,36 +236,24 @@ says <- function(claim, expected, column) {
   after <- substring(claim, at + attr(at, "match.length"))
   value <- as.numeric(gsub(",", "", text, fixed = TRUE))
   # In an Arabic file the minus can stand behind the number.
-  if (has("^\\)?-($|[ ).,;\u060c\u061b])", after)) {
-    if (value < 0) return("unclear")
+  if (value > 0 && has("^\\)?-($|[ ).])", after)) {
     value <- -value
     after <- sub("-", "", after, fixed = TRUE)
   }
-  # A dash or digit that is left over: "3,48", "0.254-point", "-(0.254)".
-  words <- gsub("(?<=\\p{L})-(?=\\p{L})", "", c(before, after), perl = TRUE)
-  if (any(grepl("[-+0-9\u00b1~\u2248\u2260]", words))) return("unclear")
-  told <- has(BELOW, before) + has(ABOVE, before) + has(LEVEL, before)
-  signs <- lengths(regmatches(words, gregexpr("[<>]=|[=<>\u2264\u2265]", words)))
-  if (sum(signs) > 1) return("unclear")
-  # "0.001 > p": only where the number comes first.
-  if (signs[2] == 1) {
-    if (told > 0 || !has("^\\(?$", before) || !has("^ ?([<>]=?|\u2264|\u2265) ?(p|sig|\u062d)?\\.?\\)?$", after)) return("unclear")
-    is_above <- has("^ ?(<|\u2264)", after)
-    told <- 1
-  } else {
-    is_above <- has(ABOVE, before)
-    if (signs[1] == 1 && !has("([<>]=?|[=\u2264\u2265]) ?\\(?$", before)) return("unclear")
-    if (told == 0 && has("\\b(at|than|below|above|under|over|exceed\\p{L}*|least|most)\\b|(?<!\\p{L})(\u0639\u0646\u062f|\u0645\u0646|[\u064a\u062a]\u062a\u062c\u0627\u0648\u0632|\u062a\u062c\u0627\u0648\u0632\\p{L}*)(?!\\p{L})", before) && is_p) return("unclear")
-  }
-  if (told > 1) return("unclear")
-  if (told == 1) {
-    if (!is_p || value < 0 || has(DENIED, claim) || has(PERCENT, after)) return("unclear")
+  form <- paste0(before, "#", after)
+  p_name <- letters_of(P_NAME)
+  whole <- function(...) has(paste0("^\\(?", ..., "\\)?\\.?$"), form)
+  is_below <- whole("(", p_name, " ?)?", BELOW, " ?\\(?#\\)?") || whole("# ?(>=?|\u2265) ?", p_name, "?") || has(LEVEL, form)
+  is_above <- whole("(", p_name, " ?)?", ABOVE, " ?\\(?#\\)?") || whole("# ?(<=?|\u2264) ?", p_name, "?")
+  if (is_below || is_above) {
+    if (!is_p || value < 0) return("unclear")
     return(if (if (is_above) expected >= value else expected <= value) "same" else "other")
   }
-  if (has("(?<!\\p{L})(not|never|isn['\u2019]t|wasn['\u2019]t|\u0644\u0645|\u0644\u064a\u0633\\p{L}*)(?!\\p{L})", before)) return("unclear")
+  percent <- whole("(", letters_of(NAME), " ?[=:]? ?)?\\(?(#\\)?", PERCENT, "|% ?#)")
+  if (!percent && !whole("((", letters_of(NAME), "|", p_name, ") ?[=:]? ?)?\\(?#\\)? ?\\*{0,3}")) return("unclear")
   digits <- nchar(sub("^[^.]*\\.?", "", sub("[eE].*$", "", text)))
   power <- if (grepl("[eE]", text)) as.numeric(sub("^.*[eE]", "", text)) else 0
-  if (has(PERCENT, after) || grepl("% ?$", before)) {
+  if (percent) {
     # 27.1% is .271 of R squared, and 27.1 of a column of percentages. Of another number below 1 nobody could say.
     if (has("(^|_)r_?(2|sq)", column)) {
       expected <- 100 * expected

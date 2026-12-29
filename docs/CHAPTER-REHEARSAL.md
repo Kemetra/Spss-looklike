@@ -39,13 +39,13 @@ A line that differs is a question and not a fault of either side: another data f
 | `source` | Where the agreed number stands: the table, the page, the output. A line without a source is not judged |
 | `claim` | The words of the thesis with this one number, such as `B = 0.476`, `t(184) = 2.31`, `27.1%` or `p < .001`. Its number has to be the expected one, as exactly as it is written there, and the words have to be in the Word file. It can stay empty; the command counts such lines. More about it below |
 
-**One number in each claim.** Of `B = 0.476, p < .001` make two lines, one for B and one for p. With two numbers nobody could say which one is meant. Write claims as short as they can be. These forms are read, and everything else is CLAIM NOT UNDERSTOOD, which is never passed:
+**One number in each claim.** Of `B = 0.476, p < .001` make two lines, one for B and one for p. With two numbers nobody could say which one is meant. The whole claim has to have one of these forms: the name of a statistic with its number, or a limit. A claim with any other word is CLAIM NOT UNDERSTOOD and never passed, because a word such as "not" or "negative" can turn it round:
 
-- A value: `B = 0.476`, `B = -0.254`, `r (184) = .371`, `F(1, 184) = 26.4`, `χ²(2, N = 186) = 8.1`, `R² = .27`, `p = .031`. The degrees of freedom behind the letter of a test do not count.
+- A value, with its name or alone: `B = 0.476`, `B = -0.254`, `r (184) = .371`, `F(1, 184) = 26.4`, `χ²(2, N = 186) = 8.1`, `R² = .27`, `p = .031`. The degrees of freedom behind the letter of a test do not count.
 - A limit, only for a p: `p < .001`, `0.001 > p`, "less than", "أقل من", "أكبر من", and `significant at the .05 level` or `دالة عند مستوى 0.05`. With a denial, as in `غير دالة عند مستوى 0.05`, or with a sign on both sides, as in `p = 0.18 > 0.05`, it stays open: write `p > .05` or `p = 0.18` if the thesis has it.
-- A percentage: of R squared (`27.1%` for .271) and of a column of percentages (`43.5%` for 43.5). For another number of 1 or less it stays open.
+- A percentage: of R squared (`27.1%` for .271; only the number, not "27.1% of the variance") and of a column of percentages (`43.5%` for 43.5). For another number of 1 or less it stays open.
 
-Arabic digits are read, and a decimal comma after a leading 0, as in `0,37`; `3,48` stays open. A minus before the number, also with a space between, or as in some Arabic files right behind it, belongs to the number, so it has to be in the claim as well.
+Arabic digits are read, and a decimal comma after a leading 0, as in `0,37`; `3,48` stays open. A minus before the number, also with a space between, or as in some Arabic files right behind it, belongs to the number, so it has to be in the claim as well. What the sentence around a claim says, such as "a negative relation", is for the reader: the command does not judge it.
 
 ## What comes of a line
 
