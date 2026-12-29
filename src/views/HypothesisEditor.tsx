@@ -151,7 +151,7 @@ export const HypothesisEditor: React.FC<{
         </p>
       )}
       {asksForNull(h.kind, h.text) && (
-        <div className="callout callout-warn row-wrap" role="status">
+        <div className="callout callout-warn row-wrap ch-null" role="status">
           <span>{t.isItNull}</span>
           <button type="button" className="btn btn-sm" onClick={() => onEdit({ kind: "null" })}>
             {t.makeNull}

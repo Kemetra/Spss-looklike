@@ -1,10 +1,12 @@
 import { needsDirection, type HypothesisKind, type Linked } from "./chapter";
+import type { Finding } from "./findings";
 import { statesDirection } from "./statedDirection";
 
 /**
  * What the words of a hypothesis seem to say beside what the person chose for it. It is a question to the person and never a
- * decision: nothing in `chapter.ts` reads it. A sentence counts only when it has one of the forms below as a whole, because "no" can
- * belong to a name ("job insecurity", "الدعم غير الرسمي") or to half a sentence ("not only", "no effect but").
+ * decision: nothing in `chapter.ts` reads it. A sentence counts only when it is one of the short forms below from its first word to
+ * its last. A question on a right sentence is worse than none, so every other sentence stays without one: "no" can belong to a name
+ * ("job insecurity", "الدعم غير الرسمي"), to half a sentence, or to "not equally", which says that there is a difference.
  */
 
 const plain = (text: string) =>
@@ -13,60 +15,85 @@ const plain = (text: string) =>
     .replace(/[أإآ]/g, "ا")
     .replace(/ى/g, "ي")
     .replace(/ة/g, "ه")
-    .replace(/["“«][^"”»]*["”»]/g, " … ")
     .replace(/’/g, "'")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[.؟?!]+$/, "")
     .trim();
 
-const END = String.raw`(?=$|[\s)»"”.,،؛;:])`;
+/** A name of a few words. Neither a mark that starts another part, nor a word that turns the sentence, can stand in it. */
+const name = (word: string, words: number) => `${word}(?: ${word}){0,${words - 1}}`;
 
-const SURE_EN = String.raw`(?:(?:statistically|significant|significantly|meaningful|clear|real|direct|indirect|positive|negative|linear|overall)\s+)*`;
-const LINK_EN = "(?:effects?|impacts?|influences?|relationships?|relations?|associations?|correlations?|links?|differences?)";
-const VERB_EN = "(?:differ|affect|influence|impact|predict|relate|correlate|vary|mediate|moderate)";
-const PAST_EN = "(?:related|correlated|associated|linked|different)";
-/** Another half of the sentence, or a part that only names whom or when it is about. */
-const MORE_EN = /\b(?:but|however|except|unless|although|though|while|whereas|rather|instead|only|who|whom|whose|which|that|where|when|if|because|without)\b/i;
+const TURNS_EN =
+  "is|are|was|were|be|been|has|have|had|do|does|did|will|would|can|may|not|no|none|neither|nor|never|but|yet|so|however|except|unless|until|although|though|despite|while|whereas|rather|instead|only|alone|solely|also|too|even|just|equally|same|similarly|alike|identical\\w*|uniform\\w*|much|more|less|most|least|than|as|because|since|who|whom|whose|which|that|what|where|when|whether|if|without|before|after|there|it|they|them|this|these|those|always|necessarily|directly|indirectly|every\\w*|all|both|each|simply|merely|affects?|influences?|impacts?|predicts?|relates?|correlates?|differs?|varies|vary|mediates?|moderates?|increases?|decreases?|reduces?|improves?|leads?|causes?|explains?|depends?|remains?|reports?|shows?|feels?|feeling|believing|thinking|on|with|to|of|between|among|for|through|via|by";
+const WORD_EN = String.raw`(?!(?:${TURNS_EN})\b)[a-z][\w'/-]*`;
+const [NAME_EN, SHORT_EN] = [name(WORD_EN, 5), name(WORD_EN, 3)];
+const PLACE_EN = `(?: (?:in|among|of|at|for) ${SHORT_EN})?`;
+const SURE_EN = "(?:(?:statistically|significant|significantly|meaningful|linear) )*";
+const LINK_EN = "(?:effects?|impacts?|influences?|relationships?|relations?|associations?|correlations?|links?)";
+const GAP_EN = "differences?";
+const LEVEL_EN = String.raw`(?:,? at (?:the |a )?(?:0?\.0\d|\d%|significance|level|of| )+)?`;
+const FROM_EN = String.raw`^(?:h0?\d*(?:\.\d+)?\s*[:.-]\s*)?(?:at (?:the |a )?(?:0?\.0\d|\d%|significance|level|of| )+, )?`;
+/** "of training on performance", "between workload and stress". */
+const ENDS_EN = `(?: (?:of|for) ${NAME_EN} (?:on|with) ${NAME_EN}| between ${NAME_EN}${PLACE_EN})`;
+const GAPS_EN = `(?:(?: in ${NAME_EN})?(?: between ${NAME_EN})(?: in ${NAME_EN})?)`;
 const NONE_EN = [
-  new RegExp(String.raw`^(?:h0\d*\s*[:.-]?\s*)?there\s+(?:is|are|was|were|will\s+be|would\s+be)\s+(?:no|not\s+an?y?)\s+${SURE_EN}${LINK_EN}\b`, "i"),
-  new RegExp(String.raw`^(?:h0\d*\s*[:.-]?\s*)?no\s+${SURE_EN}${LINK_EN}\s+(?:exists?|is|are|was|were|will|between|of|in|on)\b`, "i"),
-  new RegExp(String.raw`\s(?:does|do|did|will|would)\s+not\s+${SURE_EN}${VERB_EN}\b`, "i"),
-  new RegExp(String.raw`\s(?:doesn't|don't|didn't|won't)\s+${SURE_EN}${VERB_EN}\b`, "i"),
-  new RegExp(String.raw`\s(?:is|are|was|were)\s+not\s+${SURE_EN}${PAST_EN}\b`, "i"),
-  new RegExp(String.raw`\s(?:has|have|had|will\s+have)\s+no\s+${SURE_EN}${LINK_EN}\s+(?:on|with|to|between|in)\b`, "i"),
-];
+  `there (?:is|are|was|were|will be|would be) (?:no|not an?|not any) ${SURE_EN}(?:${LINK_EN}${ENDS_EN}|${GAP_EN}${GAPS_EN})`,
+  `no ${SURE_EN}(?:${LINK_EN} (?:exists?|is found)${ENDS_EN}|${GAP_EN} (?:exists?|is found)${GAPS_EN})`,
+  `${SHORT_EN} (?:(?:does|do|did|will) not|doesn't|don't|didn't|won't) ${SURE_EN}(?:affect|influence|impact|predict) ${SHORT_EN}${PLACE_EN}`,
+  `${SHORT_EN} (?:is|are|was|were) not ${SURE_EN}(?:related|correlated|associated|linked) (?:to|with) ${SHORT_EN}${PLACE_EN}`,
+  `${SHORT_EN} (?:has|have|had|will have) no ${SURE_EN}${LINK_EN} on ${SHORT_EN}${PLACE_EN}`,
+].map((form) => new RegExp(`${FROM_EN}(?:${form})${LEVEL_EN}$`, "i"));
 
-const LINK_AR = "(?:علاق|اثر|اثار|تاثير|ارتباط|فرق|فروق|اختلاف)[\\u0621-\\u064a]*";
-const VERB_AR = "[يت](?:وثر|ؤثر|ختلف|رتبط|تنبا|تنبأ|توسط|تاثر)(?:ان|ون)?";
-/** "لكن", "بل", "إلا", "الذين" and "عندما": another half of the sentence, or a part that only names whom or when it is about. */
-const MORE_AR = new RegExp(String.raw`(?:^|\s)[وف]?(?:لكن|ولكن|بل|الا|انما|غير ان|سوي|فقط|بينما|في حين|الذي|التي|الذين|اللذين|اللاتي|اللواتي|عندما|حين|حينما|اذا|لو|لان|دون|بدون)${END}`);
+/** Verbs, and the words that start another part of the sentence or make "لا" smaller than it. */
+const VERBS_AR = "[يت](?:وثر|ؤثر|ختلف|رتبط|تنبا|توسط|تاثر|وجد|ودي|ؤدي|زيد|زداد|قل|قلل|نخفض|رتفع|كون|عد|سهم|ساهم|فسر|عتمد|بقي|ظل|شعر|عاني|حسن|تحسن|ضعف|رفع|خفض|ظهر|عمل|درس|حصل|تمتع)(?:ان|ون|ن|ه|ها|وا)?";
+const TURNS_AR = `(?:[وف]?(?:لكن|بل|الا|انما|غير|سوي|فقط|وحده|وحدها|وحدهم|وحدهما|بينما|حين|حينما|عندما|الذي|التي|الذين|اللذين|اللتين|اللاتي|اللواتي|ممن|مما|من|ما|اذا|لو|ان|انه|انها|لان|لانه|لانها|دون|بدون|حتي|اما|رغم|بالرغم|برغم|باستثناء|عدا|ماعدا|بقدر|بمقدار|مثل|مثلما|كما|لا|لم|لن|ليس|ليست|قد|هو|هي|هم|هناك|ايضا|كذلك|دائما|بالضروره|كل|كلا|جميع|احيانا)|و?[بل]?(?:ال)?(?:نفس|ذات)[هاهما]*|و?ب?(?:ال)?(?:تساوي|متساوي?ه?|متساو|مماثل\\S*|تماثل)|[وفس]?${VERBS_AR})`;
+const WORD_AR = String.raw`(?!${TURNS_AR}(?: |$))[\u0621-\u064a]+`;
+const [NAME_AR, SHORT_AR] = [name(WORD_AR, 6), name(WORD_AR, 3)];
+const SURE_AR = "(?: (?:ذو|ذات|ذا) دلاله(?: احصائيه| معنويه)?| دال(?:ه)? احصائيا| معنوي(?:ه)?| جوهري(?:ه)?| احصائيه?)*";
+const LEVEL_AR = String.raw`(?:،? ?عند مستوي (?:ال)?(?:دلاله|معنويه|ثقه)?(?: احصائيه)? ?\(?[≤=<α ]*[\d.٠-٩٫%٪]+\)?)?`;
+const LINK_AR = "(?:علاقه(?: ارتباطيه)?|اثر|تاثير|ارتباط)";
+const GAP_AR = "(?:فرق|فروق|اختلاف|اختلافات)";
 const NONE_AR = [
-  new RegExp(String.raw`^(?:لا|ليس|ليست|لن|لم)\s+(?:يوجد|توجد|هناك|هنالك|تكون|يكون)\s+(?:اي\s+)?${LINK_AR}${END}`),
-  new RegExp(String.raw`^(?:عدم وجود|انعدام)\s+(?:اي\s+)?${LINK_AR}${END}`),
-  new RegExp(String.raw`(?:^|\s)لا\s+${VERB_AR}${END}`),
-  new RegExp(String.raw`^ليس\s+(?:ل\S+|هناك)(?:\s+\S+){0,6}?\s+(?:اي\s+)?(?:علاقه|اثر|تاثير|ارتباط)${END}`),
-];
+  `(?:(?:لا|لن|لم) (?:يوجد|توجد|تكون هناك|يكون هناك)|ليس هناك|ليست هناك)(?: اي| ايه)? (?:${LINK_AR}${SURE_AR}${LEVEL_AR} (?:بين ${NAME_AR}|لل?(?!ل)${NAME_AR} (?:علي|في) ${NAME_AR})|${GAP_AR}${SURE_AR}${LEVEL_AR}(?: في ${NAME_AR})? بين ${NAME_AR})`,
+  `لا [يت](?:وثر|ؤثر) ${SHORT_AR} (?:علي|في) ${SHORT_AR}`,
+  `لا [يت]رتبط ${SHORT_AR} ب${SHORT_AR}`,
+  `ليس ل${SHORT_AR} (?:اي )?(?:اثر|تاثير)${SURE_AR} (?:علي|في) ${SHORT_AR}`,
+].map((form) => new RegExp(`^(?:${form})${LEVEL_AR}$`));
+/** "الدعم غير الرسمي": there "غير" belongs to the name. */
+const names = (text: string) => text.replace(/ غير (?=ال)/g, " ");
 
 /** Whether the sentence as a whole says that there is no effect, relationship or difference. */
 export function saysNothing(text: string): boolean {
-  const words = plain(text);
-  if (MORE_AR.test(words) || MORE_EN.test(words)) return false;
+  const words = names(plain(text));
   return NONE_AR.some((r) => r.test(words)) || NONE_EN.some((r) => r.test(words));
 }
 
-const MORE = "(?:stronger|weaker|higher|lower|greater|larger|smaller|better|worse)";
-/** "is stronger for the managers", "a stronger effect among women", "أقوى لدى المديرين", "أقوى عند المديرين منها عند نوابهم". */
+const LEVEL = "(?:higher|lower|greater|better|worse|stronger|weaker)";
+const SURELY = "(?:significantly |statistically )*";
+const LEVEL_WORDS_AR = "(?:اعلي|اقل|اكبر|اكثر|افضل|اسوا|اقوي|اضعف)";
+/** "is higher among women", "الرضا أعلى لدى الإناث". Before the Arabic word stands a name with "ال": "تعليم أعلى" is a name itself. */
 const COMPARES = [
-  new RegExp(String.raw`\b(?:is|are|be|was|were)\s+(?:significantly\s+)?${MORE}\s+(?:for|in|among|at|with)\s`, "i"),
-  new RegExp(String.raw`\ba\s+(?:significantly\s+)?${MORE}\s+${LINK_EN}\b.*\s(?:for|in|among)\s`, "i"),
-  new RegExp(String.raw`(?:^|\s)[وف]?(?:اعلي|اقل|اكبر|اكثر|افضل|اسوا|اقوي|اضعف)\s+(?:لدي|عند|بين|في)\s`),
-  new RegExp(String.raw`(?:^|\s)[وف]?(?:اعلي|اقل|اكبر|اكثر|افضل|اسوا|اقوي|اضعف)(?:\s+\S+){0,6}?\s+(?:منها|منه|منهم|منهن)${END}`),
+  new RegExp(`^(?:${WORD_EN}|of|with|on|to|between)(?: (?:${WORD_EN}|of|with|on|to|between)){0,9} (?:is|are|will be|was|were) ${SURELY}${LEVEL} (?:for|in|among) `, "i"),
+  new RegExp(`^${SHORT_EN} (?:has|have|will have) an? ${SURELY}${LEVEL} ${LINK_EN} on .+ (?:for|in|among) `, "i"),
+  new RegExp(`(?:^|[ ،])[وفبلك]?(?:ال|لل)[\\u0621-\\u064a]+(?: [\\u0621-\\u064a]*ه)? ${LEVEL_WORDS_AR} (?:لدي|عند|بين|في) [\\u0621-\\u064a]`),
 ];
+/** What is stronger is a relationship and not a level: "the effect of support is stronger for women", "علاقة المناخ بالضغوط أقوى عند المديرين". */
+const OF_LINK = [new RegExp(`^(?:the |a )?${LINK_EN} (?:of|between|with) |^${SHORT_EN} (?:has|have|will have) an? `, "i"), /^(?:ال)?(?:علاقه|اثر|تاثير|ارتباط) /];
 
 /** Whether the sentence seems to say where something is stronger or higher, and `statedDirection` did not see it. */
 export const seemsToCompare = (text: string) => !statesDirection(text) && COMPARES.some((r) => r.test(plain(text)));
+const comparesLinks = (text: string) => OF_LINK.some((r) => r.test(plain(text)));
 
 /** The hypothesis says that there is nothing, and stands in the chapter as one that says that there is something. */
 export const asksForNull = (kind: HypothesisKind, text: string) => kind === "research" && saysNothing(text);
 
+/** The way of this test is who is higher, and not the sign of a relationship or the size of a chance. */
+const namesWhoIsHigher = (f: Finding) => f.groups !== undefined || /^“.*” is higher$|^«.*» أعلى$/.test(f.directions?.[1] ?? "");
+const compares = (kind: HypothesisKind, { link, chosen }: Linked, text: string) => kind === "research" && chosen.length > 0 && link.expected === null && !link.order && seemsToCompare(text);
+
 /** The words seem to compare, and nobody has said beside this result which way. `needsDirection` asks already where it stops the decision. */
-export const asksWhichWay = (kind: HypothesisKind, linked: Linked, text: string) =>
-  kind === "research" && linked.chosen.length > 0 && linked.link.expected === null && !linked.link.order && !needsDirection(linked, text) && seemsToCompare(text);
+export const asksWhichWay = (kind: HypothesisKind, linked: Linked, text: string) => compares(kind, linked, text) && !comparesLinks(text) && linked.chosen.every(namesWhoIsHigher) && !needsDirection(linked, text);
+
+/** The words say for whom a relationship is stronger, and no test here is of that. A direction beside it would say something else. */
+export const testsAnother = (kind: HypothesisKind, linked: Linked, text: string) => compares(kind, linked, text) && comparesLinks(text) && !linked.all.some((f) => f.between) && linked.chosen.every((f) => f.directions !== null);

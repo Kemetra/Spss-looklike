@@ -104,7 +104,7 @@ export const ChapterView: React.FC<{
     const pane = box.closest(".pane-setup");
     const above = pane !== null && box.getBoundingClientRect().top < pane.getBoundingClientRect().top;
     box.scrollIntoView?.({ block: above || to.write ? "start" : "nearest" });
-    if (to.write) box.querySelector<HTMLElement>(".ch-asked select, .ch-comment")?.focus({ preventScroll: true });
+    if (to.write) box.querySelector<HTMLElement>(".ch-asked select, .ch-null button, .ch-comment")?.focus({ preventScroll: true });
     if (to.keys) box.querySelector<HTMLElement>("h2 button")?.focus({ preventScroll: true });
     // Under one another, the page would take the part out of sight.
     if (to.page && !box.closest("[data-stacked]")) document.querySelector(`.cw-paper [data-part="${CSS.escape(part)}"]`)?.scrollIntoView?.({ block: "start" });

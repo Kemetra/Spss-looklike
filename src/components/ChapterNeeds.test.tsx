@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Hypothesis } from "../views/chapter";
 import type { Yours } from "../views/chapterNeeds";
-import { ChapterNeeds } from "./ChapterNeeds";
+import { ChapterNeeds, countNeeds } from "./ChapterNeeds";
 
 const NOTHING: Yours = { untested: [], unfit: [], impossible: [], direction: [], open: [], nothing: [], which: [], reread: [], reasons: [], words: [], methods: [] };
 const notNeeded = vi.fn();
@@ -33,5 +33,14 @@ describe("a chapter whose results are not of the open data", () => {
     expect(screen.getByText("One-way ANOVA compares the regions.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "It is not needed: One-way analysis of variance" }));
     expect(notNeeded).toHaveBeenCalledWith("anova");
+  });
+
+  it("names the sentences that may be a null hypothesis, and those that seem to compare", () => {
+    const h: Hypothesis = { id: "h", text: "x", kind: "research", results: [], comment: "" };
+    const yours = { ...NOTHING, nothing: [h], which: [h] };
+    show(true, yours);
+    expect(screen.getByText("Is it a null hypothesis? Hypothesis 1")).toBeInTheDocument();
+    expect(screen.getByText("Which way does it go? Hypothesis 1")).toBeInTheDocument();
+    expect(countNeeds([], yours)).toBe(2);
   });
 });
