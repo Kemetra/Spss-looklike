@@ -71,6 +71,7 @@ export const RULES: Record<Kind, Rule> = {
   manova: { steps: ["corrected", "size"], tests: true },
   association: { steps: ["cells", "size"], tests: true },
   correlation: { steps: ["notCause", "together", "size"], tests: true },
+  pair_links: { steps: ["corrected", "notCause"], tests: true },
   partial: { steps: ["held", "notCause"], tests: true },
   regression: { steps: ["checkup", "ask", "shake"], tests: true },
   blocks: { steps: ["added", "size"], tests: true },

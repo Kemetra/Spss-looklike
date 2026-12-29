@@ -871,6 +871,17 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     ],
   );
   method(
+    "pair_links",
+    kind("pair_links"),
+    L("How do you know that the relationship differs between the two people of a pair?", "كيف تعرف أن العلاقة تختلف بين طرفي الزوج؟"),
+    ({ result }) => findingsOf(result, locale).filter((f) => f.main).map(said),
+    [
+      L("The two relationships were compared with each other in one test. That one is clear and the other is not would show nothing.", "قورنت العلاقتان ببعضهما في اختبار واحد. أما أن تكون إحداهما واضحة والأخرى غير واضحة فلا يثبت شيئًا."),
+      L("Why the two people of a pair cannot be counted as two separate people.", "لماذا لا يُحسب طرفا الزوج كشخصين منفصلين."),
+      L("Whether the questions mean the same to both, because the comparison is in the units of the answers.", "هل تعني الأسئلة الشيء نفسه للطرفين، لأن المقارنة بوحدات الإجابات."),
+    ],
+  );
+  method(
     "mixed_design",
     kind("mixed_design"),
     L("How do you know that the change comes from what was done with the group?", "كيف تعرف أن التغير سببه ما حدث مع المجموعة؟"),

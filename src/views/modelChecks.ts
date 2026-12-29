@@ -37,6 +37,7 @@ const NEVER: Record<AnalysisKind, readonly Look[]> = {
   regression: [],
   blocks: [],
   ask: [],
+  pair_links: [],
   mediation: [],
   moderation: [],
   logistic: [],

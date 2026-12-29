@@ -115,21 +115,24 @@ describe("the proposed plan", () => {
 
   it("explains a result for each role by itself, from the answers of both people", () => {
     const p = plan({ chosen: ["S1a", "S2a", "V8a"], outcome: "S2a", by: ["S1a", "V8a", "S3a"] });
-    expect(steps(p).slice(-2)).toEqual(["5 regression S2a S1a,V8a,S1b,V8b", "6 regression S2b S1b,V8b,S1a,V8a"]);
-    expect(p.hypotheses.slice(-2).map((h) => h.text)).toEqual(["Does “trust” of “manager” go with “climate” and “years” of “manager” and of “deputy”?", "Does “trust” of “deputy” go with “climate” and “years” of “deputy” and of “manager”?"]);
+    expect(steps(p).slice(-3)).toEqual(["5 regression S2a S1a,V8a,S1b,V8b", "6 regression S2b S1b,V8b,S1a,V8a", "7 pair_links S2a S1a,V8a"]);
+    expect(p.hypotheses.slice(-3).map((h) => h.text)).toEqual(["Does “trust” of “manager” go with “climate” and “years” of “manager” and of “deputy”?", "Does “trust” of “deputy” go with “climate” and “years” of “deputy” and of “manager”?", "Does what goes with “trust” differ between “manager” and “deputy”, for “climate” and “years”?"]);
     // Two results are no test of the difference between them.
-    for (const s of p.steps.slice(-2)) expect(s.reason).toMatch(/that is no proof that the two roles differ/);
+    for (const s of p.steps.slice(-3, -1)) expect(s.reason).toMatch(/that is no proof that the two roles differ/);
+    expect(p.steps.at(-1)!.reason).toMatch(/compares each relationship of one with the same relationship of the other/);
+    // The model gets both people's answers, each beside that of the other.
+    expect(readChoices(pairs, p.steps.at(-1)!.choices).request).toMatchObject({ analysis: "pair_links", outcome: "S2a", further: { others: ["S2b"] }, variables: ["S1a", "S1b", "V8a", "V8b"] });
   });
 
   it.each(["en", "ar"] as const)("holds questions, each with a different text and a reason, and analyses that the form takes (%s)", (locale) => {
     const p = plan({ chosen: ["S1a", "S2a", "V8a"], about: "same", outcome: "S2a", by: ["S1a", "V8a"] }, locale);
-    expect(p.hypotheses).toHaveLength(9);
+    expect(p.hypotheses).toHaveLength(10);
     // A question gets no decision, and none of them says which way it will go.
     expect(new Set(p.hypotheses.map((h) => h.kind))).toEqual(new Set(["question"]));
-    expect(new Set(p.hypotheses.map((h) => h.text)).size).toBe(9);
-    expect(p.steps.filter((s) => s.hypothesis > 0).map((s) => s.hypothesis)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(new Set(p.hypotheses.map((h) => h.text)).size).toBe(10);
+    expect(p.steps.filter((s) => s.hypothesis > 0).map((s) => s.hypothesis)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     for (const s of p.steps) {
-      expect(readChoices(pairs, s.choices).request?.variables).toEqual(s.choices.chosen);
+      expect(readChoices(pairs, s.choices).request?.variables).toEqual(s.choices.kind === "pair_links" ? s.choices.chosen.flatMap((k) => [k, k.replace(/a$/, "b")]) : s.choices.chosen);
       expect(s.reason).not.toBe("");
     }
     expect(p.steps.some((s) => isTest({ analysis: s.choices.kind }))).toBe(true);

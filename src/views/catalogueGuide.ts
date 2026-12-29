@@ -196,6 +196,12 @@ export const GUIDE: Record<Kind, Guide> = {
     gives: ["The correlation before and after, with its interval", "الارتباط قبل التثبيت وبعده مع فترة الثقة"],
     mind: ["Holding the wrong thing constant can create a link.", "تثبيت الشيء الخطأ قد يصنع علاقة غير حقيقية."],
   },
+  pair_links: {
+    method: ["Actor-partner model for two people in different roles, with a test of the difference", "نموذج الفاعل والشريك (Actor-partner) لشخصين بدورين مختلفين، مع اختبار الفرق"],
+    needs: ["Pairs that stand in one row, such as a manager and the deputy, who answered the same questions", "أزواج كل زوج منها في صف واحد، مثل المدير ونائبه، أجابا عن الأسئلة نفسها"],
+    gives: ["How each person's own answers, and those of the other, go with the result, and whether that differs between the two", "علاقة إجابات كل طرف وإجابات الطرف الآخر بالنتيجة، وهل تختلف بين الطرفين"],
+    mind: ["A clear relationship for one person and none for the other is no evidence of a difference. The test of the difference is.", "وضوح العلاقة عند طرف وعدم وضوحها عند الآخر ليس دليلًا على فرق. الدليل هو اختبار الفرق نفسه."],
+  },
   regression: {
     method: ["Multiple linear regression", "الانحدار الخطي المتعدد"],
     needs: ["A number as the result, and one factor or more", "نتيجة رقمية، وعامل واحد أو أكثر"],

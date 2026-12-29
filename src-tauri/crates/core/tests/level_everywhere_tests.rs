@@ -112,6 +112,7 @@ fn a_higher_level_widens_the_intervals_and_moves_nothing_else() {
     for request in [
         json!({"analysis": "mixed_design", "group": "V5", "variables": ["V1", "V2", "V3"]}),
         json!({"analysis": "partial", "variables": ["V1", "V2"], "method": "pearson", "further": {"others": ["V3"]}}),
+        json!({"analysis": "pair_links", "outcome": "V1", "variables": ["V3", "V6"], "further": {"others": ["V2"]}}),
         json!({"analysis": "blocks", "outcome": "V3", "variables": ["V1", "V2"], "more": {"steps": [1, 2]}}),
         json!({"analysis": "known_number", "variables": ["V1"], "more": {"task": "mean", "number": 0.5}}),
         json!({"analysis": "many_answers", "outcome": "V6", "variables": ["V1"], "more": {"task": "ordered", "order": [1, 2, 3, 4, 5]}}),

@@ -26,6 +26,7 @@ const MAIN: { table: string; value: string; p?: string[]; interval?: [string, st
   { table: "outcome_tests", value: "diff", p: ["p_holm"] },
   { table: "outcome_tests", value: "f", p: ["p_holm"] },
   { table: "outcome_relations", value: "r", p: ["p_holm"] },
+  { table: "pair_differences", value: "diff", p: ["p_holm"] },
   { table: "manova_tests", value: "f", p: ["p"] },
   { table: "mixed_differences", value: "diff", p: ["p_holm"] },
   { table: "mixed_tests", value: "f", p: ["p"], only: ["times_groups", "times_groups_greenhouse_geisser"] },

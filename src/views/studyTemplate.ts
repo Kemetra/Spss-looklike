@@ -134,6 +134,7 @@ export function pairsPlan(data: DatasetSummary, a: PairAnswers, locale: "ar" | "
       const others = by.map((m) => m.keys[1 - side]);
       asked.push({ text: t.ask.goesWith(outcome.name, by.map((m) => m.name), roles[side], roles[1 - side]), choices: { ...start, kind: "regression", outcome: outcome.keys[side], chosen: [...own, ...others] }, reason: t.why.goesWith(roles[side]) });
     }
+    asked.push({ text: t.ask.stronger(outcome.name, by.map((m) => m.name), roles), choices: { ...start, kind: "pair_links", outcome: outcome.keys[0], chosen: by.map((m) => m.keys[0]) }, reason: t.why.stronger });
   }
   // What the form would not take, such as a column without numbers left, is not proposed.
   const fits = ({ choices }: { choices: Choices }) => {
