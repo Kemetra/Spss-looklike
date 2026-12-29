@@ -711,13 +711,18 @@ fn a_damaged_file_gets_a_reason_or_numbers_that_can_be() {
     ];
     // Without this number a result says nothing, however sound the rest of it is.
     let main = |what: &str, result: &DataAnalysisResult| match what {
-        "describe" => cell(result, "descriptives", "V3", "mean"),
+        "describe" => {
+            cell(result, "descriptives", "V1", "mean") + cell(result, "descriptives", "V3", "mean")
+        }
         "groups" if result.tables.iter().any(|t| t.id == "t_test") => {
             cell(result, "t_test", "welch", "p")
         }
         "groups" => cell(result, "anova", "between", "p"),
         "paired" => cell(result, "paired_test", "V3|V11", "p"),
-        "together" => cell(result, "correlation_pairs", "V1|V3", "r"),
+        "together" => {
+            cell(result, "correlation_pairs", "V1|V2", "r")
+                + cell(result, "correlation_pairs", "V1|V3", "r")
+        }
         "regression" => cell(result, "coefficients", "V1", "b"),
         "two way" => cell(result, "between_effects", "V4", "p"),
         "items" => cell(result, "reliability", "scale", "alpha"),
