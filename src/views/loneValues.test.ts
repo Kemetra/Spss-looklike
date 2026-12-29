@@ -24,7 +24,9 @@ const LONE = /17\.37|91\.93|(?<![\d.])543\b|88\.8|77\.7|63\.21|37\.000|92\.62/g;
 const HIGHEST: [string, RegExp, string][] = [
   ["waiting", /^The people and their times|^الأشخاص/, "543"],
   ["agreement_first", /^The expected result for each pair|^النتيجة المتوقعة/, "88.8"],
+  ["linked_agreement", /^The expected result for each pair|^النتيجة المتوقعة/, "543"],
   ["moderation_first", /Johnson-Neyman|جونسون-نيمان/, "88.800"],
+  ["moderation_amount", /Johnson-Neyman|جونسون-نيمان/, "17.370"],
   ["turning_first", /^The points of the drawing|^نقاط الرسم/, "17.370"],
 ];
 const LOCALES = ["en", "ar"] as const;
@@ -42,20 +44,23 @@ describe("a person who stands alone", () => {
     for (const number of ["17.37", "91.93", "543", "88.8", "77.7", "63.21"]) expect(JSON.stringify(lone)).toContain(number);
   });
 
-  it("is told with none of their numbers, in any request about a result or a study", () => {
-    const items = itemsOf(results);
-    const chapter = chapterOf(items);
-    for (const locale of LOCALES) {
-      const sent = resultsForAi(items, locale).map(({ item, text }) => {
+  // One request in one language at a time: all of them together are too long for one test on a slow machine.
+  const everybody = itemsOf(results);
+  const study = chapterOf(everybody);
+  it.each(LOCALES)("is told with none of their numbers in a request about a result (%s)", (locale) => {
+      const sent = resultsForAi(everybody, locale).map(({ item, text }) => {
         const highest = HIGHEST.filter(([id]) => id === item.id);
         return { ...text, tables: text.tables.map((t) => ({ ...t, rows: t.rows.map((r) => [r.label, ...r.cells].filter((c) => !highest.some(([, title, value]) => title.test(t.title) && c === value))) })) };
       });
       expect(JSON.stringify(sent).match(LONE)).toBeNull();
-      expect(JSON.stringify(vivaQuestions(items, chapter, locale)).match(LONE)).not.toBeNull();
-      expect(JSON.stringify(questionsForAi(chapter, items, locale)).match(LONE)).toBeNull();
-      expect(paragraphsOf(chapterReport(chapter, items, WORDS, DEFAULT_LOOK, locale, BESIDE)).join("\n").match(LONE)).not.toBeNull();
-      expect(paragraphsOf(chapterForAi(chapter, items, WORDS, DEFAULT_LOOK, locale, BESIDE)).join("\n").match(LONE)).toBeNull();
-    }
+  });
+  it.each(LOCALES)("is told with none of their numbers in the examiner's questions (%s)", (locale) => {
+    expect(JSON.stringify(vivaQuestions(everybody, study, locale)).match(LONE)).not.toBeNull();
+    expect(JSON.stringify(questionsForAi(study, everybody, locale)).match(LONE)).toBeNull();
+  });
+  it.each(LOCALES)("is told with none of their numbers in a chapter (%s)", (locale) => {
+    expect(paragraphsOf(chapterReport(study, everybody, WORDS, DEFAULT_LOOK, locale, BESIDE)).join("\n").match(LONE)).not.toBeNull();
+    expect(paragraphsOf(chapterForAi(study, everybody, WORDS, DEFAULT_LOOK, locale, BESIDE)).join("\n").match(LONE)).toBeNull();
   });
 
   it("changes no sentence: it is the same, or it is left out", () => {
@@ -131,7 +136,7 @@ describe("a person who stands alone", () => {
     expect(JSON.stringify(resultForAi({ result: results.linked_moderation, made: null }, "en"))).not.toMatch(/91\.93|55\.2|36\.\d/);
     expect(resultForAi({ result: results.linked_nested, made: null }, "en").tables.flatMap((t) => t.rows).filter((r) => r.label === "Night").map((r) => r.cells.filter((c) => /\d\d\./.test(c)).length)).toEqual([0, 0]);
     expect(rowOf("linked_ask", "The difference", "Difference")[0]).toBe("");
-    for (const name of Object.keys(results).filter((n) => n.startsWith("linked"))) for (const locale of LOCALES) expect(resultForAi({ result: results[name], made: null }, locale).notes.join(" "), name).not.toMatch(/B = -?\d|3[67]\.\d|86\.\d/);
+    for (const name of Object.keys(results).filter((n) => n.startsWith("linked") && n !== "linked_pairs")) for (const locale of LOCALES) expect(resultForAi({ result: results[name], made: null }, locale).notes.join(" "), name).not.toMatch(/B = -?\d|3[67]\.\d|86\.\d/);
     // What the third column adds is no number of this person.
     expect(resultForAi({ result: results.linked_mediation, made: null }, "en").tables.flatMap((t) => t.rows).filter((r) => r.label === "Far").map((r) => r.cells[0])).toContain("0.300");
     // Somebody else is there too, so the numbers are those of many.
@@ -142,6 +147,25 @@ describe("a person who stands alone", () => {
     const row = (label: string) => rowOf("one_among_zeros", "Coefficients", label)[0];
     expect([row("(Constant)"), row("Among zeros")]).toEqual(["", ""]);
     expect(Number(row("Score"))).not.toBe(0);
+  });
+
+  it("is found in each table that tells the same coefficients again", () => {
+    const kept = (name: string, id: string) => {
+      const [real, other] = [results[name], withOtherNumbers(results[name])].map((r) => r.tables.find((t) => t.id === id)!);
+      const b = real.columns.findIndex((c) => c.key === "b");
+      return real.rows.filter((r, i) => r.cells[b] === other.rows[i].cells[b]).map((r) => r.label.key);
+    };
+    // What if the missing results were lower or higher: the average of the others, and this person's distance from it.
+    const moved = ["lower_1", "lower_half", "as_filled", "higher_half", "higher_1"].map((how) => `V4|${how}`);
+    for (const name of ["missing_among_zeros", "linked_gaps"]) {
+      for (const id of ["missing_coefficients", "missing_left_out"]) expect(kept(name, id), `${name} ${id}`).toEqual(["V4"]);
+      expect(kept(name, "missing_if"), name).toEqual(moved);
+    }
+    // The factor of a map that is a column of numbers. Beside another factor this person takes nothing from its effect.
+    for (const name of ["cause_map_among_zeros", "linked_map"]) expect(kept(name, "map_effect"), name).toEqual([]);
+    expect(kept("cause_map_among_zeros", "hidden_cause")).toEqual([]);
+    expect(kept("map_beside_zeros", "map_effect")).toEqual(["alone", "held"]);
+    for (const name of ["missing_among_zeros", "linked_gaps", "cause_map_among_zeros", "linked_map"]) for (const locale of LOCALES) expect(JSON.stringify(resultForAi({ result: results[name], made: null }, locale)), name).not.toMatch(/3[67]\.\d/);
   });
 
   it("is found in a question about a column of numbers, and by the expected counts of the groups", () => {
@@ -168,6 +192,82 @@ describe("a person who stands alone", () => {
     expect(resultForAi({ result: alone, made: null }, "en").tables.find((t) => t.title === "Coefficients")!.rows[0].cells[0]).toBe("55.193");
   });
 
+  it("leaves out where a model for an answer in steps starts, because it lies around the answer of the one person", () => {
+    // The two limits are -1.34 and 1.34: the person whom all others are compared with gave the answer between them.
+    const limits = (name: string, result = results[name]) => resultForAi({ result, made: null }, "en").tables.find((t) => t.title === "The limits between the answers")!.rows.map((r) => r.cells[0]);
+    expect(results.limits_first.tables.find((t) => t.id === "answer_limits")!.rows.map((r) => r.cells[0]!.toFixed(2))).toEqual(["-1.34", "1.34"]);
+    expect(limits("limits_first")).toEqual(["", ""]);
+    expect(limits("limits").every((v) => /\d/.test(v))).toBe(true);
+    expect(limits("limits", { ...results.limits, saidByOne: undefined })).toEqual(["", ""]);
+    // The same start in the model for answers without an order, where the answer stands before it.
+    const table = { id: "unordered_coefficients", subject: null, columns: [{ key: "b", names: [] }], rows: ["constant", "V22|V22=2", "V4", "V20|V20=2"].map((key) => ({ label: { key: `V27=4|${key}`, names: [] }, cells: [5] })) };
+    const changed = (note: string, linked: string) => withOtherNumbers({ ...results.limits_first, saidByOne: [{ key: "V14", names: ["Aide"] }, { key: "|", names: [] }, { key: linked, names: [] }], notes: [{ code: "reference_group", detail: { key: note, names: ["Aide"] } }], tables: [table] } as unknown as DataAnalysisResult).tables[0].rows.map((r) => r.cells[0] !== 5);
+    expect(changed("V22=1", "|")).toEqual([false, false, false, false]);
+    expect(changed("V22=1", "V20|V22")).toEqual([true, true, false, true]);
+  });
+
+  it("is found in the model for the two people of a pair", () => {
+    const cells = (name: string, id: string) => {
+      const [before, after] = [results[name], withOtherNumbers(results[name])].map((r) => r.tables.find((t) => t.id === id)!);
+      return before.rows.filter((r, i) => r.cells[0] === after.rows[i].cells[0]).map((r) => r.label.key);
+    };
+    expect(cells("linked_pairs", "pair_links")).toEqual(["own|V5|V4", "own|V8|V19", "other|V5|V19", "other|V8|V4"]);
+    expect(cells("linked_pairs", "pair_differences")).toEqual(["own|V4|V19", "other|V19|V4"]);
+    expect(cells("pairs_among_zeros", "pair_links")).toEqual(["own|V8|V4", "other|V5|V4"]);
+    expect(cells("pairs_among_zeros", "pair_differences")).toEqual([]);
+    // The note alone names the factor after the result.
+    const noted = withOtherNumbers({ ...results.linked_pairs, saidByOne: [{ key: "|", names: [] }] }).tables.find((t) => t.id === "pair_links")!;
+    expect(noted.rows.filter((r, i) => r.cells[0] === results.linked_pairs.tables.find((t) => t.id === "pair_links")!.rows[i].cells[0])).toHaveLength(4);
+    for (const name of ["linked_pairs", "pairs_among_zeros"]) for (const locale of LOCALES) expect(JSON.stringify(resultForAi({ result: results[name], made: null }, locale))).not.toMatch(/3[67]\.\d|8[678]\.\d/);
+  });
+
+  it("is not in an older result of columns of numbers, which can be 0 and 1, because its model goes without its start", () => {
+    const older = (name: string) => ({ ...results[name], notes: results[name].notes.filter((n) => n.code !== "one_person_holds"), saidByOne: undefined });
+    const sent = (name: string) => resultForAi({ result: older(name), made: null }, "en");
+    const row = (name: string, label: string) => sent(name).tables.flatMap((t) => t.rows).find((r) => r.label === label)!.cells[0];
+    for (const name of ["linked_numbers", "linked_moderation_numbers", "linked_steps", "linked_split", "one_among_zeros", "growth_among_zeros", "linked_agreement"]) {
+      const starts = sent(name).tables.filter((t) => t.title !== "How much people differ").flatMap((t) => t.rows).filter((r) => /constant|^(at the start|everyone)$/i.test(r.label)).map((r) => ({ cells: r.cells.filter((c) => /^\d\d\./.test(c)) }));
+      expect(starts.length, name).toBeGreaterThan(0);
+      expect(starts.flatMap((r) => r.cells), name).toEqual([]);
+    }
+    expect(row("linked_numbers", "By night")).toBe("36.738");
+    // The ends of a question and of the lines of two columns, and the expected counts, hold the start too.
+    expect(JSON.stringify(sent("linked_ask_numbers"))).not.toMatch(/73\.7|36\.2/);
+    expect(JSON.stringify(sent("linked_moderation_numbers"))).not.toMatch(/91\.9|55\.19|53\.57/);
+    const scenes = { ...older("linked_counts"), notes: [], tables: results.linked_counts.tables.map((t) => ({ ...t, rows: t.rows.filter((r) => t.id === "count_scenes" || !r.label.key.includes("=")).map((r, i) => ({ ...r, label: t.id === "count_scenes" ? r.label : { key: `V${24 + i}`, names: ["In office"] } })) })) };
+    expect(withOtherNumbers(scenes).tables.find((t) => t.id === "count_scenes")!.rows.every((r, i) => r.cells[1] !== results.linked_counts.tables.find((t) => t.id === "count_scenes")!.rows[i].cells[1])).toBe(true);
+    // Each of these tables gives the start back, in results without any group.
+    const cells = (name: string, id: string) => [results[name], withOtherNumbers(older(name))].map((r) => r.tables.find((t) => t.id === id)!.rows.map((x) => x.cells));
+    for (const [name, id] of [["linked_moderation_numbers", "lines"], ["moderation_amount", "lines"], ["limits_among_zeros", "answer_limits"], ["limits_among_zeros", "answer_chances"], ["linked_agreement", "surface"]]) {
+      const [real, other] = cells(name, id);
+      expect(real.flat().filter((v, i) => v !== null && v === other.flat()[i]), `${name} ${id}`).toEqual([]);
+    }
+    // The start stays in a result of today.
+    expect(rowOf("unlinked", "Coefficients", "(Constant)")[0]).toMatch(/\d/);
+  });
+
+  it("keeps the numbers of the two answers that an agreement is about, and the chances of others", () => {
+    const [now, other] = [results.linked_agreement, withOtherNumbers(results.linked_agreement)].map((r) => r.tables.find((t) => t.id === "agreement_model")!.rows);
+    expect(now.filter((r, i) => r.cells[0] === other[i].cells[0]).map((r) => r.label.key)).toEqual(["first", "second", "first_sq", "product", "second_sq"]);
+    const chances = [results.limits_among_zeros, withOtherNumbers(results.limits_among_zeros)].map((r) => r.tables.find((t) => t.id === "answer_chances")!.rows);
+    expect(chances[0].filter((r, i) => r.cells[1] === chances[1][i].cells[1]).map((r) => r.label.key)).toEqual(["V4|p16", "V4|p84"]);
+  });
+
+  it("is hidden in a shaken result that names no groups, when it ties the columns together", () => {
+    const { shake_first } = results;
+    const without = (keys: string[]) => ({ ...shake_first, notes: [], shake: { ...shake_first.shake!, focal: ["In office"] }, saidByOne: keys.map((key) => ({ key, names: [] })) }) as DataAnalysisResult;
+    const first = (result: DataAnalysisResult) => withOtherNumbers(result).tables[0].rows[0].cells[0];
+    expect(first(without(["|"]))).toBe(shake_first.tables[0].rows[0].cells[0]);
+    expect(first(without(["|", "V24|V25"]))).not.toBe(shake_first.tables[0].rows[0].cells[0]);
+  });
+
+  it("hides the ends of a question where no note says which columns this person holds", () => {
+    const { linked_ask_other } = results;
+    const without = { ...linked_ask_other, notes: linked_ask_other.notes.filter((n) => n.code !== "one_person_holds") };
+    const from = (result: DataAnalysisResult) => withOtherNumbers(result).tables.find((t) => t.id === "expected")!.rows[0].cells[0];
+    expect(from(without)).not.toBe(linked_ask_other.tables.find((t) => t.id === "expected")!.rows[0].cells[0]);
+  });
+
   it("is named by the columns alone, so that no answer of many people gets another name", () => {
     const { linked } = results;
     const without = { ...linked, saidByOne: linked.saidByOne!.filter((l) => !l.key.includes("|")) };
@@ -179,7 +279,9 @@ describe("a person who stands alone", () => {
   });
 
   it("does not empty the effects of a cause in which nobody stands alone", () => {
-    const held = { ...results.cause_map_first, notes: [{ code: "reference_group", detail: { key: "V15=1", names: ["Man"] } }] } as DataAnalysisResult;
+    // The same map as if the person stood alone in a column that is held constant, and not in its factor.
+    const tables = results.cause_map_first.tables.map((t) => (t.id === "overturn" ? { ...t, rows: t.rows.map((r) => ({ ...r, label: { key: "V4", names: ["Score"] } })) } : t));
+    const held = { ...results.cause_map_first, tables, notes: [{ code: "reference_group", detail: { key: "V15=1", names: ["Man"] } }] } as DataAnalysisResult;
     const effect = (result: DataAnalysisResult) => resultForAi({ result, made: null }, "en").tables[0].rows[0].cells[0];
     expect(effect(held)).toBe("-37.133");
     expect(effect(results.cause_map_first)).toBe("");

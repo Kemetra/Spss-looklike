@@ -18,16 +18,21 @@ TOKEN = re.compile(r"[-−]?\d+(?:\.\d+)?|[-−]?\.\d+|[A-Za-z]+|ا+")
 # A name in Arabic inside an English sentence, with the numbers in it. A list of names follows from the left where the app marked it for that,
 # and from the right elsewhere.
 NAMES = [
-    re.compile("[\u0620-\u064a](?:(?:[\u0620-\u064a\\s\\d.،:/×↔+%s-]|\\([^()A-Za-z]*\\))*(?:[\u0620-\u064a]|\\([^()A-Za-z]*\\)))?(?:[\\s\\d:+-]*$)?" % comma)
+    re.compile("[\u0620-\u064a](?:(?:[\u0620-\u064a\\s\\d.،:/×↔%s-]|\\([^()A-Za-z]*\\))*(?:[\u0620-\u064a]|\\([^()A-Za-z]*\\)))?(?:[\\s\\d:+-]*$)?" % comma)
     for comma in ("", ",")
 ]
 # Points. The cells of a row have the same middle, and two rows are further apart than that.
 LINE = 6.0
 
 
+def plain(text):
+    """A text without its marks. The plus sign between the names of a recipe has a mark at each side in Arabic: a wide one stands for it here, because each name is a part of its own."""
+    return MARKS.sub("", text.replace("\u200f+\u200f", "＋"))
+
+
 def bare(text):
     """The signs that a person sees, without the spaces. In a part that is read from the left a file writes the English comma."""
-    return re.sub(r"\s+", "", MARKS.sub("", str(text))).replace("،", ",").replace("؛", ";")
+    return re.sub(r"\s+", "", MARKS.sub("", str(text))).replace("＋", "+").replace("،", ",").replace("؛", ";")
 
 
 def once(words):
@@ -101,7 +106,7 @@ def comma(words):
 
 def drawn_from_right(words):
     """An Arabic line as it is drawn, from left to right: what is not Arabic keeps its own direction, and the parts follow each other from the right."""
-    parts = re.findall("[^\u0620-\u064a،؛؟«»←\n]+|[\u0620-\u064a،؛؟«»←\n]+", words)
+    parts = re.findall("[^\u0620-\u064a،؛؟«»←＋\n]+|[\u0620-\u064a،؛؟«»←＋\n]+", words)
     # In "عددها 5 (n = 220)" the number belongs to the words before it.
     parts = [q for part in parts for q in (re.split(r"(?<=[\d%]) (?=\()", part, maxsplit=1) if re.match(r"[^\w.(+−-]*[\d.,%+−-]+ \(", part) else [part])]
     out = []
@@ -153,7 +158,7 @@ def same(piece, words, whole, rtl):
     if piece.letters != "".join(sorted(want)):
         return False
     if rtl:
-        return bool(re.search("[\u0620-\u064a،؛←]", whole)) and from_right(piece, words)
+        return bool(re.search("[\u0620-\u064a،؛←＋]", whole)) and from_right(piece, words)
     # A label that begins with an Arabic word is read from the right in an English file too.
     first = re.search(r"[^\W\d_]", whole)
     return bool(ARABIC.search(whole)) and (any(named(piece.drawn, n) == named(words, n, turn=True) for n in NAMES) or bool(ARABIC.match(first[0])) and from_right(piece, words))
@@ -182,7 +187,7 @@ class Paper:
 
     def places(self, words):
         """Every place where these words stand, on one line or on lines under each other."""
-        words = MARKS.sub("", words).strip()
+        words = plain(words).strip()
         if words not in self.kept:
             self.kept[words] = sorted((Place(s) for s in self.stacks(words, words, None)), key=lambda p: p.at)
         return self.kept[words]
@@ -328,7 +333,7 @@ def lowest(table):
 
 def names(heading):
     """A heading may have its English name on a line of its own, without the brackets. "2 %" of an answer "2" is read from the right in Arabic."""
-    heading = MARKS.sub("", heading)
+    heading = plain(heading)
     found = re.fullmatch(r"(.*) \(([^()]*)\)", heading)
     share = re.fullmatch(r"(\d+) %", heading)
     return [heading, *([f"{found[1]} {found[2]}"] if found else []), *([f"% {share[1]}"] if share else [])]

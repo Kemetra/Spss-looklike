@@ -7,7 +7,7 @@ import type { DatasetSummary } from "../types/dataAnalysis";
 import { calledIn } from "../views/analysisChoices";
 import type { Beside } from "../views/chapterPlan";
 import { changedSince, isOwnOnly, unsureAxes, type AxisUnsure, type Changed } from "../views/decisions";
-import { ENGINE, canDiffer, olderRules } from "../views/engineRules";
+import { ENGINE, canDiffer, canProveImpossible, numbersCanDiffer, olderRules } from "../views/engineRules";
 import { useDataToday } from "../views/filesNow";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "../views/outputs";
 import { usePlansNow } from "../views/plansNow";
@@ -99,7 +99,7 @@ export const OldNumbers: React.FC<{ item: AnalysisItem; data: DatasetSummary | n
     <div className="callout callout-warn old-numbers">
       <div className="callout-lines">
         {(old || changed.length > 0) && <p>{old ? t.old : `${t.since(sayChanged(changed, locale, calledIn(data)))} ${isOwn ? t.touched.own(null) : t.sinceHint}`}</p>}
-        {differs && <p>{t.otherRules(rules!, ENGINE)}</p>}
+        {differs && <p>{[numbersCanDiffer(item.result) ? t.otherRules(rules!, ENGINE) : t.sameNumbers(rules!, ENGINE), canProveImpossible(item.result) && t.halfChecked].filter(Boolean).join(" ")}</p>}
         {unsure.map(({ name, as }) => (
           <p key={JSON.stringify([name, as])}>{t.unsure.one(quoted(name, locale), as === null ? null : quoted(as, locale))}</p>
         ))}

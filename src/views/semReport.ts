@@ -109,9 +109,18 @@ type Guide = keyof typeof GOOD;
 const GUIDES = Object.keys(GOOD) as Guide[];
 const higherIsBetter = (k: Guide) => k === "cfi" || k === "tli";
 
+const IMPOSSIBLE = ["negative_variance", "constructs_not_apart", "axes_impossible_together", "errors_impossible_together"];
 /** The calculation came to an end, but at numbers that cannot be, or that make two axes one. */
 export const hasImpossibleSolution = ({ analysis, notes }: Pick<DataAnalysisResult, "analysis" | "notes">) =>
-  analysis === "sem" && notes.some((n) => ["negative_variance", "constructs_not_apart", "axes_impossible_together"].includes(n.code));
+  (analysis === "sem" || analysis === "fairness") && notes.some((n) => IMPOSSIBLE.includes(n.code));
+/** The steps of a comparison of groups that came to such numbers. A result from before the app looked at every step knows it of the first alone. */
+export const impossibleSteps = (result: Pick<DataAnalysisResult, "analysis" | "notes">): string[] => {
+  const steps = result.notes.filter((n) => n.code === "impossible_step").map((n) => n.detail.key);
+  return steps.length === 0 && result.analysis === "fairness" && hasImpossibleSolution(result) ? ["pattern"] : steps;
+};
+/** Whether a row stands on such numbers although the result as a whole does not: the measures alone, or a step that the averages do not need. */
+export const isImpossiblePart = (result: DataAnalysisResult, table: string, row: string) =>
+  (["sem_measurement", "fornell_larcker"].includes(table) && result.notes.some((n) => n.code === "measures_impossible")) || (["fair_steps", "fair_changes"].includes(table) && impossibleSteps(result).includes(row));
 
 /** What makes the rest doubtful, then whether the model fits. */
 export function semOpening(result: DataAnalysisResult, { locale, format, pText, ltr }: SemTools): string[] {
@@ -141,6 +150,20 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
     say(
       "Do not rely on this solution yet: the relationships between the axes came out so that they cannot all be true at once. It often comes from a small sample, or from axes that say nearly the same.",
       "لا تعتمد على هذه النتيجة بعد: ارتباطات المحاور خرجت بحيث لا يمكن أن تكون كلها صحيحة معًا. السبب في العادة عينة صغيرة، أو محاور تقول الشيء نفسه تقريبًا.",
+    );
+  }
+  const tied = note("errors_impossible_together");
+  if (tied) {
+    const [a, b] = tied.names.map(quote);
+    say(
+      `Do not rely on this solution yet: what the items have in common besides their axes came out so that it cannot all be true at once, most of all for ${a} and ${b}. It often comes from a small sample, or from joining the errors of items without a reason.`,
+      `لا تعتمد على هذه النتيجة بعد: ارتباطات أخطاء الفقرات خرجت بحيث لا يمكن أن تكون كلها صحيحة معًا، وأوضحها ${a} و${b}. السبب في العادة عينة صغيرة، أو ربط أخطاء الفقرات بدون سبب.`,
+    );
+  }
+  if (note("measures_impossible")) {
+    say(
+      "The measurement model alone, the same axes without the arrows, came to numbers that cannot be right together. So its fit and the table of correlations between the axes (Fornell-Larcker) say nothing here. The arrows do not come from it.",
+      "نموذج القياس وحده، أي نفس المحاور بدون الأسهم، انتهى إلى أرقام لا يمكن أن تكون صحيحة معًا. لذلك لا تدل مطابقته ولا جدول ارتباطات المحاور (فورنل-لاركر) على شيء هنا. أما الأسهم فليست محسوبة منه.",
     );
   }
 
@@ -420,6 +443,9 @@ export function madeSentences(result: DataAnalysisResult, { locale, format, ltr 
 /** More axes than this would hide each other's curves. */
 const MOST_CURVES = 6;
 
+/** What a line of a drawing says when the solution cannot be. */
+const NO_LINE = ["They come from a solution that cannot be, so neither a solid nor a dashed line says anything.", "وهي من حل غير ممكن، فلا يدل الخط المتصل ولا المتقطع على شيء."];
+
 /** The axes with their items and loadings, as AMOS draws them. */
 export function measurementFigure(result: DataAnalysisResult, structure: Structure, { locale, format }: SemTools): ReportFigure {
   const { find, at } = readers(result);
@@ -432,12 +458,13 @@ export function measurementFigure(result: DataAnalysisResult, structure: Structu
   const place = (name: string) => structure.constructs.findIndex((c) => c.name === name);
   const curves = structure.constructs.length <= MOST_CURVES;
   const parts = partsOf(result, format);
+  const failed = hasImpossibleSolution(result);
   return {
     type: "measurement",
     caption: (
       [
-        `Numbers beside the items are standardised loadings.${parts.length > 0 ? " Boxes with round ends are axes." : ""}${curves && joined ? " Numbers on the curves are correlations between the axes. Dashed: not enough evidence of a relationship." : ""}`,
-        `الأرقام بجوار الفقرات هي التشبعات المعيارية.${parts.length > 0 ? " والمربعات ذات الأطراف المستديرة هي محاور." : ""}${curves && joined ? " والأرقام على المنحنيات هي ارتباطات المحاور ببعضها. الخط المتقطع: لا توجد أدلة كافية على الارتباط." : ""}`,
+        `Numbers beside the items are standardised loadings.${parts.length > 0 ? " Boxes with round ends are axes." : ""}${curves && joined ? ` Numbers on the curves are correlations between the axes. ${failed ? NO_LINE[0] : "Dashed: not enough evidence of a relationship."}` : ""}`,
+        `الأرقام بجوار الفقرات هي التشبعات المعيارية.${parts.length > 0 ? " والمربعات ذات الأطراف المستديرة هي محاور." : ""}${curves && joined ? ` والأرقام على المنحنيات هي ارتباطات المحاور ببعضها. ${failed ? NO_LINE[1] : "الخط المتقطع: لا توجد أدلة كافية على الارتباط."}` : ""}`,
       ] as const
     )[locale === "ar" ? 1 : 0],
     constructs: structure.constructs.map((c, made) => {
