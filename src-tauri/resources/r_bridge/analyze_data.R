@@ -424,7 +424,7 @@ correlation <- function(data) {
     if (isFALSE(matters_to_a_pair(larger_error(x, y), p, length(x)))) return(character())
     uneven_for_all(matrix(x, dimnames = list(NULL, "x")), y, SURE_OF_IT / tests)
   }
-  looked <- c(spread = FALSE, bends = FALSE)
+  looked <- c(spread = FALSE, bends = FALSE, person = FALSE)
   pairs <- list()
   for (i in seq_len(length(vars) - 1L)) {
     for (j in seq(i + 1L, length(vars))) {
@@ -445,7 +445,9 @@ correlation <- function(data) {
       # Neither column is the result here, so each of them is taken for it once.
       is_curve <- isTRUE(attempt(bent(x, y) || bent(y, x)))
       wider <- attempt(list(spread(x, y, found$p), spread(y, x, found$p)))
-      looked <- looked | c(is.list(wider) && !all(vapply(wider, is.null, NA)), room_for_curve(x, y) || room_for_curve(y, x))
+      # A far value has no more weight than any other by ranks.
+      person <- if (opts$method == "pearson") attempt(warn_about_pull_of_pair(x, y, function(code) note(code, ref)))
+      looked <- looked | c(is.list(wider) && !all(vapply(wider, is.null, NA)), room_for_curve(x, y) || room_for_curve(y, x), isTRUE(person))
       if (is_curve) note("bent_pair", ref) else if (is.list(wider) && any(lengths(wider) > 0L)) note("uneven_pair", ref)
       if (length(vars) > 2L && n < (1 - MANY_LEFT_OUT) * nrow(data)) note("pair_left_out", ref)
       r[i, j] <- r[j, i] <- found$r
@@ -457,7 +459,7 @@ correlation <- function(data) {
       do.call(put, c(list("correlation_matrix", vars[[i]]), stats::setNames(as.list(r[i, ]), vars)))
     }
   }
-  looked_at(spread = looked[["spread"]], bends = looked[["bends"]])
+  looked_at(spread = looked[["spread"]], bends = looked[["bends"]], person = if (opts$method == "pearson") looked[["person"]] else NA)
   if (length(vars) == 2L && pairs[[1L]]$n < nrow(data)) note("excluded_rows", nrow(data) - pairs[[1L]]$n)
   holm <- p.adjust(vapply(pairs, function(q) q$p, 0), "holm")
   for (i in seq_along(pairs)) {
@@ -807,6 +809,34 @@ warn_about_pull <- function(X, y, say = note) {
     c(others, chance = chance[[i]])
   }
   warn_about_one_person(X, all, moves, again, say)
+}
+
+# The same for a correlation. Neither column is the result, so each is taken for it once, and the pair gets the heaviest
+# of what is found. The person never has a name in it.
+warn_about_pull_of_pair <- function(x, y, say) {
+  if (length(x) < 6L) return(FALSE)
+  told <- heaviest_first(function(code, v) say(code))
+  for (sides in list(list(x, y), list(y, x))) if (may_pull(sides[[1L]], sides[[2L]])) {
+    warn_about_pull(matrix(sides[[1L]], dimnames = list(NULL, "x")), sides[[2L]], told$add)
+  }
+  told$say()
+  TRUE
+}
+
+# A quick look first, because a table can hold a thousand pairs: the moves of `warn_about_pull` for a line through one
+# column. They are exact there, so where nobody comes to a whole error nothing would be said.
+may_pull <- function(x, y) {
+  n <- length(x)
+  x <- x - mean(x)
+  own <- 1 / n + x^2 / sum(x^2)
+  if (any(own > 1 - 1e-6)) return(TRUE)
+  y <- y - mean(y)
+  e <- y - x * sum(x * y) / sum(x^2)
+  free <- 1 - own
+  spread <- pmax(sum(e^2) - e^2 / free, 0) / (n - 3L)
+  move <- abs(x * e / free) / sqrt((x^2 / free + sum(x^2)) * spread)
+  # On a perfect line nothing is left over to reckon with.
+  !isTRUE(all(move < 0.99 * ONE_ERROR))
 }
 
 # Does a relationship bend in a model that is found by its likelihood? `highest(X, rows)` gives the likelihood at its top

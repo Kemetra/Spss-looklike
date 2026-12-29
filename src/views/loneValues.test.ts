@@ -204,6 +204,26 @@ describe("a person who stands alone", () => {
     }
   });
 
+  it("is not told by the note that one person decides a relationship", () => {
+    const { correlations_among_zeros: many } = results;
+    const told = (key: string, code = "one_person_turns", result = many) => {
+      const names = key.split("|").map((k) => many.tables[0].rows.find((r) => r.label.key === k)!.label.names[0]);
+      const noted = { ...result, notes: [...result.notes, { code, detail: { key, names } }] };
+      return LOCALES.map((locale) => /One person|one person is|شخص واحد وحده|استبعاد شخص واحد/.test(resultForAi({ result: noted, made: null }, locale).notes.join(" ").replace(/[^.؛]*(?:no check for|Looked for|لا يوجد في هذا)[^.]*\./g, "")));
+    };
+    // The coefficient of this pair goes to an assistant, and so does what is said against it.
+    expect(told("V5|V4")).toEqual([true, true]);
+    // Those of the column that one person holds stay here, with the note.
+    for (const key of ["V5|V23", "V4|V23"]) for (const code of ["one_person_turns", "one_person_pulls", "one_person_holds"]) expect(told(key, code), key).toEqual([false, false]);
+    // One person can hold a pair alone where the others have gaps, which nothing else in the result says.
+    const { correlations } = sample as unknown as Record<string, DataAnalysisResult>;
+    for (const result of [{ ...many, saidByOne: [{ key: "|", names: [] }] }, { ...correlations, method: "pearson" as const }]) {
+      const detail = result.tables.find((t) => t.id === "correlation_pairs")!.rows[0].label;
+      const held = { ...result, notes: [...result.notes, { code: "one_person_holds", detail }] };
+      expect(withOtherNumbers(held).notes).toEqual(result.notes);
+    }
+  });
+
   it("cannot be worked out from the same model with this person and without", () => {
     const { shakeRegression, checkup } = sample as unknown as Record<string, DataAnalysisResult>;
     /** The people of the ways: everybody, then those of the second and the third choice. */

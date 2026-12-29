@@ -291,7 +291,14 @@ export function withOtherNumbers(result: DataAnalysisResult): DataAnalysisResult
   // The ends hold the start of the model, whose other columns an older result does not name.
   if (question && !isLookedAt(result)) lone.push(["from"], ["to"]);
   if (question && rests?.linked && (held.length === 0 || held.includes(question.factor))) lone.push(["from"], ["to"], ["difference"]);
-  if (lone.length === 0 && !rests && !found.some(Boolean)) return result;
+  // Where a coefficient stays here, that one person decides it stays here too: it would say whose number that is.
+  const pairs = result.analysis === "correlation" ? result.tables.find((t) => t.id === "correlation_pairs") : undefined;
+  const isTold = ({ code, detail }: DataAnalysisResult["notes"][number]) => {
+    if (!pairs || !code.startsWith("one_person_")) return true;
+    const row = pairs.rows.find((r) => r.label.key === detail.key);
+    return code !== "one_person_holds" && row !== undefined && !beside(pairs, row, "r");
+  };
+  if (lone.length === 0 && !rests && !found.some(Boolean) && result.notes.every(isTold)) return result;
   const tables = (all: DataAnalysisResult["tables"]) =>
     all.map((t) => {
       // Each cell has the same weight in the average of a group here, so that such an average gives the cell of the one person away.
@@ -307,7 +314,7 @@ export function withOtherNumbers(result: DataAnalysisResult): DataAnalysisResult
         rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((v, i) => (beside(t, r, t.columns[i].key) ? otherThan(v) : SAFE.test(r.label.key) || SAFE.test(t.columns[i].key) || t.columns[i].key.startsWith("n|") || !isLone(r.label.key, t.columns[i].key) ? v : otherThan(v))) })),
       };
     });
-  return { ...result, tables: tables(result.tables), ...(result.printout && { printout: tables(result.printout) }) };
+  return { ...result, notes: result.notes.filter(isTold), tables: tables(result.tables), ...(result.printout && { printout: tables(result.printout) }) };
 }
 
 const sentencesOf = (text: string) => text.split(/(?<=[.!?؟])\s+/);

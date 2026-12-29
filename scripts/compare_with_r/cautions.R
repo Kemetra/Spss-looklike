@@ -172,9 +172,14 @@ if ("pairs" %in% models) for (n in c(40L, 100L, 300L)) {
     "a line between two of satisfaction" = function() { x <- rnorm(n); cbind(satisfied(x), satisfied(0.5 * x + 0.87 * rnorm(n))) },
     "a line between two like income" = function() { x <- rnorm(n); exp(cbind(x, 0.5 * x + 0.87 * rnorm(n))) },
     "nothing, uneven spread" = function() { x <- rnorm(n); cbind(x, rnorm(n) * sqrt(0.25 + 0.75 * x^2)) },
-    "a curve" = function() { x <- rnorm(n); cbind(x, 0.9 * x^2 + rnorm(n)) })
+    "a curve" = function() { x <- rnorm(n); cbind(x, 0.9 * x^2 + rnorm(n)) },
+    "means of four items" = function() { x <- rnorm(n); sapply(list(x, 0.3 * x + 0.95 * rnorm(n)), function(z) rowMeans(sapply(1:4, function(i) pmin(pmax(round(3.4 + 0.7 * z + 0.7 * rnorm(n)), 1), 5)))) },
+    "nothing between two like income" = function() exp(cbind(rnorm(n), rnorm(n))),
+    "nothing, one person 5 out in both" = function() rbind(cbind(rnorm(n - 1L), rnorm(n - 1L)), 5),
+    "nothing, one person 8 out in both" = function() rbind(cbind(rnorm(n - 1L), rnorm(n - 1L)), 8),
+    "a line, one person 8 out against it" = function() { x <- rnorm(n - 1L); rbind(cbind(x, 0.5 * x + 0.87 * rnorm(n - 1L)), c(8, -8)) })
   for (kind in names(x)) for (method in c("pearson", "spearman"))
-    count(paste0(n, " people, ", method, ": ", kind), "correlation", x[[kind]], list(method = method, variables = c("V1", "V2")), "correlation_pairs V1|V2", c("uneven_pair", "bent_pair"))
+    count(paste0(n, " people, ", method, ": ", kind), "correlation", x[[kind]], list(method = method, variables = c("V1", "V2")), "correlation_pairs V1|V2", c("uneven_pair", "bent_pair", "one_person_turns", "one_person_pulls"))
 }
 
 # A factor that matters on average nothing, and differs by so much between the places.

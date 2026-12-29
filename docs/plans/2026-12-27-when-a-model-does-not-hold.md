@@ -14,6 +14,7 @@ done. The person decides.
 | Regression, regression in steps, moderation, "ask" | yes | yes | yes |
 | Mediation, with a moderator too | yes, by arrow | yes, by arrow | yes, by arrow |
 | Logistic, ordered answers, choices, counts | no such errors | yes | yes |
+| Correlation of two columns | yes, by pair | yes, by pair | Pearson: yes, by pair |
 
 - **Far from the others** means here: such a place would come up in fewer than 1 of 100 files of this size, if the values
   had the shape of a bell. It can be the place in the factors or the distance of the result from the line of the others.
@@ -128,7 +129,7 @@ looked for in these data, for example with too few people. Analyses without one 
 - **Interactions and indirect relationships** in PLS-SEM are not looked at for the weights of the items.
 - **Ordered answers in a model of axes** (WLSMV) say one thing more: that nobody looked whether the opinions behind the
   answers have the shape of a bell, which that way takes for granted.
-- **No one person**: correlation (Pearson), comparisons of averages between groups, over time or with a known number, several results between
+- **No one person**: comparisons of averages between groups, over time or with a known number, several results between
   groups, two or more groupings with no number held, the axes of a scale alone (CFA), weighted answers, groups over time,
   averages of another column between hidden groups, fairness of a scale, choice experiments.
 
@@ -161,6 +162,33 @@ the two shapes:
 | Counts | bent .00 / .01 / .00, one person .03 / .00 / .00 | bent .01 / .00 / .00, one person .15 / .09 / .03 |
 
 With very skewed factors somebody really does stand far from all the others, so some of these warnings are true.
+
+**One person in a correlation (Pearson).** Neither column is the result, so the line of each on the other is looked at in
+turn with the same rule, from 6 people on. The pair gets the heaviest of what is found, once, and the note names the two
+columns and never the person. The note is `one_person_turns`, `one_person_pulls` or `one_person_holds`, as in a model. The
+share of 1,000 files with a warning that one person turns or pulls the number, with 40 / 100 / 300 people:
+
+| Two columns | One person |
+| --- | --- |
+| Nothing between them | .001 / .000 / .000 |
+| A line between them | .002 / .000 / .000 |
+| Two items with five answers, or two means of four items | .000 / .000 / .000 |
+| Two skewed scores, such as satisfaction | .055 / .002 / .000 |
+| Nothing between two columns like income | .121 / .088 / .059 |
+| A line between two columns like income | .63 / .64 / .45 |
+| Nothing, spread unevenly (named as such too) | .10 / .12 / .05 |
+| A curve (named as such too) | .21 / .25 / .15 |
+| Nothing, but one person stands 5 standard deviations out in both | .783 / .559 / .255 |
+| Nothing, but one person stands 8 out in both | .979 / .975 / .904 |
+| A line, and one person stands 8 out against it | 1 / 1 / 1 |
+
+In the two rows of the person who is far out in both, p is below .05 in .784 / .557 / .251 and 1 / .998 / .900 of the
+files, although nothing is there: the warning comes about as often as the false answer does. Between two columns like
+income the warning is common, because the few with the most income carry much of such a coefficient. Ranks (Spearman and
+Kendall) give a far value no more weight than any other, so nobody is looked for there.
+
+Somebody far out along the line of the others is named too, as one who pulls: the coefficient is then larger than that of
+the others.
 
 **Awkward data where the model is still right.** What the factors leave over can be skewed or have heavy tails (three
 degrees of freedom). Then the warning of one person comes far more often in small files, because one far result really can
@@ -346,7 +374,10 @@ An item that measures nothing goes by chance with the others or against them, so
 - **A real interaction can be doubted** when it is weak, the file is small and many people stand at the end of the scale: in
   the review 20 of 100 weak ones with 120 people of whom 30% stood there, and 9 of 100 with 300. The warning says "may".
 - **Time**: 50,000 people and 8 factors take 0.6 seconds more in a regression, 2.5 in a logistic one, 4 with choices, 7 with
-  ordered answers and 8 with counts. The pairs of a correlation take about as long as before.
+  ordered answers and 8 with counts. In a table of 50 columns
+  (1,225 pairs) looking for one person adds 0.1 to 0.3 seconds to 0.9 to 2.0 with five answers and 100 to 2,000 people, and
+  0.6 to 0.8 to 1.1 to 2.3 with very skewed columns. A quick look comes first, which left out no pair that the whole rule
+  would name in about 9,000 files.
 
 ## A solution that cannot be (2026-12-29)
 
