@@ -5,14 +5,16 @@ import type { DataAnalysisResult, ResultLabel } from "../types/dataAnalysis";
 /** A part of a key that has a name: a column ("V3"), an answer of it ("V3=7", "~V3=7") or an axis ("L1"). */
 const PART = /^~?([VCRU]\d+(?:x\d+)?[abdg]?|L\d+)(=.+)?$/;
 
-/** The answers in a label: the column of each, and which name it has. Null where the names do not stand beside the parts of the key. */
-function answersOf({ key, names }: ResultLabel): { column: string; at: number }[] | null {
+/** The columns and answers in a label, and which name each has. Null where the names do not stand beside the parts of the key. */
+export function partsOf({ key, names }: ResultLabel): { column: string; answer: boolean; at: number }[] | null {
   const parts = key.split("|").flatMap((p) => {
     const found = PART.exec(p);
     return found ? [{ column: found[1], answer: found[2] !== undefined }] : [];
   });
-  return parts.length === names.length ? parts.flatMap(({ column, answer }, at) => (answer ? [{ column, at }] : [])) : null;
+  return parts.length === names.length ? parts.map((p, at) => ({ ...p, at })) : null;
 }
+/** The answers alone. */
+export const answersOf = (label: ResultLabel) => partsOf(label)?.filter((p) => p.answer) ?? null;
 
 const placeOf = (column: string, name: string) => `${column}\n${name}`;
 
@@ -41,7 +43,7 @@ export interface Instead {
   /** What stands for an answer in a result of an older version, which does not say how many gave it. */
   unknown: (number: number | null) => string;
   /** What stands for every answer of a column that holds people's own words. */
-  own?: (number: number | null) => string;
+  own: (number: number | null) => string;
 }
 
 /**
@@ -71,7 +73,7 @@ export function withoutOneAnswers(result: DataAnalysisResult, leave: (column: st
   if (own.length + alone.length + unsure.length === 0) return { result, hidden: false, unknown: false };
 
   const said = (all: typeof places, word: Instead["one"]) => all.map(([place, name], i) => [place, name, word(all.length > 1 ? i + 1 : null)] as const);
-  const changed = [...said(own, instead.own ?? instead.one), ...said(alone, instead.one), ...said(unsure, instead.unknown)];
+  const changed = [...said(own, instead.own), ...said(alone, instead.one), ...said(unsure, instead.unknown)];
   const byPlace = new Map(changed.map(([place, , word]) => [place, word]));
   /** Where a result names an answer and not its column. */
   const byName = new Map(changed.map(([, name, word]) => [name, word]));

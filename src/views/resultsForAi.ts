@@ -1,6 +1,7 @@
 import { resultForAi as plainly } from "../ai";
 import { aiText } from "../i18n/ai";
 import type { AiResultText } from "../types/ai";
+import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { tableKeys, type Chapter, type ChapterChange, type LinkedResult } from "./chapter";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -11,7 +12,7 @@ import { settledLinks } from "./thesisWords";
 export function resultForAi(item: Pick<AnalysisItem, "result" | "made">, locale: "ar" | "en"): AiResultText {
   const t = aiText[locale];
   // The names change before the report is written, so that no sentence has to be searched for them.
-  const rare = withoutRareAnswers(item, { one: t.oneAnswer, unknown: t.unknownAnswer });
+  const rare = withoutRareAnswers(item, { one: t.oneAnswer, unknown: t.unknownAnswer, own: t.ownAnswer });
   const { report, hidden } = withoutPeople(buildReport(rare.result, locale), item);
   const text = plainly(report, item.result.fileName);
   return { ...text, notes: [...text.notes, ...(hidden || rare.hidden ? [t.ownAnswersOut] : []), ...(rare.unknown ? [t.unknownAnswers] : [])] };
@@ -31,14 +32,23 @@ export const resultsForAi = (items: OutputItem[], locale: "ar" | "en"): { item: 
 /** A chapter and its results with other words for an answer that only one person gave, without answers in people's own words, single cells and names of files, for sentences that the app writes about them. What the decisions rest on is settled before, in the names that were there. */
 export function studyWithoutRare(chapter: Chapter | null, items: OutputItem[], locale: "ar" | "en"): { chapter: Chapter | null; items: OutputItem[] } {
   const t = aiText[locale];
-  const files = [...new Set(items.flatMap((i) => (i.kind === "analysis" && i.result.fileName ? [`${i.result.fileName}|${i.result.sheet ?? ""}`] : [])))];
-  const changed = items.map((item): OutputItem => {
-    if (item.kind !== "analysis") return item;
-    const { result } = withoutRareAnswers(item, { one: t.oneAnswer, unknown: t.unknownAnswer, own: t.ownAnswer });
-    const file = files.indexOf(`${result.fileName}|${result.sheet ?? ""}`);
-    // What was mended in single cells tells what single people wrote there.
-    return { ...item, result: { ...result, ...(file >= 0 && { fileName: t.dataFile(files.length > 1 ? file + 1 : null), sheet: null }), preparation: { ...result.preparation, mended: [] } } };
-  });
+  const instead = { one: t.oneAnswer, unknown: t.unknownAnswer, own: t.ownAnswer };
+  const fileOf = (r: DataAnalysisResult) => `${r.fileName}|${r.sheet ?? ""}`;
+  const files = [...new Set(items.flatMap((i) => (i.kind === "analysis" ? [i.result, ...(i.result.joined?.sources ?? []).map((s) => s.result)] : [])).filter((r) => r.fileName).map(fileOf))];
+  const plain = (of: DataAnalysisResult, made: AnalysisItem["made"]): DataAnalysisResult => {
+    const { result } = withoutRareAnswers({ result: of, made }, instead, true);
+    const file = files.indexOf(fileOf(of));
+    // The results behind a table that was put together, whose notes the chapter tells.
+    const sources = of.joined?.sources.map((s) => ({ ...s, result: plain(s.result, items.find((i): i is AnalysisItem => i.id === s.id && i.kind === "analysis")?.made ?? null) }));
+    return {
+      ...result,
+      ...(file >= 0 && { fileName: t.dataFile(files.length > 1 ? file + 1 : null), sheet: null }),
+      ...(of.joined && sources && { joined: { ...of.joined, sources } }),
+      // What was mended in single cells tells what single people wrote there.
+      preparation: { ...result.preparation, mended: [] },
+    };
+  };
+  const changed = items.map((item): OutputItem => (item.kind === "analysis" ? { ...item, result: plain(item.result, item.made) } : item));
   const links = (all: LinkedResult[]) =>
     all.map((l) => {
       const at = items.findIndex((i) => i.id === l.itemId);

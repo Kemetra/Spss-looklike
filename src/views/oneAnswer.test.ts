@@ -23,7 +23,7 @@ const old = ({ saidByOne: _, ...result }: DataAnalysisResult): DataAnalysisResul
 /** The same result with another word for an answer, in the labels alone. */
 const renamed = (result: DataAnalysisResult, from: string, to: string): DataAnalysisResult => JSON.parse(JSON.stringify(result).replaceAll(`"${from}"`, `"${to}"`));
 const sent = (result: DataAnalysisResult, locale: "en" | "ar", made: AnalysisItem["made"] = null) => JSON.stringify(resultForAi(item(result, made), locale));
-const instead = (locale: "en" | "ar") => ({ one: aiText[locale].oneAnswer, unknown: aiText[locale].unknownAnswer });
+const instead = (locale: "en" | "ar") => ({ one: aiText[locale].oneAnswer, unknown: aiText[locale].unknownAnswer, own: aiText[locale].ownAnswer });
 
 describe("an answer that only one person gave", () => {
   it("does not reach the assistant from any analysis", () => {
@@ -140,6 +140,45 @@ describe("the sentences that the app writes about a study", () => {
       const decisions = (c: Chapter, of: OutputItem[]) => entriesOf(c, of, locale).map((e) => e.decision);
       expect(decisions(study.chapter!, study.items)).toEqual(decisions(chapter, items));
     }
+  });
+
+  it("name no written answer, also where several people gave it", () => {
+    const letters = [..."ABCDEFGHIJKLMNOPQRST"].map((x) => `Craft${x}`);
+    /** The job as twenty written answers: each label for the imam stands for all of them. */
+    const many = (result: DataAnalysisResult): DataAnalysisResult => {
+      const own = (key: string) => /(^|[|~])V1=2(\||$)/.test(key);
+      const as = <T extends { key: string; names: string[] }>(l: T, i: number): T => ({ ...l, key: l.key.replace("V1=2", `V1=${i + 20}`), names: l.names.map((n) => (n === "Imam" ? letters[i] : n)) });
+      const swap = (text: string) => (text === "Imam" ? letters[0] : text);
+      return {
+        ...result,
+        saidByOne: [],
+        tables: result.tables.map((t) => ({ ...t, columns: t.columns.map((c) => (own(c.key) ? as(c, 0) : c)), rows: t.rows.flatMap((r) => (own(r.label.key) ? letters.map((_, i) => ({ ...r, label: as(r.label, i) })) : [r])) })),
+        printout: [],
+        notes: result.notes.map((n) => ({ ...n, detail: { ...n.detail, names: n.detail.names.map(swap) } })),
+        ...(result.factors && { factors: result.factors.map((f) => (f.key === "V1" ? { ...f, groups: [...f.groups.filter((g) => g.text !== "Imam"), ...letters.map((text, i) => ({ value: i + 20, text }))] } : f)) }),
+        ...(result.question && { question: { ...result.question, from: swap(result.question.from), to: swap(result.question.to) } }),
+        ...(result.shake && { shake: { ...result.shake, focal: result.shake.focal.map(swap) } }),
+        preparation: { ...result.preparation, excluded: { total: 2, rows: [], answers: [{ column: "Job", text: "CraftZ", count: 2 }] } },
+      };
+    };
+    for (const name of ["regression", "blocks", "counts"]) for (const locale of LOCALES) {
+      const own = [{ ...items[0], id: name, result: many(results[name]) }] as AnalysisItem[];
+      const alone: Chapter = { ...NEW_CHAPTER, hypotheses: [{ id: "h", text: "The result depends on the work", kind: "research", results: [link(name)], comment: "" }] };
+      const study = studyWithoutRare(alone, own, locale);
+      const chapterSaid = paragraphsOf(chapterForAi(alone, own, { language: "screen", names: [], terms: [] } as never, DEFAULT_LOOK, locale, { standing: () => null, stale: new Set<string>() }));
+      expect(JSON.stringify(buildReport(own[0].result, locale)), name).toContain("Craft");
+      expect(sent(own[0].result, locale).match(/.{60}Craft\w.{20}/g) ?? [], name).toEqual([]);
+      expect(JSON.stringify(vivaQuestions(study.items, study.chapter, locale)), name).not.toContain("Craft");
+      expect(chapterSaid.join("\n"), name).not.toContain("Craft");
+    }
+  });
+
+  it("name nothing of it in the notes of the results behind one table", () => {
+    const { regression } = results;
+    const behind = { ...regression, fileName: "Village study.sav", preparation: { ...regression.preparation, mended: [{ type: "same", column: "Job", texts: ["Mufti", "Judge"], to: "Other", grouped: true }] } } as DataAnalysisResult;
+    const one = { ...items[0], id: "one", result: behind };
+    const table = { ...items[0], id: "table", result: { ...behind, tables: [], joined: { sources: [{ id: "one", name: "Model 1", result: behind }], picked: {}, digits: null, title: "", note: "" } } } as unknown as AnalysisItem;
+    for (const locale of LOCALES) expect(JSON.stringify(studyWithoutRare(null, [one, table], locale).items)).not.toMatch(/Imam|Mufti|Judge|Village/);
   });
 
   it("name no answer in people's own words, no single cell and no file", () => {
