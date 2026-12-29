@@ -159,6 +159,72 @@ it("agreement below zero stays in the drawing", () => {
   expect([usual.option.yAxis.min, usual.option.yAxis.max]).toEqual([0, 1]);
 });
 
+describe("many scales", () => {
+  const headers = ["construct", "statistic_type", "estimate", "ci_lower", "ci_upper"];
+  const scale = (i: number, low = 0.7) => [`Satisfaction with the services of the school number ${i}`, "alpha", "0.8", String(low), "0.9"];
+  const many = (n: number, low?: number) => drawn(<ReliabilityProfileChart table={table("reliability", headers, Array.from({ length: n }, (_, i) => scale(i + 1, low)))} />);
+  const placed = (s: Seen) => {
+    const chart = echarts.init(null, undefined, { renderer: "svg", ssr: true, width: 700, height: s.height });
+    chart.setOption(s.option as unknown as echarts.EChartsOption);
+    const svg = chart.renderToSVGString();
+    chart.dispose();
+    return svg;
+  };
+
+  it("have their names beside the bars, each with room of its own", () => {
+    const s = many(20);
+    const { grid, yAxis } = s.option as unknown as { grid: { height: number }; yAxis: { data: string[]; inverse: boolean; axisLabel: { lineHeight: number } } };
+    expect(yAxis.data).toHaveLength(20);
+    expect(yAxis.data[0]).toMatch(/number 1\n/);
+    expect(yAxis.inverse).toBe(true);
+    for (const name of yAxis.data) expect(name.split("\n").length * yAxis.axisLabel.lineHeight).toBeLessThan(grid.height / 20);
+    expect(s.height).toBeGreaterThan(grid.height);
+    const svg = placed(s);
+    expect(svg.match(/number \d+</g)).toHaveLength(20);
+    expect(svg).not.toContain("NaN");
+  });
+
+  it("are not all as high as the longest name, and few of them keep it whole", () => {
+    const named = (n: number) => drawn(<ReliabilityProfileChart nameOf={(code) => (code === "s1" ? "word ".repeat(60).trim() : code)} table={table("reliability", headers, Array.from({ length: n }, (_, i) => [`s${i}`, "alpha", "0.8", "0.7", "0.9"]))} />);
+    const s = named(20);
+    expect(s.height).toBeLessThan(1500);
+    expect((s.option.yAxis as unknown as { data: string[] }).data[1]).toMatch(/word…\nword[ word]*\nalpha$/);
+    expect((named(6).option.xAxis as { data: string[] }).data[1].match(/word/g)).toHaveLength(60);
+  });
+
+  it("can be told apart although their names are long, and give the whole name on request", () => {
+    const start = "Satisfaction with the services that the administration of the school gives to the teachers";
+    const of = (ends: string[]) => {
+      const names = ends.map((e) => `${start} ${e} at every age <b>`);
+      return { names, s: drawn(<ReliabilityProfileChart nameOf={(code) => names[Number(code)] ?? code} table={table("reliability", headers, Array.from({ length: 20 }, (_, i) => [String(i), "alpha", "0.8", i ? "0.7" : "", "0.9"]))} />) };
+    };
+    // These two differ only in the part that would be left out.
+    const { names, s } = of(["in the first branch and in all of its smaller offices", "in the second branch and in all of its smaller offices"]);
+    const [first, second] = (s.option.yAxis as unknown as { data: string[] }).data;
+    expect(first).not.toBe(second);
+    const { formatter } = (s.option as unknown as { tooltip: { formatter: (p: unknown) => string } }).tooltip;
+    const told = formatter([{ dataIndex: 0 }]).split("<br/>");
+    expect(told.join(" ")).toContain(names[0].replace("<b>", "&#60;b&#62;"));
+    for (const line of told.slice(0, -2)) expect(line.replace(/&#\d+;/g, "x").length).toBeLessThanOrEqual(48);
+    expect(formatter([{ dataIndex: 0 }])).toContain("[NA, 0.9000]");
+  });
+
+  it("show an interval from its lower to its upper end, across the page", () => {
+    const { series } = many(20).option as unknown as { series: { renderItem: (p: unknown, api: unknown) => { children: { shape: Record<string, number> }[] } }[] };
+    const [line, low, high] = series[1].renderItem(null, { value: (k: number) => [3, 0.7, 0.9, 0.8][k], coord: ([x, y]: number[]) => [x * 100, y * 10] }).children.map((c) => c.shape);
+    expect([line.x1, line.x2, line.y1, line.y2]).toEqual([70, 90, 30, 30]);
+    expect([low.x1, low.x2, low.y1, low.y2]).toEqual([70, 70, 25, 35]);
+    expect([high.x1, high.x2]).toEqual([90, 90]);
+  });
+
+  it("keep a value below zero, and few scales keep their names below", () => {
+    const s = many(20, -0.3).option as unknown as { xAxis: { min: number; type: string }; series: { markLine?: { data: unknown[] } }[] };
+    expect([s.xAxis.type, s.xAxis.min]).toEqual(["value", -0.4]);
+    expect(s.series[0].markLine?.data).toEqual([{ xAxis: 0 }]);
+    expect((many(6).option.xAxis as { type: string }).type).toBe("category");
+  });
+});
+
 describe("a table of several numbers", () => {
   it("gives each number its own axis, so that a small one is not hidden by a large one", () => {
     const s = drawn(<DiagnosticOverviewChart table={table("nested_steps", ["step_id", "delta_chisq", "p_value"], [["s1", "107.3", "0.0036"], ["s2", "20", "NA"]])} />);

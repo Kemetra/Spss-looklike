@@ -215,6 +215,9 @@ export function numberTables(report: AnalysisReport, look: Look, before = 0): An
 export const keepTogether = (text: string) =>
   text.replace(/(\S) ([<>=]) (?=[\u200e\u200f\u2066]*-?\.?\d)/g, "$1\u00a0$2\u00a0").replace(/([([]-?[\d.]+), (?=-?[\d.]+[)\]])/g, "$1,\u00a0").replace(/(\d\d)% CI /g, "$1%\u00a0CI\u00a0");
 
+/** "< .001" alone in a cell of a table. */
+export const inOnePiece = (cell: string) => cell.replace(/^([\u200e\u200f]*[<>]) (?=-?\.?\d)/, "$1\u00a0");
+
 /** For text on a page: a bracket of numbers is one piece from left to right, and "from" and "to" stay with their numbers. A line of code may break. */
 export const setText = (text: string) =>
   keepTogether(text)

@@ -78,6 +78,10 @@ describe("number formats", () => {
 
   it("keeps tiny coefficients visible and negative zero away", () => {
     expect(formatNumber("b", 0.0000423)).toBe("0.000042");
+    // What the arithmetic leaves over of a test statistic is zero. A small statistic is not, nor is a small number of any other kind.
+    for (const key of ["f", "t", "z", "chi2", "wald", "m", "mi"]) expect([2.3e-29, -4e-17, 0.0000423].map((v) => formatNumber(key, v))).toEqual(["0.000", "0.000", "0.000042"]);
+    for (const key of ["b", "se", "diff", "variance"]) expect(formatNumber(key, 2.3e-14)).toBe("0.000000000000023");
+    expect(formatNumber("p", 2.3e-29)).toMatch(/^< 0?\.001$/);
     expect(formatNumber("b", -0.75)).toBe("-0.750");
     expect(formatNumber("n", 12)).toBe("12");
     expect(formatNumber("df", 17.776)).toBe("17.776");
