@@ -4,7 +4,7 @@ const FROM_RIGHT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
 export const directionOf = (text: string): "rtl" | "ltr" => (text.includes("\u200f") || FROM_RIGHT.test(text) ? "rtl" : "ltr");
 
 /** An English word in small letters that stands by itself. A code, a file, an address or the name of a brand is none. */
-const SMALL_WORD = /(?<![\p{L}\p{N}_@/.-])[a-z]{2,}(?![\p{L}\p{N}_@/-]|\.[\p{L}\p{N}])/u;
+const SMALL_WORD = /(?<![\p{L}\p{N}_@/.-])[a-z]{2,}(?![\p{L}\p{N}_@/-]|\.[\p{L}\p{N}]|:\/\/)/u;
 /** English after a colon, behind the last letter of a name that is written from the right: "القياس القبلي: Mean". */
 const ENGLISH_END = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff][^\p{L}]*: [A-Za-z][^\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]*$/u;
 
@@ -12,7 +12,7 @@ const ENGLISH_END = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff][^\p{L}]*: [A-Za-z
  * The direction of a name on a page. Left alone, a browser takes it from the first letter, and an Arabic page would
  * show "QU1: المكان هادئ" from its end. On an English page a name can also be an Arabic sentence, which decides for
  * itself. But where the app joins names with words of its own, as in "البعدي minus القبلي", the line is English: from
- * the right it would say the opposite. The page for a browser has the same rule, `way` in export_html.rs, and both
+ * the right it would say the opposite. The page for a browser has the same rule, `way` in table_shape.rs, and both
  * are held against directions.json.
  */
 export const directionOn = (page: "rtl" | "ltr", text: string): "rtl" | "ltr" | "auto" => {

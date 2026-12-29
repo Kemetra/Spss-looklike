@@ -23,6 +23,7 @@
   { "page": "en", "text": "ذكور (count)", "way": "ltr" },
   { "page": "en", "text": "الدرجة: Pearson Correlation", "way": "ltr" },
   { "page": "en", "text": "ذكور: N", "way": "ltr" },
+  { "page": "en", "text": "رابط https://site.org/page", "way": "auto" },
   { "page": "en", "text": "النوع: Wilks' lambda", "way": "ltr" },
   { "page": "en", "text": "\u200eالسهولة \u200e+\u200e no النوع", "way": "ltr" },
   { "page": "ar", "text": "QU1: المكان هادئ", "way": "rtl" },

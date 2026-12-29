@@ -48,7 +48,8 @@ pub(crate) fn way(rtl: bool, text: &str) -> &'static str {
     }
     // A word of the app that joins names. A code, a file, an address or the name of a brand is none.
     let joins = |c: char| c.is_alphanumeric() || "_@/-.".contains(c);
-    let small_word = (text.split(|c| !joins(c))).any(|word| {
+    let whole = text.replace("://", "/");
+    let small_word = (whole.split(|c| !joins(c))).any(|word| {
         let word = word.trim_end_matches('.');
         word.len() > 1 && word.chars().all(|c| c.is_ascii_lowercase())
     });
