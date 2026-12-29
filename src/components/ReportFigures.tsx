@@ -3,6 +3,7 @@ import { shade, shadeInk } from "../shades";
 import React, { useCallback, useContext, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useI18n } from "../i18n";
+import { withNumbers } from "../i18n/direction";
 import { Chart, type ChartKey } from "./Chart";
 import { DiagramCanvas } from "./DiagramCanvas";
 import "../styles/diagram.css";
@@ -193,7 +194,7 @@ const PlacesFigure: React.FC<{ figure: Places }> = ({ figure: { caption, x: acro
           {mark(p.second, p.clear, x(p.x), y(p.y))}
           <text className="priority-name" x={p.at.x} y={p.at.y} textAnchor={p.at.end ? "end" : "start"} direction="ltr">
             {p.name.length > 26 ? `${p.name.slice(0, 25)}…` : p.name}
-            <title>{`${p.name}: ${p.x.toFixed(2)}, ${p.y.toFixed(2)}`}</title>
+            <title>{withNumbers(p.name, `${p.x.toFixed(2)}, ${p.y.toFixed(2)}`)}</title>
           </text>
         </g>
       ))}
@@ -335,7 +336,7 @@ const LineFigure: React.FC<{ figure: Lines }> = ({ figure }) => {
           <g key={l.name}>
             <line {...shape} stroke={colour(i)} strokeWidth={2.5} strokeDasharray={DASHES[i]} />
             <line {...shape} stroke="transparent" strokeWidth={16}>
-              <title>{`${l.name}: ${l.from[1].toFixed(2)} → ${l.to[1].toFixed(2)}`}</title>
+              <title>{withNumbers(l.name, `${l.from[1].toFixed(2)} → ${l.to[1].toFixed(2)}`)}</title>
             </line>
           </g>
         );
@@ -574,7 +575,7 @@ const PriorityFigure: React.FC<{ figure: Priorities }> = ({ figure: { points, mi
           {/* The page may read from the right; the side of a name must not turn with it. */}
           <text className="priority-name" x={places[i].x} y={places[i].y} textAnchor={places[i].anchor} direction="ltr">
             {p.cut}
-            <title>{`${p.name}: ${p.importance.toFixed(3)} / ${p.performance.toFixed(1)}`}</title>
+            <title>{withNumbers(p.name, `${p.importance.toFixed(3)} / ${p.performance.toFixed(1)}`)}</title>
           </text>
         </g>
       ))}
@@ -615,7 +616,7 @@ const MeansFigure: React.FC<{ figure: Means }> = ({ figure: { caption, x: about,
             <g key={g}>
               <path d={`M${x(g, i)} ${y(p.low)}V${y(p.high)}M${x(g, i) - 5} ${y(p.low)}h10M${x(g, i) - 5} ${y(p.high)}h10`} strokeWidth={1.5} />
               <circle cx={x(g, i)} cy={y(p.value)} r={5} fill={SEPARATE[i]}>
-                <title>{`${[l.name, groups[g]].filter(Boolean).join(", ")}: ${p.value.toFixed(2)} [${p.low.toFixed(2)}, ${p.high.toFixed(2)}]`}</title>
+                <title>{withNumbers([l.name, groups[g]].filter(Boolean).join(", "), `${p.value.toFixed(2)} [${p.low.toFixed(2)}, ${p.high.toFixed(2)}]`)}</title>
               </circle>
               {lines.length === 1 && groups.length <= 6 && (
                 <text className="chart-value" x={x(g, i) + 11} y={y(p.value) + 5} textAnchor="start" direction="ltr">

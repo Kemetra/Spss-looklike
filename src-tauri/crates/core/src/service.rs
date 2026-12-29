@@ -5,7 +5,7 @@ use crate::comparison::reconcile_artifacts;
 use crate::data_analysis::{run_analysis, DataAnalysisRequest, DataAnalysisResult};
 use crate::data_check::DataCheck;
 use crate::dataset::{
-    extension, load_built_in_csv, load_table_file, look_at_table_file, Dataset, DatasetSummary,
+    extension, load_built_in_as, load_table_file, look_at_table_file, Dataset, DatasetSummary,
 };
 use crate::db::{Damaged, SqliteStore};
 use crate::error::{CoreError, CoreResult};
@@ -344,9 +344,13 @@ impl AppService {
     }
 
     /// Opens the fictional questionnaire that ships with the app.
-    pub fn open_sample_dataset(&self, locale: &str) -> CoreResult<DatasetSummary> {
-        let (name, bytes) = sample_questionnaire(locale);
-        Ok(self.use_dataset(load_built_in_csv(name, bytes)?))
+    pub fn open_sample_dataset(
+        &self,
+        reading: Option<Reading>,
+        locale: &str,
+    ) -> CoreResult<DatasetSummary> {
+        let sample = self.read_again(None, None, None, reading, locale)?;
+        Ok(self.use_dataset(sample))
     }
 
     /// The file a saved result came from. Without a path it is the sample.
@@ -362,7 +366,7 @@ impl AppService {
             Some(path) => self.read_dataset(path, sheet, encoding, reading),
             None => {
                 let (name, bytes) = sample_questionnaire(locale);
-                load_built_in_csv(name, bytes)
+                load_built_in_as(name, bytes, reading.map_or(0, |r| r.answer_order))
             }
         }
     }

@@ -52,7 +52,7 @@ def main():
             names = page.locator(".da-construct .row-wrap > input.input:not([type=number])").evaluate_all("x => x.map((i) => i.value)")[:3]
             page.locator("summary", has_text="هل يوجد محور يغيّر قوة سهم؟").click()
             arrow = page.get_by_label("السهم الذي قد يتغير")
-            arrow.select_option(label=f"{names[0]} ← {names[2]}")
+            arrow.select_option(label=f"{names[0]} \u200f←\u200f {names[2]}")
             by = page.get_by_label("المحور الذي يغيّره")
             by.select_option(label=names[1])
             button("أضف المعدِّل").click()

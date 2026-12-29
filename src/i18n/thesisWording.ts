@@ -70,6 +70,11 @@ const en = {
   numberOpen: (said: string, owner: string) => `Your results have ${said} for ${owner}. The sentence does not say clearly that it means this.`,
   numberWhole: (said: string, owner: string) => `Your results have ${said} for all factors of the model of ${owner} together. The sentence does not say clearly that it means this.`,
   numberUnclear: (said: string) => `The app cannot tell which of your results this belongs to: ${said}.`,
+  /** `about`: columns that make a part of the result no evidence; empty when it is the whole. */
+  tablesWithheld: (tables: string[], why: string, about: string[]) =>
+    `These tables hold right numbers of a result that is ${about.length > 0 ? "in part " : ""}${why}: ${tables.map((x) => `“${x}”`).join(", ")}.${about.length > 0 ? ` That goes for what it says of ${about.map((x) => `“${x}”`).join(", ")}, and for every test that takes it in.` : ""} The thesis has to say so. If it says so already, there is nothing left to do.`,
+  admitted: (text: string, why: string) => `Your text seems to say itself that this result is ${why}: “${text}” Its numbers count as fitting. Check that the sentence is about this result, and not about an earlier model.`,
+  sourceWithheld: (why: string) => `Here it is ${why}.`,
   withheld: (said: string, why: string) => `Your results have ${said}, but it is ${why}. Say so beside the number.`,
   where: (n: number) => `Where the numbers that fit come from (${n})`,
   whereHint: "For each number that fits: the saved result that has it, and its place there. When a result has the same number in more than one place, all of them are listed.",
@@ -145,6 +150,10 @@ const ar: typeof en = {
   numberOpen: (said, owner) => `${said} في نتائجك خاص بـ${owner}. والجملة لا توضح أنها تقصد ذلك.`,
   numberWhole: (said, owner) => `${said} في نتائجك خاص بكل العوامل معًا في نموذج ${owner}. والجملة لا توضح أنها تقصد ذلك.`,
   numberUnclear: (said) => `لا يستطيع البرنامج أن يعرف إلى أي نتيجة من نتائجك يعود: ${said}.`,
+  tablesWithheld: (tables, why, about) =>
+    `في هذه الجداول أرقام صحيحة، لكن نتيجتها ${about.length > 0 ? "في جزء منها " : ""}${why}: ${tables.map((x) => `«${x}»`).join("، ")}.${about.length > 0 ? ` ويخص ذلك ما تقوله عن ${about.map((x) => `«${x}»`).join(" و")}، وكل اختبار يدخل فيه.` : ""} يجب أن تذكر الرسالة ذلك. وإن كانت تذكره بالفعل فلا يلزم شيء آخر.`,
+  admitted: (text, why) => `يبدو أن نص رسالتك يذكر بنفسه أن هذه النتيجة ${why}: «${text}» لذلك تُحسب أرقامها موافقة. تأكد أن الجملة عن هذه النتيجة، وليست عن نموذج سابق.`,
+  sourceWithheld: (why) => `الرقم هنا ${why}.`,
   withheld: (said, why) => `${said} موجود في نتائجك، لكن نتيجته ${why}. اذكر ذلك بجانب الرقم.`,
   where: (n) => `من أين جاءت الأرقام الموافقة (${n})`,
   whereHint: "لكل رقم موافق: النتيجة المحفوظة التي تحتوي عليه، ومكانه فيها. وإذا كان الرقم نفسه في أكثر من مكان في النتيجة، ذكرناها كلها.",

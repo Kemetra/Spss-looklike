@@ -852,14 +852,52 @@ fn repeating_on_another_file_leaves_the_open_one_alone() {
 #[test]
 fn the_sample_is_the_same_questionnaire_in_both_languages() {
     let svc = AppService::open_in_memory(None).unwrap();
-    let ar = svc.open_sample_dataset("ar").unwrap();
-    let en = svc.open_sample_dataset("en").unwrap();
+    let ar = svc.open_sample_dataset(None, "ar").unwrap();
+    let en = svc.open_sample_dataset(None, "en").unwrap();
     assert!(ar.file_name.contains("خيالية") && en.file_name.contains("fictional"));
     assert_eq!((ar.rows, ar.columns.len()), (120, 19));
     for (a, e) in ar.columns.iter().zip(&en.columns) {
         assert_eq!((a.valid, a.distinct, a.kind), (e.valid, e.distinct, e.kind));
     }
     assert_eq!(ar.columns[1].suspect_codes, [99.0]);
+}
+
+#[test]
+fn the_years_of_the_sample_stand_in_their_order_and_older_work_keeps_its_own() {
+    let svc = AppService::open_in_memory(None).unwrap();
+    let years = |s: &DatasetSummary| -> Vec<String> {
+        (s.columns[2].answers.iter())
+            .map(|a| a.text.clone())
+            .collect()
+    };
+    let new = thesis_studio_core::table_file::Reading {
+        answer_order: thesis_studio_core::order::LATEST,
+        as_written: true,
+        names_apart: true,
+        ..Default::default()
+    };
+    let now = svc.open_sample_dataset(Some(new), "ar").unwrap();
+    assert_eq!(years(&now), ["الأول", "الثاني", "الثالث"]);
+    // What is kept of it, the first way that knows this order and nothing else, brings it back.
+    let kept = now.reading.unwrap();
+    let only_order = thesis_studio_core::table_file::Reading {
+        answer_order: 1,
+        ..Default::default()
+    };
+    assert_eq!(kept, only_order);
+    let again = svc
+        .open_repeat_dataset(None, None, None, Some(kept), "ar")
+        .unwrap();
+    assert_eq!(years(&again), years(&now));
+    // Work from before says nothing about an order.
+    let before = svc.open_sample_dataset(None, "ar").unwrap();
+    assert_eq!(years(&before), ["الأول", "الثالث", "الثاني"]);
+    assert_eq!((before.reading, &before.contents), (None, &now.contents));
+    // The English years have the same order by the alphabet, so nothing changes there.
+    for reading in [None, Some(new)] {
+        let english = svc.open_sample_dataset(reading, "en").unwrap();
+        assert_eq!(years(&english), ["First", "Second", "Third"]);
+    }
 }
 
 #[test]
