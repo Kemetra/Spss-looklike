@@ -179,29 +179,43 @@ def accept(folder, wanted, thesis, work, differs):
             return done.returncode, [x["state"] for x in csv.DictReader(f)], done.stdout
 
     status, states, told = run(right)
-    assert (status, set(states)) == (0, {"PASS"}) and "every number is the same" in told, (told, states)
+    assert (status, set(states)) == (0, {"PASS"}) and "has code for is the same" in told, (told, states)
     agreed = hashlib.sha256(expected.read_bytes()).hexdigest()
-    assert run(right, f"--sha256={agreed}")[0] == 0
+    saved = hashlib.sha256((folder / "manifest-sha256.txt").read_bytes()).hexdigest()
+    assert run(right, f"--sha256={agreed}", f"--pack-sha256={saved}")[0] == 0
     assert "Nothing was compared" in run([{**right[0], "tolerance": "9"}, *right[1:]], f"--sha256={agreed}")[2]
     changed = lambda **new: [*right[:differs], {**right[differs], **new}, *right[differs + 1 :]]
     for lines, state in (
         (changed(expected=repr(float(right[differs]["expected"]) + 0.001)), "DIFFERS"),
         (changed(settings="people=9999"), "OTHER SETTINGS"),
         (changed(row="nobody"), "NOT FOUND"),
-        (changed(claim="B = 99.123"), "CLAIM NOT IN THESIS"),
+        (changed(claim="B = 99.123"), "CLAIM HAS ANOTHER NUMBER"),
+        (changed(claim=f"zz {float(right[differs]['expected']):.3f}"), "CLAIM NOT IN THESIS"),
     ):
         status, states, told = run(lines)
         assert status == 1 and "NOT ACCEPTED" in told and [states[differs], states.count("PASS")] == [state, len(right) - 1], (state, told)
     # What the program cannot do, and a number without a source, stay open and are not passed over.
     status, states, told = run([*changed(source=""), {**dict.fromkeys(head, ""), "id": "more", "label": "supplementary", "cover": "none"}])
     assert status == 2 and "INCOMPLETE" in told and sorted(states)[:2] == ["NO REFERENCE", "NOT COVERED"], told
-    # A number that somebody changed inside the pack.
-    file = folder / "results/01/tables.csv"
-    kept = file.read_bytes()
-    file.write_bytes(kept + b"\r\n")
-    status, _, told = run(right)
-    file.write_bytes(kept)
-    assert status == 1 and "SOMETHING IS WRONG" in told, told
+    # A number that somebody changed inside the pack, and code that somebody put there: it does not run.
+    def fault(name, change, *more):
+        file = folder / name
+        kept = file.read_bytes()
+        file.write_bytes(change(kept))
+        done = subprocess.run(["Rscript", "--vanilla", ROOT / "scripts/rehearsal/accept.R", folder, expected, thesis, *more], capture_output=True, text=True)
+        file.write_bytes(kept)
+        return done.returncode, done.stdout
+
+    before = sorted(folder.rglob("*"))
+    planted = work / "ran.txt"
+    status, told = fault("results/01/tables.csv", lambda x: x + b"\r\n")
+    assert status == 1 and "not as the app saved them" in told, told
+    status, told = fault("run-all.R", lambda x: f'writeLines("x", "{planted}"); quit(status = 0)'.encode())
+    assert status == 1 and "not as the app saved them" in told and not planted.exists(), told
+    # With a list of files that was written again as well, only the fingerprint of the saved list tells.
+    status, told = fault("manifest-sha256.txt", lambda x: b"\n".join(reversed(x.strip().split(b"\n"))) + b"\n", f"--pack-sha256={saved}")
+    assert status == 1 and "not the one that was saved" in told, told
+    assert sorted(folder.rglob("*")) == before
     return len(right)
 
 

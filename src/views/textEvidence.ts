@@ -149,7 +149,7 @@ const AFTER = /^[^.;,،؛]{0,20} (?:did not (?:occur|appear)|(?:was|were) not (?
 export function saysSo(why: "rows" | "impossible", read: string): boolean {
   for (const m of read.matchAll(WORDS[why])) {
     // Of the same part of the sentence.
-    const before = read.slice(Math.max(0, m.index - 80), m.index).split(/[.;:,،؛()]|(?<!\p{L})(?:but|because|so|لكن|لان|لانها)(?!\p{L})/u).at(-1)!;
+    const before = read.slice(Math.max(0, m.index - 80), m.index).split(/[.;:,،؛()]|(?<!\p{L})(?:and|but|because|since|as|so|لكن|لان|لانها|حيث|بسبب)(?!\p{L})| و(?=\p{L})/u).at(-1)!;
     if (!DENIAL.test(before) && !ASKED.test(before) && !AFTER.test(read.slice(m.index + m[0].length, m.index + m[0].length + 60))) return true;
   }
   return false;
