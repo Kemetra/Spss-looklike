@@ -7,6 +7,8 @@
 # order never depends on a result, and nothing here picks a way.
 
 ALPHA <- 0.05
+# Coefficients drawn from their errors cost next to nothing, so chance is kept out of the third digit.
+COEFFICIENT_DRAWS <- 100000L
 
 # Outside the box plot's whiskers: `times` lengths of the box beyond its ends. A box without
 # length says nothing about what is far.
@@ -314,7 +316,7 @@ shake_routes <- function(data) {
 
   # The slopes that a route is made of, drawn from what each equation says of its coefficients and their errors.
   by_draws <- function(all) {
-    samples <- boot_samples(length(all[[1L]]$y))
+    samples <- COEFFICIENT_DRAWS
     set.seed(BOOT_SEED, kind = "Mersenne-Twister", normal.kind = "Inversion", sample.kind = "Rejection")
     drawn <- lapply(all, function(e) {
       f <- fit_ols(e$y, e$X)
@@ -361,6 +363,7 @@ shake_routes <- function(data) {
   put_ways(c(main, setdiff(kinds, main)), people, sets_of(opts$debated), try_way)
   note("boot_samples", boot_samples(length(Y)))
   note("boot_seed", BOOT_SEED)
+  note("coefficient_draws", COEFFICIENT_DRAWS)
 
   # Two other questions about the same people, which have no place among the ways.
   one <- setNames(1, colnames(X))

@@ -246,6 +246,8 @@ def later_cases(s, d):
       shc=("shake", dict(variables=V("y","x1"), method="kendall", shake=dict(base="correlation", focal=V("y","x1"), reason="r"))),
       sht=("shake", dict(variables=V("x1","x2"), shake=dict(base="repeated", reason="r"))),
       shw=("shake", dict(variables=V("i1","i2"), ranks=True, shake=dict(base="repeated", reason="r"))),
+      shm=("shake", dict(outcome="@y", variables=V("x3","g3"), robust=bool(s % 2), model=dict(focal="@x1", mediators=V("x2","i1"), serial=False), shake=dict(base="mediation", focal=V("x1","x2","y"), debated=V("g3"), reason="r"))),
+      shn=("shake", dict(outcome="@y", variables=V("x3"), robust=bool(s % 2), model=dict(focal="@x1", mediators=V("x2","i1"), serial=True), details=dict(corrected=True), shake=dict(base="mediation", focal=[], reason="r"))),
       turn=("turning", dict(outcome="@y", variables=V("x2"), model=dict(focal="@x1"))),
       # In x1, x2 and y people do not differ in their lines. In the items they do.
       gro2=("growth", dict(variables=V("i1","i2","i3"), further=dict(times=[0,1,3], others=V("g2")))),

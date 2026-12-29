@@ -28,7 +28,7 @@ const TESTS: Record<"two" | "many" | "twice" | "route" | "other", Record<string,
   twice: { paired: ["Paired t-test", "اختبار ت للعينات المترابطة"], signed: ["Wilcoxon, by ranks", "ويلكوكسون بالرتب"] },
   route: {
     percentile: ["Percentile bootstrap", "إعادة المعاينة بالمئينات"],
-    corrected: ["Bias-corrected bootstrap", "إعادة المعاينة مع تصحيح الانحياز"],
+    corrected: ["Bias-corrected bootstrap", "إعادة المعاينة المصححة من التحيز"],
     monte_carlo: ["Monte Carlo", "مونت كارلو"],
   },
   other: {
@@ -239,10 +239,10 @@ export function describeShake(result: DataAnalysisResult, { locale, num, pText }
     `الطرق وترتيبها ثابتة قبل أي حساب، وكلها معروضة. نفس النتيجة تعني أن ${tested ? "القيمة الاحتمالية على نفس الجانب من .05، وإن كانت أقل منه فالاتجاه واحد أيضًا." : "فترة الثقة في الطريقتين لا تشمل الصفر وتقع على الجانب نفسه منه، أو تشمله في الاثنتين."}`,
   );
   if (shake.base === "mediation") {
-    const [samples, seed] = ["boot_samples", "boot_seed"].map((code) => result.notes.find((n) => n.code === code)?.detail.key ?? "");
+    const [samples, seed, draws] = ["boot_samples", "boot_seed", "coefficient_draws"].map((code) => result.notes.find((n) => n.code === code)?.detail.key ?? "");
     foot(
-      `Percentile and bias-corrected intervals stand on the same ${samples} samples of the people (start number ${seed}). Monte Carlo draws the coefficients ${samples} times from their estimates and errors instead. With the same people and factors, the three are about one number, and only the interval differs.`,
-      `فترتا المئينات وتصحيح الانحياز مبنيتان على العينات نفسها المسحوبة من الأشخاص (عددها ${samples}، ورقم البداية ${seed}). أما مونت كارلو فيسحب المعاملات بالعدد نفسه من تقديراتها وأخطائها المعيارية. ومع نفس الأشخاص والعوامل يكون الرقم واحدًا في الثلاثة، والاختلاف في فترة الثقة فقط.`,
+      `Percentile and bias-corrected intervals stand on the same ${samples} samples of the people (start number ${seed}). Monte Carlo draws the coefficients ${draws} times from their estimates and errors instead. With the same people and factors, the three are about one number, and only the interval differs. The bias-corrected one gives more false alarms than the percentile one.`,
+      `فترة المئينات والفترة المصححة من التحيز مبنيتان على العينات نفسها المسحوبة من الأشخاص (عددها ${samples}، ورقم البداية ${seed}). أما مونت كارلو فيسحب المعاملات ${draws} مرة من تقديراتها وأخطائها المعيارية. ومع نفس الأشخاص والعوامل يكون الرقم واحدًا في الثلاثة، والاختلاف في فترة الثقة فقط. والمصححة تعطي إنذارات كاذبة أكثر من المئينات.`,
     );
   }
   if (shake.base === "regression" || shake.base === "mediation") {

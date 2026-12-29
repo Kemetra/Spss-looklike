@@ -166,7 +166,7 @@ describe("an indirect relationship", () => {
         table("shake_choices", ["ways", "same_result", "other_result", "not_calculated"], [["all_ways", [4, 2, 1, 1]]]),
         table("shake_effects", ["estimate", "ci_low", "ci_high", "p"], [["total_effect", [0.1, -0.1, 0.3, 0.31]], ["direct_effect", [-0.1, -0.3, 0.1, 0.32]]]),
       ],
-      notes: [{ code: "far_no_residual", detail: word("2") }, { code: "far_no_pull", detail: word("5") }, { code: "boot_samples", detail: word("5000") }, { code: "boot_seed", detail: word("20251225") }],
+      notes: [{ code: "far_no_residual", detail: word("2") }, { code: "far_no_pull", detail: word("5") }, { code: "boot_samples", detail: word("5000") }, { code: "boot_seed", detail: word("20251225") }, { code: "coefficient_draws", detail: word("100000") }],
     };
   };
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The main analysis beside every other defensible choice: a regression, a comparison, a correlation and two
-measurements of the same people, in both languages.
+measurements of the same people and a mediation, in both languages.
 
 Needs R, Playwright for Python, and a debug build of preview_bridge.
 """
@@ -134,10 +134,34 @@ def main():
             analyse("repeated", ["متوسط السهولة", "متوسط التفاعل", "العمر"])
             expect(panel).to_have_count(0)
 
-            # 5. Every one is kept in the outputs, beside the analysis it is about.
+            # 5. An indirect relationship. It has no p, so the page speaks of intervals.
+            shell.pick(page, "mediation")
+            page.locator("#da-outcome").select_option("V19")
+            page.locator("#da-focal").select_option(label="متوسط السهولة")
+            page.locator("details", has=page.locator(".da-columns")).last.locator("summary").click()
+            for boxes, name in zip(page.locator(".da-columns").all(), ["متوسط التفاعل", "العمر"]):
+                boxes.locator("label", has_text=name).locator("input").first.check()
+            button("شغّل التحليل").click()
+            shell.about(page, "رج النتيجة")
+            expect(panel).to_contain_text("إعادة المعاينة بالمئينات، إعادة المعاينة المصححة من التحيز، مونت كارلو")
+            panel.get_by_role("checkbox", name="العمر").check()
+            expect(panel).to_contain_text("عدد الطرق 18 على الأكثر")
+            panel.locator("textarea").fill("فترة المئينات هي المعتادة في الدراسات السابقة.")
+            run.click()
+            panel.locator(".ways-figure circle").first.wait_for()
+            expect(panel).to_contain_text("سؤالان آخران ليسا من هذه الطرق")
+            expect(panel).not_to_contain_text("قيمة احتمالية أقل من .05")
+            assert not overflow()
+            shot(panel, "8-route-arabic")
+            page.locator("[data-language-switch]").click()
+            expect(panel).to_contain_text("Main analysis (Percentile bootstrap, everyone)")
+            shot(panel, "9-route-english")
+            page.locator("[data-language-switch]").click()
+
+            # 6. Every one is kept in the outputs, beside the analysis it is about.
             page.locator(".nav-item", has_text="المخرجات").first.click()
             expect(page.get_by_text(TITLE).first).to_be_visible()
-            page.screenshot(path=SHOTS / "8-outputs.png")
+            page.screenshot(path=SHOTS / "10-outputs.png")
             assert not errors, errors
         print("Shake the result: all checks passed. Screenshots:", SHOTS)
     finally:
