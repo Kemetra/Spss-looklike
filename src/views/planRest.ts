@@ -1,6 +1,6 @@
 import { samePlace } from "../recentTheses";
 import type { DatasetSummary } from "../types/dataAnalysis";
-import { NO_PREPARATION, fileColumnNames, inOrder, isObject, isSameData, keepKnown, moveChoices, readSession, type Choices, type DataSource, type SavedSession } from "./analysisChoices";
+import { NO_PREPARATION, fileColumnNames, inOrder, isObject, isSameData, isSameSample, keepKnown, moveChoices, readSession, type Choices, type Read, type SavedSession } from "./analysisChoices";
 import { newLink, withDescription, type Chapter } from "./chapter";
 import { entryFor, isPrepared, type DataShelf } from "./dataShelf";
 import { ENGINE } from "./engineRules";
@@ -90,7 +90,7 @@ export function progressOf(record: PlanRecord, items: OutputItem[]): Progress | 
   const taken = new Set(rest.steps.map((s) => s.result));
   const results = rest.steps.map(({ result }, place) => {
     if (result !== null) return result;
-    const own = items.find((i) => i.kind === "analysis" && !taken.has(i.id) && i.made !== null && (i.made.work.source.type === "sample") === plan.data.sample && Date.parse(i.result.ranAt) >= Date.parse(plan.at) && differencesOf(plan, plan.analyses[place], i)?.length === 0);
+    const own = items.find((i) => i.kind === "analysis" && !taken.has(i.id) && i.made !== null && (i.made.work.source.type === "sample") === plan.data.sample && (!plan.data.sample || isSameSample(i.made.work, rest.work)) && Date.parse(i.result.ranAt) >= Date.parse(plan.at) && differencesOf(plan, plan.analyses[place], i)?.length === 0);
     if (own) taken.add(own.id);
     return own?.id ?? null;
   });
@@ -99,22 +99,20 @@ export function progressOf(record: PlanRecord, items: OutputItem[]): Progress | 
 /** Whether something of it is left. */
 export const isUnfinished = ({ results }: Progress) => results.includes(null);
 
-/** Whether both are the made-up answers, which are another file in each language. */
-const isSameSample = (a: DataSource, b: DataSource) => a.type === "sample" && b.type === "sample" && a.locale === b.locale;
 /**
  * The work to open for a plan. `waits`: the one that waits on the page. The made-up answers are in no list of data files,
  * so what was decided about them since the plan is only there. Made-up answers that were opened afresh are other work,
  * without the scales of the plan.
  */
 export function workFor({ work }: PlanRest, waits: SavedSession | null): SavedSession {
-  if (!waits || !isSameSample(waits.source, work.source)) return work;
+  if (!waits || !isSameSample(waits, work)) return work;
   const goesOn = (work.preparation?.axes ?? []).every((a) => waits.preparation?.axes.some((x) => x.key === a.key)) && (isPrepared(waits) || !isPrepared(work));
   return goesOn ? waits : work;
 }
 
 /** Whether the data of a plan are the open ones, also when their file has other answers now. */
-export function isOpenData({ work, entry }: PlanRest, source: DataSource, shelf: DataShelf): boolean {
-  if (work.source.type === "sample" || source.type === "sample") return isSameSample(work.source, source);
+export function isOpenData({ work, entry }: PlanRest, open: Read, shelf: DataShelf): boolean {
+  if (work.source.type === "sample" || open.source.type === "sample") return isSameSample(work, open);
   const own = shelf.all.find((e) => e.id === entry) ?? entryFor(shelf, work);
   return own !== undefined && own.id === shelf.open;
 }

@@ -451,7 +451,7 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
             serde_json::to_value(unpacked.map_err(|e| e.to_string())?).map_err(|e| e.to_string())
         }
         "open_sample_dataset" => serde_json::to_value(
-            svc.open_sample_dataset(&req_s("locale")?)
+            svc.open_sample_dataset(reading()?, &req_s("locale")?)
                 .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string()),

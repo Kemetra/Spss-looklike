@@ -44,21 +44,24 @@ describe("a person who stands alone", () => {
     for (const number of ["17.37", "91.93", "543", "88.8", "77.7", "63.21"]) expect(JSON.stringify(lone)).toContain(number);
   });
 
-  it("is told with none of their numbers, in any request about a result or a study", () => {
-    const items = itemsOf(results);
-    const chapter = chapterOf(items);
-    for (const locale of LOCALES) {
-      const sent = resultsForAi(items, locale).map(({ item, text }) => {
+  // One request in one language at a time: all of them together are too long for one test on a slow machine.
+  const everybody = itemsOf(results);
+  const study = chapterOf(everybody);
+  it.each(LOCALES)("is told with none of their numbers in a request about a result (%s)", (locale) => {
+      const sent = resultsForAi(everybody, locale).map(({ item, text }) => {
         const highest = HIGHEST.filter(([id]) => id === item.id);
         return { ...text, tables: text.tables.map((t) => ({ ...t, rows: t.rows.map((r) => [r.label, ...r.cells].filter((c) => !highest.some(([, title, value]) => title.test(t.title) && c === value))) })) };
       });
       expect(JSON.stringify(sent).match(LONE)).toBeNull();
-      expect(JSON.stringify(vivaQuestions(items, chapter, locale)).match(LONE)).not.toBeNull();
-      expect(JSON.stringify(questionsForAi(chapter, items, locale)).match(LONE)).toBeNull();
-      expect(paragraphsOf(chapterReport(chapter, items, WORDS, DEFAULT_LOOK, locale, BESIDE)).join("\n").match(LONE)).not.toBeNull();
-      expect(paragraphsOf(chapterForAi(chapter, items, WORDS, DEFAULT_LOOK, locale, BESIDE)).join("\n").match(LONE)).toBeNull();
-    }
-  }, 60_000);
+  });
+  it.each(LOCALES)("is told with none of their numbers in the examiner's questions (%s)", (locale) => {
+    expect(JSON.stringify(vivaQuestions(everybody, study, locale)).match(LONE)).not.toBeNull();
+    expect(JSON.stringify(questionsForAi(study, everybody, locale)).match(LONE)).toBeNull();
+  });
+  it.each(LOCALES)("is told with none of their numbers in a chapter (%s)", (locale) => {
+    expect(paragraphsOf(chapterReport(study, everybody, WORDS, DEFAULT_LOOK, locale, BESIDE)).join("\n").match(LONE)).not.toBeNull();
+    expect(paragraphsOf(chapterForAi(study, everybody, WORDS, DEFAULT_LOOK, locale, BESIDE)).join("\n").match(LONE)).toBeNull();
+  });
 
   it("changes no sentence: it is the same, or it is left out", () => {
     // Also where the engine gives no such result today: each group in turn has one person.

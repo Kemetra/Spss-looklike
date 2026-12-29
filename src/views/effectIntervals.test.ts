@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
+import { withoutEmptyIntervals } from "./emptyInterval";
 import { findingsOf } from "./findings";
 
 const table = (id: string, columns: string[], rows: [string, string[], (number | null)[]][]): ResultTable => ({
@@ -65,6 +66,33 @@ describe("the intervals of the effect sizes", () => {
     expect(findingsOf(ranks([-0.367], ["value"]), "en")[0].interval).toBeUndefined();
     expect(plain(findingsOf(factorial([null, null]), "en")[0].stat)).toBe("F(2, 57) = 5.100, ηp² = 0.152, p = .009");
     expect(buildReport(ranks([-0.367], ["value"]), "en").footnotes.join(" ")).not.toContain("without an interval");
+  });
+
+  it("are not shown as [0, 0] beside an eta squared above it, which would read as proof of no difference", () => {
+    const groups = ["A", "B", "C"].map((g, i): [string, string[], number[]] => [`g=${i}`, [g], [20, 3 + i / 1000, 1, 0.2, 2.5, 3.5]]);
+    const three = (ends: [number, number]) =>
+      result({
+        tables: [
+          table("group_stats", ["n", "mean", "sd", "se", "ci_low", "ci_high"], groups),
+          table("welch_anova", ["f", "df1", "df2", "p"], [["welch", [], [0.01, 2, 38, 0.99]]]),
+          table("effect_size", ["value", "ci_low", "ci_high"], [["eta_squared", [], [0.0004, ...ends]]]),
+        ],
+      });
+    const saved = three([0, 0]);
+    const row = (r: DataAnalysisResult) => buildReport(r, "en").tables.flatMap((t) => t.rows).find((x) => x[0] === "Eta-squared")!;
+    expect(plain(row(three([0, 0.02])).join("|"))).toMatch(/0\.020$/);
+    expect(plain(row(saved).join("|"))).not.toMatch(/\|0?\.?0+\|/);
+    for (const locale of ["en", "ar"] as const) expect(buildReport(saved, locale).footnotes.join(" ")).toContain(locale === "en" ? "This does not prove that there is no difference." : "وهذا لا يثبت عدم وجود فرق.");
+    expect(findingsOf(saved, "en")[0].interval).toBeUndefined();
+    expect(plain(findingsOf(three([0, 0.02]), "en")[0].interval)).toContain("[0.000, 0.020]");
+    // What was saved stays as it is.
+    expect(saved.tables[2].rows[0].cells).toEqual([0.0004, 0, 0]);
+    // A value of 0 lies inside [0, 0].
+    const none = { ...saved, tables: [table("effect_size", ["value", "ci_low", "ci_high"], [["eta_squared", [], [0, 0, 0]]])] };
+    expect(withoutEmptyIntervals(none)).toBe(none);
+    const several = result({ analysis: "outcomes", tables: [table("outcome_tests", ["f", "eta_squared", "effect_low", "effect_high"], [["y", ["Y"], [0.01, 0.0004, 0, 0]], ["z", ["Z"], [4, 0.1, 0.01, 0.2]]])] });
+    expect(withoutEmptyIntervals(several).tables[0].rows.map((r) => r.cells.slice(2))).toEqual([[null, null], [0.01, 0.2]]);
+    expect(buildReport(several, "en").footnotes.join(" ")).toContain("This does not prove that there is no difference.");
   });
 
   it("have a name in both languages", () => {
