@@ -46,8 +46,8 @@ RULES = [
     # Every other part of the engine: Rust, R, and the files that both, the pages and their tests read.
     (r"src-tauri/", ENGINE),
     (r"scripts/compare_with_r/|scripts/reference_values\.py$|\.github/scripts/reference_r\.sh$", {"numbers"}),
-    # The part that gets R has the list built into it.
-    (r"scripts/r_runtime\.json$", {"pages", "rust", "windows", "installer"}),
+    # The part that gets R has the list built into it, and the table of methods is written from it.
+    (r"scripts/r_runtime\.json$", {"pages", "rust", "windows", "installer", "numbers"}),
     # A test of the pages reads the list of libraries.
     (r"scripts/r_runtime\.", {"pages", "installer"}),
     (r"scripts/licences\.py$", {"installer"}),

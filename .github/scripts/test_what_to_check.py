@@ -52,7 +52,7 @@ class Examples(unittest.TestCase):
         self.assertEqual(choose(["src/i18n/notHere.ts", "src/i18n/dataAnalysis.ts", "src/views/catalogueGuide.ts"]), {"pages", "browser", "numbers"})
 
     def test_the_list_that_is_built_into_the_app_is_checked_with_it(self):
-        self.assertEqual(choose(["scripts/r_runtime.json"]), {"pages", "rust", "windows", "installer"})
+        self.assertEqual(choose(["scripts/r_runtime.json"]), {"pages", "rust", "windows", "installer", "numbers"})
         self.assertEqual(choose(["scripts/r_runtime.py"]), {"pages", "installer"})
 
     def test_what_installs_on_linux_is_tried_by_every_check_on_linux_that_uses_it(self):

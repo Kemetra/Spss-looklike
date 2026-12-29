@@ -573,9 +573,9 @@ function settle(f: Fit, saved: Saved) {
       tableId: line.tableId,
       change: right || (old && from === line) ? null : change(f, slot, from, key),
     };
-    const doubt = right && !old ? doubtOf(from.result, from.tableId, key) : null;
+    const doubt = right && !old ? doubtOf(from.result, from.tableId, key, from.cells.get(key)!) : null;
     // As in a sentence: a sound result with the same number makes it count.
-    const isSound = (l: Line) => l.signature === from.signature && !l.isEarlier && l.cells.get(key) === from.cells.get(key) && !saved.stale.has(l.item.id) && doubtOf(l.result, l.tableId, key) === null;
+    const isSound = (l: Line) => l.signature === from.signature && !l.isEarlier && l.cells.get(key) === from.cells.get(key) && !saved.stale.has(l.item.id) && doubtOf(l.result, l.tableId, key, l.cells.get(key)!) === null;
     if (doubt && !saved.lines.some(isSound) && !saved.written.some((w) => w.own.id === from.tableId && w.lines.flat().some(isSound))) slot.cell.numbers[slot.index].doubt = doubt;
   };
   f.hits.forEach((h) => put(h, true));

@@ -97,13 +97,15 @@ const isImpossibleInPart = (result: DataAnalysisResult) => result.notes.some((n)
 export const evidenceIn = (result: DataAnalysisResult): "" | Doubt =>
   withheldFrom(result)({ key: "", names: [] }) ? "rows" : hasImpossibleSolution(result) ? "impossible" : withheldFrom(result)({ key: "model", names: [] }) || isImpossibleInPart(result) ? "part" : "";
 
-/** The same for a number in a table of the thesis. An average or a count describes the answers whatever the result is worth. */
-export const doubtOf = (result: DataAnalysisResult, table: string, column: string): Doubt | "impossible_part" | null => {
+/** The same for one number of a table, as it is saved. An average or a count describes the answers whatever the result is worth. */
+export const doubtOf = (result: DataAnalysisResult, table: string, column: string, value: number): Doubt | "impossible_part" | null => {
   const statistic = statisticIn(table, "", column);
   if (COUNTS.has(column) || (statistic && DESCRIBES.has(statistic))) return null;
   const whole = evidenceIn(result);
   if (whole !== "part" || withheldFrom(result)({ key: "model", names: [] })) return whole || null;
-  return result.tables.some((t) => t.id === table && t.rows.some((r) => isImpossiblePart(result, table, r.label.key))) ? "impossible_part" : null;
+  // Only a number that no sound row of the table has too, such as the same degrees of freedom at another step.
+  const [apart, sound] = [true, false].map((is) => result.tables.flatMap((t) => (t.id === table ? t.rows.filter((r) => isImpossiblePart(result, table, r.label.key) === is).flatMap((r) => r.cells) : [])));
+  return apart.includes(value) && !sound.includes(value) ? "impossible_part" : null;
 };
 
 /**
