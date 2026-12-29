@@ -434,8 +434,7 @@ function describeOutcomes({ result, say, warn, foot, quote, list, find, notes, l
   const clear = rows.filter((r) => r.holm < 0.05);
   const lost = rows.filter((r) => r.p < 0.05 && r.holm >= 0.05);
   const symbol = relation ? "r" : two ? "d" : "η²";
-  // The sentence names the higher group, so its d has no sign. The table keeps the sign, first group minus second.
-  const value = (r: (typeof rows)[number]) => ltr(`${symbol} = ${num(size, two ? Math.abs(r.size) : r.size).replace(/\u200e/g, "")}`);
+  const value = (d: number) => ltr(`${symbol} = ${num(size, d).replace(/\u200e/g, "")}`);
 
   if (clear.length === 0) {
     say(
@@ -457,7 +456,8 @@ function describeOutcomes({ result, say, warn, foot, quote, list, find, notes, l
     );
     const MOST = 8;
     for (const r of [...clear].sort((a, b) => Math.abs(b.size) - Math.abs(a.size)).slice(0, MOST)) {
-      const numbers = `${value(r)}${ar ? "، " : ", "}${pText(r.holm)}`;
+      // The sentence names the higher group, so its d has no sign. The table and the drawing keep the sign, first group minus second.
+      const numbers = `${value(two ? Math.abs(r.size) : r.size)}${ar ? "، " : ", "}${pText(r.holm)}`;
       if (relation) say(`${quote(r.name)}: ${r.size > 0 ? "they go up together" : "one goes up as the other goes down"} (${numbers}).`, `${quote(r.name)}: ${r.size > 0 ? "يزيدان معًا" : "يزيد أحدهما عندما ينقص الآخر"} (${numbers}).`);
       else if (two) {
         const more = groups[r.diff > 0 ? 0 : 1] ?? "";
@@ -488,7 +488,7 @@ function describeOutcomes({ result, say, warn, foot, quote, list, find, notes, l
     none: 0,
     rows: rows.map((r) => {
       const [from, to] = [at(t, r.i, low), at(t, r.i, high)];
-      return { name: r.name, value: r.size, low: from, high: to, clear: r.holm < 0.05, text: `${r.name}: ${value(r)}${from !== null && to !== null ? ` [${num(size, from)}, ${num(size, to)}]` : ""}` };
+      return { name: r.name, value: r.size, low: from, high: to, clear: r.holm < 0.05, text: `${r.name}: ${value(r.size)}${from !== null && to !== null ? ` [${num(size, from)}, ${num(size, to)}]` : ""}` };
     }),
   });
   foot(

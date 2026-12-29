@@ -2,14 +2,17 @@ import { CHART, CHART_FONT } from "./theme";
 
 const PAD = 16;
 
-function wrap(text: string, maxWidth: number, font: string): string[] {
+/** The saved picture has no fonts of the page with it, so the computer writes it in a font of its own, which can be wider. */
+const FONTS = [CHART_FONT, CHART_FONT.replace(/^'[^']*', /, "")];
+
+function wrap(text: string, maxWidth: number, style: string): string[] {
   const ctx = document.createElement("canvas").getContext("2d");
   if (!ctx) return [text];
-  ctx.font = font;
+  const widthOf = (line: string) => Math.max(...FONTS.map((font) => ((ctx.font = `${style} ${font}`), ctx.measureText(line).width)));
   const lines: string[] = [];
   for (const word of text.split(" ")) {
     const last = lines[lines.length - 1];
-    if (last !== undefined && ctx.measureText(`${last} ${word}`).width <= maxWidth) lines[lines.length - 1] = `${last} ${word}`;
+    if (last !== undefined && widthOf(`${last} ${word}`) <= maxWidth) lines[lines.length - 1] = `${last} ${word}`;
     else lines.push(word);
   }
   return lines;
@@ -31,7 +34,7 @@ export function framedSvg(
   const x = text.dir === "rtl" ? width - PAD : PAD;
   let y = PAD;
   const block = (content: string, px: number, weight: number, color: string) =>
-    wrap(content, room, `${weight} ${px}px ${CHART_FONT}`)
+    wrap(content, room * 0.95, `${weight} ${px}px`)
       .map((line) => {
         y += px * 1.55;
         return `<text x="${x}" y="${y.toFixed(1)}" direction="${text.dir}" text-anchor="start" font-size="${px}" font-weight="${weight}" fill="${color}">${xml(line)}</text>`;
