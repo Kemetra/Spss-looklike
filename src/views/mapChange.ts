@@ -1,7 +1,7 @@
 import { api } from "../api/client";
 import type { AiChanges, AiTask } from "../types/ai";
 import type { AnalysisKind, DataColumn, DatasetSummary, Exclusion, Preparation } from "../types/dataAnalysis";
-import { isSameData, type Choices, type Made } from "./analysisChoices";
+import { isSameData, orderOfSample, type Choices, type Made, type SavedSession } from "./analysisChoices";
 import { analysesForAi, byHandForAi, columnsForAi, needsOf } from "./assistantPlan";
 import type { Chapter, Hypothesis } from "./chapter";
 import { chosenWords, followWords } from "./followWords";
@@ -166,10 +166,13 @@ export function preparationAfter(before: Preparation, changes: MapChange[], data
   };
 }
 
+/** A result of the made-up answers in another order than they stand in now keeps its own. */
+const isInOrder = ({ source, reading }: SavedSession, data: DatasetSummary) => orderOfSample({ source, reading }) === orderOfSample({ source, reading: data.reading });
+
 /** The results of the chapter that were made from the open data, each once. `open`: the working copy of the file, because each has a preparation of its own. */
 export function linkedSteps(chapter: Chapter, items: OutputItem[], data: DatasetSummary, open: string | null): Step[] {
   const ids = new Set([...chapter.before, ...chapter.hypotheses.flatMap((h) => h.results)].map((l) => l.itemId));
-  return items.filter(isStep).filter(({ id, made }) => ids.has(id) && isSameData(made.work, data) && (!open || !made.entry || made.entry.id === open));
+  return items.filter(isStep).filter(({ id, made }) => ids.has(id) && isSameData(made.work, data) && isInOrder(made.work, data) && (!open || !made.entry || made.entry.id === open));
 }
 
 /** An axis with every total that it is a part of. */

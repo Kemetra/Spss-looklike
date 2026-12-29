@@ -1071,3 +1071,20 @@ it("begins another question without the columns of the one before, and offers th
   act(() => s.current.askNew({ kind: "correlation" }));
   expect([s.current.choices.chosen, s.current.columnsBefore]).toEqual([[], ["V1", "V2"]]);
 });
+
+it("reads the made-up answers in the order of their work, and older work by the alphabet as before", async () => {
+  const order: Reading = { header: null, decimalComma: false, answerOrder: 1 };
+  const sample = vi.spyOn(api, "openSampleDataset").mockImplementation(async (_, reading) => ({ ...file("s1"), ...(reading && { reading: order }) }));
+  const { result } = renderHook(() => useDataAnalysis());
+  await wait(0);
+  await act(() => result.current.openSample("ar"));
+  expect(sample).toHaveBeenLastCalledWith("ar", expect.objectContaining({ answerOrder: 2 }));
+  const work = result.current.snapshot()!;
+  expect(work.reading).toEqual(order);
+  await act(async () => void (await result.current.continueWith(work)));
+  expect(sample).toHaveBeenLastCalledWith("ar", order);
+  const older = { ...work, reading: undefined };
+  await act(async () => void (await result.current.continueWith(older)));
+  expect(sample).toHaveBeenLastCalledWith("ar", null);
+  expect(result.current.snapshot()?.reading).toBeUndefined();
+});

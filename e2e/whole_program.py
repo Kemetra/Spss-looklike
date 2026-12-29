@@ -200,6 +200,29 @@ def accept(folder, wanted, thesis, work, differs):
     # What the program cannot do, and a number without a source, stay open and are not passed over.
     status, states, told = run([*changed(source=""), {**dict.fromkeys(head, ""), "id": "more", "label": "supplementary", "cover": "none"}])
     assert status == 2 and "INCOMPLETE" in told and sorted(states)[:2] == ["NO REFERENCE", "NOT COVERED"], told
+    # A hypothesis cannot rest on a result that the pack calls no evidence, however right its number is.
+    kept = {f: (folder / f).read_bytes() for f in ("results.csv", "manifest-sha256.txt")}
+    listed = table(folder / "results.csv")
+    assert {x["evidence"] for x in listed} <= {"", "part"}, listed
+    with (folder / "results.csv").open("w", encoding="utf-8", newline="") as f:
+        out = csv.DictWriter(f, list(listed[0]))
+        out.writeheader()
+        out.writerows({**x, "evidence": "impossible"} for x in listed)
+    again = hashlib.sha256((folder / "results.csv").read_bytes()).hexdigest()
+    (folder / "manifest-sha256.txt").write_bytes(re.sub(rb"(?m)^[0-9a-f]{64}(?=  results\.csv\r?$)", again.encode(), kept["manifest-sha256.txt"]))
+    status, states, told = run(right)
+    for f, content in kept.items():
+        (folder / f).write_bytes(content)
+    assert status == 2 and "INCOMPLETE" in told and states == ["RESULT IS NO EVIDENCE" if x["label"] == "confirmatory" else "PASS" for x in right], (states, told)
+    # A limit is held against the number before it is rounded: .0504 is agreed as .050, and is not below .05.
+    limits = [("p < .05", 0.05, 0.0504, "other"), ("p < .05", 0.05, 0.0496, "same"), ("p < .001", 0.001, 0.0014, "other"), ("p > .05", 0.05, 0.0504, "same"), ("p = .050", 0.05, 0.0504, "same")]
+    # Only what the command writes down by name is taken from it: its functions, and its lists in capitals.
+    parts = f"""for (e in parse({json.dumps(str(ROOT / "scripts/rehearsal/accept.R"))}, encoding = "UTF-8"))
+  if (is.call(e) && identical(e[[1]], as.name("<-")) && (grepl("^[A-Z_]+$", deparse(e[[2]])[1]) || is.call(e[[3]]) && identical(e[[3]][[1]], as.name("function")))) eval(e)"""
+    said = work / "says.R"
+    said.write_text(parts + "\n" + "\n".join(f'cat(says(plain("{c}"), {e}, "p", {g}), "")' for c, e, g, _ in limits), encoding="utf-8")
+    done = subprocess.run(["Rscript", "--vanilla", said], capture_output=True, text=True)
+    assert done.stdout.split() == [x[-1] for x in limits], (done.stdout, done.stderr)
     # A number that somebody changed inside the pack, and code that somebody put there: it does not run.
     def fault(name, change, *more):
         file = folder / name
@@ -268,9 +291,9 @@ def pairs(browser, work, language):
     expect(card).to_contain_text(t["finished"], timeout=180000)
     draft = app.draft()
     first = {i["id"]: i["result"] for i in draft["items"] if i["kind"] == "analysis"}
-    assert len(first) == 14
+    assert len(first) == 15
     before = app.marks()
-    assert set(before.values()) == {w["planned"]} and len(before) == 6, before
+    assert set(before.values()) == {w["planned"]} and len(before) == 7, before
 
     # 3. The two regressions are those of a model of both people at once. Every test has its interval, and the models say what was looked for.
     def held(items, less=False):
@@ -352,7 +375,7 @@ def pairs(browser, work, language):
     assert app.results() == first, "nothing is calculated by itself"
     app.shot("4-touched")
     touched = {i for i, r in first.items() if any(t["columns"][2] in n for x in r["tables"] for row in x["rows"] for n in row["label"]["names"])}
-    assert len(touched) == 8, [first[i]["analysis"] for i in touched]
+    assert len(touched) == 9, [first[i]["analysis"] for i in touched]
     app.calculate_again(len(touched), len(first))
     app.shot("5-again")
     after = app.draft()
