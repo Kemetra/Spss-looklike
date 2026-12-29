@@ -185,6 +185,10 @@ describe("a result whose rows go together", () => {
     const why = (...of: DataAnalysisResult[]) => entriesOf(chapterOf(linked), of.map((r, i) => item("ab"[i], r)), "en")[0].decision;
     expect(why(both, both).why).toBe("rows");
     expect(why(failed, rows)).toMatchObject({ kind: "withheld", why: "mixed" });
+    expect(documentText("en", false).short(why(failed, rows))).toBe("Cannot be judged from these results");
+    expect(documentText("ar", false).short(why(failed, rows))).toBe("لا يمكن الحكم من هذه النتائج");
+    expect(documentText("en", false).decision(why(failed, rows))).toMatch(/rows that go together.*impossible solution/);
+    expect(documentText("ar", false).decision(why(failed, rows))).toMatch(/الصفوف المرتبطة.*حل مستحيل/);
     // One sound result decides alone.
     expect(why(failed, results.sem).kind).toBe(why(results.sem, results.sem).kind);
     const items = [item("a", failed), item("b", rows)];
