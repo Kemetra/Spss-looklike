@@ -3,8 +3,11 @@ import { equationsIn, isNumber } from "./equations";
 import type { DataAnalysisResult, PlanLine } from "../types/dataAnalysis";
 import type { AnalysisItem } from "./outputs";
 import type { Standing } from "./planRecord";
-import { FITTING, itemOf, resultOf, savedOf, type Locale } from "./testData/sentences";
-import { evidenceOf } from "./textEvidence";
+import { FITTING, RESULTS, itemOf, resultOf, savedOf, type Locale } from "./testData/sentences";
+import { evidenceOf, saysSo, whyWithheld } from "./textEvidence";
+import { buildReport } from "./analysisReport";
+import { findingsOf, noEvidence } from "./findings";
+import { placesOf } from "./numberPlaces";
 import { textReport } from "./textReport";
 import { spelled } from "./thesisSentences";
 import { checkWording } from "./thesisWording";
@@ -59,6 +62,13 @@ describe("the cell behind a number of the thesis", () => {
     expect(n.sources.map((s) => s.item.id)).toContain("correlation");
     const twice = [itemOf("one", resultOf("regression", "en")), itemOf("two", resultOf("regression", "en"))];
     expect(evidence(twice, "Trust predicted commitment (B = 0.476).")[0].numbers[0].sources.map((s) => s.item.id)).toEqual(["one", "two"]);
+  });
+  it("does not send a p to another line that has one below .001 as well", () => {
+    const at = (id: string, text: string) => evidence([itemOf(id, resultOf(id, "en"))], text).flatMap((x) => x.numbers.flatMap((n) => n.sources.flatMap((q) => q.cells.map((c) => `${n.text}: ${c.row}`))));
+    expect(at("missing_answers", "All factors together predicted satisfaction, F(2, 99.239) = 10.508, p < .001.").map((x) => x.split(": ")[1])).toEqual(["Gaps filled", "Gaps filled"]);
+    expect(at("cause_map", "Trust predicted commitment (B = 0.475, t = 5.951, p < .001).").every((x) => x.endsWith("As the map says"))).toBe(true);
+    expect(at("nested", "Age predicted distance (B = 0.660, p < .001).")).toEqual([expect.stringMatching(/: age$/i), expect.stringMatching(/: age$/i)]);
+    expect(new Set(at("before_after_groups", "The times differed, F(1, 58) = 80.788, p < .001.").map((x) => x.split(": ")[1])).size).toBe(1);
   });
   it("lists every cell of a result that can be meant", () => {
     const [n] = evidence(savedOf("reliability", "en"), "Cronbach's alpha for Interaction was .754.")[0].numbers;
@@ -118,6 +128,56 @@ describe("a right number that is no evidence", () => {
     expect(states(pairs, "Commitment did not differ by gender, t(111.71) = .21, p > .05. The answers of one couple are not independent.").states).toEqual([]);
     expect(states(pairs, "Commitment was the dependent variable. It did not differ by gender, t(111.71) = .21, p > .05.").states).toEqual(["withheld"]);
   });
+  const WELCH = "Commitment did not differ by gender, t(111.71) = -0.21, p = .831.";
+  it.each([
+    ["welch", "rows_not_apart", WELCH, ["The assumption of independence of observations was met.", "The t test assumes independent observations.", "Commitment was independent of gender.", "Commitment was not independent of gender.", "There was no evidence of a difference.", "There was no evidence that they differ.", "Employees who did not trust their manager left.", "Commitment was the dependent variable.", "Age was not an independent variable."]],
+    ["welch", "rows_not_apart", "لا توجد فروق ذات دلالة إحصائية في الالتزام تعزى لمتغير النوع، حيث بلغت قيمة ت (0.21).", ["ولا يعتمد الالتزام على النوع.", "ولا تفسر هذه النتيجة الفروق في العمر.", "هذه علاقة، وليست دليلًا على السبب.", "والعمر متغير غير مستقل هنا.", "وتحقق افتراض استقلال المشاهدات."]],
+    ["sem", "negative_variance", SEM.en, ["It was impossible to reach all schools.", "It was impossible to estimate the number of schools.", "There was no evidence of a direct effect of age.", "Many students did not trust the platform.", "The correlation was negative."]],
+    ["sem", "negative_variance", SEM.ar, ["ومن المستحيل تعميم ذلك على كل الجامعات.", "ولا تفسر Ease سوى جزء صغير من التباين.", "وكانت العلاقة سالبة."]],
+  ])("is still told beside ordinary sentences, %s, %s: %s", (id, note, text, others) => {
+    const items = [itemOf(id, noted(id, [note], localeOf(text)))];
+    for (const more of ["", ...others]) expect(states(items, `${text} ${more}`).states, more).toEqual(["withheld"]);
+  });
+  it.each([
+    ["welch", "rows_not_apart", WELCH, ["The answers of one couple are not independent.", "Independence was violated.", "Answers from the same family are related.", "The rows were not independent of each other.", "So this is no evidence, because the test does not suit the pairs.", "These results cannot be interpreted."]],
+    ["welch", "rows_not_apart", "لا توجد فروق ذات دلالة إحصائية في الالتزام تعزى لمتغير النوع، حيث بلغت قيمة ت (0.21).", ["والصفوف غير المستقلة تخالف شرط الاختبار.", "وإجابات الزوجين مترابطة.", "وهذه النتيجة ليست دليلًا، لأن الصفوف أزواج.", "ولا يمكن الاعتماد على هذه النتيجة."]],
+    ["sem", "negative_variance", SEM.en, ["The error variance was negative.", "The solution was not admissible.", "The model gave an improper solution.", "A Heywood case appeared."]],
+    ["sem", "negative_variance", SEM.ar, ["وكان تباين الخطأ سالبًا.", "وظهرت تباينات أخطاء سالبة.", "وانتهى النموذج إلى حل غير ممكن.", "لا تعتمد على هذه النتيجة بعد."]],
+  ])("needs no word where the thesis says it in other words, %s, %s: %s", (id, note, text, others) => {
+    const items = [itemOf(id, noted(id, [note], localeOf(text)))];
+    for (const more of others) expect(states(items, `${text} ${more}`).states, more).toEqual([]);
+  });
+  it.each(["en", "ar"] as const)("knows the app's own words for it, in %s", (locale) => {
+    const said = (id: string, code: string) => buildReport(noted(id, [code], locale), locale).paragraphs.map(spelled);
+    for (const code of ["negative_variance", "constructs_not_apart", "axes_impossible_together"]) expect(said("sem", code).some((p) => saysSo("impossible", p)), code).toBe(true);
+    for (const why of ["rows", "impossible"] as const) expect(saysSo(why, spelled(`B = 1 (${noEvidence(why, locale)})`)), why).toBe(true);
+  });
+  it("is told of a whole model and of a step that rest on such a column", () => {
+    const of = (id: string, name: string) => [itemOf(id, noted(id, ["same_for_place"], "en", { names: [name] }))];
+    for (const text of ["The model explained 27.1% of the variance in commitment.", "The model explained 27.1% of the variance in commitment, F(3, 116) = 14.36, p < .001."]) {
+      expect(states(of("regression", "Workload"), text).states, text).toEqual(["withheld"]);
+      expect(states([itemOf("r", resultOf("regression", "en"))], text).states, text).toEqual([]);
+    }
+  });
+  it("agrees with the findings of the app for every number that both have", () => {
+    const off: string[] = [];
+    const whom = (p: { names: string[][]; implied: string[] }) => [...new Set([...p.names[0], ...p.implied])].sort().join();
+    for (const id of Object.keys(RESULTS)) {
+      const base = resultOf(id, "en");
+      for (const name of new Set(findingsOf(base, "en").flatMap((f) => f.names))) {
+        const result = { ...base, notes: [...base.notes, { code: "same_for_place", detail: { key: null, names: [name] } }] } as DataAnalysisResult;
+        const places = placesOf(itemOf(id, result), result);
+        for (const f of findingsOf(result, "en"))
+          for (const p of places.filter((x) => !x.cell && x.row === `finding|${f.key}` && !["mean", "sd", "alpha"].includes(x.statistic))) {
+            if ((whyWithheld(p) !== null) !== Boolean(f.withheld)) off.push(`${id}, ${name}: ${f.key}`);
+            // The same line of a table, by all of its numbers.
+            for (const q of places.filter((x) => x.cell && x.statistic === p.statistic && x.shown === f.stat && whom(x) === whom(p)))
+              if ((whyWithheld(q) !== null) !== Boolean(f.withheld)) off.push(`${id}, ${name}: ${f.key}, ${q.key}`);
+          }
+      }
+    }
+    expect([...new Set(off)]).toEqual([]);
+  });
   it("counts where a sound result has it as well", () => {
     const items = [itemOf("bad", noted("sem", ["negative_variance"])), itemOf("good", resultOf("sem", "en"))];
     expect(states(items, SEM.en)).toEqual({ fits: 1, listed: 1, states: [] });
@@ -137,5 +197,16 @@ describe("the check as a file", () => {
     expect(row[3]).toMatch(/ \/ Trust \/ .*B/);
     expect(row[4]).toBe("0.476");
     for (const t of tables) for (const r of t.rows) expect(r).toHaveLength(t.headers.length);
+  });
+  it("tells two results of the same title apart by when they were calculated", () => {
+    const at = (id: string, ranAt: string) => itemOf(id, { ...resultOf("regression", "en"), ranAt });
+    const items = [at("one", "2026-12-28T10:00:00Z"), at("two", "2026-12-29T11:30:00Z")];
+    const of = (list: typeof items) => {
+      const { blocks } = textReport(read(list, "Trust predicted commitment (B = 0.476)."), standing, false, "en");
+      return blocks!.flatMap((b) => (b.type === "table" ? b.rows.map((r) => r[2]) : []));
+    };
+    expect(of(items)).toEqual([expect.stringMatching(/, 2026-12-2\d \d\d:\d\d:00 \(/), expect.stringMatching(/, 2026-12-2\d \d\d:\d\d:00 \(/)]);
+    expect(new Set(of(items)).size).toBe(2);
+    expect(of(items.slice(0, 1))[0]).not.toContain("2026-12");
   });
 });

@@ -29,6 +29,14 @@ export function textReport(wording: Wording, standing: StandingOf, feminine: boo
   remarks(t.toReview, review);
   remarks(t.unread(wording.remarks.length - review.length), wording.remarks.filter((r) => r.state === "unknown"));
   const sentences = evidenceOf(wording.numbers, locale);
+  const items = [...new Set(sentences.flatMap((x) => x.numbers.flatMap((n) => n.sources.map((q) => q.item))))];
+  /** Two results with one title are told apart by when they were calculated. */
+  const nameOf = (item: AnalysisItem) => {
+    const title = titleOf(item, locale);
+    const ran = new Date(item.result.ranAt);
+    const isShared = items.some((i) => i !== item && titleOf(i, locale) === title) && !Number.isNaN(ran.getTime());
+    return isShared ? `${title}, ${ran.toLocaleString("sv-SE")}` : title;
+  };
   if (sentences.length > 0) {
     blocks.push({
       type: "table",
@@ -40,7 +48,7 @@ export function textReport(wording: Wording, standing: StandingOf, feminine: boo
           n.sources.map(({ item, cells }, k) => [
             i + k === 0 ? s.text : "",
             k === 0 ? n.text : "",
-            `${titleOf(item, locale)} (${sayBasis(item, standing, locale)})`,
+            `${nameOf(item)} (${sayBasis(item, standing, locale)})`,
             cells.length > 0 ? cells.map(sayCell).join("\n") : t.noCell,
             [...new Set(cells.map((c) => c.shown))].join(" / "),
           ]),

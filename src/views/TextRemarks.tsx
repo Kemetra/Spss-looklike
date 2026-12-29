@@ -47,7 +47,9 @@ const Sources: React.FC<{ wording: Wording; resultLink: (itemId: string | null) 
           <thead>
             <tr>
               {Object.values(t.columns).map((h) => (
-                <th key={h}>{h}</th>
+                <th key={h} scope="col">
+                  {h}
+                </th>
               ))}
             </tr>
           </thead>
