@@ -62,6 +62,13 @@ fn call_loopback_llm(url: &str, model: &str, prompt: &str) -> CoreResult<String>
         })
         .map_err(|_| CoreError::ProcessControl(format!("Cannot parse loopback addr '{addr}'")))?;
 
+    // The name "localhost" can be given to another computer in the settings of this one.
+    if !sock.ip().is_loopback() {
+        return Err(CoreError::GateBlocked(format!(
+            "'{host}' leads to another computer. Use 127.0.0.1."
+        )));
+    }
+
     let mut stream = TcpStream::connect_timeout(&sock, Duration::from_secs(3)).map_err(|e| {
         CoreError::ProcessControl(format!(
             "No local LLM server reachable at {addr}: {e}. Switch to Offline Deterministic mode or start Ollama/LM Studio locally."
@@ -136,6 +143,13 @@ fn call_loopback_llm(url: &str, model: &str, prompt: &str) -> CoreResult<String>
     })
 }
 
+/// Ollama passes these on to its own servers, although they are asked through this computer.
+fn is_cloud_model(model: &str) -> bool {
+    (model.trim().to_ascii_lowercase())
+        .split([':', '-'])
+        .any(|part| part == "cloud")
+}
+
 /// True only when a cell reports an inadmissible solution, judged with its column name.
 /// A plain FALSE (for example `significant = FALSE`) says nothing about admissibility.
 fn reports_inadmissible(header: &str, cell: &str) -> bool {
@@ -204,6 +218,11 @@ pub fn generate_advisory_explanation(
             .as_deref()
             .unwrap_or("http://127.0.0.1:11434/v1/chat/completions");
         let _ = validate_loopback_url(url)?;
+        if req.local_llm_model.as_deref().is_some_and(is_cloud_model) {
+            return Err(CoreError::GateBlocked(
+                "This model runs on the servers of Ollama and not on this computer. Choose a model without 'cloud' in its name.".into(),
+            ));
+        }
     }
 
     let mut citations = Vec::new();

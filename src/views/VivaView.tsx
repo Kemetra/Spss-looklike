@@ -11,7 +11,7 @@ import { vivaText } from "../i18n/viva";
 import { useLook } from "../look";
 import { isLinked } from "./chapter";
 import { ExaminerPanel } from "./ExaminerPanel";
-import { studyWithoutRare } from "./resultsForAi";
+import { questionsForAi } from "./questionsForAi";
 import { saveReports } from "./saveReports";
 import { useThesisSave } from "./thesisFiles";
 import type { AnalysisItem } from "./outputs";
@@ -97,8 +97,7 @@ export const VivaView: React.FC<{
   /** The question as the assistant reads it: without the answers that only one person gave. */
   const forAi = useMemo(() => {
     if (!ai.on || !question) return null;
-    const study = studyWithoutRare(chapter && chapterIn(chapter, items, words, locale), shownItems, locale);
-    return vivaQuestions(study.items, study.chapter, locale, claims).find((q) => q.id === question.id) ?? null;
+    return questionsForAi(chapter && chapterIn(chapter, items, words, locale), shownItems, locale, words.names, claims).find((q) => q.id === question.id) ?? null;
   }, [ai.on, question, chapter, items, words, locale, shownItems, claims]);
   const goTo = (id: string) => {
     onGoTo(id);
