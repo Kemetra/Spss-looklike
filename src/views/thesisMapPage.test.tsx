@@ -1018,6 +1018,9 @@ describe("a request", () => {
     expect(holdsIn(data, { before: NO_PREPARATION, after: out }, null)).toBe(true);
     expect(holdsIn(data, { before: { ...out, axes: [axis] }, after: { ...out, axes: [{ ...axis, items: ["V2", "V4"] }] } }, null)).toBe(true);
     expect(holdsIn(turned, { before: { ...NO_PREPARATION, axes: [axis] }, after: NO_PREPARATION }, then)).toBe(false);
+    // Nobody compares the groups that chance formed with those of today, so they prove nothing.
+    const design = { rows: "apart" as const, unit: null, chance: { decided: true, groups: ["V3"] } };
+    expect(holdsIn(turned, { before: { ...out, design }, after: { ...NO_PREPARATION, design } }, null)).toBe(false);
     // Rows are people of one version of the file.
     const rows = { before: { ...NO_PREPARATION, excluded: [{ type: "rows" as const, rows: [4] }] }, after: NO_PREPARATION };
     expect([data, { ...data, sha256: "newer", contents: "newer" }].map((d) => holdsIn(d, rows, then))).toEqual([true, false]);
@@ -1036,6 +1039,10 @@ describe("a request", () => {
     await act(back);
     expect(api.prepareDataset).not.toHaveBeenCalled();
     expect(now.outputs.chapter!.changes).toHaveLength(1);
+    // The plan of the change does.
+    const work = sessionOf(data, { type: "file", path: "/f.csv" }, NO_CHOICES, now.session.preparation, true, true);
+    await act(async () => void (await now.outputs.lockPlan({ id: "c", from: "change", by: null, request: "", hypotheses: [], analyses: [], work }, () => "record", "Change")));
+    expect(now.change.canGoBack).toBe(true);
   });
 
   it("leaves the way back open right after a change that calculates nothing, so that it has no plan", async () => {

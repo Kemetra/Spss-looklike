@@ -62,8 +62,8 @@ export function holdsIn(data: DatasetSummary, { before, after }: Pick<ChapterCha
       if (n) places.add(Number(n) - 1);
       return key;
     };
-    // What columns mean is not taken back.
-    preparationBy({ ...p, meanings: undefined }, add, data);
+    // What columns mean and whether chance formed the groups is not taken back, and not compared with today.
+    preparationBy({ ...p, meanings: undefined, design: withChanceOf(p.design, undefined) }, add, data);
     return places;
   };
   const isSameTable = then !== null && sameContents(then, data);
