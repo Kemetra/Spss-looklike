@@ -96,6 +96,7 @@ describe("the kind of a question", () => {
       const through = vivaQuestions([all], linked("welch", "Men and women differ in satisfaction"), locale);
       expect(through.filter((q) => q.kind === "defect" && !q.again).map((q) => q.id)).toEqual(["hypothesis:h:rows"]);
       expect(through.find((q) => q.id === "method:rows_together")).toMatchObject({ kind: "defect", again: true });
+      expect(buildVivaSheet(through, {}, locale).blocks!.filter((b) => b.type === "text" && b.text.endsWith(vivaText[locale].again))).toHaveLength(1);
       expect(kindsIn(through, locale)).toContain(`${vivaText[locale].kinds.defect[0]}: 1`);
       for (const q of [...alone, ...through]) for (const e of q.evidence) for (const text of e.texts) if (/\bp [=<]|d: |95% CI/.test(text)) expect(e.doubt, `${q.id} ${text}`).toBe("rows");
       // Of several predictors only one belongs to the places.
@@ -165,6 +166,13 @@ describe("the kind of a question", () => {
     const table = none.tables.find((x) => x.id === "icc")!;
     for (const row of table.rows) for (const [key, v] of [["ci_low", null], ["ci_high", null], ["icc", -0.2]] as const) row.cells[table.columns.findIndex((c) => c.key === key)] = v;
     expect(agreesWeakly(none)).toBe(true);
+    // The value looks good, and yet no interval could be had. Marks that are all alike need none.
+    const values = (single: number, average: number) => {
+      const t = structuredClone(table);
+      [single, average].forEach((v, i) => (t.rows[i].cells[t.columns.findIndex((c) => c.key === "icc")] = v));
+      return { ...none, tables: none.tables.map((x) => (x.id === "icc" ? t : x)) };
+    };
+    expect([values(0.3, 0.63), values(1, 1)].map(agreesWeakly)).toEqual([true, false]);
     const misfit = change("sem", "sem_fit", results.sem.tables.find((t) => t.id === "sem_fit")!.rows.findIndex((r) => r.label.key === "cfi"), "value", 0.8);
     expect([fitsPoorly(misfit), fitsPoorly(results.sem)]).toEqual([true, false]);
     for (const locale of LANGUAGES) {

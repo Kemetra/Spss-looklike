@@ -20,7 +20,7 @@ export function buildVivaSheet(questions: VivaQuestion[], answers: Viva, locale:
     for (const q of those) {
       blocks.push({ type: "heading", level: 3, text: `${++n}. ${q.ask}` });
       const [kind, means] = t.kinds[q.kind];
-      if (q.kind !== "question") say(`${kind}. ${means}`, "note");
+      if (q.kind !== "question") say(`${kind}. ${means}${q.again ? ` ${t.again}` : ""}`, "note");
       const answer = answers[q.id]?.text.split("\n").filter((line) => line.trim()) ?? [];
       say(`${t.answer}:`, "strong");
       if (answer.length > 0) answer.forEach((line) => say(line.trim()));

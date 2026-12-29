@@ -17,6 +17,7 @@ const en = {
     unassessed: ["Not assessed", "The saved results do not settle this, so the app does not judge it."],
     question: ["Question", "Something to be ready for. It does not say that anything is wrong."],
   } satisfies Record<VivaKind, [name: string, means: string]>,
+  again: "A question on one of your hypotheses is about the same fault, and it is counted there.",
   doubts: {
     rows: "These numbers are no evidence for or against a hypothesis, because the test does not suit the way the answers were collected.",
     impossible: "These numbers are no evidence for or against a hypothesis, because the model came to an impossible solution.",
@@ -72,6 +73,7 @@ const ar: typeof en = {
     unassessed: ["لم يُقيَّم", "النتائج المحفوظة لا تحسم هذا، لذلك لا يحكم البرنامج عليه."],
     question: ["سؤال", "للاستعداد فقط، ولا يعني أن هناك خطأ."],
   },
+  again: "سؤال عن أحد فروضك يتناول الخلل نفسه، وهو محسوب هناك.",
   doubts: {
     rows: "هذه الأرقام ليست دليلًا مع فرض أو ضده، لأن الاختبار لا يناسب طريقة جمع الإجابات.",
     impossible: "هذه الأرقام ليست دليلًا مع فرض أو ضده، لأن النموذج انتهى إلى حل مستحيل.",

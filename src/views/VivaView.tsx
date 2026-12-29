@@ -175,6 +175,7 @@ export const VivaView: React.FC<{
               <div className={`vv-kind vv-is-${question.kind}`}>
                 <p>
                   <strong>{t.kinds[question.kind][0]}.</strong> {t.kinds[question.kind][1]}
+                  {question.again && ` ${t.again}`}
                 </p>
                 <p className="sheet-meta">
                   {t.asks} {t.eyes[question.eye]}.
