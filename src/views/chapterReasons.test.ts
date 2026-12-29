@@ -213,4 +213,39 @@ describe("the reason beside a decision", () => {
     expect(said(0.001)).toContain("find a relationship too often");
     expect(said(0.7)).toBe("the spread is not even, so the interval is too narrow");
   });
+
+  it("takes the test of all factors for the only one", () => {
+    const r = structuredClone(results.ordered);
+    const t = r.tables.find((x) => x.id === "same_slopes")!;
+    t.rows = t.rows.slice(0, 1);
+    t.rows[0].cells[t.columns.findIndex((c) => c.key === "p")] = 0.001;
+    expect(told(r, ["factor:V3"]).reasons.said).toHaveLength(1);
+  });
+
+  it("does not take a difference between groups for the arrow that differs", () => {
+    const f = findingsOf(results.pls_groups, "en").find((x) => x.key === "group:L1|L2")!;
+    const [from, to] = f.names;
+    for (const code of ["arrow_from_weights", "arrow_size_unsure"]) {
+      const said = told(withNotes("pls_groups", note(code, "L2|L1", to, from)), [f.key]).reasons.said;
+      expect(said.filter((x) => x.includes("arrow")), code).toEqual([]);
+    }
+  });
+
+  it("blames no far value where only the order of the values counts", () => {
+    const far = (name: string, column: string, key: string | null) => told(withNotes(name, note("far_value", "V9|V9=900", column, "900")), key ? [key] : null).reasons;
+    expect(far("waiting_groups", results.waiting_groups.outcome!, "groups")).toEqual({ said: [], more: true });
+    const [f] = findingsOf(results.correlations, "en");
+    expect(far("correlations", f.names[0], f.key).said).toEqual([]);
+    const [g] = findingsOf(results.correlation, "en");
+    expect(far("correlation", g.names[0], g.key).said).toHaveLength(1);
+  });
+
+  it("does not speak of the limits of a result that the decision does not rest on", () => {
+    const rows = item(withNotes("welch", note("rows_not_apart", "V1", "Branch")));
+    const fine = { ...item(results.welch), id: "b" };
+    const linked = resolve([link(null), { ...link(null), itemId: "b" }], [rows, fine], "x", "en", "research");
+    const decision = decide("research", linked, "x");
+    expect(decision.kind).toBe("unsupported");
+    expect(reasonsOf(decision, linked, "en", documentText("en", false))).toEqual({ said: [], more: false });
+  });
 });

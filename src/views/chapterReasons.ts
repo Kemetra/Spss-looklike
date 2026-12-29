@@ -29,6 +29,8 @@ const hasArrows = ({ analysis }: DataAnalysisResult) => analysis === "mediation"
 const exactly: Reaches = ({ detail }, f, result) => {
   // The same factor can stand in a model twice: between the places and inside them.
   if (sideOf(detail.key) !== sideOf(f.key) || ofCurves(f, result)) return false;
+  // What differs between two groups in an arrow is another number than the arrow.
+  if (f.key.startsWith("group:")) return false;
   const [noted, found] = [columnsIn(detail.key), columnsIn(f.key)];
   if (sameSet(noted, found)) return true;
   if (found.length > 0 && (hasArrows(result) || !noted.every((c) => found.includes(c)))) return false;
@@ -43,6 +45,12 @@ const bothOf: Reaches = ({ detail }, f) => sameSet(columnsIn(detail.key), column
 const inTheModel: Reaches = (_, f, result) => !ofCurves(f, result);
 /** One column among those of the finding. A far value has its number as a second name. */
 const oneOf: Reaches = ({ detail }, f) => f.names.includes(detail.names[0]) || columnsIn(f.key).includes(columnsIn(detail.key)[0]);
+/** Where only the order of the values counts, one that is far away weighs no more than the next one. */
+const byOrder = ({ detail }: Note, { analysis, method, outcome, tables }: DataAnalysisResult) =>
+  analysis === "waiting" ? detail.names[0] === outcome
+  : ["correlation", "partial"].includes(analysis) ? method !== "pearson"
+  : tables.some((t) => t.id === "group_ranks" || t.id === "repeated_medians");
+const farFrom: Reaches = (note, f, result) => !byOrder(note, result) && oneOf(note, f, result);
 /** A number of its own for this factor. A test of all factors together does not suffer from their overlap. */
 const itsOwn: Reaches = ({ detail }, f, result) => !ofCurves(f, result) && columnsIn(f.key).includes(columnsIn(detail.key)[0]);
 const only = (start: string, and: Reaches = all): Reaches => (note, f, result) => f.key.startsWith(start) && and(note, f, result);
@@ -64,8 +72,12 @@ type Words = (r: DataAnalysisResult, note: Note, f: Finding) => Pair;
 /** The way from the factor to the result stands in a mediation twice, with the mediators and without them. The notes do not say which one they are about. */
 const oneOrSeveral =
   (one: Pair, several: Pair, twoWays: Pair): Words =>
-  (r, note, f) =>
-    ["direct_effect", "total_effect"].includes(f.key) && r.tables.some((t) => t.rows.some((x) => x.label.key === "total_effect")) ? twoWays : severalNumbers(note, r) ? several : one;
+  (r, note, f) => {
+    if (["direct_effect", "total_effect"].includes(f.key) && r.tables.some((t) => t.rows.some((x) => x.label.key === "total_effect"))) return twoWays;
+    if (!severalNumbers(note, r)) return one;
+    const [en, ar] = several;
+    return f.key === "interaction" || f.key.startsWith("moderation:") ? [en.replace("this factor", "this interaction"), ar.replace("هذا العامل", "هذا التفاعل").replace("لهذا العامل", "لهذا التفاعل")] : several;
+  };
 
 const SHARED: Pair = ["the result and one of the factors share answers, and part of the relationship comes from that alone", "النتيجة وأحد العوامل يشتركان في بعض الإجابات، وجزء من العلاقة يأتي من ذلك وحده"];
 const SMALL_MODEL: Pair = ["the sample is small for this model", "العينة صغيرة بالنسبة إلى هذا النموذج"];
@@ -120,7 +132,7 @@ const REASONS: readonly (readonly [code: string, reaches: Reaches, words: Pair |
   ["uneven_by_group", oneOf, ["the groups differ in size, and a smaller one is spread more widely", "أحجام المجموعات مختلفة، ومجموعة أصغر إجاباتها أوسع انتشارًا"]],
   ["leaning_small_group", oneOf, ["one group is much smaller than another, and the answers lean far to one side", "إحدى المجموعات أصغر بكثير من غيرها، والإجابات تميل كثيرًا إلى جهة واحدة"]],
   ["one_person_pulls", exactly, oneOrSeveral(["the size of this number rests heavily on one person", "حجم هذا الرقم يعتمد كثيرًا على شخص واحد"], ["the size of a number of this factor rests heavily on one person", "حجم أحد أرقام هذا العامل يعتمد كثيرًا على شخص واحد"], ["the size of the total or the direct relationship rests heavily on one person", "حجم العلاقة الكلية أو المباشرة يعتمد كثيرًا على شخص واحد"])],
-  ["far_value", oneOf, ["one value is very far from all the others and can change the result", "توجد قيمة بعيدة جدًا عن كل القيم الأخرى، ويمكن أن تغيّر النتيجة"]],
+  ["far_value", farFrom, ["one value is very far from all the others and can change the result", "توجد قيمة بعيدة جدًا عن كل القيم الأخرى، ويمكن أن تغيّر النتيجة"]],
   ["far_people", only("effect:"), ["a few people with very unusual answers can change this test", "عدد قليل من الأشخاص إجاباتهم غير معتادة جدًا، ويمكن أن يغيّروا هذا الاختبار"]],
   ["arrow_size_unsure", exactly, ["the size of this arrow is not dependable", "لا يُعتمد على حجم هذا السهم"]],
   ["high_vif", itsOwn, ["the factors overlap strongly, so their separate numbers are not dependable", "العوامل متداخلة بشدة، فلا يُعتمد على رقم كل عامل وحده"]],
@@ -164,11 +176,11 @@ const REASONS: readonly (readonly [code: string, reaches: Reaches, words: Pair |
 /** Codes with words of their own here. The others leave no decision at all, or reach only what is no evidence already. */
 export const NAMED_REASONS: readonly string[] = REASONS.map(([code]) => code);
 
-/** Such a table has a row for each factor, and one for all of them together. */
-const ofItsFactor = (key: string, f: Finding, result: DataAnalysisResult) => !ofCurves(f, result) && (key === "total" ? f.key === "model" : sameSet(columnsIn(key), columnsIn(f.key)));
+/** Such a table has a row for each factor, and one for all of them together. With a single factor that is the only one. */
+const ofItsFactor = (key: string, f: Finding, result: DataAnalysisResult, rows: number) => !ofCurves(f, result) && (key === "total" ? rows === 1 || f.key === "model" : sameSet(columnsIn(key), columnsIn(f.key)));
 
 /** Tables that test what an analysis takes for granted, for what of the result they speak, and what it means when they speak against it. */
-const CHECKS: Record<string, { reaches: (key: string, f: Finding, result: DataAnalysisResult) => boolean; words: Pair }> = {
+const CHECKS: Record<string, { reaches: (key: string, f: Finding, result: DataAnalysisResult, rows: number) => boolean; words: Pair }> = {
   slopes_check: { reaches: () => true, words: ["the relationship with what is held constant is not the same in all groups", "العلاقة مع ما تم تثبيته ليست واحدة في كل المجموعات"] },
   manova_slopes: { reaches: () => true, words: ["the relationship with what is held constant is not the same in all groups", "العلاقة مع ما تم تثبيته ليست واحدة في كل المجموعات"] },
   same_slopes: { reaches: ofItsFactor, words: ["the relationship is not the same at every limit between the answers", "العلاقة ليست واحدة عند كل حد بين الإجابات"] },
@@ -197,7 +209,7 @@ function against(result: DataAnalysisResult, f: Finding, limits: string[]): Reas
   const byCheck = result.tables.flatMap((t) => {
     const check = CHECKS[t.id];
     const at = t.columns.findIndex((c) => c.key === "p");
-    return check && t.rows.some((r) => (r.cells[at] ?? 1) < 0.05 && check.reaches(r.label.key, f, result)) ? [check.words] : [];
+    return check && t.rows.some((r) => (r.cells[at] ?? 1) < 0.05 && check.reaches(r.label.key, f, result, t.rows.length)) ? [check.words] : [];
   });
   const byFit = FIT.flatMap(([begins, words]) => (limits.some((l) => begins.test(l)) ? [words] : []));
   return [...[...byFit, ...byCheck].map((words) => ({ rank: AFTER_THE_GRAVE, words })), ...byNote];
@@ -229,7 +241,7 @@ export function reasonsOf(decision: Decision, linked: Linked[], locale: Locale, 
     const n = found.filter((of) => of.some((r) => r.words[0] === w[0])).length;
     return `${w[locale === "ar" ? 1 : 0]}${n < found.length ? ` (${d.inSome(n, found.length)})` : ""}`;
   });
-  return { said: said.slice(0, MOST), more: said.length > MOST || (said.length === 0 && isLimited(linked, locale)) };
+  return { said: said.slice(0, MOST), more: said.length > MOST || (said.length === 0 && isLimited(linked.filter((l) => l.chosen.some((f) => !f.withheld)), locale)) };
 }
 
 /** The decision as the chapter writes it, with its reasons. `above`: the limits themselves stand above it. */
