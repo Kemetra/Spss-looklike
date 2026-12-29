@@ -196,7 +196,7 @@ async function answer(method, params) {
       return done({ content: [{ type: "text", text: String(said.text) }], isError: said.ok !== true });
     }
     default:
-      return failure(-32601, `Method not found: ${method}`);
+      return failure(-32601, `Method not found: ${start(method, 80)}`);
   }
 }
 
