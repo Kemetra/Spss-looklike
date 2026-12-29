@@ -6,17 +6,18 @@ import { api } from "../api/client";
 import type { AiChangeReply, AiChanges, AiReply, AiStep, AiTask } from "../types/ai";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, PlanFile, PlanLine } from "../types/dataAnalysis";
 import sample from "./testData/sampleResults.json";
-import { NO_CHOICES, readChoices, sessionOf } from "./analysisChoices";
+import { NO_CHOICES, NO_PREPARATION, readChoices, sessionOf } from "./analysisChoices";
 import { newLink } from "./chapter";
 import type { MapChange } from "./mapChange";
 import { readPlan, standingOf } from "./planRecord";
+import type { Step } from "./repeat";
 import { isQuestion } from "./questionOrRequest";
 import { ThesisMapView } from "./ThesisMapView";
 import { useDataAnalysis } from "./useDataAnalysis";
 import { useOutputs } from "./useOutputs";
 import { typedCards, type CommentCard } from "./comments";
 import { CommentsView } from "./CommentsView";
-import { useMapChange } from "./useMapChange";
+import { holdsIn, useMapChange } from "./useMapChange";
 import { usePlan } from "./usePlan";
 import { useThesisMap } from "./useThesisMap";
 
@@ -876,6 +877,246 @@ describe("a request", () => {
     await act(() => now.change.goBack({ record: "back", title: "back" }));
     expect(now.session.preparation.axes[0].items).toEqual(["V2", "V3", "V4"]);
     expect(askedNow()).toEqual([["V2", "V3", "V4"], ["V2", "V3"]]);
+  });
+
+  const moved = data.columns.map((c, i) => ({ ...data.columns[(i + 1) % data.columns.length], key: c.key }));
+  it.each([
+    ["new rows", { rows: 41 }],
+    ["its columns in another order", { columns: moved }],
+  ])("does nothing and says so when the file on the disk has %s by then", async (_, newer) => {
+    await asked(wanted);
+    fireEvent.click(await screen.findByLabelText("Yes"));
+    vi.mocked(api.openRepeatDataset).mockResolvedValue({ ...data, ...newer, sha256: "newer", contents: "newer", token: "r1" });
+    const { items, chapter, plans } = now.outputs;
+    const { preparation } = now.session;
+    await press("I agree, make the changes");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The data file was saved again after the app read it");
+    expect(api.prepareDataset).not.toHaveBeenCalled();
+    expect(api.runDataAnalysis).not.toHaveBeenCalled();
+    expect([now.outputs.items, now.outputs.chapter, now.outputs.plans, now.session.preparation]).toEqual([items, chapter, plans, preparation]);
+    // The list is still there, and works as soon as the file is the one that is open.
+    vi.mocked(api.openRepeatDataset).mockResolvedValue({ ...data, token: "r1" });
+    vi.mocked(api.runDataAnalysis).mockResolvedValueOnce(results.welch);
+    await press("I agree, make the changes");
+    await screen.findByText("Done", { selector: "h2" });
+    expect(ran()).toEqual(["correlation", "compare_groups"]);
+  });
+
+  const newerFile = { ...data, sha256: "newer", contents: "newer", token: "r1" };
+  /** Holds the reading of the file until it is let go. */
+  const held = () => {
+    let letGo = (_: DatasetSummary) => {};
+    vi.mocked(api.openRepeatDataset).mockImplementation(() => new Promise((r) => (letGo = r)));
+    return async (d: DatasetSummary) => act(async () => letGo(d));
+  };
+  /** The change is made. `same`: the first result gets the same numbers, so that the way back has to calculate it. */
+  async function changed(same: boolean) {
+    await asked(wanted);
+    fireEvent.click(await screen.findByLabelText("Yes"));
+    vi.mocked(api.runDataAnalysis).mockResolvedValueOnce(same ? results.correlation : { ...results.correlation, rowsUsed: 30 }).mockResolvedValueOnce(results.welch);
+    await press("I agree, make the changes");
+    await screen.findByText("Done", { selector: "h2" });
+    vi.mocked(api.runDataAnalysis).mockClear();
+    vi.mocked(api.prepareDataset).mockClear().mockResolvedValue(data);
+  }
+  const stands = () => [now.outputs.items, now.outputs.chapter, now.outputs.plans, now.session.preparation];
+  const back = () => now.change.goBack({ record: "back", title: "back" });
+
+  it("goes back as a whole or not at all, when it has to calculate and the file is newer or gone", async () => {
+    await changed(true);
+    const before = stands();
+    vi.mocked(api.openRepeatDataset).mockResolvedValue(newerFile);
+    await act(back);
+    expect(String(now.change.error)).toContain("|back_needs_file|");
+    expect(stands()).toEqual(before);
+    vi.mocked(api.openRepeatDataset).mockRejectedValue("data_error|file_missing|");
+    await act(back);
+    expect(String(now.change.error)).toContain("|file_missing|");
+    expect(stands()).toEqual(before);
+    expect([api.runDataAnalysis, api.prepareDataset].map((f) => vi.mocked(f).mock.calls.length)).toEqual([0, 0]);
+    expect(now.change.canGoBack).toBe(true);
+  });
+
+  it("needs no file for the way back of results that have their numbers from then", async () => {
+    await changed(false);
+    vi.mocked(api.openRepeatDataset).mockClear().mockRejectedValue("data_error|file_missing|");
+    await act(back);
+    expect(now.change.error).toBeNull();
+    expect(api.openRepeatDataset).not.toHaveBeenCalled();
+    expect(now.session.preparation.excluded ?? []).toEqual([]);
+    expect(now.outputs.items[1]).toMatchObject({ result: results.correlation });
+  });
+
+  it("does not go back over a newer file that a result was calculated from since, while the older one is open", async () => {
+    await changed(true);
+    const item = now.outputs.items[1] as Step;
+    const names = moved.map((c) => c.name);
+    act(() => now.outputs.addRepeated(item.id, item.result, { ...item.made, work: { ...item.made.work, sha256: "newer", contents: "newer", columns: names } }, {}, null));
+    vi.mocked(api.openRepeatDataset).mockResolvedValue({ ...newerFile, columns: moved });
+    const before = stands();
+    await act(back);
+    expect(String(now.change.error)).toContain("|back_needs_file|");
+    expect(stands()).toEqual(before);
+    expect(api.runDataAnalysis).not.toHaveBeenCalled();
+  });
+
+  it("does not go back when one of several results was calculated from another file since", async () => {
+    await changed(true);
+    const item = now.outputs.items[1] as Step;
+    act(() => now.outputs.addRepeated("other", item.result, { ...item.made, work: { ...item.made.work, sha256: "newer", contents: "newer" } }, {}, null));
+    act(() => now.outputs.changeChapter((ch) => ({ ...ch, changes: ch.changes!.map((c) => ({ ...c, again: [...c.again, "other"] })) })));
+    vi.mocked(api.openRepeatDataset).mockResolvedValue({ ...data, token: "r1" });
+    const before = stands();
+    await act(back);
+    expect(String(now.change.error)).toContain("|result_of_another_file|");
+    expect(stands()).toEqual(before);
+  });
+
+  it("does not lose a decision that is still being made when the file has been read, and does not stop for an analysis", async () => {
+    await asked(wanted);
+    fireEvent.click(await screen.findByLabelText("Yes"));
+    let letGo = held();
+    let decided = (_: DatasetSummary) => {};
+    vi.mocked(api.prepareDataset).mockImplementationOnce(() => new Promise((r) => (decided = r)));
+    await press("I agree, make the changes");
+    const missing = [{ column: "V2", value: 99 }];
+    let work: Promise<unknown> | undefined;
+    act(() => void (work = now.session.prepareWith(() => ({ missing }))));
+    await letGo({ ...data, token: "r1" });
+    await act(async () => {
+      decided(data);
+      await work;
+    });
+    expect(String(now.change.error)).toContain("|decided_meanwhile|");
+    expect([now.session.preparation.missing, now.outputs.chapter?.changes]).toEqual([missing, undefined]);
+    // An analysis on another page decides nothing.
+    await waitFor(() => expect(now.change.ready).toBe(true));
+    letGo = held();
+    vi.mocked(api.runDataAnalysis).mockResolvedValueOnce(results.correlation).mockResolvedValueOnce(results.welch);
+    await press("I agree, make the changes");
+    act(() => now.session.setBusy("run"));
+    await letGo({ ...data, token: "r1" });
+    act(() => now.session.setBusy(null));
+    await screen.findByText("Done", { selector: "h2" });
+    expect(now.session.preparation).toMatchObject({ missing, excluded: [{ column: "V3" }] });
+  });
+
+  it("closes the way back when the columns that it speaks of stand somewhere else by now", () => {
+    const names = data.columns.map((c) => c.name);
+    const turned: DatasetSummary = { ...data, sha256: "newer", contents: "newer", columns: moved };
+    const excluded = [{ type: "range" as const, column: "V3", below: 2 }];
+    const out = { ...NO_PREPARATION, excluded };
+    const axis = { key: "S1", name: "Trust", items: ["V2", "V3"], reversed: [], min: 1, max: 5, minAnswered: 1 };
+    const then = { sha256: data.sha256, contents: data.contents, columns: names };
+    // People come back: what is prepared today names no column, but the way back does.
+    const brought = { before: out, after: NO_PREPARATION };
+    expect([data, turned].map((d) => holdsIn(d, brought, then))).toEqual([true, false]);
+    // New answers in the same columns move nothing.
+    expect(holdsIn({ ...data, sha256: "newer", contents: "newer" }, brought, then)).toBe(true);
+    // Without the plan of the change, only columns that the preparation of today names as well are known to stand where they stood.
+    expect(holdsIn(data, brought, null)).toBe(false);
+    expect(holdsIn(data, { before: NO_PREPARATION, after: out }, null)).toBe(true);
+    expect(holdsIn(data, { before: { ...out, axes: [axis] }, after: { ...out, axes: [{ ...axis, items: ["V2", "V4"] }] } }, null)).toBe(true);
+    expect(holdsIn(turned, { before: { ...NO_PREPARATION, axes: [axis] }, after: NO_PREPARATION }, then)).toBe(false);
+    // Nobody compares the groups that chance formed with those of today, so they prove nothing.
+    const design = { rows: "apart" as const, unit: null, chance: { decided: true, groups: ["V3"] } };
+    expect(holdsIn(turned, { before: { ...out, design }, after: { ...NO_PREPARATION, design } }, null)).toBe(false);
+    // Rows are people of one version of the file.
+    const rows = { before: { ...NO_PREPARATION, excluded: [{ type: "rows" as const, rows: [4] }] }, after: NO_PREPARATION };
+    expect([data, { ...data, sha256: "newer", contents: "newer" }].map((d) => holdsIn(d, rows, then))).toEqual([true, false]);
+  });
+
+  it("does not leave people out by another column on the way back over a newer file", async () => {
+    await asked(null);
+    vi.mocked(api.prepareDataset).mockResolvedValue(fewer);
+    vi.spyOn(api, "openRepeatDataset").mockResolvedValue({ ...data, token: "r1" });
+    await act(async () => void (await now.session.prepareWith(() => ({ excluded: [{ type: "range", column: "V3", below: 2 }] }))));
+    act(() => now.outputs.changeChapter((ch) => ({ ...ch, changes: [{ id: "c", at: "2026-01-01T00:00:00.000Z", data: now.outputs.shelf.open, request: "", why: "", seen: true, people: { before: 30, after: 40 }, out: [], back: ["Ease"], scales: [], joined: [], added: [], replaced: [], described: [], again: [], before: now.session.preparation, after: { ...now.session.preparation, excluded: [] } }] })));
+    await act(async () => void (await now.session.prepareWith(() => ({ excluded: [] }))));
+    // Nothing says which columns the file had then.
+    expect(now.change.canGoBack).toBe(false);
+    vi.mocked(api.prepareDataset).mockClear();
+    await act(back);
+    expect(api.prepareDataset).not.toHaveBeenCalled();
+    expect(now.outputs.chapter!.changes).toHaveLength(1);
+    // The plan of the change does.
+    const work = sessionOf(data, { type: "file", path: "/f.csv" }, NO_CHOICES, now.session.preparation, true, true);
+    await act(async () => void (await now.outputs.lockPlan({ id: "c", from: "change", by: null, request: "", hypotheses: [], analyses: [], work }, () => "record", "Change")));
+    expect(now.change.canGoBack).toBe(true);
+  });
+
+  it("leaves the way back open right after a change that calculates nothing, so that it has no plan", async () => {
+    await asked(null);
+    act(() => now.outputs.changeChapter((ch) => ({ ...ch, before: [], hypotheses: ch.hypotheses.map((h) => ({ ...h, results: [] })) })));
+    vi.mocked(api.prepareDataset).mockResolvedValue(fewer);
+    await act(async () => void (await now.session.prepareWith(() => ({ excluded: [{ type: "range", column: "V3", below: 2 }] }))));
+    vi.mocked(api.prepareDataset).mockResolvedValue(data);
+    act(() => now.change.byHand());
+    act(() => now.change.add({ id: "b", type: "bring_back", column: "V3" } as MapChange));
+    await waitFor(() => expect(now.change.ready).toBe(true));
+    const plans = now.outputs.plans.length;
+    await act(() => now.change.approve({ record: () => "record", title: "Change", locale: "en" }));
+    expect(now.session.preparation.excluded ?? []).toEqual([]);
+    expect(now.outputs.plans).toHaveLength(plans);
+    expect(now.change.canGoBack).toBe(true);
+    await act(back);
+    expect(now.session.preparation.excluded).toEqual([{ type: "range", column: "V3", below: 2 }]);
+  });
+
+  it("keeps the columns of a change in its plan, for the way back after a restart", async () => {
+    await changed(true);
+    const [latest] = now.outputs.chapter!.changes!;
+    expect(readPlan(now.outputs.plans.find((p) => p.id === latest.id)!)!.columns).toEqual(data.columns.map((c) => c.name));
+  });
+
+  it("does not lose a decision that is made while the file is read", async () => {
+    await asked(wanted);
+    fireEvent.click(await screen.findByLabelText("Yes"));
+    const letGo = held();
+    const missing = [{ column: "V2", value: 99 }];
+    await press("I agree, make the changes");
+    await act(async () => void (await now.session.prepareWith(() => ({ missing }))));
+    await letGo({ ...data, token: "r1" });
+    expect(await screen.findByRole("alert")).toHaveTextContent("was decided while the app was reading the file");
+    expect(now.session.preparation.missing).toEqual(missing);
+    expect(now.session.preparation.excluded ?? []).toEqual([]);
+    expect(now.change.draft?.state).toBe("open");
+    expect(now.outputs.chapter?.changes).toBeUndefined();
+  });
+
+  it.each([
+    ["approve", "newer", newerFile],
+    ["approve", "same", { ...data, token: "r1" }],
+    ["back", "newer", newerFile],
+    ["back", "same", { ...data, token: "r1" }],
+  ])("does nothing and says nothing when the study is left while the file is read (%s, %s)", async (way, _, file) => {
+    if (way === "back") await changed(true);
+    else {
+      await asked(wanted);
+      fireEvent.click(await screen.findByLabelText("Yes"));
+    }
+    const letGo = held();
+    const before = stands();
+    let work: Promise<void> | undefined;
+    act(() => void (work = way === "back" ? back() : now.change.approve({ record: () => "record", title: "Change", locale: "en" })));
+    act(() => now.change.clear());
+    await letGo(file);
+    await act(async () => void (await work));
+    expect(now.change.error).toBeNull();
+    expect(now.change.draft).toBeNull();
+    expect(stands()).toEqual(before);
+  });
+
+  it("makes the rest of a change when the file cannot be read, and says so at the results that need it", async () => {
+    await asked(wanted);
+    fireEvent.click(await screen.findByLabelText("Yes"));
+    vi.mocked(api.openRepeatDataset).mockRejectedValue("data_error|file_missing|");
+    vi.mocked(api.runDataAnalysis).mockResolvedValueOnce(results.welch);
+    await press("I agree, make the changes");
+    await screen.findByRole("alert");
+    expect(ran()).toEqual(["compare_groups"]);
+    expect(String(now.change.error)).toContain("|file_missing|");
+    expect(now.outputs.chapter?.changes).toHaveLength(1);
   });
 
   it("leaves the way back open when the person says whether chance formed the groups, and keeps the answer", async () => {

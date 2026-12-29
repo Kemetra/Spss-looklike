@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import type { AiWriter } from "../ai";
 import type { AiChanges } from "../types/ai";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
-import type { Choices } from "./analysisChoices";
+import { fileColumnNames, isSameData, preparationBy, sameContents, type Choices, type Contents } from "./analysisChoices";
 import { withChanceOf } from "./studyDesign";
-import { withoutToken } from "./planRecord";
-import { isStep, reopen, repeatStep, requestWith } from "./repeat";
+import { readPlan, withoutToken } from "./planRecord";
+import { FILE_IS_NEWER, isNewerFile, isStep, numberOf, reopen, repeatStep, requestWith, type Reopened, type Step } from "./repeat";
 import { NEW_CHAPTER, kindOf, newLink, withDescription, type ChapterChange, type Hypothesis, type LinkedResult } from "./chapter";
 import { answered, reopened, replyTo } from "./commentReply";
 import { changesNow, readingOf, withReadings } from "./commentReading";
@@ -17,7 +17,7 @@ import type { Describing } from "./chapterNeeds";
 import { directionOf, type MapAnswers, type MapStep } from "./thesisMap";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { OutputItem } from "./outputs";
-import type { useOutputs } from "./useOutputs";
+import { placeAt, type useOutputs } from "./useOutputs";
 
 /** Where one part of the work stands. */
 export type Progress = Pick<MapStep, "state" | "error">;
@@ -52,6 +52,28 @@ export interface Draft {
   progress: Record<string, Progress>;
 }
 
+/** Whether the keys and the rows of the preparation before a change still say in the open data what they said then. `then`: the data of the change, where they are known. */
+export function holdsIn(data: DatasetSummary, { before, after }: Pick<ChapterChange, "before" | "after">, then: (Contents & { columns: string[] }) | null): boolean {
+  const columns = fileColumnNames(data);
+  const placesIn = (p: Preparation) => {
+    const places = new Set<number>();
+    const add = (key: string) => {
+      const n = numberOf(key);
+      if (n) places.add(Number(n) - 1);
+      return key;
+    };
+    // What columns mean and whether chance formed the groups is not taken back, and not compared with today.
+    preparationBy({ ...p, meanings: undefined, design: withChanceOf(p.design, undefined) }, add, data);
+    return places;
+  };
+  const isSameTable = then !== null && sameContents(then, data);
+  const rows = (p: Preparation) => JSON.stringify((p.excluded ?? []).filter((e) => e.type === "rows"));
+  if (!isSameTable && rows(before) !== rows(after)) return false;
+  // The preparation of today is the one after the change, and a newer file moves it by the names. So the columns of that one did not move.
+  const stayed = then ? null : placesIn(after);
+  return [...placesIn(before)].every((n) => (then ? then.columns[n] === columns[n] : stayed!.has(n)));
+}
+
 const names = (data: DatasetSummary, keys: string[]) => keys.map((k) => data.columns.find((c) => c.key === k)?.name ?? k);
 
 type Sentence = (choices: ChangeOf<"test">["choices"]) => string;
@@ -71,6 +93,11 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
   /** The effect is worked out for the list as it is now. */
   const [looking, setLooking] = useState(false);
   const running = draft?.state === "running";
+  /** The data of the last change, for one that locked no plan. */
+  const changedIn = useRef<(Contents & { id: string; columns: string[] }) | null>(null);
+  /** The data as they are now, for work that began earlier. */
+  const live = useRef(session);
+  live.current = session;
 
   /** Goes up when the study is left, so that work for it stops there. */
   const turn = useRef(0);
@@ -167,18 +194,41 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     start({ request: card.text.trim(), from: "supervisor", comment: card.id, ...(reading && data && { ...listOf(changesNow(reading, chapter ?? NEW_CHAPTER), data, sentence, locale), by: reading.by ?? null }) });
   };
 
-  /** Makes every result again for a preparation. Those that fail keep their numbers and say why. */
-  const makeAgain = async (ids: string[], next: Preparation, follow: boolean, left: () => boolean, onEach: (id: string, progress: Progress) => void) => {
+  /**
+   * Reads the file for the results that are calculated again, before anything is changed. A file that is a newer one by then stops
+   * the whole change: a part of the numbers would come from other answers, and the change belongs to the open ones. The file is
+   * compared with the open data too, because a result can have been calculated again on the newer file since.
+   * One that cannot be read stops only these results, and `makeAgain` says why.
+   */
+  const readFor = async (steps: Step[]): Promise<{ opened: Reopened } | { error: unknown } | null> => {
     const { source } = session;
-    if (!data || !source || ids.length === 0) return;
-    const opened = await reopen(source, { sheet: data.sheet, encoding: data.encoding, reading: data.reading });
+    if (!data || !source || steps.length === 0) return null;
+    const read = await reopen(source, { sheet: data.sheet, encoding: data.encoding, reading: data.reading }).then(
+      (opened) => ({ opened }),
+      (error: unknown) => ({ error }),
+    );
+    if ("opened" in read) {
+      const { summary } = read.opened;
+      const isOpen = sameContents(data, summary) && JSON.stringify(fileColumnNames(data)) === JSON.stringify(fileColumnNames(summary));
+      if (!isOpen) throw new Error(FILE_IS_NEWER);
+      if (steps.some((s) => !isSameData(s.made.work, summary))) throw new Error("data_error|result_of_another_file|");
+    }
+    // What the change would put in place was worked out before the file was read. A decision made since must not get lost under it.
+    const { data: is, preparation: wants, busy } = live.current;
+    if (is !== data || wants !== preparation || busy === "prepare" || busy === "open") throw new Error("data_error|decided_meanwhile|");
+    return read;
+  };
+  /** Makes every result again for a preparation. Those that fail keep their numbers and say why. */
+  const makeAgain = async (ids: string[], file: Awaited<ReturnType<typeof readFor>>, next: Preparation, follow: boolean, left: () => boolean, onEach: (id: string, progress: Progress) => void) => {
+    if (!file || ids.length === 0) return;
+    if ("error" in file) throw file.error;
     for (const id of ids) {
       if (left()) return;
       const item = items.find((i) => i.id === id);
       if (!item || !isStep(item)) continue;
       onEach(id, { state: "running", error: null });
       try {
-        const { result, made } = await repeatStep(item, opened, {}, { next, followsAxes: follow });
+        const { result, made } = await repeatStep(item, file.opened, {}, { next, followsAxes: follow });
         if (left()) return;
         outputs.addRepeated(id, result, made, {}, null);
         onEach(id, { state: "done", error: null });
@@ -206,6 +256,15 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     setError(null);
     setStopped(null);
     setDraft({ ...draft, state: "running", progress: Object.fromEntries([...again.map((s) => s.id), ...tests.map((c) => c.id)].map((id) => [id, { state: "waiting", error: null }])) });
+    let file: Awaited<ReturnType<typeof readFor>>;
+    try {
+      file = await readFor(again);
+    } catch (e) {
+      if (left()) return;
+      setStopped(e);
+      return setDraft((d) => d && { ...d, state: "open", progress: {} });
+    }
+    if (left()) return;
     if (next !== preparation) {
       const problem = await session.prepare(next);
       if (problem !== null) {
@@ -224,7 +283,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     ];
     if (planned && analyses.length > 0) {
       try {
-        if (!(await outputs.lockPlan({ from: "change", by: draft.found.length > 0 ? draft.by : null, request: draft.request.trim(), hypotheses: texts.map((text) => ({ text, kind: kindOf(text) })), analyses, work: planned.work }, record, title)) || left()) return;
+        if (!(await outputs.lockPlan({ id: draft.id, from: "change", by: draft.found.length > 0 ? draft.by : null, request: draft.request.trim(), hypotheses: texts.map((text) => ({ text, kind: kindOf(text) })), analyses, work: planned.work }, record, title)) || left()) return;
       } catch (e) {
         if (left()) return;
         // Nothing of the change was done, so the data go back too.
@@ -257,6 +316,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       before: preparation,
       after: next,
     };
+    changedIn.current = { id: change.id, sha256: data.sha256, contents: data.contents, columns: fileColumnNames(data) };
     outputs.changeChapter((ch) => ({
       ...ch,
       hypotheses: [...ch.hypotheses, ...fresh.map((c): Hypothesis => ({ id: own.get(c.id)!, text: c.text.trim().replace(/[\s.،,؛;]+$/, ""), kind: kindOf(c.text), results: [], comment: "" }))],
@@ -264,7 +324,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     }));
 
     try {
-      await makeAgain(change.again, next, true, left, show);
+      await makeAgain(change.again, file, next, true, left, show);
     } catch (e) {
       change.again.forEach((id) => failed.add(id));
       setError(e);
@@ -327,8 +387,15 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
   const latest = chapter?.changes?.at(-1) ?? null;
   /** What a column means changes no number, and neither does whether chance formed the groups. So saying it closes no way back, and going back does not take it away. */
   const prepared = (p: Preparation) => JSON.stringify({ ...p, meanings: undefined, design: withChanceOf(p.design, undefined) });
-  /** The way back is open while the data are prepared as that change left them. */
-  const canGoBack = latest !== null && data !== null && !going && draft?.state !== "running" && (latest.data ?? entry) === entry && prepared(latest.after) === prepared(preparation);
+  /** The data that the last change was made in. Its plan has the same id. */
+  const lastIn = () => {
+    if (changedIn.current?.id === latest?.id) return changedIn.current;
+    const plan = outputs.plans.find((p) => p.id === latest?.id);
+    const locked = plan && readPlan(plan);
+    return locked ? { ...locked.data, columns: locked.columns } : null;
+  };
+  /** The way back is open while the data are prepared as that change left them, and the columns stand where they stood then. */
+  const canGoBack = latest !== null && data !== null && !going && draft?.state !== "running" && (latest.data ?? entry) === entry && prepared(latest.after) === prepared(preparation) && holdsIn(data, latest, lastIn());
   /** Everything as it was before the last change. The numbers that go stay with each result, among the earlier ones. */
   const goBack = async ({ record, title }: { record: string; title: string }) => {
     if (!canGoBack || !latest) return;
@@ -337,6 +404,11 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     const mine = (turn.current += 1);
     const gone = () => turn.current !== mine;
     try {
+      // Those with their numbers from then need no file.
+      const file = await readFor(items.filter(isStep).filter((i) => latest.again.includes(i.id) && placeAt(i, latest.at) < 0));
+      if (gone()) return;
+      // Half of the way back would close the rest of it.
+      if (file && "error" in file) throw file.error;
       const { meanings, design } = preparation;
       const before: Preparation = { ...latest.before, meanings, design: withChanceOf(latest.before.design, design) };
       const problem = prepared(before) === prepared(latest.after) ? null : await session.prepare(before);
@@ -345,7 +417,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       outputs.addText(record, title);
       const left = outputs.bringBack(latest.again, latest.at);
       const failed: unknown[] = [];
-      await makeAgain(left, before, false, gone, (_, p) => p.state === "failed" && failed.push(p.error));
+      await makeAgain(left, file, before, false, gone, (_, p) => p.state === "failed" && failed.push(p.error));
       if (gone()) return;
       if (failed.length > 0) setError(failed[0]);
       outputs.changeChapter((ch) => ({
@@ -360,7 +432,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       outputs.setComments((desk) => desk.map((c) => reopened(c, latest.id)));
       setDraft(null);
     } catch (e) {
-      setError(e);
+      if (!gone()) setError(isNewerFile(e) ? new Error("data_error|back_needs_file|") : e);
     } finally {
       setGoing(false);
     }

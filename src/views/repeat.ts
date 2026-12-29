@@ -311,7 +311,7 @@ async function prepareAgain(file: Reopened, wanted: Preparation, used: Set<strin
 }
 
 export interface RepeatOptions {
-  /** How the same file is to be prepared from now on. */
+  /** How the same file is to be prepared from now on. It fails when the file on the disk is a newer one by then. */
   next?: Preparation;
   /** An axis that `next` puts together in another way changes the check of it and the models with it too. Not on the way back, where a result keeps what it asks. */
   followsAxes?: boolean;
@@ -320,6 +320,9 @@ export interface RepeatOptions {
   /** The name by which the calculation can be stopped. */
   run?: string;
 }
+/** `next` was decided on the open file. Its columns can be others in a newer one, and new answers would come in unseen. */
+export const FILE_IS_NEWER = "data_error|file_is_newer|";
+export const isNewerFile = (e: unknown) => e instanceof Error && e.message === FILE_IS_NEWER;
 const axesWith = (made: Pick<Made, "request" | "work">, next: Preparation) => axesToday(made, { ...made.work, preparation: next });
 /** What a result asks when it follows the axes of `next`, as `repeatStep` asks it. */
 export const requestWith = (made: Pick<Made, "request" | "work">, next: Preparation) => requestToday(made.request, axesWith(made, next));
@@ -330,6 +333,7 @@ export async function repeatStep({ made, result: before }: Pick<Asked, "made" | 
   const work: SavedSession = { ...made.work, columns: made.work.columns.map((n) => renames[n] || n) };
   const notices: Notice[] = [];
   const same = isSameData(work, summary);
+  if (next && !same) throw new Error(FILE_IS_NEWER);
   const present = new Set(summary.columns.map(ownName));
   const gone = columnsOf({ ...made, work }).filter((n) => !present.has(n));
   if (gone.length > 0) throw new CannotRepeat("columns_gone", gone.join("، "));
@@ -342,7 +346,7 @@ export async function repeatStep({ made, result: before }: Pick<Asked, "made" | 
   /** The axes that it names by their items, where these are put together in another way today. */
   let axes: AxisToday[] = [];
   const mine = same ? (work.preparation ?? NO_PREPARATION) : movePreparation(work, summary);
-  let wanted = same && next ? next : mine;
+  let wanted = next ?? mine;
   if (!same && (byRows || wanted.excluded?.some((e) => e.type === "rows"))) {
     notices.push({ code: "rows_kept", detail: "" });
     wanted = { ...wanted, excluded: wanted.excluded?.filter((e) => e.type !== "rows") };
@@ -355,7 +359,7 @@ export async function repeatStep({ made, result: before }: Pick<Asked, "made" | 
     notices.push(wanted.design ? { code: `design_${collected.rows}`, detail: column } : { code: "design_gone", detail: column });
     if (wanted.design?.chance?.decided) notices.push({ code: "by_chance", detail: (collected.chance?.groups ?? []).filter(move).map(nameOf).join("\n") });
   }
-  if (same && next && followsAxes) {
+  if (next && followsAxes) {
     axes = axesWith({ ...made, work }, next);
     asked = requestToday(asked, axes);
   }

@@ -445,7 +445,21 @@ def supervisor(me, work, new):
     me.pick(p.locator(".ch-editor select").first, "the column", label=me.say("Age", "العمر"))
     me.write(p.get_by_label(me.say("Leave out everyone below", "استبعد من هم أقل من")), "20", "below which age")
     me.write(p.get_by_role("textbox", name=re.compile("^" + me.say("The reason", "السبب"))), me.say("My supervisor asked for it", "طلبه المشرف"), "the reason")
-    me.press(me.button("I agree, make the changes", "موافق، نفّذ التغييرات"), "agree")
+    agree = me.button("I agree, make the changes", "موافق، نفّذ التغييرات")
+    # Saved again by another program meanwhile, with its columns in another order: nothing is done, and the page says why.
+    answers, before = work / "survey.csv", p.locator(".tm-page").inner_text()
+    as_read = answers.read_bytes()
+    with open(answers, encoding="utf-8-sig", newline="") as f:
+        turned = [row[::-1] for row in csv.reader(f)]
+    with open(answers, "w", encoding="utf-8-sig", newline="") as f:
+        csv.writer(f).writerows(turned)
+    agree.click()
+    said = p.locator(".callout-err[role=alert]")
+    expect(said).to_contain_text(me.say("The data file was saved again after the app read it", "حُفظ ملف البيانات من جديد بعد أن قرأه البرنامج"))
+    p.screenshot(path=SHOTS / f"journeys-{me.lang}-newer-file.png")
+    assert p.locator(".tm-page").inner_text().replace(said.inner_text(), "").split() == before.split(), "the change is not as it was"
+    answers.write_bytes(as_read)
+    me.press(agree, "agree")
     see = me.button("See the results", "شاهد النتائج")
     me.until(see)
     p.screenshot(path=SHOTS / f"journeys-{me.lang}-changed.png")
