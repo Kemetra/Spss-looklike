@@ -453,8 +453,9 @@ fn numbers_beside_arabic_names_are_kept_in_order_in_every_english_file() {
     let doc: SimpleDoc = serde_json::from_value(serde_json::json!({
         "locale": "en", "title": interval, "footnotes": [],
         "paragraphs": [format!("The average of “{ages}” is 3.2 - 4.1.")],
-        "tables": [{"title": interval, "headers": ["", interval], "rows": [[ages, "1"], ["Age 18-25", "2"]]}],
-        "blocks": [{"type": "bars", "caption": interval, "max": 5.0, "bars": [{"name": ages, "value": 2.5, "text": "2.5"}]}],
+        "tables": [{"title": interval, "headers": ["", interval, format!("{ages} (Age 18-25)")], "rows": [[ages, "1", "1"], ["Age 18-25", "2", "2"]]}],
+        "blocks": [{"type": "bars", "caption": interval, "max": 5.0, "bars": [{"name": ages, "value": 2.5, "text": "2.5"}]},
+            {"type": "source", "text": ages}],
     }))
     .unwrap();
     let deck = serde_json::from_value(serde_json::json!({"locale": "en", "slides": [
@@ -472,7 +473,10 @@ fn numbers_beside_arabic_names_are_kept_in_order_in_every_english_file() {
     ] {
         for (name, kept) in [ages, interval].iter().zip(&kept) {
             assert!(text.contains(kept.as_str()), "{file}: {name}");
-            assert!(!text.contains(&format!(">{name}<")), "{file}: {name}");
+            // No place is left without the marks, such as a heading with an English name under it.
+            // The plain name in a tag, which a shape of a slide has, is not shown.
+            let mut shown = text.split('>').filter_map(|t| t.split('<').next());
+            assert!(!shown.any(|t| t.contains(name)), "{file}: {name}");
         }
         // English keeps its letters as they are.
         assert!(text.contains(">Age 18-25<"), "{file}");

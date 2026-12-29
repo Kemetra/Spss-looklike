@@ -398,8 +398,8 @@ impl Writer<'_> {
                 SimpleBlock::Source { text } => {
                     let parts: Vec<_> = (text.split('*').enumerate())
                         .map(|(i, part)| match i % 2 {
-                            1 => format!("text(style: \"italic\", {})", quoted(part)),
-                            _ => format!("text({})", quoted(part)),
+                            1 => format!("text(style: \"italic\", {})", words(part, false)),
+                            _ => format!("text({})", words(part, false)),
                         })
                         .collect();
                     let _ = writeln!(

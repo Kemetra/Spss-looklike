@@ -1214,7 +1214,7 @@ fn w_source(text: &str) -> String {
             };
             format!(
                 r#"<w:r>{italic}<w:t xml:space="preserve">{}</w:t></w:r>"#,
-                xml_escape(part)
+                xml_escape(&with_numbers_kept(part))
             )
         })
         .collect();

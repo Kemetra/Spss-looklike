@@ -232,7 +232,7 @@ fn put_table(
             let rich = |sheet: &mut Worksheet| -> Result<(), XlsxError> {
                 if let Some(term) = &term {
                     let letters = |bold: bool| look.excel_letters(bold && look.heads_bold());
-                    let (first, second) = (format!("{name}\n"), formats.text(term));
+                    let (first, second) = (formats.text(&name) + "\n", formats.text(term));
                     let parts = [
                         (&letters(true), first.as_str()),
                         (&letters(false), second.as_str()),
