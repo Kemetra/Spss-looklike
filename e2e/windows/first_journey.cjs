@@ -28,14 +28,14 @@ async function download(read, address, copies, onlyWhenRefused = false) {
   for (let i = 0; ; i++) {
     const problems = [];
     let asked = 0;
-    let first; // What the site itself answered, if it did.
+    let refusedThere = false; // By the site itself.
     for (const place of [address, ...copies]) {
-      if (onlyWhenRefused && place !== address && !first) break;
+      if (onlyWhenRefused && place !== address && !refusedThere) break;
       try {
         // The limit also holds for reading: a site that accepts the call and stays silent would use up the time of the job.
         const answer = await fetch(place, { signal: AbortSignal.timeout(120000) });
-        first ??= answer.status;
         const refused = answer.status === 429 || answer.status >= 500;
+        if (place === address) refusedThere = refused;
         // A copy may be behind the site; only the site itself says that a file is not there.
         if (!refused && (place === address || answer.ok)) {
           const content = await read(answer);

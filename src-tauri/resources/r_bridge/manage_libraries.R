@@ -11,7 +11,7 @@ library_dir <- readLines("library.txt", encoding = "UTF-8")
 wanted <- readLines("packages.txt", encoding = "UTF-8")
 own_r <- .libPaths()
 .libPaths(c(library_dir, own_r))
-options(timeout = 600, warn = 1, install.packages.compile.from.source = "never")
+options(warn = 1, install.packages.compile.from.source = "never")
 # Ready-made copies only: building a library from source needs tools that people do not have.
 if (.Platform$OS.type == "windows") options(pkgType = "binary")
 
@@ -30,6 +30,8 @@ unlink(Sys.glob(file.path(library_dir, "00LOCK*")), recursive = TRUE)
 
 # CRAN refuses a network for a while when many computers there ask at once, so its copies are asked too.
 sources <- readLines("source.txt")
+# A list is short, so a site that stays silent does not hold the next one up for long. A library can be large.
+options(timeout = 60)
 repeat {
   options(repos = c(CRAN = sources[[1L]]))
   available <- tryCatch(utils::available.packages(), error = function(e) NULL)
@@ -64,17 +66,33 @@ if (mode == "update") {
 if (length(todo) > 0L) {
   # Asking again for a library that is already the newest is not a failure.
   is_current <- function(name) name %in% names(after) && utils::compareVersion(after[[name]], available[name, "Version"]) >= 0
+  # A ready-made library is unpacked also when one that it needs did not come.
+  needs <- tools::package_dependencies(todo, available, recursive = TRUE)
+  here <- installed(c(library_dir, own_r))
+  is_whole <- function(name) all(intersect(needs[[name]], rownames(available)) %in% names(here))
   left <- todo
   for (source in sources) {
-    options(repos = c(CRAN = source))
-    utils::install.packages(left, lib = library_dir)
+    options(repos = c(CRAN = source), timeout = 60)
+    offered <- tryCatch(utils::available.packages(), error = function(e) available[0L, , drop = FALSE])
+    # A copy can be behind. It never puts an older version in the place of a newer one.
+    have <- if (mode == "update") here else installed(library_dir)
+    good <- function(name) {
+      if (!(name %in% rownames(offered))) return(FALSE)
+      if (!(name %in% names(have))) return(TRUE)
+      step <- utils::compareVersion(offered[name, "Version"], have[[name]])
+      if (mode == "update" && is_whole(name)) step > 0 else step >= 0
+    }
+    now <- left[vapply(left, good, NA)]
+    options(timeout = 600)
+    if (length(now) > 0L) utils::install.packages(now, lib = library_dir)
     after <- installed(library_dir)
-    left <- left[!vapply(left, is_current, NA)]
+    here <- installed(c(library_dir, own_r))
+    left <- left[!vapply(left, function(name) is_current(name) && is_whole(name), NA)]
     if (length(left) == 0L) break
   }
   changed <- names(after)[!(names(after) %in% names(before)) | after != before[names(after)]]
   for (name in todo) {
-    if (name %in% changed || is_current(name)) report("installed", name, after[[name]]) else report("failed", name)
+    if ((name %in% changed || is_current(name)) && is_whole(name)) report("installed", name, after[[name]]) else report("failed", name)
   }
 }
 finish()

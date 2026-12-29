@@ -374,22 +374,10 @@ fn a_copy_of_cran_gives_what_the_first_site_refuses() {
     let Some(mut app) = app() else { return };
     let folder = tempdir().unwrap();
     let whole = write_source(folder.path(), "1.0");
-    let only_the_list = folder.path().join("only-the-list");
-    let copied = |from: &Path, to: &Path| {
-        fs::create_dir_all(to.parent().unwrap()).unwrap();
-        fs::copy(from, to).unwrap();
-    };
-    let cran = folder.path().join("cran");
-    for file in files_below(&cran) {
-        if (file.file_name().unwrap().to_string_lossy()).starts_with("PACKAGES") {
-            copied(
-                &file,
-                &only_the_list.join(file.strip_prefix(&cran).unwrap()),
-            );
-        }
-    }
-    let only_the_list = whole.replace("/cran", "/only-the-list");
-    for first in ["http://127.0.0.1:9".to_string(), only_the_list] {
+    let only_the_list = without(folder.path(), "only-the-list", &["tsbase", "tsdemo"]);
+    // On Windows a library is unpacked although one that it needs was refused.
+    let one_refused = without(folder.path(), "one-refused", &["tsbase"]);
+    for first in ["http://127.0.0.1:9".into(), only_the_list, one_refused] {
         app.service
             .set_library_root(folder.path().join(format!("library-{}", first.len())));
         app.service
@@ -399,7 +387,47 @@ fn a_copy_of_cran_gives_what_the_first_site_refuses() {
         };
         assert_eq!(result.failed, [""; 0], "{first}: {}", result.log);
         assert_eq!(result.installed[0].name, "tsdemo", "{first}");
+        assert_eq!(text(&app.run("library(tsdemo)\nanswer()", None)), "[1] 42");
     }
+}
+
+/// A copy can be behind the first site.
+#[test]
+fn an_older_copy_of_cran_never_replaces_a_newer_library() {
+    let Some(mut app) = app() else { return };
+    let [new, newest, old] = [(); 3].map(|()| tempdir().unwrap());
+    app.service
+        .set_library_sources(vec![write_source(new.path(), "1.5")]);
+    app.libraries(LibraryAction::Install, &["tsdemo"]);
+    write_source(newest.path(), "2.0");
+    let refuses = without(newest.path(), "only-the-list", &["tsbase", "tsdemo"]);
+    app.service
+        .set_library_sources(vec![refuses, write_source(old.path(), "1.0")]);
+    for action in [LibraryAction::Update, LibraryAction::Install] {
+        let Outcome::Libraries(result) = app.libraries(action, &["tsdemo"]) else {
+            panic!("no answer");
+        };
+        assert!(result.installed.is_empty(), "{result:?}");
+        assert!(result.failed.contains(&"tsdemo".to_string()));
+        let all = app.service.list_libraries().unwrap();
+        let mut own = all.iter().filter(|l| l.own).peekable();
+        assert!(own.peek().is_some() && own.all(|l| l.version == "1.5"));
+    }
+}
+
+/// The CRAN in `root` once more as `name`, with its whole list, but without the files of some libraries.
+fn without(root: &Path, name: &str, refused: &[&str]) -> String {
+    let cran = root.join("cran");
+    for file in files_below(&cran) {
+        let of = file.file_name().unwrap().to_string_lossy().into_owned();
+        if !refused.iter().any(|r| of.starts_with(r)) {
+            let to = root.join(name).join(file.strip_prefix(&cran).unwrap());
+            fs::create_dir_all(to.parent().unwrap()).unwrap();
+            fs::copy(&file, to).unwrap();
+        }
+    }
+    let path = root.join(name).display().to_string().replace('\\', "/");
+    format!("file:///{}", path.trim_start_matches('/'))
 }
 
 fn files_below(folder: &Path) -> Vec<std::path::PathBuf> {

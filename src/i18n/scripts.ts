@@ -113,7 +113,7 @@ const en = {
     result_gone: "This file is no longer kept. Run the script again.",
     bad_library_name: "This is not a library name. It holds only English letters, digits and dots.",
     command_not_found: commandText.en.notFound,
-    no_connection: "The libraries' site (CRAN) could not be reached. Check your internet connection and try again.",
+    no_connection: "The libraries' site (CRAN) and its two copies could not be reached, or refuse for a while. Check your internet connection, or try again later.",
   } as Record<string, string>,
 };
 
@@ -205,7 +205,7 @@ const ar: typeof en = {
     result_gone: "هذا الملف لم يعد محفوظًا. شغّل السكريبت مرة أخرى.",
     bad_library_name: "هذا ليس اسم مكتبة. الاسم حروف إنجليزية وأرقام ونقاط فقط.",
     command_not_found: commandText.ar.notFound,
-    no_connection: "تعذر الوصول إلى موقع المكتبات (CRAN). راجع اتصال الإنترنت وحاول مرة أخرى.",
+    no_connection: "تعذر الوصول إلى موقع المكتبات (CRAN) ونسختيه، أو أنه يرفض الطلبات مؤقتا. راجع اتصال الإنترنت، أو حاول مرة أخرى لاحقا.",
   },
 };
 
