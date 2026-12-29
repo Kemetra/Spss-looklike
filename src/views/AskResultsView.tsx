@@ -26,7 +26,7 @@ import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { namedIn } from "./questionOrRequest";
 import { resultsForAi } from "./resultsForAi";
-import { useItemsShown } from "./thesisFiles";
+import { useItemsShown, useThesisNames } from "./thesisFiles";
 import "../styles/assistant.css";
 import "../styles/thesis-map.css";
 
@@ -179,9 +179,10 @@ export const AskResultsView: React.FC<{
   const { kinds } = dataAnalysisText[locale];
   const [ai] = useState(loadAiSettings);
   const shown = useItemsShown(items);
+  const { names } = useThesisNames().words;
   const look = useLook();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- The numbers in it are written as the look says.
-  const results = useMemo(() => resultsForAi(shown, locale), [shown, locale, look]);
+  const results = useMemo(() => resultsForAi(shown, locale, names), [shown, locale, names, look]);
   const entries = useMemo(() => (chapter ? entriesOf(chapter, shown, locale) : []), [chapter, shown, locale]);
   const chosen = useMemo(() => results.filter((r) => !talk.left.includes(r.item.id)), [results, talk.left]);
   const question = talk.question.trim();

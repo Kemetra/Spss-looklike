@@ -51,7 +51,7 @@ const isWriter = (x: Partial<AiWriter>) => [x.service, x.model, x.at].every((v) 
 export const readWriter = (x: unknown): AiWriter | undefined => (typeof x === "object" && x !== null && isWriter(x) ? (x as AiWriter) : undefined);
 
 /** Models that Ollama runs on its own servers, although they are asked through this computer. */
-export const isCloudModel = (s: AiSettingsValue) => s.provider === "local" && /[:-]cloud$/i.test((s.models.local ?? "").trim());
+export const isCloudModel = (s: AiSettingsValue) => s.provider === "local" && /(^|[:-])cloud($|[:-])/i.test((s.models.local ?? "").trim());
 
 /** The result as shown on screen, without the line that names the file and without the words of single cells. */
 export function resultForAi(report: AnalysisReport, fileName: string): AiResultText {

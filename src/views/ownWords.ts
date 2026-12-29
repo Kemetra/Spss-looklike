@@ -94,10 +94,10 @@ function choicesIn(made: AnalysisItem["made"]): Set<string> {
 /** Here the names are the points of a scale, or the options that people compared. */
 const OF_CHOICES = ["item_table", "preferences"];
 
-/** The result for the optional assistant before it is written out: with other words for an answer that one person gave. The columns that `withoutPeople` takes out as a whole stay, so that it finds them; with `whole` their answers get other words here, for sentences that nobody goes through afterwards. */
+/** The result for the optional assistant before it is written out: with other words for an answer that one person gave. The columns that `withoutPeople` takes out as a whole stay, so that it finds them; with `whole` their answers get other words here, for sentences that nobody goes through afterwards. `names`: every answer that must not be read, also in what the person called the result. */
 export function withoutRareAnswers({ result, made }: Pick<AnalysisItem, "result" | "made">, instead: Instead, whole = false) {
   const clear = choicesIn(made);
-  const { numbers, columns } = wordsOf({ result, made }, { clear, written: new Set() });
+  const { numbers, columns, words } = wordsOf({ result, made }, { clear, written: new Set() });
   const isOwn = (column: string) => numbers.includes(numberOf(column) ?? "");
   const leave = (column: string) => OF_CHOICES.includes(result.analysis) || clear.has(column) || (!whole && isOwn(column)) || clear.has(made?.work.columns[Number(numberOf(column)) - 1] ?? "");
   const found = withoutOneAnswers(result, leave, instead, isOwn);
@@ -111,9 +111,9 @@ export function withoutRareAnswers({ result, made }: Pick<AnalysisItem, "result"
   ]);
   const isWritten = (a: ExcludedPeople["answers"][number]) => !a.side && called.has(a.column);
   const isRare = (a: ExcludedPeople["answers"][number]) => isWritten(a) || (a.count === 1 && !a.side && !clear.has(a.column));
-  if (!out?.answers.some(isRare)) return found;
+  if (!out?.answers.some(isRare)) return { ...found, names: [...found.names, ...words] };
   const answers = out.answers.map((a) => (isRare(a) ? { ...a, text: (isWritten(a) ? instead.own : instead.one)(null) } : a));
-  return { ...found, hidden: true, result: { ...found.result, preparation: { ...result.preparation, excluded: { ...out, answers } } } };
+  return { ...found, names: [...found.names, ...words, ...out.answers.filter(isRare).map((a) => a.text)], hidden: true, result: { ...found.result, preparation: { ...result.preparation, excluded: { ...out, answers } } } };
 }
 
 /**
