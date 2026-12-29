@@ -401,16 +401,28 @@ fn an_older_copy_of_cran_never_replaces_a_newer_library() {
     let refuses = without(newest.path(), "only-the-list", &["tsbase", "tsdemo"]);
     app.service
         .set_library_sources(vec![refuses, write_source(old.path(), "1.0")]);
+    let all_are_kept = |app: &App| {
+        let all = app.service.list_libraries().unwrap();
+        let mut own = all.iter().filter(|l| l.own).peekable();
+        assert!(own.peek().is_some() && own.all(|l| l.version == "1.5"));
+    };
     for action in [LibraryAction::Update, LibraryAction::Install] {
         let Outcome::Libraries(result) = app.libraries(action, &["tsdemo"]) else {
             panic!("no answer");
         };
         assert!(result.installed.is_empty(), "{result:?}");
         assert!(result.failed.contains(&"tsdemo".to_string()));
-        let all = app.service.list_libraries().unwrap();
-        let mut own = all.iter().filter(|l| l.own).peekable();
-        assert!(own.peek().is_some() && own.all(|l| l.version == "1.5"));
+        all_are_kept(&app);
     }
+    // The first site does not even give its list.
+    let dead = "http://127.0.0.1:9".to_string();
+    app.service
+        .set_library_sources(vec![dead, write_source(old.path(), "1.0")]);
+    let Outcome::Libraries(result) = app.libraries(LibraryAction::Install, &["tsdemo"]) else {
+        panic!("no answer");
+    };
+    assert_eq!(result.installed[0].version, "1.5");
+    all_are_kept(&app);
 }
 
 /// The CRAN in `root` once more as `name`, with its whole list, but without the files of some libraries.

@@ -30,6 +30,7 @@ unlink(Sys.glob(file.path(library_dir, "00LOCK*")), recursive = TRUE)
 
 # CRAN refuses a network for a while when many computers there ask at once, so its copies are asked too.
 sources <- readLines("source.txt")
+first <- sources[[1L]]
 repeat {
   last <- length(sources) == 1L
   # A site that stays silent does not hold the next one up for long. The last one also has time for a slow connection.
@@ -62,6 +63,14 @@ if (mode == "update") {
 } else {
   for (name in setdiff(wanted, rownames(available))) report("unknown", name)
   todo <- intersect(wanted, rownames(available))
+  if (sources[[1L]] != first) {
+    # The list is that of a copy, which can be behind. What is here and newer stays.
+    here <- installed(c(library_dir, own_r))
+    for (name in intersect(todo, names(here))) if (utils::compareVersion(here[[name]], available[name, "Version"]) > 0) {
+      report("installed", name, here[[name]])
+      todo <- setdiff(todo, name)
+    }
+  }
 }
 
 if (length(todo) > 0L) {
