@@ -75,11 +75,17 @@ shaken_route <- function(case, debated, chain) {
     value <- product(lapply(m, function(m) t(coef(m)))); X <- lapply(into(stay), function(f) model.matrix(f, k)); same_draws(20251225)
     fit <- function(name, r) { x <- X[[name]][r, ]; own <- colnames(x) %in% c("(Intercept)", "x1", "x2", "i1"); x <- x[, own | apply(x, 2, function(v) any(v != v[1])), drop = FALSE]; f <- .lm.fit(x, k[[name]][r]); if (f$rank == ncol(x)) t(setNames(f$coefficients[order(f$pivot)], colnames(x))) }
     drawn <- lapply(1:5000, function(i) sample.int(n, n, TRUE)); boot <- unlist(parallel::mclapply(drawn, function(r) { b <- lapply(setNames(nm = names(X)), fit, r); if (!any(vapply(b, is.null, NA))) product(b) }, mc.cores = 2))
-    side <- qnorm(mean(boot < value) + mean(boot == value) / 2); ends <- list(percentile = quantile(boot, c(.025, .975), type = 6), corrected = quantile(boot, pnorm(2 * side + qnorm(c(.025, .975))), type = 6))
+    # Where fewer than half of the samples have a regression, the app says that this way was not calculated.
+    # For the main way it then gives no result at all.
+    if (length(boot) < 2500 && !nzchar(set) && rule == "all") stop("the main way was not calculated")
+    if (length(boot) < 2500) { all <- rbind(all, data.frame(row = paste(c("percentile", "corrected", "monte_carlo"), rule, sep = "|"), how = c("percentile", "corrected", "monte_carlo"), rule, set = if (nzchar(set)) set else "all_factors", p = NA, side = NA)); next }
+    # In a file of ten people a sample can be the file itself. It is then as large as the value, up to rounding, and may count on either side.
+    tie <- abs(boot - value[[1]]) < 1e-9 * max(1, abs(value)); corrected_at <- function(share) quantile(boot, pnorm(2 * qnorm(mean(boot < value[[1]] & !tie) + share * mean(tie)) + qnorm(c(.025, .975))), type = 6); by_tie <- if (any(tie)) max(abs(corrected_at(0) - corrected_at(1))) else NA
+    side <- qnorm(mean(boot < value[[1]] & !tie) + mean(tie) / 2); ends <- list(percentile = quantile(boot, c(.025, .975), type = 6), corrected = quantile(boot, pnorm(2 * side + qnorm(c(.025, .975))), type = 6))
     set.seed(99); many <- product(lapply(m, function(m) { v <- V(m); z <- mvtnorm::rmvnorm(1e6, coef(m), (v + t(v)) / 2); colnames(z) <- names(coef(m)); z })); ends$monte_carlo <- quantile(many, c(.025, .975)); density_at <- vapply(ends$monte_carlo, function(q) mean(abs(many - q) < sd(many) / 50) / (sd(many) / 25), 0); chance <- 5 * sqrt(.025 * .975 * (1 / 1e5 + 1 / 1e6)) / density_at
-    if (any(abs(ends$monte_carlo) < chance)) close <- TRUE
+    if (any(abs(ends$monte_carlo) < chance, na.rm = TRUE)) close <- TRUE
     for (how in if (chain) c("corrected", "percentile", "monte_carlo") else c("percentile", "corrected", "monte_carlo")) {
-      row <- paste(c(how, rule, if (nzchar(set)) set), collapse = "|"); put(case, "shake", row, estimate = value[[1]], n = n); add(case, paste0("shake/", row, c("/ci_low", "/ci_high")), ends[[how]], within = if (how == "monte_carlo") chance else NA)
+      row <- paste(c(how, rule, if (nzchar(set)) set), collapse = "|"); put(case, "shake", row, estimate = value[[1]], n = n); add(case, paste0("shake/", row, c("/ci_low", "/ci_high")), ends[[how]], within = if (how == "monte_carlo") chance else if (how == "corrected") by_tie else NA)
       out <- ends[[how]][[1]] > 0 || ends[[how]][[2]] < 0; all <- rbind(all, data.frame(row, how, rule, set = if (nzchar(set)) set else "all_factors", p = if (out) 0 else 1, side = sign(value)))
     }
   }

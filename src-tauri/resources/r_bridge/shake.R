@@ -299,8 +299,11 @@ shake_routes <- function(data) {
   equations <- function(keep = TRUE, dropped = character()) {
     rows <- if (isTRUE(keep)) seq_along(Y) else which(keep)
     stay <- C[rows, !held %in% dropped, drop = FALSE]
-    # A group that nobody is left in has no column.
+    # A group that nobody is left in has no column. Without the group that the others are held against, the first of those takes its place.
     stay <- stay[, apply(stay, 2L, function(x) !is_constant(x)), drop = FALSE]
+    back <- rev(seq_len(ncol(stay)))
+    known <- qr(cbind(1, stay[, back, drop = FALSE]))
+    stay <- stay[, sort(back[known$pivot[seq_len(known$rank)][-1L] - 1L]), drop = FALSE]
     before <- function(i) if (serial) M[rows, seq_len(i - 1L), drop = FALSE] else M[rows, 0L, drop = FALSE]
     c(lapply(seq_len(k), function(i) list(y = M[rows, i], X = cbind(X[rows, , drop = FALSE], before(i), stay))),
       list(list(y = Y[rows], X = cbind(X[rows, , drop = FALSE], M[rows, , drop = FALSE], stay))))
