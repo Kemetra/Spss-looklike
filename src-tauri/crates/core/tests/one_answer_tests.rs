@@ -360,6 +360,67 @@ fn a_person_who_alone_ties_the_groups_of_a_model_together_is_found() {
     assert_eq!(found(&after, model(&["V1", "V2"])), ["|", "V1|V2"]);
 }
 
+/// Each relationship of a correlation has its own people where there are gaps.
+#[test]
+fn a_person_is_looked_for_among_the_people_of_each_relationship() {
+    let Some(rscript) = rscript() else { return };
+    // Two columns of no and yes, a score and another number. `s` and `n` stand for any score and number.
+    let found = |cells: &[(&str, usize)], variables: &[&str], complete: bool| -> Vec<String> {
+        let mut text = "A,B,Score,Other\n".to_string();
+        for (answers, people) in cells {
+            for i in 0..*people {
+                let score = format!("{}.{}", 1 + (i * 7) % 11, (i * 3) % 10);
+                let row = (answers.replace('s', &score)).replace('n', &((i * 5) % 7).to_string());
+                text += &format!("{row}\n");
+            }
+        }
+        let data = load_built_in_csv("people.csv", text.as_bytes()).unwrap();
+        let request = json!({"token": data.summary.token, "analysis": "correlation", "variables": variables, "completeRows": complete});
+        let result = run_analysis(&data, &serde_json::from_value(request).unwrap(), &rscript);
+        let result = result.unwrap_or_else(|e| panic!("{e}"));
+        (result.said_by_one.iter())
+            .filter(|l| l.key.contains('|'))
+            .map(|l| l.key.clone())
+            .collect()
+    };
+    let all = ["V1", "V2", "V3", "V4"];
+    // Two people tie the columns together. One has no score, and the other has no other number.
+    let tied = [
+        ("0,0,s,n", 20),
+        ("0,1,,n", 1),
+        ("0,1,s,", 1),
+        ("1,1,s,n", 20),
+    ];
+    assert_eq!(found(&tied, &all, false), ["|", "V1|V2"]);
+    assert_eq!(found(&tied, &all, true), ["|"]);
+    // The same, but another person like this has a score too.
+    let two = [("0,0,s,n", 20), ("0,1,s,n", 2), ("1,1,s,n", 20)];
+    assert_eq!(found(&two, &all, false), ["|"]);
+    // The columns alone, without a score that goes with both.
+    let one = [("0,0,s,n", 20), ("0,1,s,n", 1), ("1,1,s,n", 20)];
+    assert_eq!(found(&one, &["V1", "V2"], false), ["|"]);
+    assert_eq!(found(&one, &["V1", "V2", "V3"], false), ["|", "V1|V2"]);
+    // Only among the few without any gap is somebody alone, and no relationship is about these.
+    let few = [
+        ("0,0,s,", 20),
+        ("0,0,s,n", 9),
+        ("1,0,s,n", 1),
+        ("1,0,s,", 20),
+        ("1,0,,n", 20),
+        ("0,1,s,n", 9),
+    ];
+    assert_eq!(found(&few, &all, false), ["|"]);
+    assert_eq!(found(&few, &all, true), ["|", "V1|"]);
+    // Whoever is alone in one relationship, with everybody else in the others.
+    let pair = [
+        ("0,0,s,n", 20),
+        ("1,0,,n", 9),
+        ("1,1,s,n", 1),
+        ("0,1,s,n", 20),
+    ];
+    assert_eq!(found(&pair, &all, false), ["|", "V1|"]);
+}
+
 /// In each analysis one person stands alone somewhere, with a number that nobody else has: a score of 17.37 in
 /// a cell of two factors, 91.93 in a job, 543 days, 88.8 and 77.7 far from everybody, 63.21 as the only
 /// answer of a column, 2 as the only answer to an item, and 37 visits. The same
