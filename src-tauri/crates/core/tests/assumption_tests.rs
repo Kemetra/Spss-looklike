@@ -211,6 +211,13 @@ fn doubts(result: &DataAnalysisResult) -> Vec<String> {
         .collect()
 }
 
+fn cell(result: &DataAnalysisResult, table: &str, row: &str, column: &str) -> f64 {
+    let table = result.tables.iter().find(|t| t.id == table).unwrap();
+    let at = table.columns.iter().position(|c| c.key == column).unwrap();
+    let row = table.rows.iter().find(|r| r.label.key == row).unwrap();
+    row.cells[at].unwrap()
+}
+
 fn slope(result: &DataAnalysisResult, table: &str, row: &str) -> f64 {
     let t = result.tables.iter().find(|t| t.id == table).unwrap();
     let b = t.columns.iter().position(|c| c.key == "b").unwrap();
@@ -1243,6 +1250,75 @@ fn a_factor_that_matters_differently_in_each_place_is_told() {
     assert!(told(places(17, (20, 15), 0.0, 1.5)).is_empty());
     // Many small places show that they differ, but by too little to matter for the error.
     assert!(told(places(10, (150, 6), 0.2, 0.0)).is_empty());
+}
+
+#[test]
+fn errors_by_place_stand_beside_those_of_the_model() {
+    let Some(r) = rscript() else { return };
+    // A factor that matters differently in each place, one that belongs to whole places, and three groups of people.
+    let places = |count: usize, differ: f64, alone: bool| {
+        let (mut level, mut own) = (0.0, 0.0);
+        file_from(7, "y,place,x,whole,group", count * 15, move |i, bell| {
+            if i % 15 == 0 {
+                (level, own) = (bell.next(), bell.next());
+            }
+            let (place, x) = (i / 15, bell.next());
+            let y = 0.7 * level + (0.3 + differ * own) * x + bell.next();
+            let whole = if alone { place == 0 } else { place % 2 == 0 };
+            vec![y, place as f64, x, f64::from(whole), (i % 3) as f64]
+        })
+    };
+    let ask = |factors: &[&str], by_place: bool| json!({"analysis": "nested", "outcome": "V1", "group": "V2", "variables": factors, "categories": ["V5"], "robust": by_place});
+    let all = ["V3", "V4", "V5"];
+    let data = places(20, 0.6, false);
+    let usual = run(&data, &r, ask(&all, false));
+    let both = run(&data, &r, ask(&all, true));
+    assert!(!usual.robust && both.robust);
+    // Nothing that was there changes, so an older version that does not know the new tables still reads true numbers.
+    let (new, old): (Vec<_>, Vec<_>) = (both.tables.iter())
+        .partition(|t| ["nested_by_place", "nested_place_tests"].contains(&t.id.as_str()));
+    let said = |t: &[&_]| serde_json::to_value(t).unwrap();
+    assert_eq!(said(&old), said(&usual.tables.iter().collect::<Vec<_>>()));
+    assert_eq!(new.len(), 2);
+    assert_eq!(notes(&both, "changes_by_place"), ["V3"]);
+    let (model, place) = ("nested_coefficients", "nested_by_place");
+    for row in ["constant", "V3", "V4", "V5=1", "V5=2"] {
+        assert_eq!(cell(&both, model, row, "b"), cell(&both, place, row, "b"));
+    }
+    assert!(cell(&both, place, "V3", "se") > 1.5 * cell(&both, model, "V3", "se"));
+    assert!(cell(&both, place, "V3", "df") < 20.0);
+    assert!(notes(&both, "few_places_behind").is_empty());
+    // The children of Potthoff and Roy (1964), by clubSandwich 0.5.10: coef_test(vcov = "CR2", test = "Satterthwaite").
+    let children = include_bytes!("../../../resources/checks/potthoff_long.csv");
+    let children = load_built_in_csv("children.csv", children).unwrap();
+    let grown = run(
+        &children,
+        &r,
+        json!({"analysis": "nested", "outcome": "V4", "group": "V1", "variables": ["V3", "V2"], "robust": true}),
+    );
+    let sex = (grown.tables.iter().find(|t| t.id == place).unwrap().rows)[2]
+        .label
+        .key
+        .clone();
+    for (row, se, df) in [
+        ("V3", 0.071_253_270_8, 26.0),
+        (sex.as_str(), 0.782_201_211_6, 21.653_465_3),
+    ] {
+        assert!((cell(&grown, place, row, "se") / se - 1.0).abs() < 1e-6);
+        assert!((cell(&grown, place, row, "df") / df - 1.0).abs() < 1e-5);
+    }
+    // Five places: each number stands, with a word that it is not dependable.
+    let few = run(&places(5, 0.0, false), &r, ask(&["V3", "V4"], true));
+    assert_eq!(notes(&few, "few_places_behind"), ["V3", "V4"]);
+    // One place alone is one of the groups: nothing says how far such places differ.
+    let mut request = ask(&["V3", "V4"], true);
+    let alone = places(8, 0.0, true);
+    request["token"] = json!(alone.summary.token);
+    let request: DataAnalysisRequest = serde_json::from_value(request).unwrap();
+    let refused = run_analysis(&alone, &request, &r).unwrap_err().to_string();
+    assert!(refused.contains("errors_by_place_unavailable"), "{refused}");
+    // Without factors there is nothing to give such an error to.
+    assert!(!run(&data, &r, ask(&[], true)).robust);
 }
 
 #[test]

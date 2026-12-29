@@ -481,7 +481,7 @@ const renamesIn = (changes: VersionChanges | undefined): Renames => Object.fromE
 function recorded(a: DataAnalysisResult, b: DataAnalysisResult): Cause[] {
   const kept = [
     ...(["correlation", "partial"].includes(a.analysis) ? [["method", a.method, b.method] as const] : []),
-    ["robust", a.robust ?? false, b.robust ?? false] as const,
+    [a.analysis === "nested" ? "byPlace" : "robust", a.robust ?? false, b.robust ?? false] as const,
     ["completeRows", a.completeRows ?? false, b.completeRows ?? false] as const,
   ];
   return kept.filter(([, x, y]) => x !== y).map(([setting, planned, done]) => ({ what: "setting", setting, planned, done }));

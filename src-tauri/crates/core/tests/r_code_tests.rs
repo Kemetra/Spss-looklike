@@ -483,6 +483,7 @@ fn newer_questions() {
         json!({"analysis": "must_have", "outcome": "V19", "variables": ["V17", "V18"], "more": {"task": "low"}}),
         json!({"analysis": "recipes", "outcome": "V19", "variables": ["V17", "V1"], "more": {"task": "high", "sets": [{"column": "V19", "marks": [2, 3, 4]}, {"column": "V17", "marks": [2, 3, 4]}, {"column": "V1", "member": 1}], "expected": ["V17"], "cut": 0.6}}),
         json!({"analysis": "nested", "outcome": "V19", "group": "V7", "variables": ["V17"], "further": {"split": true}}),
+        json!({"analysis": "nested", "outcome": "V19", "group": "V7", "variables": ["V17"], "robust": true}),
         json!({"analysis": "growth", "variables": ["V17", "V18", "V19"], "further": {"times": [0, 1, 3], "others": ["V1"]}}),
         json!({"analysis": "profiles", "variables": ["V17", "V18"], "further": {"count": 2, "others": ["V1"]}}),
     ] {

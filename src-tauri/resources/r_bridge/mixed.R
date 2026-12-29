@@ -10,6 +10,8 @@
 MIN_PLACES <- 5L
 # Conventions: below the first even the relationships are rough, below the second the places' own values are.
 FEW_PLACES <- 10L
+# Below so many degrees of freedom the p of errors by place is not dependable (Pustejovsky and Tipton, 2018).
+FEW_DF <- 4
 SOME_PLACES <- 30L
 
 # What the likelihood needs from the data. The columns of X are replaced by orthogonal ones, and
@@ -241,6 +243,14 @@ place_spread <- function(e, a, b) {
   two <- sum(ab$own^2 - 2 * ab$own * ab$taken) + sum(across(ab$b, ab$a) * t(across(ab$b, ab$a)))
   one + two
 }
+# Whether every coefficient has more than one place to learn its error from.
+stop_without_places <- function(e) {
+  for (k in seq_len(nrow(e$M))) {
+    w <- as.numeric(seq_len(nrow(e$M)) == k)
+    at <- place_parts(e, w, w)
+    if (abs(sum(at$own - at$taken) / e$M[k, k] - 1) > 1e-6) fail("errors_by_place_unavailable", sub("[=|].*", "", rownames(e$M)[[k]]))
+  }
+}
 
 # Satterthwaite's degrees of freedom of one weighted sum of coefficients.
 mixed_df <- function(fit, weights) {
@@ -262,6 +272,7 @@ mixed_estimate <- function(fit, weights) {
 mixed_joint <- function(fit, terms) {
   L <- diag(fit$p)[match(terms, names(fit$b)), , drop = FALSE]
   k <- nrow(L)
+  if (!is.null(fit$by_place)) return(place_joint(fit, L))
   e <- eigen(L %*% fit$V %*% t(L), symmetric = TRUE)
   rows <- crossprod(e$vectors, L)
   f <- sum((rows %*% fit$b)^2 / e$values) / k
@@ -271,6 +282,21 @@ mixed_joint <- function(fit, terms) {
     if (E > k) 2 * E / (E - k) else 2
   }
   list(f = f, df1 = k, df2 = df2, p = pf(f, k, df2, lower.tail = FALSE))
+}
+
+# The same with errors by place: Hotelling's T squared, with the degrees of freedom of Tipton and Pustejovsky (2015).
+place_joint <- function(fit, L) {
+  k <- nrow(L)
+  e <- eigen(L %*% fit$by_place$M %*% t(L), symmetric = TRUE)
+  C <- e$vectors %*% (t(e$vectors) / sqrt(e$values)) %*% L
+  spread <- sum(outer(seq_len(k), seq_len(k), Vectorize(function(a, b) place_spread(fit$by_place, C[a, ], C[b, ]))))
+  eta <- k * (k + 1) / spread
+  b <- L %*% fit$b
+  q <- sum(b * solve(L %*% fit$by_place$V %*% t(L), b, tol = 1e-30))
+  # Too few places for a test of all these groups at once.
+  if (eta - k + 1 <= 0) return(list(f = NA_real_, df1 = k, df2 = NA_real_, p = NA_real_))
+  f <- (eta - k + 1) / (eta * k) * q
+  list(f = f, df1 = k, df2 = eta - k + 1, p = pf(f, k, eta - k + 1, lower.tail = FALSE))
 }
 
 put_mixed_coefficients <- function(table, fit) {
@@ -352,6 +378,16 @@ nested <- function(data) {
     fit <- fit_mixed(y, cbind(one, X), one, id)
     put_mixed_coefficients("nested_coefficients", fit)
     put_factor_tests("nested_tests", fit, coded$parts)
+    # Beside the errors of the model, never in their place: whoever does not know these tables still reads true words.
+    if (identical(opts$errors, "places")) {
+      cautious <- fit
+      cautious$by_place <- errors_by_place(fit)
+      stop_without_places(cautious$by_place)
+      put_mixed_coefficients("nested_by_place", cautious)
+      put_factor_tests("nested_place_tests", cautious, coded$parts)
+      unsure <- vapply(colnames(X), function(v) mixed_df(cautious, as.numeric(names(fit$b) == v)) < FEW_DF, NA)
+      for (v in unique(sub("[=|].*", "", colnames(X)[unsure]))) note("few_places_behind", v)
+    }
     if (!identical(opts$split, "yes")) {
       for (v in colnames(X)) {
         a <- estimate(ordinary, setNames(1, v))

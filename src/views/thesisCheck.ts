@@ -272,7 +272,7 @@ const mayDiffer = (slot: Slot, line: Line, key: string) => {
   if (ONLY_MATCHES.has(line.result.analysis) || ONLY_MATCHES.has(line.tableId)) return false;
   // Below .001 the exact value depends on the program and says nothing more to the reader.
   if (key.startsWith("p") && !key.startsWith("percent") && slot.number.value < 0.001 && line.cells.get(key)! < 0.001) return false;
-  return slot.sure && (!ERROR_KEYS.has(key) || slot.errors === (line.result.robust ? "robust" : "ordinary"));
+  return slot.sure && (!ERROR_KEYS.has(key) || slot.errors === (line.tableId.startsWith("nested_") ? (line.tableId === "nested_by_place" ? "robust" : "ordinary") : line.result.robust ? "robust" : "ordinary"));
 };
 
 const score = (f: Fit) => f.evidence + (f.named ? 2 : 0) - 0.5 * f.misses.length;

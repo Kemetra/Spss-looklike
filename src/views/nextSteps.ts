@@ -3,7 +3,7 @@ import type { AnalysisKind, DataAnalysisResult } from "../types/dataAnalysis";
 import type { Kind } from "./catalogue";
 import { fairSteps } from "./fairReport";
 import { findingsOf } from "./findings";
-import { MODEL_DOUBTS } from "./modelChecks";
+import { isDoubted } from "./modelChecks";
 import { hasImpossibleSolution } from "./semReport";
 import { asksForLimit } from "./sixReport";
 import { NEEDS, isWithheld } from "./studyDesign";
@@ -173,7 +173,7 @@ export function nextSteps(result: DataAnalysisResult, { inChapter, done, tabs }:
   const limit = asksForLimit(result) ? (["limit"] as const) : [];
   // Where nothing is clear, it is the one thing that can still tell. Elsewhere the clear part comes first.
   // What the model does not hold for changes how everything after it is read.
-  const doubt = result.notes.some((n) => MODEL_DOUBTS.includes(n.code)) ? (["doubt"] as const) : [];
+  const doubt = isDoubted(result) ? (["doubt"] as const) : [];
   const own = [...doubt, ...(unclear ? (["unclear", ...limit] as const) : []), ...rule.steps.filter(fits), ...(unclear ? [] : limit)].slice(0, MOST_STEPS - 1);
   return [...own, last].map((id) => ({ id, ...(GOALS[id] && { go: GOALS[id] }) }));
 }

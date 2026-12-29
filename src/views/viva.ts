@@ -5,7 +5,7 @@ import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { isObject } from "./analysisChoices";
 import { buildReport, formatNumber, formatP, levelLimits } from "./analysisReport";
 import { decide, disagreements, resolve, tableKeys, type Chapter } from "./chapter";
-import { cell, find, findingsOf, saidWithNumbers, testName, type Finding } from "./findings";
+import { cell, find, findingsOf, hasErrorsByPlace, isRobust, saidWithNumbers, testName, type Finding } from "./findings";
 import { isOrdered } from "./orderedAnswers";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -433,7 +433,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   );
   method(
     "robust",
-    (r) => r.robust === true,
+    isRobust,
     L("What are robust standard errors, and why did you use them?", "ما الأخطاء المعيارية المتينة؟ ولماذا استخدمتها؟"),
     stats,
     [L("They allow the errors to spread unevenly.", "تسمح بأن يكون تشتت الأخطاء غير متساوٍ."), L("The coefficients stay the same. Only their errors, intervals and p-values change.", "المعاملات لا تتغير، وإنما تتغير أخطاؤها وفترات ثقتها وقيمها الاحتمالية.")],
@@ -684,6 +684,20 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("A small p-value here is a sign of a problem. A large one is no sign of one, and not a guarantee.", "القيمة الاحتمالية الصغيرة هنا علامة على وجود مشكلة، والكبيرة تعني عدم ظهور مشكلة وليست ضمانًا."),
       L("What was done about a condition that did not hold.", "ماذا فعلت إذا لم يتحقق أحد الشروط."),
       L("Nobody is left out only because they pull the line.", "لا يُحذف أحد لمجرد أنه يؤثر في الخط."),
+    ],
+  );
+  method(
+    "by_place",
+    hasErrorsByPlace,
+    L("Why did you calculate errors that take each place as one piece?", "لماذا حسبت أخطاء معيارية تعتبر كل مكان قطعة واحدة؟"),
+    ({ result }) => {
+      const [model, place] = ["nested_coefficients", "nested_by_place"].map((id) => find(result, id));
+      return rows(place, (i) => join(named(L("standard error of the model", "الخطأ المعياري في النموذج"), num("se", cell(model, i, "se"))), named(L("with each place as one piece", "باعتبار كل مكان قطعة واحدة"), num("se", cell(place, i, "se")))));
+    },
+    [
+      L("The model gives every place the same line. Where a factor matters more in some places than in others, its own errors come out too small.", "النموذج يعطي كل الأماكن الخط نفسه. فإذا كان أثر أحد العوامل أكبر في بعض الأماكن، خرجت أخطاؤه المعيارية أصغر من اللازم."),
+      L("The coefficients stay the same. Only their errors, intervals and p-values are another way to count.", "المعاملات لا تتغير، وإنما تتغير طريقة حساب أخطائها وفترات ثقتها وقيمها الاحتمالية."),
+      L("They rest on the number of places, not of people. With few degrees of freedom they say little.", "تعتمد هذه الأخطاء على عدد الأماكن لا على عدد الأفراد. ومع درجات حرية قليلة لا تقول الكثير."),
     ],
   );
   method(

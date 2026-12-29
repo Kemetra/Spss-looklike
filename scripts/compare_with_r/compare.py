@@ -290,6 +290,8 @@ def other_ways(s, d):
       out3=("outcomes", dict(group="@g3", variables=V("y","x1","x2"))),
       outn=("outcomes", dict(group="@x3", variables=V("y","x1","x2","i1"))),
       nes3=("nested", dict(outcome="@y", group="@place", variables=V("x1","g3"))),
+      # The same places with errors that take each of them as one piece.
+      nesp=("nested", dict(outcome="@y", group="@place", variables=V("x1","g3"), robust=True)),
       gro3=("growth", dict(variables=V("i1","i2","i3"), further=dict(times=[0,1,3], others=V("g3")))),
       # Weights from what is known about the population; a share beside a known one; two columns that go together.
       rake=("weighted", dict(variables=V("y","b"), more=dict(task="shares", shares=shares), further=dict(others=V("g2","g3")))),

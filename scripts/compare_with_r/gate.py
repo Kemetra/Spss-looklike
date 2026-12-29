@@ -39,6 +39,7 @@ SEARCHES = {
     "cnt": "glm.nb() searches the spread and the slopes in turn",
     "nested": "lmer() searches the spread between places",
     "nes3": "lmer() searches the spread between places",
+    "nesp": "lmer() searches the spread between places",
     "gro[w23]": "lmer() searches the spreads of the lines",
     "ordr": "clm() searches the thresholds and slopes",
     "nom": "multinom() searches with a general method",

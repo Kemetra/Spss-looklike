@@ -371,6 +371,7 @@ pub struct DataAnalysisRequest {
     #[serde(default)]
     pub complete_rows: bool,
     /// Regression, mediation and moderation: standard errors that allow uneven spread (HC3).
+    /// People inside places: also errors that take each place as one piece (CR2), in tables of their own.
     #[serde(default)]
     pub robust: bool,
     /// Group comparison and repeated measures: compare ranks instead of averages.
@@ -1709,6 +1710,9 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 if further.split {
                     push("split", &[&"yes".to_string()]);
                 }
+                if req.robust && uses_robust_errors(req) {
+                    push("errors", &[&"places".to_string()]);
+                }
             } else {
                 push("others", &further.others.iter().collect::<Vec<_>>());
             }
@@ -1773,6 +1777,8 @@ fn uses_robust_errors(req: &DataAnalysisRequest) -> bool {
         | AnalysisKind::Checkup
         | AnalysisKind::Factorial => true,
         AnalysisKind::Turning => false,
+        // Beside the errors of the model, for the factors only.
+        AnalysisKind::Nested => !req.variables.is_empty(),
         _ => req.model.is_some(),
     }
 }

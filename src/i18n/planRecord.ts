@@ -216,6 +216,7 @@ function settingsIn(locale: Locale): Record<Setting, readonly [name: string, say
   return {
     method: [L("Kind of correlation", "نوع الارتباط"), (v) => (v === "spearman" ? a.spearman : v === "kendall" ? a.kendall : a.pearson)],
     completeRows: [L("Only people who answered every column", "من أجاب عن كل الأعمدة فقط"), yes],
+    byPlace: [L("Errors that take each place as one piece (CR2)", "أخطاء معيارية تعتبر كل مكان قطعة واحدة (CR2)"), yes],
     robust: [L("Robust standard errors (HC3)", "الأخطاء المعيارية المتينة (HC3)"), yes],
     ranks: [L("What is compared", "ما يُقارن"), (v) => (v ? a.ranks : a.averages)],
     scheffe: [L("Scheffé's comparisons", "مقارنات شيفيه"), yes],

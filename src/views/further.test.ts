@@ -3,7 +3,8 @@ import { resultForAi } from "../ai";
 import type { AnalysisKind, DataAnalysisResult, DataColumn, DatasetSummary, ResultTable } from "../types/dataAnalysis";
 import { NO_CHOICES, keepKnown, moveChoices, readChoices, readSession, type Choices, type SavedSession } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
-import { findingsFor, findingsOf } from "./findings";
+import { findingsFor, findingsOf, isRobust, testName } from "./findings";
+import { isDoubted } from "./modelChecks";
 
 const column = (key: string, name: string, more: Partial<DataColumn> = {}): DataColumn => ({
   key, name, description: null, kind: "numeric", valid: 60, missing: 0, distinct: 30, strayText: [], categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null, ...more,
@@ -21,6 +22,8 @@ describe("the choices", () => {
     // Nothing to split without a factor.
     expect(ask({ kind: "nested", outcome: "V1", group: "V4", split: true }).request?.further.split).toBe(false);
     expect(ask({ kind: "nested", outcome: "V1", group: "V4", split: true, chosen: ["V2"] }).request?.further.split).toBe(true);
+    expect(ask({ kind: "nested", outcome: "V1", group: "V4", robust: true }).request?.robust).toBe(false);
+    expect(ask({ kind: "nested", outcome: "V1", group: "V4", robust: true, chosen: ["V2"] }).request?.robust).toBe(true);
   });
 
   it("the times of a change must rise", () => {
@@ -99,6 +102,24 @@ describe("the sentences", () => {
     for (const said of ["There are differences in achievement by sex", "There are differences by sex across all schools", "Achievement differs by place of residence", "Boys and girls differ in achievement in all schools"]) expect(keys("School", "girl", said), said).toEqual(["factor:V5=2"]);
     for (const said of ["توجد فروق في التحصيل تعزى لمتغير المدرسة", "يختلف التحصيل باختلاف المدرسة", "تؤثر المدرسة في التحصيل", "توجد فروق في التحصيل بين المدارس"]) expect(keys("المدرسة", "أنثى", said), said).toEqual(["places"]);
     for (const said of ["توجد فروق في التحصيل تعزى لمتغير مكان السكن", "توجد فروق في التحصيل تعزى لمتغير الفصل الدراسي", "توجد فروق بين الذكور والإناث في جميع المدارس", "توجد فروق تعزى لمتغير الجنس بالمدارس الثانوية", "توجد فروق في الالتزام تعزى للجنس لدى أساتذة الجامعات"]) expect(keys("المدرسة", "أنثى", said), said).toEqual(["factor:V5=2"]);
+  });
+
+  it("rest on the errors by place where these were asked for, and say what the others would have said", () => {
+    const columns = ["b", "se", "t", "df", "p", "ci_low", "ci_high"];
+    const rows = (se: number, p: number): Parameters<typeof table>[2] => [["constant", [], [1, 1, 1, 20, 0.5, 0, 2]], ["V2", ["hours"], [0.4, se, 0.4 / se, 9, p, 0.4 - 2 * se, 0.4 + 2 * se]]];
+    const [share, model, place] = [table("place_share", ["icc", "p"], [["icc", [], [0.3, 0.001]]]), table("nested_coefficients", columns, rows(0.1, 0.001)), table("nested_by_place", columns, rows(0.3, 0.2))];
+    const text = (tables: ResultTable[], locale: "en" | "ar" = "en") => report("nested", tables, {}, locale).paragraphs.join("\n");
+    expect(text([share, model])).toContain("Each extra unit of “hours” goes with “score” higher");
+    expect(text([share, model, place])).toContain("no sufficient evidence of a relationship for: “hours”");
+    expect(text([share, model, place])).toContain("With the errors of the model alone, the conclusion would be another one about: “hours”.");
+    expect(text([share, model, place], "ar")).toContain("لاختلف الاستنتاج عن: «hours»");
+    expect(text([share, model, { ...model, id: "nested_by_place" }])).toContain("lead to the same conclusions");
+    const result = (tables: ResultTable[]) => ({ analysis: "nested", method: "pearson", outcome: "score", group: "class", robust: true, notes: [{ code: "changes_by_place", detail: { key: "V2", names: ["hours"] } }], preparation: { codings: [], reversed: [], scores: [] }, tables }) as unknown as DataAnalysisResult;
+    const found = (tables: ResultTable[]) => findingsOf(result(tables), "en").find((f) => f.key === "factor:V2")!.clear;
+    expect([found([share, model]), found([share, model, place])]).toEqual([true, false]);
+    expect(testName(result([share, model, place]), "en")).toMatch(/with cluster-robust standard errors \(CR2\)$/);
+    expect([isDoubted(result([share, model])), isDoubted(result([share, model, place]))]).toEqual([true, false]);
+    expect(isRobust(result([share, model, place]))).toBe(false);
   });
 
   it("keep the two sides of a factor apart", () => {

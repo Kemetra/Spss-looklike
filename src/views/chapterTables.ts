@@ -32,6 +32,8 @@ export function detailsIn(result: DataAnalysisResult): boolean[] {
     if (["factor_shares", "block_shares"].includes(t.id)) return t.rows.every((r) => r.cells[t.columns.findIndex((c) => c.label.key === "df1")] === 1);
     // The effects say in one table what the equations of a mediation lead to.
     if (result.analysis === "mediation" && (has("effects") || has("conditional_indirect"))) return ["model_fit", "coefficients"].includes(t.id);
+    // The same coefficients stand in the table with the errors that were asked for.
+    if (["nested_coefficients", "nested_tests"].includes(t.id)) return has("nested_by_place");
     return DETAILS.has(t.id);
   });
 }
