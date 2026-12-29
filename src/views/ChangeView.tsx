@@ -18,7 +18,7 @@ import { thesisMapText } from "../i18n/thesisMap";
 import type { AiTask } from "../types/ai";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { fileColumns, type Choices } from "./analysisChoices";
-import { namesOf, needsOf, type PlannedKind } from "./assistantPlan";
+import { isToldByParts, namesOf, type PlannedKind } from "./assistantPlan";
 import { NEW_CHAPTER, kindOf, type Chapter } from "./chapter";
 import { after } from "./commentReading";
 import type { CommentCard, Desk } from "./comments";
@@ -450,7 +450,7 @@ export const ChangeView: React.FC<{
             {(effect?.again ?? []).map((s) => {
               const { choices } = s.made.work;
               // Only the result itself knows the columns of an analysis that no step can name.
-              return line(s.id, RefreshCw, needsOf(choices.kind) ? `${kinds[choices.kind][0]}: ${listed(columnsOf(data, { choices }, locale).map(([, names]) => names), locale)}` : titleOfResult(s.result, locale), true);
+              return line(s.id, RefreshCw, isToldByParts(choices) ? `${kinds[choices.kind][0]}: ${listed(columnsOf(data, { choices }, locale).map(([, names]) => names), locale)}` : titleOfResult(s.result, locale), true);
             })}
             {(effect?.renewed ?? []).map((r) => line(r.id, RefreshCw, chapterNeedsText[locale].renews(renewedName(r, effect!, locale)), true))}
             {changes.map((c) => c.type === "test" && line(c.id, Plus, wordsOf(c, data, preparation, effect, chapter, items, locale).title, false))}

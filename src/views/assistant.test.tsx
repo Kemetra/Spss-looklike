@@ -11,13 +11,16 @@ import { NO_TALK, type ResultsTalk } from "./askStudy";
 import { NEW_CHAPTER, newLink, type Chapter } from "./chapter";
 import { numberPlaces } from "./numberTrace";
 import sample from "./testData/sampleResults.json";
-import { analysesForAi, columnsForAi, proposedChoices, stepChoices } from "./assistantPlan";
+import { readChoices, type Choices } from "./analysisChoices";
+import { analysesForAi, columnsForAi, isToldByParts, partsOf, proposedChoices, stepChoices } from "./assistantPlan";
 import { answerCall, writerOf } from "./claudeTools";
 import { ExaminerPanel } from "./ExaminerPanel";
 import type { AnalysisItem } from "./outputs";
-import { AiPlanForm, PlanCard } from "./PlanPanel";
+import { AiPlanForm, PlanCard, columnsOf } from "./PlanPanel";
+import { takes } from "./register";
 import { resultsForAi } from "./resultsForAi";
 import { ReviewPanel } from "./ReviewPanel";
+import { sameChoices } from "./thesisMap";
 import { TopicsPanel, nextAnswers, withTopic } from "./TopicsPanel";
 import { useClaudeLink } from "./useClaudeLink";
 import { useDataAnalysis } from "./useDataAnalysis";
@@ -119,6 +122,108 @@ describe("a proposed step", () => {
     expect(["V5", "V6"].map((place) => proposedChoices(both, step("nested", "V2", place, ["V3"])) !== null)).toEqual([true, false]);
     const [manova] = analysesForAi(data, dataAnalysisText.en.kinds).filter((a) => a.id === "manova");
     expect(manova).toMatchObject({ needsOutcome: false, needsGroup: true, minVariables: 2, maxVariables: 10 });
+  });
+
+  describe("of the analyses with places of their own in the form", () => {
+    const agreed = ["Disagree", "Neutral", "Agree"].map((text, i) => ({ value: i + 1, text, count: 12 }));
+    const file: DatasetSummary = {
+      ...data,
+      columns: [
+        ...data.columns,
+        column("V5", "Visits", { distinct: 9 }),
+        column("V6", "Opinion", { kind: "text", distinct: 3, categorical: true, answers: agreed }),
+        column("V8", "Hours", { distinct: 12, answers: Array.from({ length: 12 }, (_, i) => ({ value: i, text: String(i), count: 3 })) }),
+        column("V7", "Work", { kind: "text", distinct: 3, categorical: true, answers: ["Farm", "Office", "Shop"].map((text, i) => ({ value: i + 1, text, count: 12 })) }),
+      ],
+    };
+    const STEPS = [
+      [step("blocks", "V2", "V4", ["V3", "V1"]), { outcome: "V2", chosen: ["V3", "V1", "V4"], steps: { V3: "1", V1: "1", V4: "2" } }],
+      [step("partial", "V2", "V3", ["V4"]), { chosen: ["V2", "V3"], others: ["V4"], outcome: "", group: "" }],
+      [step("counts", "V5", null, ["V3", "V1"]), { outcome: "V5", chosen: ["V3", "V1"] }],
+      [step("turning", "V2", "V3", []), { outcome: "V2", focal: "V3", group: "" }],
+      [step("many_answers", "V6", null, ["V3", "V1"]), { outcome: "V6", chosen: ["V3", "V1"], task: "ordered" }],
+      [step("missing_answers", "V2", null, ["V3", "V4"]), { outcome: "V2", chosen: ["V3", "V4"] }],
+      [step("steadiness", null, null, ["V2", "V3"]), { chosen: ["V2", "V3"], task: "twice" }],
+    ] as const;
+
+    it.each(STEPS)("fills them as a person does, and reads them there again: $analysis", (s, choices) => {
+      const made = stepChoices(file, s);
+      expect(made).toMatchObject({ kind: s.analysis, ...choices });
+      expect(readChoices(file, made!).request).not.toBeNull();
+      const back = partsOf(made!);
+      expect(back).toEqual({ outcome: s.outcome ? [s.outcome] : [], group: s.group ? [s.group] : [], variables: s.variables });
+      expect(analysesForAi(file, dataAnalysisText.en.kinds).map((a) => a.id)).toContain(s.analysis);
+    });
+
+    it.each([
+      ["a column that would enter twice", step("blocks", "V2", "V4", ["V3", "V4"])],
+      ["nothing before the last factor", step("blocks", "V2", "V4", [])],
+      ["words where a number is needed", step("partial", "V2", "V1", ["V4"])],
+      ["the same column held constant and related", step("partial", "V2", "V3", ["V3"])],
+      ["nothing held constant", step("partial", "V2", "V3", [])],
+      ["a factor that is the result", step("turning", "V2", "V2", [])],
+      ["a factor of words, which has no turn", step("turning", "V2", "V1", [])],
+      ["words as a count", step("counts", "V6", null, ["V3"])],
+      ["answers whose order only the alphabet gives", step("many_answers", "V7", null, ["V3"])],
+      ["two answers alone", step("many_answers", "V1", null, ["V3"])],
+      ["one time", step("steadiness", null, null, ["V2"])],
+      ["three times", step("steadiness", null, null, ["V2", "V3", "V4"])],
+      ["the same time twice", step("steadiness", null, null, ["V2", "V2"])],
+      ["more answers than the analysis takes", step("many_answers", "V8", null, ["V3"])],
+      ["a factor of counts twice", step("counts", "V5", null, ["V3", "V3"])],
+      ["a factor of a result with gaps twice", step("missing_answers", "V2", null, ["V3", "V3"])],
+    ])("is refused with %s", (_, s) => expect(stepChoices(file, s)).toBeNull());
+
+    it("is one step whichever of two related columns is named first", () => {
+      const [a, b, other] = [step("partial", "V2", "V3", ["V4"]), step("partial", "V3", "V2", ["V4"]), step("partial", "V2", "V4", ["V3"])].map((s) => stepChoices(file, s)!);
+      expect([sameChoices(a, b), sameChoices(a, other)]).toEqual([true, false]);
+      const [last, before] = [step("blocks", "V2", "V4", ["V3"]), step("blocks", "V2", "V3", ["V4"])].map((s) => stepChoices(file, s)!);
+      expect(sameChoices(last, before)).toBe(false);
+    });
+
+    it.each([
+      ["turning", "a list", step("turning", "V2", "V3", ["V4"])],
+      ["counts", "a group", step("counts", "V5", "V1", ["V3"])],
+      ["many answers", "a group", step("many_answers", "V6", "V1", ["V3"])],
+      ["missing answers", "a group", step("missing_answers", "V2", "V1", ["V3"])],
+      ["steadiness", "a result", step("steadiness", "V4", null, ["V2", "V3"])],
+    ])("is not proposed as if it had been asked without the rest: %s with %s", (_, __, s) => {
+      expect(proposedChoices(file, s)).toBeNull();
+      // In the form of the person, a place that the analysis does not have can still hold a column.
+      expect(stepChoices(file, s)).not.toBeNull();
+    });
+
+    it("is not taken for another analysis of the same columns, which only the form can make", () => {
+      const made = (kind: string) => stepChoices(file, STEPS.find(([s]) => s.analysis === kind)![0])!;
+      const [blocks, counts, answers, missing, twice] = ["blocks", "counts", "many_answers", "missing_answers", "steadiness"].map(made);
+      const byHand: [Choices, Choices][] = [
+        [blocks, { ...blocks, steps: { V3: "1", V1: "2", V4: "3" } }],
+        [blocks, { ...blocks, steps: { V3: "1", V1: "2", V4: "2" } }],
+        [counts, { ...counts, others: ["V4"] }],
+        [answers, { ...answers, task: "unordered" }],
+        [missing, { ...missing, others: ["V1"] }],
+        [twice, { ...twice, task: "once" }],
+        [made("partial"), { ...made("partial"), chosen: ["V2", "V3", "V5"] }],
+        [made("turning"), { ...made("turning"), covariates: ["V4"] }],
+      ];
+      for (const [step, other] of byHand) expect([sameChoices(step, { ...step }), sameChoices(step, other), isToldByParts(step), isToldByParts(other)], step.kind).toEqual([true, false, true, false]);
+    });
+
+    it("takes one factor less than the form where one stands alone", () => {
+      const [most] = analysesForAi(file, dataAnalysisText.en.kinds).filter((a) => a.id === "blocks").map((a) => a.maxVariables!);
+      expect(most).toBe(takes("blocks", "columns").most - 1);
+    });
+
+    it.each([
+      ["partial", [["One of the two", "Score"], ["The other of the two", "Age"], ["Held constant", "Stress"]]],
+      ["blocks", [["Result", "Score"], ["Enters last", "Stress"], ["Enter before it", "Age, Sex"]]],
+      ["many_answers", [["Answers in order", "Opinion"], ["Factors", "Age, Sex"]]],
+      ["steadiness", [["First and second time", "Score, Age"]]],
+      ["turning", [["Result", "Score"], ["Main factor", "Age"]]],
+    ])("says what each column is there: %s", (kind, parts) => {
+      const choices = stepChoices(file, STEPS.find(([s]) => s.analysis === kind)![0])!;
+      expect(columnsOf(file, { choices }, "en")).toEqual(parts);
+    });
   });
 
   it("is chosen from what may be known of the file: no answers, no rows, no file name", () => {

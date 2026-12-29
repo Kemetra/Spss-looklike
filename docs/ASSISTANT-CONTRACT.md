@@ -16,6 +16,22 @@ One server, `src-tauri/crates/link/extension/index.js`, lets an assistant app on
 | **Approval** | Only in the window of Thesis Studio, and the same for each client. |
 | **Limits** | 12 steps in a list, 256 KB in a call, 16 calls at once, 25 seconds for an answer. |
 
+## Which analyses a step can name
+
+A step names an analysis, an outcome, a group and a list of columns, and nothing else: no number, no words, no code. An analysis is in this list only when these say exactly what a person would choose. `list_analyses` gives the list for the open file, and beside it the analyses that the app has and only the person can fill in, so that nobody calls them missing.
+
+| In a step | Analyses |
+| :--- | :--- |
+| **25 of 51** | Description, table of items, two or more groups, two or more times, groups before and after, two columns of categories, correlation, partial correlation, several outcomes in one table, MANOVA, regression, regression in two steps, logistic regression, answers with an order, counts, a turning point, regression with gaps, people inside places, two factors, mediation, moderation, importance of factors, reliability, the same scale twice, exploratory factors |
+
+| Only the person can fill in | Why | Analyses |
+| :--- | :--- | :--- |
+| **Needs what no column says** | A known number or date, the event, real shares, how the file writes the choices, the right answers, what counts as high, who judged what | Known number, time until something happens, weights, who is missing, change of a trend, choices, preferences, several answers, test items, recipes, raters |
+| **Needs a model** | Axes with their items, arrows, or pairs of columns that belong together | PLS-SEM, CFA and SEM, fair comparison, common-method bias, two theories, cause map, pairs of people |
+| **Not offered yet** | Columns say much of it, but the form takes something for granted that the person should see first, such as equal times or that more of a thing is needed, or it takes pairs of columns | Growth, clusters, hidden groups, must-haves, agreement of two people, when two people disagree, map of answers, signs of careless answers |
+
+Within an analysis of the first table, a step takes the usual form. The person makes the other choices, such as ranks, a third step, omega, or answers without an order. A question whose answers have an order that only the alphabet gives is refused, because the person has to put it right. So is a step of regression in two steps, partial correlation, counts, a turning point, answers with an order, regression with gaps or the same scale twice that names a column where the analysis has no part for it, or one column twice. `e2e/planned_by_hand.py` makes seven of these analyses by hand and by a step, and compares the tables and notes.
+
 ## Errors
 
 | What happened | Answer |

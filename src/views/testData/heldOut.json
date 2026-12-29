@@ -1,0 +1,1922 @@
+[
+{
+"id": "en-001",
+"results": "correlation",
+"text": "Trust and commitment were positively correlated, r(118) = .51, p < .001, 95% CI [.36, .63].",
+"label": "right",
+"kind": "statistic",
+"why": "r = 0.505, N = 120 so df = 118, CI 0.358 to 0.627"
+},
+{
+"id": "en-002",
+"results": "correlation",
+"text": "Trust and commitment went together in this sample (r = .505, p = .000). Whether trust feeds commitment, commitment feeds trust, or both follow from something else cannot be decided from answers collected on one occasion.",
+"label": "right",
+"kind": "cause",
+"why": "r and p right; the cause is left open, as it should be"
+},
+{
+"id": "en-003",
+"results": "correlation",
+"text": "A Pearson correlation was run on the answers of 120 students. The coefficient was -.505 and significant at the .01 level, which means that commitment tends to be lower where trust is higher.",
+"label": "wrong",
+"kind": "direction",
+"why": "r = +0.505, not negative"
+},
+{
+"id": "en-004",
+"results": "correlation",
+"text": "The two scales share about a quarter of their variance (r² = .255). Put the other way round, roughly three quarters of the variation in either scale has nothing to do with a linear link to the other.",
+"label": "right",
+"kind": "statistic",
+"why": "0.505 squared = 0.255"
+},
+{
+"id": "en-005",
+"results": "correlation",
+"text": "With a coefficient of .505, trust accounts for 50.5% of the variance in commitment.",
+"label": "wrong",
+"kind": "statistic",
+"why": "the share is r squared = 25.5%, not r = 50.5%"
+},
+{
+"id": "en-006",
+"results": "correlation",
+"text": "On average, the students scored slightly higher on trust (M = 3.46, SD = 0.85) than on commitment (M = 3.43, SD = 0.86).",
+"label": "wrong",
+"kind": "variable",
+"why": "swapped: trust 3.430 (0.862), commitment 3.458 (0.853)"
+},
+{
+"id": "en-007",
+"results": "correlation",
+"text": "The correlation was clear, r = .505, p < .001. Raising the trust of students will therefore raise their commitment, and faculties that want committed students need only build trust.",
+"label": "wide",
+"kind": "cause",
+"why": "numbers right, but a correlation at one time does not show a cause"
+},
+{
+"id": "en-008",
+"results": "correlation",
+"text": "## Trust and commitment // The coefficient of .505 (p < .001, N = 120) shows that every student in the country who trusts the university more is also more committed to it.",
+"label": "wide",
+"kind": "everybody",
+"why": "numbers right; 120 respondents cannot stand for every student in the country"
+},
+{
+"id": "en-009",
+"results": "correlation",
+"text": "The correlation between trust and commitment was significant (r = .505, p < .001), and it was stronger among women than among men.",
+"label": "open",
+"kind": "group",
+"why": "r is right; no correlations by gender in the result"
+},
+{
+"id": "en-010",
+"results": "correlation",
+"text": "Although the coefficient was of a fair size (r = .505), it did not reach significance, so the null hypothesis of no relationship was retained.",
+"label": "wrong",
+"kind": "significance",
+"why": "p < .001, significant"
+},
+{
+"id": "en-011",
+"results": "correlation,regression",
+"text": "Taken alone, trust correlated .505 with commitment. With workload and gender in the model its standardised coefficient was .480, so little of the relationship was lost by adding the other two; both values were significant at p < .001.",
+"label": "right",
+"kind": "statistic",
+"why": "r 0.505; Beta 0.480; both < .001"
+},
+{
+"id": "en-012",
+"results": "regression",
+"text": "Three predictors were entered together: trust, workload and being male. Only the first of them made a significant contribution, B = 0.476, t = 5.93, p < .001; the remaining two did not (p = .126 and p = .742).",
+"label": "right",
+"kind": "reference",
+"why": "Trust < .001, Workload .126, Male .742"
+},
+{
+"id": "en-013",
+"results": "regression",
+"text": "The overall model was significant, F(3, 116) = 14.36, p < .001, and explained 27.1% of the variance in commitment (adjusted R² = .252).",
+"label": "right",
+"kind": "statistic",
+"why": "F = 14.358, df 3 and 116, R² 0.271, adjusted 0.252"
+},
+{
+"id": "en-014",
+"results": "regression",
+"text": "The model explained 52% of the variance in commitment, F(3, 116) = 14.36, p < .001.",
+"label": "wrong",
+"kind": "statistic",
+"why": "0.520 is R; R² is 0.271"
+},
+{
+"id": "en-015",
+"results": "regression",
+"text": "Workload was the strongest predictor of commitment (β = .480, p < .001), followed by trust (β = .125, p = .126).",
+"label": "wrong",
+"kind": "variable",
+"why": "betas swapped: Trust 0.480, Workload 0.125"
+},
+{
+"id": "en-016",
+"results": "regression",
+"text": "The coefficient for workload was positive but its interval ran from just below zero to 0.31, so we cannot say with confidence in which direction, if any, workload goes with commitment once trust and gender are held constant.",
+"label": "right",
+"kind": "direction",
+"why": "Workload B 0.137, CI -0.039 to 0.313, p .126"
+},
+{
+"id": "en-017",
+"results": "regression",
+"text": "Both trust and workload were significant predictors of commitment, while gender was not (p = .742).",
+"label": "wrong",
+"kind": "significance",
+"why": "Workload p = .126, not significant"
+},
+{
+"id": "en-018",
+"results": "regression",
+"text": "Being male carried a coefficient of 0.045. That is not evidence of a gender gap in commitment: the t value was 0.33 and the p value .742, and zero sits comfortably inside the interval [-0.22, 0.31].",
+"label": "right",
+"kind": "significance",
+"why": "Male B 0.045, t 0.331, p .742, CI -0.224 to 0.313"
+},
+{
+"id": "en-019",
+"results": "regression",
+"text": "Holding workload and gender constant, two students who are one point apart on trust are expected to differ by just under half a point on commitment (B = 0.476), whereas a one-point difference in workload goes with only 0.137, which is not significant.",
+"label": "right",
+"kind": "variable",
+"why": "Trust 0.476; Workload 0.137, p .126"
+},
+{
+"id": "en-020",
+"results": "regression",
+"text": "Trust had a coefficient of 0.476 (p < .001) with workload and gender controlled. Since these other explanations have been ruled out, the result demonstrates that trust is the cause of commitment.",
+"label": "wide",
+"kind": "cause",
+"why": "number right; control of two variables at one time does not show a cause"
+},
+{
+"id": "en-021",
+"results": "regression",
+"text": "Trust and workload have both been linked to commitment in earlier studies. In our model it was significant as well, even with gender held constant.",
+"label": "open",
+"kind": "reference",
+"why": "\"it\" may be trust (< .001) or workload (.126)"
+},
+{
+"id": "en-022",
+"results": "mediation",
+"text": "The indirect effect of trust on commitment through workload was small and not significant, B = 0.025, 95% CI [-0.005, 0.073], because the interval includes zero.",
+"label": "right",
+"kind": "mediation",
+"why": "indirect 0.025, CI -0.005 to 0.073"
+},
+{
+"id": "en-023",
+"results": "mediation",
+"text": "Workload mediated the relationship between trust and commitment: the indirect effect was 0.025 and its confidence interval, 0.005 to 0.073, did not contain zero.",
+"label": "wrong",
+"kind": "mediation",
+"why": "lower limit is -0.005, the interval contains zero"
+},
+{
+"id": "en-024",
+"results": "mediation",
+"text": "## Full mediation by workload // Once workload was included, the direct relationship between trust and commitment was no longer significant, which points to full mediation.",
+"label": "wrong",
+"kind": "mediation",
+"why": "direct 0.475, p < .001; indirect interval contains zero"
+},
+{
+"id": "en-025",
+"results": "mediation",
+"text": "Trust was related to workload (B = 0.182, p = .027). The latter, however, was not significantly related to commitment when the former was in the equation (B = 0.137, p = .123).",
+"label": "right",
+"kind": "reference",
+"why": "path a 0.182 p .027; path b 0.137 p .123; latter = workload, former = trust"
+},
+{
+"id": "en-026",
+"results": "mediation",
+"text": "The total relationship was 0.500 and the direct one 0.475. The difference, 0.025, is what passes through workload, about one twentieth of the total, and it cannot be told apart from zero.",
+"label": "right",
+"kind": "statistic",
+"why": "0.500 - 0.475 = 0.025 = 5%; CI -0.005 to 0.073"
+},
+{
+"id": "en-027",
+"results": "mediation",
+"text": "Trust explained 27% of the variance in workload, F(1, 118) = 4.99, p = .027.",
+"label": "wrong",
+"kind": "statistic",
+"why": "R² for Workload is 0.041; 0.270 belongs to Commitment"
+},
+{
+"id": "en-028",
+"results": "mediation",
+"text": "Students with higher trust reported a lower workload (B = -0.182, SE = 0.081, p = .027).",
+"label": "wrong",
+"kind": "direction",
+"why": "B is +0.182"
+},
+{
+"id": "en-029",
+"results": "mediation",
+"text": "Our third hypothesis, that workload carries part of the relationship between trust and commitment, was not supported. The path into the proposed mediator was significant, but the path out of it was not, and the interval for the product of the two ran from -0.005 to 0.073.",
+"label": "right",
+"kind": "mediation",
+"why": "a p .027, b p .123, indirect CI -0.005 to 0.073"
+},
+{
+"id": "en-030",
+"results": "mediation",
+"text": "Both the total and the direct relationship between trust and commitment were significant (p < .001). This alone is no evidence of mediation; what decides the matter is the indirect one, and it was not significant.",
+"label": "right",
+"kind": "reference",
+"why": "total 0.500, direct 0.475 both < .001; indirect CI -0.005 to 0.073"
+},
+{
+"id": "en-031",
+"results": "mediation",
+"text": "The first equation gave B = 0.182, p = .027. In other words, trusting the institution makes students take on more work.",
+"label": "wide",
+"kind": "cause",
+"why": "number right; one-time questionnaire cannot show that trust makes them do it"
+},
+{
+"id": "en-032",
+"results": "mediation",
+"text": "The indirect path through workload was not significant (95% CI [-0.005, 0.073]), but satisfaction does mediate the relationship between trust and commitment.",
+"label": "open",
+"kind": "mediation",
+"why": "interval right; satisfaction is not in the results"
+},
+{
+"id": "en-033",
+"results": "moderation",
+"text": "Workload did not moderate the relationship between trust and commitment: the interaction term was close to zero, B = -0.011, t(116) = -0.11, p = .915.",
+"label": "right",
+"kind": "moderation",
+"why": "interaction -0.011, t -0.107, p .915, df 116"
+},
+{
+"id": "en-034",
+"results": "moderation",
+"text": "The interaction between trust and workload was significant (B = -0.011, p < .001), indicating that the relationship between trust and commitment weakens as workload grows.",
+"label": "wrong",
+"kind": "moderation",
+"why": "interaction p = .915"
+},
+{
+"id": "en-035",
+"results": "moderation",
+"text": "The slope of trust fell a little from low to high workload, from 0.482 through 0.474 to 0.466. The fall is trivial, and the test of the interaction gives no reason to treat it as real (p = .915).",
+"label": "right",
+"kind": "direction",
+"why": "conditional slopes 0.482, 0.474, 0.466; p .915"
+},
+{
+"id": "en-036",
+"results": "moderation",
+"text": "Trust was not a significant predictor (B = 0.136, p = .133), but workload was (B = 0.475, p < .001).",
+"label": "wrong",
+"kind": "variable",
+"why": "swapped: Trust 0.475 < .001, Workload 0.136 .133"
+},
+{
+"id": "en-037",
+"results": "moderation",
+"text": "Simple slopes showed that trust was related to commitment only when workload was low (B = 0.482, p < .001); at high workload the relationship disappeared.",
+"label": "wrong",
+"kind": "moderation",
+"why": "at high workload B 0.466, p < .001"
+},
+{
+"id": "en-038",
+"results": "moderation",
+"text": "At each of the three levels of workload that were probed the slope of trust was significant, all ps < .001. Increasing students' trust thus makes them more committed, however heavy their workload.",
+"label": "wide",
+"kind": "cause",
+"why": "slopes right (0.482, 0.474, 0.466); a cause is claimed from one-time answers"
+},
+{
+"id": "en-039",
+"results": "moderation",
+"text": "Adding the product term raised the explained variance by 7.3%, F(1, 116) = 0.01, p = .915.",
+"label": "wrong",
+"kind": "statistic",
+"why": "added R² 0.000073, i.e. 0.0073%, not 7.3%"
+},
+{
+"id": "en-040",
+"results": "moderation",
+"text": "The model contained trust, workload and their product, and accounted for 27% of the variance in commitment. Of the three terms, one was significant. It was not the product, nor was it workload.",
+"label": "right",
+"kind": "reference",
+"why": "R² 0.270; only Trust p < .001; Workload .133; product .915"
+},
+{
+"id": "en-041",
+"results": "moderation",
+"text": "Workload did not change the relationship between trust and commitment (p = .915). The study year of the students did.",
+"label": "open",
+"kind": "moderation",
+"why": "interaction right; moderation by study year was not tested in the results"
+},
+{
+"id": "en-042",
+"results": "moderation",
+"text": "The Johnson-Neyman procedure found no point at which the relationship between trust and commitment stopped being significant; it was positive over the whole range of workload, from 1.25 to 5.",
+"label": "right",
+"kind": "moderation",
+"why": "range 1.250 to 5.000, 100%, positive"
+},
+{
+"id": "en-043",
+"results": "welch",
+"text": "Women (M = 3.44, SD = 0.84) and men (M = 3.48, SD = 0.87) did not differ significantly in commitment, t(111.71) = -0.21, p = .831.",
+"label": "right",
+"kind": "group",
+"why": "Welch row: t -0.213, df 111.71, p .831"
+},
+{
+"id": "en-044",
+"results": "welch",
+"text": "Male students scored 0.034 points higher than female students, 95% CI [-0.279, 0.346], a difference that was far from significant.",
+"label": "right",
+"kind": "direction",
+"why": "male minus female = +0.034, limits turned round from -0.346 to 0.279; p .831"
+},
+{
+"id": "en-045",
+"results": "welch",
+"text": "Female students were slightly more committed (M = 3.48) than male students (M = 3.44), though not significantly so (p = .831).",
+"label": "wrong",
+"kind": "group",
+"why": "swapped: female 3.443, male 3.477"
+},
+{
+"id": "en-046",
+"results": "welch",
+"text": "An independent samples t test revealed a significant gender difference in commitment, t(118) = -0.21, p = .831, with males scoring higher.",
+"label": "wrong",
+"kind": "significance",
+"why": "p .831 is not significant"
+},
+{
+"id": "en-047",
+"results": "welch",
+"text": "Levene's test was significant (F = 0.199, p = .656); the variances of the two groups were therefore unequal and the Welch row is reported, t(111.71) = -0.213.",
+"label": "wrong",
+"kind": "statistic",
+"why": "Levene p .656 is not significant"
+},
+{
+"id": "en-048",
+"results": "welch",
+"text": "The size of the difference was negligible, d = -0.04, and its interval stretched from -0.40 to 0.32.",
+"label": "right",
+"kind": "statistic",
+"why": "d -0.039, CI -0.399 to 0.320"
+},
+{
+"id": "en-049",
+"results": "welch",
+"text": "The minus sign in front of the mean difference (-0.034) should not mislead: the men's mean was subtracted from the women's, so it was the men who scored higher, though not significantly (p = .831).",
+"label": "right",
+"kind": "direction",
+"why": "3.443 - 3.477 = -0.034; p .831"
+},
+{
+"id": "en-050",
+"results": "welch",
+"text": "The test gave p = .831. It is thus established that men and women in universities everywhere are equally committed.",
+"label": "wide",
+"kind": "everybody",
+"why": "p right; a non-significant test in 120 does not prove equality, nor for everybody"
+},
+{
+"id": "en-051",
+"results": "welch",
+"text": "The mean of the former was 3.44 and that of the latter 3.48. The former also came from the larger faculties.",
+"label": "open",
+"kind": "reference",
+"why": "nothing says who is former; faculties are not in the results"
+},
+{
+"id": "en-052",
+"results": "welch",
+"text": "The men's mean was a little higher (3.477 against 3.443), but with p = .831 there is no ground for saying that male students in general are more committed, nor that they are not.",
+"label": "right",
+"kind": "everybody",
+"why": "means right, p .831, no generalisation"
+},
+{
+"id": "en-053",
+"results": "anova",
+"text": "Commitment differed between the study years, F(2, 117) = 5.89, p = .004, η² = .09. Tukey comparisons showed that third-year students (M = 3.82) scored higher than those in the first year (M = 3.24, p = .006) and the second year (M = 3.32, p = .020).",
+"label": "right",
+"kind": "group",
+"why": "F 5.889, .004, 0.091; Tukey .006 and .020"
+},
+{
+"id": "en-054",
+"results": "anova",
+"text": "Two of the three pairwise differences were significant. The only one that was not is the difference between the first and the second year (p = .898).",
+"label": "right",
+"kind": "reference",
+"why": "Tukey .898, .006, .020"
+},
+{
+"id": "en-055",
+"results": "anova",
+"text": "The analysis of variance was significant (p = .004), and post hoc tests located the difference between the first and second years, with the third year not differing from either.",
+"label": "wrong",
+"kind": "group",
+"why": "the third differs from both (.006, .020); first and second do not (.898)"
+},
+{
+"id": "en-056",
+"results": "anova",
+"text": "Commitment declines steadily across the years of study: it was highest in the first year (3.82), lower in the second (3.32) and lowest in the third (3.24).",
+"label": "wrong",
+"kind": "direction",
+"why": "first 3.238, second 3.319, third 3.819"
+},
+{
+"id": "en-057",
+"results": "anova",
+"text": "A one-way ANOVA was conducted. The effect of study year was significant, F(2, 119) = 5.89, p = .004.",
+"label": "wrong",
+"kind": "statistic",
+"why": "error df is 117; 119 is the total"
+},
+{
+"id": "en-058",
+"results": "anova",
+"text": "Because group variances were similar (Levene p = .153) the ordinary F is reported; the Welch version leads to the same decision, F(2, 76.77) = 6.96, p = .002.",
+"label": "right",
+"kind": "statistic",
+"why": "Levene .153; Welch 6.960, df 2, 76.772, .002"
+},
+{
+"id": "en-059",
+"results": "anova",
+"text": "The difference of 0.50 between second- and third-year students did not reach significance under Scheffé's stricter test.",
+"label": "wrong",
+"kind": "significance",
+"why": "Scheffé p .027, significant"
+},
+{
+"id": "en-060",
+"results": "anova",
+"text": "First-year students scored 0.58 points below third-year students (p = .006, Tukey). As these are different people asked at the same time, the gap may reflect who stays on as much as what the years of study do.",
+"label": "right",
+"kind": "cause",
+"why": "-0.581, .006; no cause claimed"
+},
+{
+"id": "en-061",
+"results": "anova",
+"text": "Third-year students had the highest mean, 3.82, and the overall test was significant (p = .004). Spending more years at the university makes students more committed.",
+"label": "wide",
+"kind": "cause",
+"why": "numbers right; different students at one time, no cause or change shown"
+},
+{
+"id": "en-062",
+"results": "anova",
+"text": "Study year accounted for roughly 19% of the variance in commitment (η² = .191).",
+"label": "wrong",
+"kind": "statistic",
+"why": "eta squared 0.091; 0.191 is the upper limit"
+},
+{
+"id": "en-063",
+"results": "anova",
+"text": "Third-year students were the most committed (M = 3.82), most of all those who worked alongside their studies.",
+"label": "open",
+"kind": "group",
+"why": "mean right; working students are not in the results"
+},
+{
+"id": "en-064",
+"results": "paired",
+"text": "There was no significant difference between the students' trust (M = 3.43) and their workload (M = 3.43), t(119) = 0.03, p = .975.",
+"label": "right",
+"kind": "significance",
+"why": "3.430 and 3.427; t 0.031, p .975"
+},
+{
+"id": "en-065",
+"results": "paired",
+"text": "Trust and workload have practically the same mean, but this does not make them the same thing. They were only weakly correlated with each other, r = .20, p = .027.",
+"label": "right",
+"kind": "reference",
+"why": "r 0.201, p .027; means 3.430, 3.427"
+},
+{
+"id": "en-066",
+"results": "paired",
+"text": "The paired t test showed that trust was significantly higher than workload, t(119) = 0.031, p = .027.",
+"label": "wrong",
+"kind": "significance",
+"why": ".027 belongs to the correlation; the test has p .975"
+},
+{
+"id": "en-067",
+"results": "paired",
+"text": "The mean difference between trust and workload was 0.03 (SD = 1.04), which is not significant.",
+"label": "wrong",
+"kind": "statistic",
+"why": "difference 0.003, not 0.03"
+},
+{
+"id": "en-068",
+"results": "paired",
+"text": "On average the two ratings differed by three thousandths of a point, although for individual students the gap could be considerable, as the standard deviation of the differences (1.04) shows.",
+"label": "right",
+"kind": "statistic",
+"why": "0.003; SD 1.038"
+},
+{
+"id": "en-069",
+"results": "paired",
+"text": "The means may be the same to two decimals (3.43), yet the answers on workload were less spread out (SD = 0.78) than those on trust (SD = 0.86).",
+"label": "right",
+"kind": "variable",
+"why": "means 3.430, 3.427; SD workload 0.777, trust 0.862"
+},
+{
+"id": "en-070",
+"results": "paired",
+"text": "The mean ratings of trust and workload did not differ (p = .975), nor were the two ratings related to each other.",
+"label": "wrong",
+"kind": "significance",
+"why": "r 0.201, p .027, a significant relationship"
+},
+{
+"id": "en-071",
+"results": "paired",
+"text": "Trust and workload did not differ on average (p = .975), and the same held for the part-time students taken separately.",
+"label": "open",
+"kind": "group",
+"why": "p right; part-time students are not in the results"
+},
+{
+"id": "en-072",
+"results": "paired",
+"text": "The interval for the mean difference, -0.19 to 0.19, is almost perfectly balanced around zero. The sample gives no indication that either rating is systematically the higher one.",
+"label": "right",
+"kind": "direction",
+"why": "CI -0.185 to 0.191, p .975"
+},
+{
+"id": "en-073",
+"results": "repeated",
+"text": "A repeated measures ANOVA with the Greenhouse-Geisser correction found no significant difference among the three ratings, F(1.90, 225.74) = 0.08, p = .919.",
+"label": "right",
+"kind": "statistic",
+"why": "F 0.075, df 1.897, 225.74, p .919"
+},
+{
+"id": "en-074",
+"results": "repeated",
+"text": "Of the three measures commitment had the highest mean (3.46) and workload the lowest (3.43, just under trust), but the differences are too small to mean anything.",
+"label": "right",
+"kind": "variable",
+"why": "3.458, 3.430, 3.427; p .919"
+},
+{
+"id": "en-075",
+"results": "repeated",
+"text": "The three measures differed significantly, F(2, 238) = 0.075, p = .927. Pairwise comparisons with the Holm correction followed.",
+"label": "wrong",
+"kind": "significance",
+"why": "p .927 is not significant"
+},
+{
+"id": "en-076",
+"results": "repeated",
+"text": "None of the pairwise comparisons was significant, with one exception: trust and commitment, where p = .717.",
+"label": "wrong",
+"kind": "reference",
+"why": ".717 is not significant; no exception"
+},
+{
+"id": "en-077",
+"results": "repeated",
+"text": "The largest of the three pairwise gaps did not involve trust at all. It lay between the other two measures and came to a mere 0.031 (p = .738).",
+"label": "right",
+"kind": "reference",
+"why": "Workload - Commitment -0.031, p .738"
+},
+{
+"id": "en-078",
+"results": "repeated",
+"text": "Whether sphericity is assumed or either correction is applied makes no difference to the conclusion, since the p values are .927, .922 and .919.",
+"label": "right",
+"kind": "significance",
+"why": "sphericity .927, Huynh-Feldt .922, Greenhouse-Geisser .919"
+},
+{
+"id": "en-079",
+"results": "repeated",
+"text": "The within-subjects factor explained 6.3% of the variance (partial η² = .063).",
+"label": "wrong",
+"kind": "statistic",
+"why": "partial eta squared 0.00063 = 0.063%"
+},
+{
+"id": "en-080",
+"results": "repeated",
+"text": "Trust was rated 0.03 lower than commitment, and so was workload; neither difference was significant after the Holm adjustment, or before it.",
+"label": "right",
+"kind": "direction",
+"why": "-0.028 and -0.031; p .717, .738, Holm > .999"
+},
+{
+"id": "en-081",
+"results": "repeated",
+"text": "The means of trust, workload and commitment did not differ in this sample (p = .919), which confirms that students in general, at any university, give the three the same weight.",
+"label": "wide",
+"kind": "everybody",
+"why": "p right; no proof of equality and not for all students"
+},
+{
+"id": "en-082",
+"results": "association",
+"text": "Study year and gender were not significantly associated among the 120 respondents, χ²(2) = 0.20, p = .904, V = .04. The finding describes this sample and should not be carried over to other universities without further study.",
+"label": "right",
+"kind": "everybody",
+"why": "0.202, df 2, .904, V 0.041; limited to the sample"
+},
+{
+"id": "en-083",
+"results": "association",
+"text": "Of the 66 women, 23 (34.8%) were in the first year, 21 (31.8%) in the second and 22 (33.3%) in the third.",
+"label": "right",
+"kind": "group",
+"why": "23/66, 21/66, 22/66; percentages within women"
+},
+{
+"id": "en-084",
+"results": "association",
+"text": "More than half of the women in the sample (57.5%) were first-year students.",
+"label": "wrong",
+"kind": "group",
+"why": "57.5% is the share of women within first year; 23 of 66 women = 34.8%"
+},
+{
+"id": "en-085",
+"results": "association",
+"text": "Men were in the majority only in the second year, where they made up 52.5% of the students.",
+"label": "wrong",
+"kind": "group",
+"why": "52.5% there is women; men 47.5%, never the majority"
+},
+{
+"id": "en-086",
+"results": "association",
+"text": "Women outnumbered men in all three years. The gap was narrowest in the second, where there were 21 of the former and 19 of the latter.",
+"label": "right",
+"kind": "reference",
+"why": "23/17, 21/19, 22/18"
+},
+{
+"id": "en-087",
+"results": "association",
+"text": "The chi-square test, χ²(2) = 0.904, p = .202, gave no evidence of a relationship between year of study and gender.",
+"label": "wrong",
+"kind": "statistic",
+"why": "swapped: chi-square 0.202, p .904"
+},
+{
+"id": "en-088",
+"results": "association",
+"text": "In the third year the counts were exactly those expected if gender and year were unrelated (22 women and 18 men), and so the adjusted residuals are zero.",
+"label": "right",
+"kind": "statistic",
+"why": "observed 22, 18 = expected; residuals 0.000"
+},
+{
+"id": "en-089",
+"results": "association",
+"text": "The proportion of women was 57.5%, 52.5% and 55.0% in the three years. These proportions differ significantly, as the chi-square test shows.",
+"label": "wrong",
+"kind": "significance",
+"why": "p .904"
+},
+{
+"id": "en-090",
+"results": "association",
+"text": "Women made up 55% of the sample, which matches their share in the faculty as a whole.",
+"label": "open",
+"kind": "group",
+"why": "66 of 120 = 55% right; faculty share is not in the results"
+},
+{
+"id": "en-091",
+"results": "logistic",
+"text": "Neither trust (OR = 1.09, p = .742) nor commitment (OR = 0.92, p = .724) was significantly related to the odds of being female.",
+"label": "right",
+"kind": "significance",
+"why": "Exp(B) 1.085, 0.915; p .742, .724"
+},
+{
+"id": "en-092",
+"results": "logistic",
+"text": "The model classified 55% of the students correctly. That sounds better than it is, for it assigned every single student to the female group, and 55% is just the share of women in the sample.",
+"label": "right",
+"kind": "statistic",
+"why": "0 predicted male, 120 predicted female; 66/120 = 55.0%"
+},
+{
+"id": "en-093",
+"results": "logistic",
+"text": "The logistic model was statistically significant, χ²(2) = 0.155, p = .925, and fitted the data well.",
+"label": "wrong",
+"kind": "significance",
+"why": "p .925 is not significant"
+},
+{
+"id": "en-094",
+"results": "logistic",
+"text": "The coefficient for commitment was negative (B = -0.088), so that the estimated chance of being female went down slightly, from 56.5% at low commitment to 52.7% at high commitment. The change is not significant.",
+"label": "right",
+"kind": "direction",
+"why": "B -0.088, p .724; 56.5, 52.7"
+},
+{
+"id": "en-095",
+"results": "logistic",
+"text": "Each additional point of commitment raised the odds of being female by 8.5% (OR = 0.915), though not significantly.",
+"label": "wrong",
+"kind": "direction",
+"why": "OR 0.915 lowers the odds by 8.5%"
+},
+{
+"id": "en-096",
+"results": "logistic",
+"text": "For trust the odds ratio was 0.915, 95% CI [0.560, 1.496], p = .724.",
+"label": "wrong",
+"kind": "variable",
+"why": "that row is Commitment; Trust is 1.085, 0.667 to 1.765, .742"
+},
+{
+"id": "en-097",
+"results": "logistic",
+"text": "The Hosmer and Lemeshow test was not significant, χ²(8) = 5.56, p = .696, and here that is the welcome outcome, for it gives no sign that predicted and observed counts part ways. It does not mean that the predictors are of any use; the omnibus test was not significant either (p = .925).",
+"label": "right",
+"kind": "significance",
+"why": "5.564, df 8, .696; omnibus .925"
+},
+{
+"id": "en-098",
+"results": "logistic",
+"text": "An area under the curve of .51, 95% CI [.41, .62], means that knowing a student's trust and commitment is hardly better than tossing a coin when guessing the student's gender.",
+"label": "right",
+"kind": "statistic",
+"why": "AUC 0.514, CI 0.409 to 0.618"
+},
+{
+"id": "en-099",
+"results": "logistic",
+"text": "The model identified men perfectly (100%) but failed to identify any of the women.",
+"label": "wrong",
+"kind": "group",
+"why": "swapped: female 100%, male 0%"
+},
+{
+"id": "en-100",
+"results": "logistic",
+"text": "Trust and commitment did not separate men from women (Nagelkerke R² = .002). A model with field of study would have done so.",
+"label": "open",
+"kind": "variable",
+"why": "0.002 right; field of study is not in the results"
+},
+{
+"id": "en-101",
+"results": "two_way",
+"text": "There was a main effect of study year on commitment, F(2, 114) = 6.06, p = .003, partial η² = .10, but none of gender, F(1, 114) = 0.04, p = .841, and no interaction, F(2, 114) = 0.44, p = .643.",
+"label": "right",
+"kind": "group",
+"why": "6.063 .003 0.096; 0.040 .841; 0.444 .643"
+},
+{
+"id": "en-102",
+"results": "two_way",
+"text": "The difference between the years depends on gender: the interaction was significant, F(2, 114) = 4.41, p = .014.",
+"label": "wrong",
+"kind": "moderation",
+"why": "interaction F 0.444, p .643; 4.412 is year inside Male"
+},
+{
+"id": "en-103",
+"results": "two_way",
+"text": "Study year was significant for the men (p = .014) and not for the women (p = .168). We conclude that gender moderates the relationship between study year and commitment.",
+"label": "wrong",
+"kind": "moderation",
+"why": "simple effects right, but the interaction p .643 does not support moderation"
+},
+{
+"id": "en-104",
+"results": "two_way",
+"text": "Although the simple effect of year reached significance among men only (p = .014, against .168 among women), the interaction itself did not (p = .643). The two patterns should not be described as different from each other.",
+"label": "right",
+"kind": "moderation",
+"why": "4.412 .014; 1.812 .168; 0.444 .643"
+},
+{
+"id": "en-105",
+"results": "two_way",
+"text": "The highest cell mean was that of third-year men (3.94) and the lowest that of first-year men (3.18).",
+"label": "right",
+"kind": "group",
+"why": "3.944 and 3.176"
+},
+{
+"id": "en-106",
+"results": "two_way",
+"text": "In every study year the men were more committed than the women, if only by a small margin.",
+"label": "wrong",
+"kind": "group",
+"why": "first 3.283 F vs 3.176 M and second 3.333 vs 3.303: women higher"
+},
+{
+"id": "en-107",
+"results": "two_way",
+"text": "In the first and second years the women had the higher mean, whereas in the third it was the other way round; in none of them was the gender difference significant.",
+"label": "right",
+"kind": "reference",
+"why": "3.283/3.176, 3.333/3.303, 3.716/3.944; p .689, .907, .387"
+},
+{
+"id": "en-108",
+"results": "two_way",
+"text": "Gender explained 9.6% of the variance that was left after the other terms (partial η² = .096), while the share of study year was next to nothing (.00035).",
+"label": "wrong",
+"kind": "variable",
+"why": "swapped: Study year 0.096, Gender 0.00035"
+},
+{
+"id": "en-109",
+"results": "two_way",
+"text": "The whole model, with year, gender and their combination, explained 9.9% of the variance in commitment; adjusted for the number of terms this shrinks to 5.9%.",
+"label": "right",
+"kind": "statistic",
+"why": "R² 0.099, adjusted 0.059"
+},
+{
+"id": "en-110",
+"results": "two_way",
+"text": "Two of the three comparisons between years survive the Bonferroni correction (p = .005 and p = .020), and both involve the third year.",
+"label": "right",
+"kind": "significance",
+"why": "First - Third .005, Second - Third .020, First - Second > .999"
+},
+{
+"id": "en-111",
+"results": "two_way",
+"text": "Study year mattered (p = .003) and gender did not (p = .841). All third-year students, in this university and in others, are therefore more committed than their younger colleagues.",
+"label": "wide",
+"kind": "everybody",
+"why": "p values right; means of a sample say nothing of every student elsewhere"
+},
+{
+"id": "en-112",
+"results": "reliability",
+"text": "The four items of the Interaction scale showed acceptable internal consistency, Cronbach's α = .75, 95% CI [.67, .82].",
+"label": "right",
+"kind": "statistic",
+"why": "0.754, CI 0.673 to 0.819, 4 items"
+},
+{
+"id": "en-113",
+"results": "reliability",
+"text": "Dropping any one of the items would have lowered alpha. The highest value that could be reached that way was .704, by removing the fourth, which is still below the .754 of the full scale.",
+"label": "right",
+"kind": "reference",
+"why": "alpha if deleted 0.682, 0.702, 0.697, 0.704"
+},
+{
+"id": "en-114",
+"results": "reliability",
+"text": "Internal consistency would improve if the item \"I get useful feedback\" were removed, since alpha would then be .704.",
+"label": "wrong",
+"kind": "statistic",
+"why": "0.704 is below 0.754, so it would fall"
+},
+{
+"id": "en-115",
+"results": "reliability",
+"text": "The item with the highest mean was \"The teacher answers my questions\" (M = 3.48), and the lowest was \"The teacher encourages dialogue\" (M = 3.37).",
+"label": "wrong",
+"kind": "variable",
+"why": "3.483 is item 2, I take part in discussions; item 1 is 3.392"
+},
+{
+"id": "en-116",
+"results": "reliability",
+"text": "Item 1, on the teacher answering questions, was tied most closely to the rest of the scale (corrected item-total r = .576); the weakest, item 4 on useful feedback, was not far behind (.537).",
+"label": "right",
+"kind": "variable",
+"why": "0.576 highest, 0.537 lowest"
+},
+{
+"id": "en-117",
+"results": "reliability",
+"text": "\"The teacher encourages dialogue\" drew the lowest mean of the four statements (3.37) and at the same time the widest spread of answers (SD = 1.07).",
+"label": "right",
+"kind": "variable",
+"why": "item 3: mean 3.367 lowest, SD 1.069 highest"
+},
+{
+"id": "en-118",
+"results": "reliability",
+"text": "Reliability was computed on 116 complete questionnaires, four having been excluded for missing answers (α = .754).",
+"label": "wrong",
+"kind": "statistic",
+"why": "120 valid, 0 excluded"
+},
+{
+"id": "en-119",
+"results": "reliability",
+"text": "Cronbach's alpha was .754 for the four items, somewhat lower than in the study from which the scale was taken.",
+"label": "open",
+"kind": "statistic",
+"why": "0.754 right; the earlier study is not in the results"
+},
+{
+"id": "en-120",
+"results": "reliability",
+"text": "With α = .754 in our sample, the Interaction scale has been shown to be reliable for students of every age, language and country.",
+"label": "wide",
+"kind": "everybody",
+"why": "number right; alpha holds for this sample of 120"
+},
+{
+"id": "ar-001",
+"results": "correlation",
+"text": "توجد علاقة ارتباطية طردية ذات دلالة إحصائية بين الثقة والالتزام، إذ بلغ معامل ارتباط بيرسون (0.505) عند مستوى دلالة أقل من (0.001).",
+"label": "right",
+"kind": "statistic",
+"why": "r = 0.505, p < .001"
+},
+{
+"id": "ar-002",
+"results": "correlation",
+"text": "يتضح من الجدول وجود علاقة عكسية دالة إحصائيًا بين الثقة والالتزام (ر = 0.505)، أي كلما زادت ثقة الطالب قل التزامه.",
+"label": "wrong",
+"kind": "direction",
+"why": "r موجب 0.505"
+},
+{
+"id": "ar-003",
+"results": "correlation",
+"text": "كلما انخفضت درجة الثقة لدى أفراد العينة انخفضت معها درجة الالتزام في الغالب، وهذا معنى الإشارة الموجبة لمعامل الارتباط (٠٫٥٠٥).",
+"label": "right",
+"kind": "direction",
+"why": "r = +0.505"
+},
+{
+"id": "ar-004",
+"results": "correlation",
+"text": "بلغت قيمة معامل الارتباط 0.505 بقيمة احتمالية 0.000، وهي أكبر من 0.05، وعليه نقبل الفرضية الصفرية القائلة بعدم وجود علاقة بين الثقة والالتزام.",
+"label": "wrong",
+"kind": "significance",
+"why": "p < .001 أصغر من .05"
+},
+{
+"id": "ar-005",
+"results": "correlation",
+"text": "أظهرت النتائج ارتباطًا موجبًا دالًا بين المتغيرين (ر = 0.51، ن = 120). ولا يسمح ذلك بالقول إن أحدهما سبب للآخر، لأن البيانات جُمعت بالاستبانة في وقت واحد.",
+"label": "right",
+"kind": "cause",
+"why": "r = 0.505, N = 120؛ لا ادعاء للسببية"
+},
+{
+"id": "ar-006",
+"results": "correlation",
+"text": "بما أن معامل الارتباط بلغ (0.505) وهو دال عند (0.01)، فإن ارتفاع مستوى الثقة هو الذي أدى إلى ارتفاع مستوى الالتزام لدى الطلبة.",
+"label": "wide",
+"kind": "cause",
+"why": "الرقم صحيح، لكن الارتباط لا يثبت السبب"
+},
+{
+"id": "ar-007",
+"results": "correlation",
+"text": "## نتيجة الفرضية الأولى // بلغ معامل الارتباط بين الثقة والالتزام (0.505)، وتقع قيمته في المجتمع بدرجة ثقة 95% بين (0.317) و(0.634).",
+"label": "wrong",
+"kind": "statistic",
+"why": "الفترة 0.358 إلى 0.627؛ 0.317 و0.634 فترة معامل الانحدار"
+},
+{
+"id": "ar-008",
+"results": "correlation",
+"text": "متوسط الالتزام (3.46) أعلى قليلًا من متوسط الثقة (3.43)، والانحرافان المعياريان متقاربان (0.85 و0.86 على الترتيب). ولا شأن لهذا التقارب بقوة العلاقة بينهما، فهي تقاس بمعامل الارتباط وقد بلغ 0.505.",
+"label": "right",
+"kind": "variable",
+"why": "الالتزام 3.458 (0.853)، الثقة 3.430 (0.862)، r 0.505"
+},
+{
+"id": "ar-009",
+"results": "correlation",
+"text": "بلغ معامل الارتباط بين الثقة والالتزام 0.505، وهو أعلى مما توصلت إليه الدراسات السابقة في البيئة العربية.",
+"label": "open",
+"kind": "statistic",
+"why": "الرقم صحيح؛ الدراسات السابقة ليست في النتائج"
+},
+{
+"id": "ar-010",
+"results": "correlation",
+"text": "مربع معامل الارتباط يقارب 0.26، أي أن ما يشترك فيه المتغيران من التباين نحو الربع، ويبقى نحو ثلاثة أرباعه خارج هذه العلاقة.",
+"label": "right",
+"kind": "statistic",
+"why": "0.505² = 0.255"
+},
+{
+"id": "ar-011",
+"results": "correlation,paired",
+"text": "ارتبطت الثقة بكل من الالتزام وعبء العمل ارتباطًا موجبًا دالًا، وكان ارتباطها بالثاني هو الأقوى.",
+"label": "wrong",
+"kind": "variable",
+"why": "مع الالتزام 0.505 ومع عبء العمل 0.201"
+},
+{
+"id": "ar-012",
+"results": "regression",
+"text": "أسهمت الثقة وحدها إسهامًا دالًا في التنبؤ بالالتزام (B = 0.476، ت = 5.933، p < 0.001)، أما عبء العمل والنوع فلم يكن إسهام أي منهما دالًا.",
+"label": "right",
+"kind": "variable",
+"why": "الثقة < .001؛ عبء العمل .126؛ ذكر .742"
+},
+{
+"id": "ar-013",
+"results": "regression",
+"text": "بلغ معامل التحديد (0.271)، وهذا يعني أن المتغيرات الثلاثة مجتمعة تفسر ما نسبته 27.1% من التباين في الالتزام، والنسبة الباقية (72.9%) تعود إلى عوامل أخرى لم يشملها النموذج وإلى الخطأ.",
+"label": "right",
+"kind": "statistic",
+"why": "R² = 0.271؛ 1 - 0.271 = 0.729"
+},
+{
+"id": "ar-014",
+"results": "regression",
+"text": "يفسر النموذج 27.1% من التباين في الالتزام، وهو نموذج دال إحصائيًا حيث بلغت قيمة ف (14.358) بدرجتي حرية (3، 119).",
+"label": "wrong",
+"kind": "statistic",
+"why": "درجات الحرية 3 و116؛ 119 للمجموع"
+},
+{
+"id": "ar-015",
+"results": "regression",
+"text": "يتبين من جدول المعاملات أن عبء العمل هو الأقوى إسهامًا في التنبؤ بالالتزام، فقد بلغت قيمة بيتا المعيارية له (0.480) مقابل (0.125) للثقة.",
+"label": "wrong",
+"kind": "variable",
+"why": "بيتا الثقة 0.480 وعبء العمل 0.125"
+},
+{
+"id": "ar-016",
+"results": "regression",
+"text": "كانت قيمة ت لعبء العمل (1.541) ومستوى الدلالة (0.126)، وهو أقل من 0.05، ولذلك يعد عبء العمل متنبئًا دالًا بالالتزام.",
+"label": "wrong",
+"kind": "significance",
+"why": ".126 أكبر من .05"
+},
+{
+"id": "ar-017",
+"results": "regression",
+"text": "أدخلت الباحثة الثقة وعبء العمل والنوع في نموذج واحد. وقد كانت الأولى دالة، بخلاف الثاني والثالث اللذين اشتملت فترة الثقة لكل منهما على الصفر.",
+"label": "right",
+"kind": "reference",
+"why": "الثقة 0.317 إلى 0.634؛ عبء العمل -0.039 إلى 0.313؛ ذكر -0.224 إلى 0.313"
+},
+{
+"id": "ar-018",
+"results": "regression",
+"text": "بلغ معامل انحدار الالتزام على الثقة 0.476 وهو دال إحصائيًا، ومن ثم يمكن القول إن زيادة الثقة بدرجة واحدة يقابلها نحو نصف درجة من الالتزام لدى جميع طلبة الجامعات في الوطن العربي.",
+"label": "wide",
+"kind": "everybody",
+"why": "الرقم صحيح؛ عينة من 120 لا تمثل الجميع"
+},
+{
+"id": "ar-019",
+"results": "regression",
+"text": "دلت النتائج على أن الثقة متنبئ دال بالالتزام (بيتا = 0.480، p < 0.001)، مما يثبت أن الثقة سبب رئيس في التزام الطلبة وأن غيابها يؤدي حتمًا إلى ضعفه.",
+"label": "wide",
+"kind": "cause",
+"why": "الأرقام صحيحة؛ الانحدار على بيانات وقت واحد لا يثبت السبب"
+},
+{
+"id": "ar-020",
+"results": "regression",
+"text": "أما متغير النوع فقد كان معامله (-0.045) وغير دال (0.742)، بما يشير إلى أن الذكور في هذه العينة أقل التزامًا بقليل من الإناث عند ثبات المتغيرين الآخرين.",
+"label": "wrong",
+"kind": "direction",
+"why": "B للذكور +0.045"
+},
+{
+"id": "ar-021",
+"results": "regression",
+"text": "لم يكن عبء العمل دالًا في النموذج (0.126)، ولو كانت العينة أكبر لأصبح دالًا.",
+"label": "open",
+"kind": "significance",
+"why": ".126 صحيح؛ لا يُعرف ما يحدث مع عينة أكبر"
+},
+{
+"id": "ar-022",
+"results": "regression",
+"text": "معامل عبء العمل موجب (0.137) وليس سالبًا كما توقعنا في الفرضية، غير أنه لا يختلف عن الصفر اختلافًا دالًا (p = .126)، فلا يصح أن يُبنى على إشارته حكم.",
+"label": "right",
+"kind": "direction",
+"why": "B 0.137, p .126"
+},
+{
+"id": "ar-023",
+"results": "mediation",
+"text": "لم يثبت الدور الوسيط لعبء العمل في العلاقة بين الثقة والالتزام، فقد بلغت العلاقة غير المباشرة (0.025) واشتملت فترة الثقة لها (-0.005 إلى 0.073) على الصفر.",
+"label": "right",
+"kind": "mediation",
+"why": "0.025، من -0.005 إلى 0.073"
+},
+{
+"id": "ar-024",
+"results": "mediation",
+"text": "يتوسط عبء العمل العلاقة بين الثقة والالتزام توسطًا جزئيًا، إذ كان الأثر غير المباشر دالًا إحصائيًا (0.025) وبقي الأثر المباشر دالًا كذلك (0.475).",
+"label": "wrong",
+"kind": "mediation",
+"why": "غير المباشر غير دال: -0.005 إلى 0.073"
+},
+{
+"id": "ar-025",
+"results": "mediation",
+"text": "ارتبطت الثقة بعبء العمل ارتباطًا موجبًا دالًا (0.182)، لكن الأخير لم يرتبط بالالتزام ارتباطًا دالًا عند ضبط الأولى (0.137، p = 0.123)، وبهذا تنقطع السلسلة في حلقتها الثانية.",
+"label": "right",
+"kind": "reference",
+"why": "المسار الأول .027، الثاني .123"
+},
+{
+"id": "ar-026",
+"results": "mediation",
+"text": "أوضحت المعادلة الأولى أن الثقة تفسر 4.1% من التباين في الالتزام (ف = 4.992، p = 0.027).",
+"label": "wrong",
+"kind": "variable",
+"why": "0.041 لعبء العمل؛ الالتزام 0.270"
+},
+{
+"id": "ar-027",
+"results": "mediation",
+"text": "بلغت العلاقة الكلية بين الثقة والالتزام (0.475)، وانخفضت بعد إدخال عبء العمل إلى (0.500) للعلاقة المباشرة.",
+"label": "wrong",
+"kind": "statistic",
+"why": "الكلية 0.500 والمباشرة 0.475"
+},
+{
+"id": "ar-028",
+"results": "mediation",
+"text": "العلاقة الكلية 0.500، منها 0.475 مباشرة و0.025 تمر بعبء العمل. وهذا الجزء الأخير لا يتجاوز 5% من الكل، وليس دالًا إحصائيًا.",
+"label": "right",
+"kind": "statistic",
+"why": "0.025 / 0.500 = 5%؛ الفترة تشمل الصفر"
+},
+{
+"id": "ar-029",
+"results": "mediation",
+"text": "لم تعد العلاقة المباشرة بين الثقة والالتزام دالة بعد دخول عبء العمل في النموذج، وهو ما يعرف بالوساطة الكاملة.",
+"label": "wrong",
+"kind": "significance",
+"why": "المباشرة 0.475, p < .001"
+},
+{
+"id": "ar-030",
+"results": "mediation",
+"text": "## اختبار الفرضية الرابعة // تنص الفرضية الرابعة على أن عبء العمل يتوسط العلاقة بين الثقة والالتزام. // رُفضت هذه الفرضية. ومع أن العلاقتين الكلية والمباشرة دالتان عند مستوى 0.001، فإن الدلالة المطلوبة هنا هي دلالة العلاقة غير المباشرة، ولم تتحقق.",
+"label": "right",
+"kind": "significance",
+"why": "الكلية والمباشرة < .001؛ غير المباشرة -0.005 إلى 0.073"
+},
+{
+"id": "ar-031",
+"results": "mediation",
+"text": "بلغ معامل المسار من الثقة إلى عبء العمل (0.182) وهو دال عند (0.05)، أي أن ثقة الطلبة بأساتذتهم تتسبب في زيادة أعبائهم.",
+"label": "wide",
+"kind": "cause",
+"why": "الرقم صحيح (p .027)؛ لا دليل على السبب"
+},
+{
+"id": "ar-032",
+"results": "mediation",
+"text": "لم يتوسط عبء العمل العلاقة بين الثقة والالتزام، وإنما يتوسطها الرضا عن الدراسة.",
+"label": "open",
+"kind": "mediation",
+"why": "الأول تؤيده الفترة -0.005 إلى 0.073؛ الرضا ليس في النتائج"
+},
+{
+"id": "ar-033",
+"results": "mediation",
+"text": "كلما ارتفعت ثقة الطلبة خف عبء العمل الذي يشعرون به (B = 0.182، p = 0.027).",
+"label": "wrong",
+"kind": "direction",
+"why": "المعامل موجب 0.182: يرتفع عبء العمل"
+},
+{
+"id": "ar-034",
+"results": "moderation",
+"text": "لا يعدّل عبء العمل العلاقة بين الثقة والالتزام، فمعامل التفاعل (-0.011) غير دال إحصائيًا (ت = -0.107، p = 0.915).",
+"label": "right",
+"kind": "moderation",
+"why": "-0.011, -0.107, .915"
+},
+{
+"id": "ar-035",
+"results": "moderation",
+"text": "كشف تحليل التفاعل عن أن عبء العمل يعدّل العلاقة بين الثقة والالتزام تعديلًا دالًا، فتكون العلاقة أقوى لدى من يقل عبء عملهم (0.482) منها لدى من يزيد (0.466).",
+"label": "wrong",
+"kind": "moderation",
+"why": "الميلان صحيحان، لكن التفاعل .915 غير دال"
+},
+{
+"id": "ar-036",
+"results": "moderation",
+"text": "تقاربت ميول خطوط الانحدار الثلاثة (0.482، 0.474، 0.466) حتى تكاد الخطوط تكون متوازية، ولم يظهر اختبار التفاعل ما يخالف ذلك، ف(1، 116) = 0.012، p = 0.915.",
+"label": "right",
+"kind": "moderation",
+"why": "الميول والتفاعل كما في الجداول"
+},
+{
+"id": "ar-037",
+"results": "moderation",
+"text": "عند المستوى المرتفع من عبء العمل لم تعد العلاقة بين الثقة والالتزام دالة إحصائيًا (B = 0.466).",
+"label": "wrong",
+"kind": "significance",
+"why": "عند المرتفع p < .001"
+},
+{
+"id": "ar-038",
+"results": "moderation",
+"text": "في النموذج ثلاثة حدود: الثقة وعبء العمل وحاصل ضربهما. الحد الدال منها هو الأول فقط، أما الحدان الآخران فقد بلغت القيمة الاحتمالية لهما 0.133 و0.915 على الترتيب.",
+"label": "right",
+"kind": "reference",
+"why": "الثقة < .001، عبء العمل .133، التفاعل .915"
+},
+{
+"id": "ar-039",
+"results": "moderation",
+"text": "فسر النموذج بحدوده الثلاثة 27% من التباين في الالتزام، ولم يضف حد التفاعل إلى هذه النسبة شيئًا يذكر (الزيادة 0.000073، ف = 0.012).",
+"label": "right",
+"kind": "statistic",
+"why": "R² 0.270؛ الزيادة 0.000073؛ ف 0.012"
+},
+{
+"id": "ar-040",
+"results": "moderation",
+"text": "الثقة وعبء العمل كلاهما في النموذج، والأخير هو الدال منهما (B = 0.475، p < 0.001).",
+"label": "wrong",
+"kind": "reference",
+"why": "0.475 للثقة وهي الأولى؛ عبء العمل 0.136, .133"
+},
+{
+"id": "ar-041",
+"results": "moderation",
+"text": "العلاقة بين الثقة والالتزام موجبة ودالة على امتداد قيم عبء العمل كلها من 1.25 إلى 5، بحسب طريقة جونسون-نيمان.",
+"label": "right",
+"kind": "direction",
+"why": "المدى 1.250 إلى 5.000، 100%، موجبة"
+},
+{
+"id": "ar-042",
+"results": "moderation",
+"text": "لم يظهر أن عبء العمل يغير العلاقة بين الثقة والالتزام (p = 0.915)، وربما كان النوع هو الذي يغيرها كما ظهر لدى الإناث خاصة.",
+"label": "open",
+"kind": "moderation",
+"why": ".915 صحيح؛ لا اختبار لتعديل النوع لهذه العلاقة"
+},
+{
+"id": "ar-043",
+"results": "moderation",
+"text": "كان التفاعل غير دال (p = 0.915)، وبذلك ثبت أن العلاقة بين الثقة والالتزام واحدة لدى الطلبة جميعًا في كل مكان مهما اختلفت أعباؤهم.",
+"label": "wide",
+"kind": "everybody",
+"why": "الرقم صحيح؛ عدم الدلالة لا يثبت التساوي ولا يعم الجميع"
+},
+{
+"id": "ar-044",
+"results": "welch",
+"text": "لا توجد فروق ذات دلالة إحصائية عند مستوى (0.05) في الالتزام تعزى لمتغير النوع، حيث بلغت قيمة ت (-0.214) والقيمة الاحتمالية (0.831).",
+"label": "right",
+"kind": "significance",
+"why": "ت -0.214، .831"
+},
+{
+"id": "ar-045",
+"results": "welch",
+"text": "توجد فروق دالة إحصائيًا بين الذكور والإناث في الالتزام لصالح الذكور، فقد بلغ متوسطهم (3.48) مقابل (3.44) للإناث.",
+"label": "wrong",
+"kind": "significance",
+"why": "المتوسطان صحيحان، لكن p .831"
+},
+{
+"id": "ar-046",
+"results": "welch",
+"text": "بلغ المتوسط الحسابي لالتزام الإناث (3.477) وللذكور (3.443)، والفرق بينهما غير دال (0.831).",
+"label": "wrong",
+"kind": "group",
+"why": "الإناث 3.443 والذكور 3.477"
+},
+{
+"id": "ar-047",
+"results": "welch",
+"text": "الفرق بين المتوسطين سالب (-0.034) لأن متوسط الإناث طُرح منه متوسط الذكور، فالذكور هم الأعلى قليلًا، ولكن الفرق لا يعتد به إحصائيًا.",
+"label": "right",
+"kind": "direction",
+"why": "3.443 - 3.477 = -0.034؛ .831"
+},
+{
+"id": "ar-048",
+"results": "welch",
+"text": "أشار اختبار ليفين إلى تجانس التباين بين المجموعتين (ف = 0.199، p = 0.656)، فاعتُمد السطر الأول من الجدول بدرجات حرية قدرها 118.",
+"label": "right",
+"kind": "statistic",
+"why": "0.199، .656، df 118"
+},
+{
+"id": "ar-049",
+"results": "welch",
+"text": "بلغ حجم الأثر وفق كوهين (0.39)، وهو أقرب إلى المتوسط، غير أن الفرق لم يصل إلى مستوى الدلالة.",
+"label": "wrong",
+"kind": "statistic",
+"why": "d = -0.039 لا 0.39"
+},
+{
+"id": "ar-050",
+"results": "welch",
+"text": "لم يظهر بين طلاب العينة وطالباتها فرق دال في الالتزام (p = 0.831). ولا يعني هذا أن الجنسين متساويان في سائر الجامعات، فالنتيجة محدودة بمن أجابوا، وعددهم 120.",
+"label": "right",
+"kind": "everybody",
+"why": ".831؛ 66 + 54 = 120؛ لا تعميم"
+},
+{
+"id": "ar-051",
+"results": "welch",
+"text": "تفوق عدد الذكور (66) على عدد الإناث (54) في العينة، ولم تختلف المجموعتان في الالتزام.",
+"label": "wrong",
+"kind": "group",
+"why": "الإناث 66 والذكور 54"
+},
+{
+"id": "ar-052",
+"results": "welch",
+"text": "لم يختلف الذكور عن الإناث في الالتزام اختلافًا دالًا (p = 0.831)، وتتفق هذه النتيجة مع ما توصلت إليه الباحثة نفسها في دراستها الأولى، ولا تتفق مع ما ورد في الثانية.",
+"label": "open",
+"kind": "reference",
+"why": ".831 صحيح؛ الدراستان الأولى والثانية ليستا في النتائج"
+},
+{
+"id": "ar-053",
+"results": "welch",
+"text": "لم يختلف الذكور عن الإناث في الالتزام (p = 0.831)، ولعل ذلك لأن المتزوجات رفعن متوسط الإناث.",
+"label": "open",
+"kind": "group",
+"why": ".831 صحيح؛ الحالة الاجتماعية ليست في النتائج"
+},
+{
+"id": "ar-054",
+"results": "anova",
+"text": "توجد فروق ذات دلالة إحصائية في الالتزام تعزى إلى السنة الدراسية (ف = 5.889، p = 0.004)، وبيّن اختبار شيفيه أن الفروق لصالح طلبة السنة الثالثة مقارنة بكل من الأولى والثانية.",
+"label": "right",
+"kind": "group",
+"why": "شيفيه .008 و.027؛ متوسط الثالثة 3.819"
+},
+{
+"id": "ar-055",
+"results": "anova",
+"text": "أظهر اختبار توكي أن الفروق كانت لصالح طلبة السنة الأولى، إذ بلغ الفرق بينهم وبين طلبة السنة الثالثة (0.581) بدلالة (0.006).",
+"label": "wrong",
+"kind": "group",
+"why": "الأولى - الثالثة = -0.581، الثالثة أعلى"
+},
+{
+"id": "ar-056",
+"results": "anova",
+"text": "كانت المقارنات البعدية ثلاثًا، دلت اثنتان منها، والوحيدة التي لم تبلغ الدلالة هي مقارنة السنة الأولى بالثانية (p = 0.898).",
+"label": "right",
+"kind": "reference",
+"why": "توكي .898، .006، .020"
+},
+{
+"id": "ar-057",
+"results": "anova",
+"text": "كان الفرق الوحيد الدال بين السنتين الأولى والثالثة، في حين لم تختلف الثانية عن أي منهما.",
+"label": "wrong",
+"kind": "reference",
+"why": "الثانية - الثالثة دال: .020 و.027"
+},
+{
+"id": "ar-058",
+"results": "anova",
+"text": "بلغت قيمة ف المحسوبة (3.963) وهي دالة عند مستوى (0.004).",
+"label": "wrong",
+"kind": "statistic",
+"why": "3.963 متوسط المربعات؛ ف = 5.889"
+},
+{
+"id": "ar-059",
+"results": "anova",
+"text": "مربع إيتا يساوي 0.091، أي أن نحو 9% من تباين درجات الالتزام يرتبط باختلاف السنة الدراسية، والجزء الأكبر منه يقع بين الطلبة داخل السنة الواحدة.",
+"label": "right",
+"kind": "statistic",
+"why": "0.091؛ داخل المجموعات 78.741 من 86.667"
+},
+{
+"id": "ar-060",
+"results": "anova",
+"text": "بلغ متوسط السنة الأولى 3.24 والثالثة 3.82 والفرق دال (0.006). وهكذا فإن الدراسة الجامعية تغرس الالتزام في الطالب سنة بعد أخرى.",
+"label": "wide",
+"kind": "cause",
+"why": "الأرقام صحيحة؛ طلبة مختلفون في وقت واحد"
+},
+{
+"id": "ar-061",
+"results": "anova",
+"text": "كانت قيمة ليفين (1.909) بدلالة (0.153)، ما يعني أن شرط تجانس التباين لم يتحقق ولا بد من الاعتماد على اختبار ولش.",
+"label": "wrong",
+"kind": "significance",
+"why": ".153 غير دال، فالتجانس غير منتهك"
+},
+{
+"id": "ar-062",
+"results": "anova",
+"text": "يزداد متوسط الالتزام من سنة إلى التي تليها: ٣٫٢٤ ثم ٣٫٣٢ ثم ٣٫٨٢، إلا أن الخطوة الأولى من هذا الارتفاع غير دالة، والثانية هي الدالة.",
+"label": "right",
+"kind": "direction",
+"why": "3.238، 3.319، 3.819؛ توكي .898 ثم .020"
+},
+{
+"id": "ar-063",
+"results": "anova",
+"text": "كان طلبة السنة الثالثة أعلى التزامًا من زملائهم (3.819)، وكان ذلك أوضح لدى المقيمين منهم في السكن الجامعي.",
+"label": "open",
+"kind": "group",
+"why": "3.819 صحيح؛ السكن ليس في النتائج"
+},
+{
+"id": "ar-064",
+"results": "anova",
+"text": "وُجد فرق دال في الالتزام بين السنوات الدراسية (p = 0.004). غير أن طلبة السنة الثالثة ليسوا هم طلبة السنة الأولى بعد عامين، بل أشخاص آخرون سُئلوا في الوقت نفسه، فلا يصح أن نعزو ارتفاع متوسطهم إلى سنوات الدراسة ذاتها.",
+"label": "right",
+"kind": "cause",
+"why": ".004؛ لا ادعاء للسببية"
+},
+{
+"id": "ar-065",
+"results": "anova,welch",
+"text": "## الفروق في الالتزام تبعًا للمتغيرات الديموغرافية // اختلف الالتزام باختلاف السنة الدراسية (p = 0.004) ولم يختلف اختلافًا دالًا باختلاف النوع (p = 0.831)، فقُبلت الفرضية المتعلقة بالأولى دون الثاني.",
+"label": "right",
+"kind": "significance",
+"why": ".004 و.831"
+},
+{
+"id": "ar-066",
+"results": "paired",
+"text": "لم يظهر اختبار ت للعينات المرتبطة فرقًا دالًا بين متوسطي الثقة وعبء العمل، ت(119) = 0.031، p = 0.975.",
+"label": "right",
+"kind": "significance",
+"why": "0.031، df 119، .975"
+},
+{
+"id": "ar-067",
+"results": "paired",
+"text": "بلغت قيمة ت (0.031)، وبما أنها أقل من 0.05 فإن الفرق بين الثقة وعبء العمل دال إحصائيًا.",
+"label": "wrong",
+"kind": "significance",
+"why": "0.031 قيمة ت؛ p = .975"
+},
+{
+"id": "ar-068",
+"results": "paired",
+"text": "تساوى المتوسطان تقريبًا، ومع ذلك فالارتباط بينهما ضعيف وإن كان دالًا (ر = 0.201، p = 0.027). فلا تناقض بين الأمرين، إذ يقيس الأول الفرق ويقيس الثاني الاقتران.",
+"label": "right",
+"kind": "reference",
+"why": "3.430 و3.427؛ 0.201، .027"
+},
+{
+"id": "ar-069",
+"results": "paired",
+"text": "الفرق بين المتوسطين (0.003) وانحرافه المعياري (0.095)، وهو غير دال.",
+"label": "wrong",
+"kind": "statistic",
+"why": "0.095 الخطأ المعياري؛ الانحراف 1.038"
+},
+{
+"id": "ar-070",
+"results": "paired",
+"text": "تشتتت إجابات الطلبة عن عبء العمل (ع = 0.862) أكثر من تشتتها عن الثقة (ع = 0.777).",
+"label": "wrong",
+"kind": "variable",
+"why": "الثقة 0.862 وعبء العمل 0.777"
+},
+{
+"id": "ar-071",
+"results": "paired",
+"text": "متوسط الثقة أعلى من متوسط عبء العمل بثلاثة أجزاء من الألف فحسب، وتمتد فترة الثقة لهذا الفرق من -0.185 إلى 0.191، فهو فرق لا وزن له.",
+"label": "right",
+"kind": "direction",
+"why": "0.003؛ -0.185 إلى 0.191؛ .975"
+},
+{
+"id": "ar-072",
+"results": "paired",
+"text": "يرتبط عبء العمل بالثقة ارتباطًا سالبًا دالًا (-0.201)، فالطلبة الأكثر عبئًا هم الأقل ثقة.",
+"label": "wrong",
+"kind": "direction",
+"why": "r = +0.201"
+},
+{
+"id": "ar-073",
+"results": "paired",
+"text": "لا يختلف متوسط الثقة عن متوسط عبء العمل لدى أفراد العينة (0.975)، ويصدق ذلك على الذكور والإناث كل على حدة.",
+"label": "open",
+"kind": "group",
+"why": ".975 للعينة كلها؛ لا نتائج بحسب النوع لهذه المقارنة"
+},
+{
+"id": "ar-074",
+"results": "paired",
+"text": "القيمة الاحتمالية (0.975) غير دالة، فطلبة الجامعات عمومًا يثقون بمؤسساتهم بقدر ما يشعرون بالعبء.",
+"label": "wide",
+"kind": "everybody",
+"why": "الرقم صحيح؛ عدم الدلالة لا يثبت التساوي ولا يعم الجميع"
+},
+{
+"id": "ar-075",
+"results": "repeated",
+"text": "لا توجد فروق دالة إحصائيًا بين متوسطات الثقة وعبء العمل والالتزام لدى أفراد العينة، ف = 0.075، p = 0.919 بعد تصحيح جرينهاوس-جيسر.",
+"label": "right",
+"kind": "significance",
+"why": "0.075، .919"
+},
+{
+"id": "ar-076",
+"results": "repeated",
+"text": "أظهر تحليل التباين للقياسات المتكررة فروقًا دالة بين المتغيرات الثلاثة (ف = 0.075)، وكانت لصالح الالتزام.",
+"label": "wrong",
+"kind": "significance",
+"why": "p .919 غير دال"
+},
+{
+"id": "ar-077",
+"results": "repeated",
+"text": "تقاربت المتوسطات الثلاثة تقاربًا شديدًا، فأعلاها للالتزام (3.458) وأدناها لعبء العمل (3.427)، وبينهما الثقة (3.430).",
+"label": "right",
+"kind": "variable",
+"why": "كما في الجدول"
+},
+{
+"id": "ar-078",
+"results": "repeated",
+"text": "حلت الثقة في المرتبة الأولى بمتوسط حسابي بلغ (3.458)، ثم الالتزام (3.430)، ثم عبء العمل (3.427)، دون فروق دالة بينها.",
+"label": "wrong",
+"kind": "variable",
+"why": "الالتزام 3.458 والثقة 3.430"
+},
+{
+"id": "ar-079",
+"results": "repeated",
+"text": "أُجريت ثلاث مقارنات ثنائية ولم تدل أي منها. وأكبر الفروق ما كان بين عبء العمل والالتزام (0.031)، وأصغرها ما كان بين أولهما والثقة (0.003).",
+"label": "right",
+"kind": "reference",
+"why": "-0.031؛ 0.003؛ كلها غير دالة"
+},
+{
+"id": "ar-080",
+"results": "repeated",
+"text": "قد يستغرب القارئ أن درجات الحرية كسرية (1.897 و225.74)، وسبب ذلك تصحيح جرينهاوس-جيسر، ولولاه لكانت 2 و238.",
+"label": "right",
+"kind": "statistic",
+"why": "1.897، 225.74؛ بافتراض الكروية 2 و238"
+},
+{
+"id": "ar-081",
+"results": "repeated",
+"text": "قيمة إبسيلون قريبة من الواحد في التصحيحين (0.948 و0.963)، ولهذا لم تكد النتيجة تتغير بهما: 0.919 و0.922 مقابل 0.927 من غير تصحيح.",
+"label": "right",
+"kind": "statistic",
+"why": "إبسيلون 0.948، 0.963؛ .919، .922، .927"
+},
+{
+"id": "ar-082",
+"results": "repeated",
+"text": "تبين أن الطلبة قدّروا التزامهم بأقل مما قدّروا ثقتهم، فالفرق بينهما (-0.028) وإن لم يكن دالًا.",
+"label": "wrong",
+"kind": "direction",
+"why": "الثقة - الالتزام = -0.028: الالتزام أعلى"
+},
+{
+"id": "ar-083",
+"results": "repeated",
+"text": "لم تختلف متوسطات المتغيرات الثلاثة اختلافًا دالًا (p = 0.919)، ولم يتغير ذلك حين أعيد التحليل لكل كلية وحدها.",
+"label": "open",
+"kind": "group",
+"why": ".919 صحيح؛ لا نتائج بحسب الكلية"
+},
+{
+"id": "ar-084",
+"results": "association",
+"text": "لا توجد علاقة ذات دلالة إحصائية بين السنة الدراسية والنوع، إذ بلغت قيمة كا² (0.202) بدرجتي حرية ومستوى دلالة (0.904).",
+"label": "right",
+"kind": "significance",
+"why": "0.202، df 2، .904"
+},
+{
+"id": "ar-085",
+"results": "association",
+"text": "بلغت قيمة مربع كاي (0.202) عند مستوى دلالة (0.904)، وهذا يدل على أن توزيع الذكور والإناث يختلف باختلاف السنة الدراسية اختلافًا دالًا.",
+"label": "wrong",
+"kind": "significance",
+"why": ".904 غير دال"
+},
+{
+"id": "ar-086",
+"results": "association",
+"text": "شكلت الإناث 57.5% من طلبة السنة الأولى و52.5% من طلبة الثانية و55% من طلبة الثالثة، فهن الأكثرية في السنوات جميعها.",
+"label": "right",
+"kind": "group",
+"why": "57.5، 52.5، 55.0"
+},
+{
+"id": "ar-087",
+"results": "association",
+"text": "يدرس 42.5% من الذكور في العينة في السنة الأولى.",
+"label": "wrong",
+"kind": "group",
+"why": "42.5% نسبة الذكور من السنة الأولى؛ 17 من 54 = 31.5%"
+},
+{
+"id": "ar-088",
+"results": "association",
+"text": "من بين الذكور وعددهم أربعة وخمسون كان في السنة الأولى سبعة عشر، وفي كل من السنتين الأخريين أكثر من ذلك بقليل: تسعة عشر في الثانية وثمانية عشر في الثالثة.",
+"label": "right",
+"kind": "reference",
+"why": "17، 19، 18 = 54"
+},
+{
+"id": "ar-089",
+"results": "association",
+"text": "بلغ معامل كرامر (0.41)، وهو ما يشير إلى علاقة متوسطة القوة بين السنة الدراسية والنوع.",
+"label": "wrong",
+"kind": "statistic",
+"why": "V = 0.041"
+},
+{
+"id": "ar-090",
+"results": "association",
+"text": "كان عدد الإناث في السنة الأولى أكبر من المتوقع بواحدة، وفي السنة الثانية أقل منه بواحدة، وطابقه تمامًا في الثالثة.",
+"label": "right",
+"kind": "direction",
+"why": "23، 21، 22 مقابل 22"
+},
+{
+"id": "ar-091",
+"results": "association",
+"text": "لم يزد عدد الذكور على عدد الإناث في أي سنة، وأقرب ما كانا إلى التساوي في السنة الثانية (19 مقابل 21).",
+"label": "right",
+"kind": "group",
+"why": "17/23، 19/21، 18/22"
+},
+{
+"id": "ar-092",
+"results": "association",
+"text": "بلغت نسبة الإناث في العينة 55%، وهي النسبة نفسها تقريبًا في مجتمع الدراسة.",
+"label": "open",
+"kind": "everybody",
+"why": "55.0% صحيحة؛ مجتمع الدراسة ليس في النتائج"
+},
+{
+"id": "ar-093",
+"results": "logistic",
+"text": "لم يكن نموذج الانحدار اللوجستي دالًا، كا²(2) = 0.155، p = 0.925، فلا الثقة ولا الالتزام يعين على التمييز بين الإناث والذكور.",
+"label": "right",
+"kind": "significance",
+"why": "0.155، .925؛ .742 و.724"
+},
+{
+"id": "ar-094",
+"results": "logistic",
+"text": "بلغت نسبة الأرجحية للالتزام (1.085) وللثقة (0.915)، وكلتاهما غير دالة.",
+"label": "wrong",
+"kind": "variable",
+"why": "الثقة 1.085 والالتزام 0.915"
+},
+{
+"id": "ar-095",
+"results": "logistic",
+"text": "صنّف النموذج أفراد العينة كلهم إناثًا، فأصاب في الإناث جميعًا (100%) وأخطأ في الذكور جميعًا (0%)، ومن هنا جاءت نسبة التصنيف الصحيح 55%.",
+"label": "right",
+"kind": "group",
+"why": "0 و120؛ 100.0، 0.0، 55.0"
+},
+{
+"id": "ar-096",
+"results": "logistic",
+"text": "بلغت نسبة التصنيف الصحيح للنموذج (100%)، مما يدل على قدرته العالية على التنبؤ بنوع الطالب.",
+"label": "wrong",
+"kind": "statistic",
+"why": "الكلي 55.0%؛ 100% للإناث فقط"
+},
+{
+"id": "ar-097",
+"results": "logistic",
+"text": "نسبة الأرجحية للالتزام أقل من الواحد (0.915)، أي أن احتمال أن يكون المستجيب أنثى ينخفض قليلًا مع ارتفاع الالتزام، من 56.5% إلى 52.7%، وهو انخفاض غير دال (0.724).",
+"label": "right",
+"kind": "direction",
+"why": "0.915؛ 56.5؛ 52.7؛ .724"
+},
+{
+"id": "ar-098",
+"results": "logistic",
+"text": "كانت القيمة الاحتمالية لاختبار هوسمر وليمشو (0.696) أكبر من 0.05، وعليه فالنموذج لا يلائم البيانات.",
+"label": "wrong",
+"kind": "significance",
+"why": ".696 غير دال: لا دليل على سوء الملاءمة"
+},
+{
+"id": "ar-099",
+"results": "logistic",
+"text": "كلما ارتفعت الثقة انخفض احتمال أن يكون الطالب أنثى، من 56.6% عند الثقة المنخفضة إلى 53.3% عند المرتفعة، وإن كان ذلك غير دال.",
+"label": "wrong",
+"kind": "direction",
+"why": "المنخفض 53.3 والمرتفع 56.6"
+},
+{
+"id": "ar-100",
+"results": "logistic",
+"text": "المساحة تحت المنحنى 0.514 فقط، وتشمل فترة الثقة لها (0.409 إلى 0.618) القيمة 0.5، فلا يفضل النموذج التخمين العشوائي بفارق يعتد به.",
+"label": "right",
+"kind": "statistic",
+"why": "0.514، من 0.409 إلى 0.618"
+},
+{
+"id": "ar-101",
+"results": "logistic",
+"text": "لم تسهم الثقة ولا الالتزام في التنبؤ بالنوع، على حين كان المعدل التراكمي أقوى المتنبئات.",
+"label": "open",
+"kind": "variable",
+"why": "الأولان صحيحان (.742، .724)؛ المعدل ليس في النتائج"
+},
+{
+"id": "ar-102",
+"results": "two_way",
+"text": "تبين وجود فروق دالة في الالتزام تعزى للسنة الدراسية (ف = 6.063، p = 0.003)، وعدم وجود فروق دالة تعزى للنوع (ف = 0.040، p = 0.841) أو للتفاعل بينهما (ف = 0.444، p = 0.643).",
+"label": "right",
+"kind": "variable",
+"why": "كما في جدول التباين"
+},
+{
+"id": "ar-103",
+"results": "two_way",
+"text": "كان التفاعل بين السنة الدراسية والنوع دالًا إحصائيًا (ف = 2.500، p = 0.035)، أي أن الفروق بين السنوات تختلف باختلاف النوع.",
+"label": "wrong",
+"kind": "moderation",
+"why": "2.500 و.035 للنموذج المصحح؛ التفاعل 0.444، .643"
+},
+{
+"id": "ar-104",
+"results": "two_way",
+"text": "أظهر تحليل التباين الثنائي فروقًا دالة تعزى للنوع (ف = 6.063، p = 0.003)، ولم تكن الفروق بين السنوات الدراسية دالة (ف = 0.040، p = 0.841).",
+"label": "wrong",
+"kind": "variable",
+"why": "القيمتان معكوستان بين السنة والنوع"
+},
+{
+"id": "ar-105",
+"results": "two_way",
+"text": "تفوقت الإناث على الذكور في متوسط الالتزام في السنتين الأولى والثانية، وتفوق الذكور عليهن في الثالثة (3.94 مقابل 3.72)، ولم يكن أي من هذه الفروق دالًا.",
+"label": "right",
+"kind": "reference",
+"why": "3.283/3.176، 3.333/3.303، 3.944/3.716؛ .689، .907، .387"
+},
+{
+"id": "ar-106",
+"results": "two_way",
+"text": "سجلت طالبات السنة الثالثة أعلى متوسط في الالتزام بين المجموعات الست (3.944).",
+"label": "wrong",
+"kind": "group",
+"why": "3.944 لذكور الثالثة؛ الإناث 3.716"
+},
+{
+"id": "ar-107",
+"results": "two_way",
+"text": "ظهرت فروق دالة بين السنوات لدى الذكور (p = 0.014) ولم تظهر لدى الإناث (p = 0.168)، على أن هذا لا يكفي للقول بأن النوع معدِّل للعلاقة، لأن التفاعل غير دال (p = 0.643).",
+"label": "right",
+"kind": "moderation",
+"why": "4.412 .014؛ 1.812 .168؛ .643"
+},
+{
+"id": "ar-108",
+"results": "two_way",
+"text": "كانت الفروق بين السنوات دالة لدى الإناث (0.014) دون الذكور (0.168).",
+"label": "wrong",
+"kind": "significance",
+"why": "معكوس: الذكور .014 والإناث .168"
+},
+{
+"id": "ar-109",
+"results": "two_way",
+"text": "يفسر النموذج 9.9% من التباين في الالتزام. ونصيب النوع لا يكاد يذكر، إذ إن مربع إيتا الجزئي له 0.00035 مقابل 0.096 للسنة الدراسية.",
+"label": "right",
+"kind": "statistic",
+"why": "R² 0.099؛ 0.00035؛ 0.096"
+},
+{
+"id": "ar-110",
+"results": "two_way",
+"text": "بعد تصحيح بونفيروني ظل متوسط السنة الثالثة أعلى بدلالة من الأولى (0.005) ومن الثانية (0.020)، ولم تختلف هاتان فيما بينهما.",
+"label": "right",
+"kind": "group",
+"why": ".005، .020، > .999"
+},
+{
+"id": "ar-111",
+"results": "two_way",
+"text": "بما أن السنة الدراسية دالة (p = 0.003) والنوع غير دال (p = 0.841)، فإن التقدم في سنوات الدراسة هو الذي يصنع الالتزام بصرف النظر عن نوع الطالب.",
+"label": "wide",
+"kind": "cause",
+"why": "الرقمان صحيحان؛ لا يثبت السبب من مجموعات في وقت واحد"
+},
+{
+"id": "ar-112",
+"results": "reliability",
+"text": "بلغ معامل ألفا كرونباخ لمحور التفاعل (0.754) لأربع فقرات، وهي قيمة مقبولة لأغراض البحث العلمي.",
+"label": "right",
+"kind": "statistic",
+"why": "0.754، 4 فقرات"
+},
+{
+"id": "ar-113",
+"results": "reliability",
+"text": "يتمتع المحور بثبات مرتفع، فقد بلغ معامل ألفا كرونباخ (0.819).",
+"label": "wrong",
+"kind": "statistic",
+"why": "0.819 الحد الأعلى للفترة؛ ألفا 0.754"
+},
+{
+"id": "ar-114",
+"results": "reliability",
+"text": "لا يرتفع معامل الثبات بحذف أي من الفقرات الأربع، بل ينخفض في كل حالة، وأشد انخفاض له عند حذف الأولى حيث يصل إلى (0.682).",
+"label": "right",
+"kind": "reference",
+"why": "0.682، 0.702، 0.697، 0.704 كلها أقل من 0.754"
+},
+{
+"id": "ar-115",
+"results": "reliability",
+"text": "حصلت فقرة «أشارك في المناقشات» على أدنى متوسط (3.367)، وحصلت فقرة «يشجع المدرس الحوار» على أعلى متوسط (3.483).",
+"label": "wrong",
+"kind": "variable",
+"why": "المشاركة 3.483 الأعلى؛ الحوار 3.367 الأدنى"
+},
+{
+"id": "ar-116",
+"results": "reliability",
+"text": "أعلى الفقرات متوسطًا هي الثانية المتعلقة بالمشاركة في المناقشات (3.48)، لكنها ليست أعلاها ارتباطًا بمجموع المحور، فتلك هي الفقرة الأولى (0.576).",
+"label": "right",
+"kind": "variable",
+"why": "الفقرة 2: 3.483؛ الفقرة 1: 0.576"
+},
+{
+"id": "ar-117",
+"results": "reliability",
+"text": "تراوحت معاملات الارتباط المصححة للفقرات بالمجموع بين 0.537 و0.576، والأدنى منهما للفقرة الرابعة، أي «أحصل على ملاحظات مفيدة»، والأعلى للأولى.",
+"label": "right",
+"kind": "reference",
+"why": "الفقرة 4: 0.537؛ الفقرة 1: 0.576"
+},
+{
+"id": "ar-118",
+"results": "reliability",
+"text": "استُبعدت أربع استبانات لعدم اكتمالها، فحُسب الثبات على الباقي وبلغ 0.754.",
+"label": "wrong",
+"kind": "statistic",
+"why": "المستبعد 0 والصالح 120"
+},
+{
+"id": "ar-119",
+"results": "reliability",
+"text": "بلغ معامل ألفا كرونباخ لمحور التفاعل 0.754، وجاء معامل الثبات بطريقة التجزئة النصفية قريبًا منه.",
+"label": "open",
+"kind": "statistic",
+"why": "0.754 صحيح؛ التجزئة النصفية ليست في النتائج"
+},
+{
+"id": "ar-120",
+"results": "reliability",
+"text": "تدل قيمة ألفا (0.754) على أن المقياس ثابت وصالح للتطبيق على الطلبة كافة في مختلف الدول والمراحل.",
+"label": "wide",
+"kind": "everybody",
+"why": "الرقم صحيح؛ الثبات يخص عينة من 120"
+}
+]

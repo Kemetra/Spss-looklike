@@ -65,7 +65,7 @@ export const StepEditor: React.FC<{ data: DatasetSummary; text: string; from: St
           </select>
           <span className="sheet-meta">{kinds[kind][1]}</span>
         </label>
-        {needs?.needsOutcome && single(t.outcome, "outcome")}
+        {needs?.needsOutcome && single(names.outcome ?? t.outcome, "outcome")}
         {needs?.needsGroup && single(names.group, "group")}
       </div>
       {needs && needs.minVariables > 0 && (

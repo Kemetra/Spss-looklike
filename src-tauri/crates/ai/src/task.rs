@@ -1401,6 +1401,8 @@ fn is_same(a: &Step, b: &Step) -> bool {
         let (mut alike, apart): (Vec<String>, _) = match s.analysis.as_str() {
             // Two columns of categories, and two factors: it is the same whichever comes first.
             "association" => (outcome.into_iter().chain(group).collect(), (None, None)),
+            // The two that are related, whichever is named first, and what is held constant.
+            "partial" if group < outcome => (Vec::new(), (group, outcome)),
             "factorial" => (group.into_iter().collect(), (outcome, None)),
             _ => (Vec::new(), (outcome, group)),
         };
