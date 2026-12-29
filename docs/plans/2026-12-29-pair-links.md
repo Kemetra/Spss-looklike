@@ -26,7 +26,7 @@ spread. For each factor two differences are tested: own answer with own result, 
 degrees of freedom count the two people of a pair as strangers, so those of Satterthwaite are worked out by `numDeriv` from the same
 likelihood, written out by hand. The app needs no search for them, because the exact formula exists here.
 
-All numbers of seven files agree: estimates to 13 digits, p within a millionth of its size. Both sides refuse the eighth file, which has
+All 667 numbers of seven files agree within the usual distance (a hundred-millionth of the number, a ten-millionth for p). Both sides refuse the eighth file, which has
 too few complete pairs.
 
 ## Trials with a known truth

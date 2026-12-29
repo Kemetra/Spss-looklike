@@ -121,7 +121,10 @@ links <- function(both) {
   together <- coef(g$modelStruct$corStruct, unconstrained = FALSE)[[1]]; wide <- g$sigma * coef(g$modelStruct$varStruct, unconstrained = FALSE, allCoef = TRUE)[c("a", "b")]; from <- c(log(wide), together)
   within <- function(v) { s <- exp(v[1:2]); outer(s, s) * matrix(c(1, v[3], v[3], 1), 2) }; Y <- as.matrix(d[1:2]); XX <- crossprod(X)
   cost <- function(v) { S <- within(v); W <- solve(S); A <- kronecker(W, XX); at <- solve(A, c(crossprod(X, Y %*% W))); E <- Y - X %*% matrix(at, ncol = 2); .5 * (n * log(det(S)) + determinant(A)$modulus[[1]] + sum((E %*% W) * E)) }
-  v <- unname(optim(from, cost, control = list(reltol = 1e-15, maxit = 5000, parscale = c(.1, .1, .1)))$par); H <- numDeriv::hessian(cost, v); size <- function(v, K) sum(K * drop(kronecker(within(v), solve(XX)) %*% K)); line <- function(...) { K <- numeric(2 * q); for (e in list(...)) K[e[[1]]] <- e[[2]]; K }
+  v <- unname(optim(from, cost, control = list(reltol = 1e-15, maxit = 5000, parscale = c(.1, .1, .1)))$par)
+  # The search stops where the height no longer changes, at eight digits of the parameters. Two steps of Newton settle the rest.
+  for (i in 1:2) v <- v - drop(solve(numDeriv::hessian(cost, v), numDeriv::grad(cost, v)))
+  H <- numDeriv::hessian(cost, v); size <- function(v, K) sum(K * drop(kronecker(within(v), solve(XX)) %*% K)); line <- function(...) { K <- numeric(2 * q); for (e in list(...)) K[e[[1]]] <- e[[2]]; K }
   test <- function(K, df = NULL) { V <- size(v, K); if (is.null(df)) { s <- numDeriv::grad(size, v, K = K); df <- 2 * V^2 / sum(s * solve(H, s)) }; x <- sum(K * b); h <- qt(.975, df) * sqrt(V); c(b = x, se = sqrt(V), t = x / sqrt(V), df = df, p = 2 * pt(-abs(x / sqrt(V)), df), ci_low = x - h, ci_high = x + h) }
   ps <- c(); rows <- c()
   for (whose in c("own", "other")) for (k in seq_along(asked)) {
