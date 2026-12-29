@@ -36,6 +36,8 @@ export const signsInPlace = (text: string): string =>
     });
 
 const MARK = { ltr: "\u2066", rtl: "\u2067", auto: "\u2068" };
+/** "Name: 1.20 → 2.30", where the pointer rests on a drawing. After an Arabic name the numbers would change places. */
+export const withNumbers = (name: string, numbers: string): string => `${name}: ${directionOf(numbers) === "ltr" ? `\u2066${numbers}\u2069` : numbers}`;
 /** A name inside a sentence of the page, which keeps its own direction. Only for text on the screen. */
 export const isolated = (text: string, locale: "ar" | "en"): string => {
   const dir = directionOn(locale === "ar" ? "rtl" : "ltr", text);

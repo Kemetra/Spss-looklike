@@ -88,7 +88,7 @@
 
   // A search does not mind the shapes of letters or the marks over them.
   const plain = (text) =>
-    text.normalize("NFKD").replace(/[\p{M}\u0640\u200e\u200f]/gu, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").toLowerCase();
+    text.normalize("NFKD").replace(/[\p{M}\u0640\u200e\u200f\u2066-\u2069]/gu, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").toLowerCase();
 
   // Tables: find a row, and copy.
   const copy = async (text, b) => {
@@ -136,7 +136,7 @@
     tools.append(
       button(words.copy, (b) => {
         const lines = all("tr", table).filter((r) => !r.hidden && !r.parentElement.hidden);
-        copy(lines.map((r) => [...r.cells].flatMap((c) => [c.innerText.replace(/\s+/g, " ").replace(/[\u200e\u200f▾▴]/g, "").trim(), ...Array(c.colSpan - 1).fill("")]).join("\t")).join("\n"), b);
+        copy(lines.map((r) => [...r.cells].flatMap((c) => [c.innerText.replace(/\s+/g, " ").replace(/[\u200e\u200f\u2066-\u2069▾▴]/g, "").trim(), ...Array(c.colSpan - 1).fill("")]).join("\t")).join("\n"), b);
       }),
     );
     // One table alone in a card: its button stands beside the name of the card.

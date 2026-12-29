@@ -195,6 +195,7 @@ fairness <- function(data) {
   chi0 <- n * sum(weight * vapply(groups, function(s) s$alone - s$det, 0))
   df0 <- G * p * (p - 1) / 2
   results <- list()
+  told <- FALSE
   for (step in seq_along(FAIR_STEPS)) {
     names <- fair_names(step, u, marks, released, G)
     tries <- lapply(if (step == 1L) list(own, same) else list(results[[step - 1L]]$fit$values, same), function(x) fair_fit(a, groups, x, names))
@@ -232,11 +233,15 @@ fairness <- function(data) {
         cfi_change = one$cfi - before$cfi, rmsea_change = one$rmsea - before$rmsea, srmr_change = one$srmr - before$srmr))
     }
     results[[step]] <- list(fit = fit, one = one)
-    variances <- which(u$kind %in% c("P", "T") & u$i == u$j)
-    below <- which(fit$values[variances, , drop = FALSE] < 0, arr.ind = TRUE)
-    if (step == 1L && nrow(below) > 0L) {
-      worst <- variances[[below[1L, 1L]]]
-      note("negative_variance", if (u$kind[[worst]] == "T") keys[[u$i[[worst]]]] else m$lv[[u$i[[worst]]]])
+    # Every step has a solution of its own. The averages come from the third, and the judgement from all of them.
+    for (g in seq_len(G)) {
+      found <- sem_impossible(fit$each[[g]]$M, keys, m$lv)
+      if (length(found) == 0L) next
+      # Comparing averages does not need the last step, so it only says of itself that it is impossible.
+      if (step <= 3L && !told) note_impossible(found[1L])
+      told <- TRUE
+      note("impossible_step", FAIR_STEPS[[step]])
+      break
     }
   }
   if (results[[1L]]$one$df == 0) note("pattern_not_tested")
