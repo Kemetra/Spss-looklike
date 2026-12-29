@@ -832,10 +832,12 @@ may_pull <- function(x, y) {
   if (any(own > 1 - 1e-6)) return(TRUE)
   y <- y - mean(y)
   e <- y - x * sum(x * y) / sum(x^2)
+  # On a perfect line only the rounding is left over, and nobody decides by that.
+  if (sum(e^2) <= 1e-12 * sum(y^2)) return(FALSE)
   free <- 1 - own
   spread <- pmax(sum(e^2) - e^2 / free, 0) / (n - 3L)
   move <- abs(x * e / free) / sqrt((x^2 / free + sum(x^2)) * spread)
-  # On a perfect line nothing is left over to reckon with.
+  # Where all but one person stand on a line, the rest has no spread to reckon with.
   !isTRUE(all(move < 0.99 * ONE_ERROR))
 }
 
