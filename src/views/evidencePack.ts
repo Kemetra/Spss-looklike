@@ -314,7 +314,7 @@ function changesOf({ chapter, answers, locale }: PackAsk, { clear }: Known): Pac
 function decisionIn({ h, decision }: ChapterEntry, feminine: boolean, locale: Locale): string {
   const p = evidencePackText[locale].page;
   if (h.kind === "question") return p.asked;
-  return decision.kind === "undecided" ? p.undecided : documentText(locale, feminine).short(decision);
+  return decision.kind === "undecided" ? p.undecided : documentText(locale, feminine).shortToday(decision);
 }
 
 function hypothesesOf({ items, chapter, locale }: PackAsk, results: PackedResult[], words: string[]): PackFacts["hypotheses"] {

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api } from "../api/client";
 import type { Preparation, Reading } from "../types/dataAnalysis";
 import type { Contents, Made, SavedSession } from "./analysisChoices";
+import type { OutputItem } from "./outputs";
 import type { Step } from "./repeat";
 import type { Touched, Unsure } from "./touched";
 
@@ -32,6 +33,8 @@ export interface DataToday {
   /** Results of which nobody can tell whether a changed axis belongs in them, now and after a preparation of the open data. */
   unsure?: Unsure[];
   wouldBeUnsure?: (next: Preparation) => Unsure[];
+  /** Whether an older result holds a score that came with the open file against its own answers, and does not say so. */
+  unsaid?: (item: OutputItem) => boolean;
   /** How many results could be calculated again. */
   results?: number;
 }

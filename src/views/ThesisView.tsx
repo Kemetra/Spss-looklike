@@ -261,7 +261,7 @@ export const ThesisView: React.FC<{
         return (
           <div key={`${d.itemId}|${d.doubt}`} className="callout callout-warn"><div className="stack">
             <p>
-              <Mixed>{part ? wordingText[locale].tablesOfPart(named, part) : wordingText[locale].tablesWithheld(named, noEvidence(d.doubt === "part" || d.doubt === "impossible_part" ? "rows" : d.doubt, locale), about)}</Mixed>
+              <Mixed>{part ? wordingText[locale].tablesOfPart(named, part) : d.doubt === "unsettled_part" ? wordingText[locale].tablesUnsettled(named) : wordingText[locale].tablesWithheld(named, noEvidence(d.doubt === "part" || d.doubt === "impossible_part" ? "rows" : d.doubt, locale), about)}</Mixed>
             </p>
             <p>
               {t.source}: {resultLink(d.itemId)}

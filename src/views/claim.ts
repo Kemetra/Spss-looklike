@@ -1,6 +1,7 @@
 import type { AnalysisReport, DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { isClear, sayLevel } from "./chosenSettings";
 import { clearest } from "./pairs";
+import { findingsOf } from "./findings";
 import { cellOf } from "./presentation";
 import { isWithheld, placeColumns } from "./studyDesign";
 
@@ -47,7 +48,7 @@ export function claimInterval(result: DataAnalysisResult, report: AnalysisReport
     };
   };
   // An interval that does not hold is not drawn under the sentence that says so.
-  if (isWithheld(result) || placeColumns(result).length > 0) return null;
+  if (isWithheld(result) || placeColumns(result).length > 0 || findingsOf(result, report.locale).some((f) => f.main && f.withheld === "unsettled")) return null;
   const less = (first: string | undefined, second: string | undefined) =>
     first && second ? L(`${quote(first)} minus ${quote(second)}`, `${quote(first)} ناقص ${quote(second)}`) : L("Difference", "الفرق");
 

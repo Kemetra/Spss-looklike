@@ -1,9 +1,9 @@
 import type { AnalysisKind, DataAnalysisResult } from "../types/dataAnalysis";
 
-type Ruled = Pick<DataAnalysisResult, "engine" | "analysis" | "joined" | "structure" | "details"> & Partial<Pick<DataAnalysisResult, "preparation" | "notes" | "tables">>;
+type Ruled = Pick<DataAnalysisResult, "engine" | "analysis" | "joined" | "structure" | "details"> & Partial<Pick<DataAnalysisResult, "preparation" | "notes" | "tables" | "method">>;
 
 /** The rules by which this version calculates: `ENGINE` in data_analysis.rs, which says when it goes up. */
-export const ENGINE = 14;
+export const ENGINE = 15;
 
 /** For each number of the rules, the analyses that can give another number for a request from before it. Numbers and words that only came beside the others do not count. */
 export const CHANGED_BY: Record<number, readonly AnalysisKind[] | "all"> = {
@@ -41,6 +41,9 @@ export const CHANGED_BY: Record<number, readonly AnalysisKind[] | "all"> = {
   // Whether the numbers of a solution can be right together is asked of every solution that is shown. The numbers are the same, but
   // a decision that rested on such a solution is none any more.
   14: ["sem", "fairness"],
+  // What a result itself calls no evidence for a relationship is no longer read as an answer about it: it is not settled. The numbers are
+  // the same. These analyses can say it of a relationship that a hypothesis names; `OPEN_NOTES` lists what they say.
+  15: ["correlation", "partial", "outcomes", "manova", "pair_links", "regression", "blocks", "mediation", "moderation", "cause_map", "turning", "ask", "factorial", "nested", "must_have", "counts", "many_answers", "logistic", "waiting", "pls", "sem"],
 };
 
 /** The rules that the numbers of a result follow. A table that is put together only repeats numbers, so it has the rules of its oldest result. */
@@ -67,15 +70,29 @@ const isFull = ({ tables }: Ruled) => {
 const wasHalfChecked = ({ analysis, structure, details, notes }: Ruled) =>
   !(notes ?? []).some((n) => ["negative_variance", "constructs_not_apart", "axes_impossible_together"].includes(n.code)) && (analysis === "fairness" || ((structure?.constructs.length ?? 0) > 2 && details?.ordered !== true) || (structure?.errors?.length ?? 0) > 0);
 
-/** Rules that changed the numbers of some requests only. */
+/** The notes that say of a relationship that its number is no evidence for it. `unsettled.ts` says which relationship. */
+export const OPEN_NOTES = ["part_of_whole", "same_answers", "curve_or_interaction", "end_of_scale", "one_person_holds", "one_person_turns", "arrow_from_weights"];
+
+/** Fewer people than that are too few to look for one who decides a correlation: `one_person_in_pair` in analyze_data.R. */
+const ENOUGH_FOR_ONE = 6;
+/** Whether nobody looked for one person who decides a correlation, although today's version does. */
+const neverLookedForOne = ({ analysis, method, notes, tables }: Ruled) => {
+  if (analysis !== "correlation" || method !== "pearson" || (notes ?? []).some((n) => ["looked_at", "not_looked_at"].includes(n.code) && n.detail.key === "person")) return false;
+  const pairs = tables?.find((t) => t.id === "correlation_pairs");
+  const n = pairs?.columns.findIndex((c) => c.key === "n") ?? -1;
+  return pairs === undefined || n < 0 || pairs.rows.some((r) => Number(r.cells[n]) >= ENOUGH_FOR_ONE);
+};
+
+/** Rules that changed the numbers of some requests only, or what may be said of them. */
 const ONLY_FOR: Record<number, (result: Ruled) => boolean> = {
   12: isMadeOfAxes,
   13: (r) => (r.preparation?.excluded?.answers ?? []).some((a) => a.side) || (r.analysis === "who_missing" && r.tables?.some((t) => t.id === "asked_people") === true && (r.notes ?? []).some((n) => n.code === "group_unknown")) || (r.analysis === "nested" && isFull(r)),
   14: wasHalfChecked,
+  15: (r) => (r.notes ?? []).some((n) => OPEN_NOTES.includes(n.code)) || neverLookedForOne(r),
 };
 
 /** Rules that left every number as it was, and changed only what the numbers may be used for. */
-const SAME_NUMBERS = [14];
+const SAME_NUMBERS = [14, 15];
 
 /** Whether the same request can give another answer by the rules of today, or by those of `until`, only because the rules changed. */
 export const canDiffer = (result: Ruled, until = ENGINE): boolean => differs(result, until, false);
@@ -91,6 +108,10 @@ function differs(result: Ruled, until: number, numbers: boolean): boolean {
 
 /** What a new calculation can bring besides, or instead of, other numbers: that the model came to an impossible solution. */
 export const canProveImpossible = (result: Ruled): boolean => (result.joined ? result.joined.sources.some((s) => canProveImpossible(s.result)) : rulesOf(result) < 14 && ["sem", "fairness"].includes(result.analysis) && wasHalfChecked(result));
+
+/** Whether the rules of today can leave open what a result says of a relationship, where an older result answers. */
+export const canLeaveOpen = (result: Ruled): boolean =>
+  result.joined ? result.joined.sources.some((s) => canLeaveOpen(s.result)) : rulesOf(result) < 15 && (CHANGED_BY[15] as readonly AnalysisKind[]).includes(result.analysis) && ONLY_FOR[15](result);
 
 /**
  * True when the numbers were calculated by the present rules. A saved result keeps the numbers of its own day,

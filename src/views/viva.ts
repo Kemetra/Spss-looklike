@@ -14,8 +14,8 @@ import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { agreesWeakly } from "./ratersReport";
 import { fitsPoorly, hasImpossibleSolution, impossibleIn, impossiblePart } from "./semReport";
-import { GUESSES, ROW_NOTES, placeColumns, withheldBy, withheldFrom, type Withheld } from "./studyDesign";
-import { evidenceIn } from "./textEvidence";
+import { GUESSES, ROW_NOTES, placeColumns, withheldBy, withheldFrom } from "./studyDesign";
+import { evidenceIn, isInPart, leftOpenIn, type Doubt } from "./textEvidence";
 import { inThesisVoice } from "./thesisVoice";
 import { cutAround } from "./planText";
 import { missingGaps, missingTest, whoMissingWords } from "./whoMissingReport";
@@ -37,8 +37,8 @@ export type VivaEye = "statistics" | "method" | "reviewer" | "repeat";
 /** Pieces of evidence from one saved result; `source` is null for what no result says. */
 export interface Evidence {
   source: { id: string; title: string } | null;
-  /** Why these numbers are no evidence for or against a hypothesis; "part" when that is so of some of what the result says. */
-  doubt?: Withheld | "part";
+  /** Why these numbers are no evidence for or against a hypothesis; "part" and "unsettled_part" when that is so of some of what the result says. */
+  doubt?: Doubt;
   texts: string[];
 }
 /**
@@ -141,7 +141,7 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
       const found = same.length > 0 ? findingsOf(result, locale) : [];
       // A result that only has tables rests on the places as a whole when its groups or its outcome do.
       const all = found.length > 0 ? found.every((f) => f.withheld === "rows") : [result.group, result.outcome].some((name) => name !== null && same.includes(name));
-      worth.set(result, whole !== "" && whole !== "part" ? whole : same.length === 0 ? undefined : all ? "rows" : "part");
+      worth.set(result, whole !== "" && whole !== "part" ? whole : same.length === 0 ? leftOpenIn(result) || undefined : all ? "rows" : "part");
     }
     return worth.get(result);
   };
@@ -161,12 +161,12 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
       const { item } = piece;
       const doubt = doubtOf(piece);
       // The reason stands once above them all, and not again behind every number.
-      const text = doubt && doubt !== "part" ? piece.text.replace(` (${noEvidence(doubt, locale)})`, "") : piece.text;
+      const text = doubt && !isInPart(doubt) ? piece.text.replace(` (${noEvidence(doubt, locale)})`, "") : piece.text;
       const same = evidence.find((e) => (e.source?.id ?? null) === (item?.id ?? null) && e.doubt === doubt);
       if (same) same.texts.push(text);
       else evidence.push({ source: item && { id: item.id, title: titleOf(item, locale) }, ...(doubt && { doubt }), texts: [text] });
     }
-    const helps = distinct.some((x) => x.is !== "reason" && [undefined, "part"].includes(doubtOf(x.is === "describes" ? { ...x, is: undefined } : x)));
+    const helps = distinct.some((x) => x.is !== "reason" && ((d) => d === undefined || isInPart(d))(doubtOf(x.is === "describes" ? { ...x, is: undefined } : x)));
     out.push({ id, topic, kind: kind ?? (helps ? "question" : "unassessed"), eye: eyeOf(id), ask, evidence, cover });
   };
   const from = (item: AnalysisItem, text: string): Piece => ({ item, text: sayLevel(text, item.result) });
@@ -607,7 +607,7 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
   const FIT = ["cfi", "tli", "rmsea", "srmr"];
   const isModelled = (r: DataAnalysisResult) => r.analysis === "sem" && has("sem_test")(r);
   const modelled = used.map((i) => i.result).filter(isModelled);
-  const misfit = modelled.some((r) => ["", "part"].includes(evidenceIn(r)) && fitsPoorly(r));
+  const misfit = modelled.some((r) => !["rows", "impossible", "both"].includes(evidenceIn(r)) && fitsPoorly(r));
   method(
     "fit",
     isModelled,
@@ -1388,8 +1388,10 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
     const size = linked.flatMap((l) => [...effectOf(l.item), ...intervalOf(l.item)].map((s) => about(l, s)));
     tests += numbers.length;
     /** What the chapter says beside its decision, which an answer has to say too. */
-    const reasons = reasonsOf(whole, linked, locale, documentText(locale, chapter?.feminine ?? false)).said;
-    const limiting = reasons.length > 0 ? [L(`Say yourself what limits this answer: ${reasons.join("; ")}.`, `اذكر بنفسك ما يحد من هذه الإجابة: ${reasons.join("؛ ")}.`)] : [];
+    const words = documentText(locale, chapter?.feminine ?? false);
+    const reasons = reasonsOf(whole, linked, locale, words).said;
+    const beside = words.beside(whole);
+    const limiting = [...(beside ? [beside] : []), ...(reasons.length > 0 ? [L(`Say yourself what limits this answer: ${reasons.join("; ")}.`, `اذكر بنفسك ما يحد من هذه الإجابة: ${reasons.join("؛ ")}.`)] : [])];
     if (decision === "untested") {
       if (h.kind !== "question") add("hypothesis", `${id}:test`, L(`How did you test this: ${text}?`, `كيف اختبرت هذا: ${text}؟`), [], [open ? L("Choose beside the result of the pairs which of its tests decides.", "حدد بجانب نتيجة الأزواج أي اختبار فيها يحسم.") : L("Link it to a result in the results chapter first.", "اربطه أولًا بنتيجة في فصل النتائج.")]);
       continue;
@@ -1405,6 +1407,14 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
       add("hypothesis", `${id}:rows`, L(`The test of ${text} takes every row for another person. Does that suit your data?`, `اختبار ${text} يعتبر كل صف شخصًا مختلفًا. هل يناسب ذلك بياناتك؟`), [...numbers, ...size], [
         L("No. Say which rows go together, and that this result is no evidence for or against the hypothesis.", "لا. اذكر أي الصفوف مرتبطة ببعضها، وأن هذه النتيجة ليست دليلًا معه أو ضده."),
         L("Better: answer the question with an analysis that allows for it, before the defence.", "والأفضل أن تجيب عن السؤال قبل المناقشة بتحليل يراعي ذلك."),
+      ], "defect");
+      continue;
+    }
+    if (decision === "unsettled") {
+      add("hypothesis", `${id}:unsettled`, L(`The result behind ${text} names a reason why it settles nothing. What can you conclude from it?`, `النتيجة التي يستند إليها ${text} تذكر سببًا يجعلها لا تحسم شيئًا. ماذا يمكنك أن تستنتج منها؟`), [...numbers, ...size], [
+        L("That it is not settled: the result is no evidence for the hypothesis and none against it, however small or large its p is.", "أن الأمر لم يُحسم: فالنتيجة ليست دليلًا معه ولا ضده، مهما صغرت القيمة الاحتمالية أو كبرت."),
+        ...(reasons.length > 0 ? [L(`Give the reason yourself: ${reasons.join("; ")}.`, `اذكر السبب بنفسك: ${reasons.join("؛ ")}.`)] : []),
+        L("Say what would settle it, such as another measure or more people. The result says what can be done.", "اذكر ما يمكن أن يحسمه، مثل مقياس آخر أو عدد أكبر من الأشخاص. والنتيجة تذكر ما يمكن فعله."),
       ], "defect");
       continue;
     }
