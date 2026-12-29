@@ -57,6 +57,9 @@ fn only_a_caller_with_the_token_gets_an_answer_and_only_while_it_is_open() {
     assert!(link.take().is_empty(), "closed at first, and no waiting");
     link.start().unwrap();
     let way = folder.way();
+    // Bound to one address of this computer, and not to all of them: there the others answer too.
+    #[cfg(target_os = "linux")]
+    assert!(TcpStream::connect(("127.0.0.2", way["port"].as_u64().unwrap() as u16)).is_err());
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -143,6 +146,8 @@ fn talk_to(command: &str, args: Vec<String>, lines: &[Value]) -> Vec<Value> {
         .expect("node is needed for this test");
     let mut stdin = child.stdin.take().unwrap();
     for line in lines {
+        // Half of a letter, which no text here can hold.
+        let line = line.to_string().replace("HALF", r"\ud83d");
         writeln!(stdin, "{line}").unwrap();
     }
     let asked = (lines.iter())
@@ -349,6 +354,89 @@ fn a_call_that_breaks_the_contract_is_answered_and_never_reaches_the_app() {
     let good = say(&[begin, call(1, "list_columns", json!({}))]);
     looking.join().unwrap();
     assert_eq!(good[1]["result"]["content"][0]["text"], "list_columns {}");
+}
+
+#[test]
+fn an_odd_message_or_name_neither_ends_the_server_nor_blames_the_app() {
+    let folder = Folder::new("odd");
+    let link = Arc::new(Link::new(&folder.0));
+    link.start().unwrap();
+    let start = link.server().unwrap();
+    let begin = |name: Value| json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "clientInfo": {"name": name}}});
+    let columns = json!({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "list_columns"}});
+    let odd = |id: Value, name: Value| json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {"name": name}});
+    // A name that a cut would leave with half a letter, and one that is no text.
+    for (name, seen) in [
+        (
+            json!(format!("{}😀b", "a".repeat(79))),
+            Some(format!("{}😀", "a".repeat(79))),
+        ),
+        (json!("xHALF"), Some("x\u{fffd}".into())),
+        (json!({"toString": null}), None),
+    ] {
+        let looking = {
+            let link = link.clone();
+            std::thread::spawn(move || {
+                let call = link.take().remove(0);
+                let answer = Answer {
+                    ok: true,
+                    text: "here".into(),
+                };
+                link.answer(call.id, answer);
+                call.client
+            })
+        };
+        let replies = talk_to(
+            &start.command,
+            start.args.clone(),
+            &[
+                begin(name),
+                odd(json!(1), json!({"toString": null, "valueOf": null})),
+                odd(json!({"a": [1]}), json!("list_columns")),
+                columns.clone(),
+            ],
+        );
+        assert_eq!(looking.join().unwrap(), seen);
+        // Each answer comes when it is ready.
+        let to = |id: Value| replies.iter().find(|r| r["id"] == id).unwrap();
+        assert_eq!(to(json!(1))["error"]["code"], -32602);
+        assert_eq!(to(Value::Null)["error"]["code"], -32600);
+        assert_eq!(to(json!(9))["result"]["content"][0]["text"], "here");
+    }
+    // A damaged file of the way says that the app is not reachable.
+    for damaged in ["null", r#"{"port": 70000, "token": "x"}"#, "{"] {
+        std::fs::write(folder.link_file(), damaged).unwrap();
+        let replies = talk_to(
+            &start.command,
+            start.args.clone(),
+            &[begin(json!("x")), columns.clone(), columns.clone()],
+        );
+        for reply in &replies[1..] {
+            let text = reply["result"]["content"][0]["text"].as_str().unwrap();
+            assert!(text.contains("not reachable"), "{damaged}: {text}");
+        }
+    }
+}
+
+#[test]
+fn no_more_questions_wait_than_the_contract_says() {
+    let folder = Folder::new("many");
+    let link = Arc::new(Link::new(&folder.0));
+    link.start().unwrap();
+    let way = folder.way();
+    let line = json!({"token": way["token"], "tool": "list_results"}).to_string();
+    let asking: Vec<_> = (0..16)
+        .map(|_| {
+            let (port, line) = (way["port"].clone(), line.clone());
+            std::thread::spawn(move || say(&port, &line))
+        })
+        .collect();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert!(say(&way["port"], &line).contains("still busy"));
+    link.stop();
+    for one in asking {
+        assert!(!one.join().unwrap().contains("still busy"));
+    }
 }
 
 /// An extension of an earlier version, which is still installed, sends no name.

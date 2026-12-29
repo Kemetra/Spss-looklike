@@ -96,7 +96,7 @@ const en = {
   /** Two versions of one model beside each other. */
   models: {
     open: "Compare it with another version of this model",
-    arrow: (from: string, to: string) => `${from} → ${to}`,
+    arrow: (from: string, to: string) => `${from} \u200e→\u200e ${to}`,
     title: (name: string) => `The model and the strength of each arrow: ${name}`,
     notHere: "not in this version",
     inside: (whole: string) => `inside ${whole}`,

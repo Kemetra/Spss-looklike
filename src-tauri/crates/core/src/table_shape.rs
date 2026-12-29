@@ -17,6 +17,10 @@ const SHORT_NAME: f64 = 12.0;
 const MARKS: [char; 2] = ['\u{200e}', '\u{200f}'];
 /// From one name to the next, in a line that is read from the right.
 const ARROW: char = '←';
+/// Between the names of a recipe. The report writes a plus sign with a mark at each side, and here
+/// one letter that nobody types stands for it: "A + غياب B + C" keeps each name beside its word.
+const PLUS: char = '\u{e02b}';
+const PLUS_BETWEEN: &str = "\u{200f}+\u{200f}";
 
 /// One heading. With parts, it stands over several columns, each with its own small heading.
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -36,7 +40,9 @@ pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
     let all = latin_commas(text);
     // A line without a word of Arabic, such as "Sig.", keeps its last point at its end.
     // An arrow between two English names still points from the first to the second.
-    if all.iter().any(|c| c.is_alphabetic()) && !all.iter().any(|&c| is_arabic(c) || c == ARROW) {
+    if all.iter().any(|c| c.is_alphabetic())
+        && !(all.iter()).any(|&c| is_arabic(c) || c == ARROW || c == PLUS)
+    {
         return vec![(all.into_iter().collect(), true)];
     }
     let strong = |c: char| c.is_alphanumeric() && !is_arabic(c);
@@ -51,7 +57,7 @@ pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
         let (mut from, mut to) = (at, at + 1);
         for (i, &c) in all.iter().enumerate().skip(at) {
             // The marks of an Arabic quotation close the name: in "«A» (5%)" the bracket stands outside it.
-            if is_arabic(c) || "\n«»".contains(c) || c == ARROW {
+            if is_arabic(c) || "\n«»".contains(c) || c == ARROW || c == PLUS {
                 break;
             }
             if strong(c) {
@@ -95,7 +101,7 @@ pub(crate) fn pieces(text: &str) -> Vec<(String, bool)> {
     }
     for (part, left) in &mut found {
         if !*left {
-            *part = part.replace(ARROW, "\u{200f}←\u{200f}");
+            *part = (part.replace(ARROW, "\u{200f}←\u{200f}")).replace(PLUS, PLUS_BETWEEN);
             if part == " " {
                 *part = "\u{200f} ".into();
             }
@@ -139,6 +145,7 @@ fn whole_numbers(part: &[char]) -> String {
 /// The letters of a text without its marks. Inside a bracket of numbers, such as
 /// "(B = 0.480, p < .001)", the comma is the Latin one: an Arabic one would cut it in two.
 fn latin_commas(text: &str) -> Vec<char> {
+    let text = text.replace(PLUS_BETWEEN, &PLUS.to_string());
     let mut all: Vec<char> = text.chars().filter(|c| !MARKS.contains(c)).collect();
     let mut from = 0;
     while let Some(open) = all[from..].iter().position(|&c| c == '(') {
@@ -777,6 +784,15 @@ mod tests {
         ] {
             assert_eq!(with_marks(text), text);
         }
+        // Each name of a recipe is a part of its own, so "غياب" stays beside the name after it.
+        assert_eq!(
+            with_marks("Fun \u{200f}+\u{200f} غياب Ease \u{200f}+\u{200f} Use"),
+            "Fun \u{200f}+\u{200f} غياب Ease \u{200f}+\u{200f} Use"
+        );
+        assert_eq!(
+            left("Fun \u{200f}+\u{200f} غياب Ease \u{200f}+\u{200f} Use"),
+            ["Fun", "Ease", "Use"]
+        );
         // A name in Arabic quotation marks ends at them, whatever follows.
         assert_eq!(
             left("الأكثر: «Facebook» (78.9%)، «TikTok» (36.8%)."),

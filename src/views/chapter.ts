@@ -4,6 +4,7 @@ import { PERSON_TABLES } from "./furtherReport";
 import { findingsFor, findingsOf, fitting, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { readNamed, type Named } from "./plannedMethods";
+import { hasImpossibleSolution } from "./semReport";
 import { inSpssOrder } from "./spssOrder";
 import { statesDirection } from "./statedDirection";
 
@@ -316,6 +317,8 @@ export function decide(kind: HypothesisKind, all: Linked[], text: string): Decis
     const reasons = new Set(all.flatMap((l) => l.chosen.flatMap((f) => f.withheld ?? [])));
     return { kind: "withheld", good: 0, total: had, why: reasons.size > 1 ? "mixed" : [...reasons][0] };
   }
+  // From an impossible solution there may be no averages to test at all: the steps then stop before them.
+  if (kind !== "question" && had === 0 && all.some((l) => l.all.length === 0 && hasImpossibleSolution(l.item.result))) return { kind: "withheld", good: 0, total: 0, why: "impossible" };
   if (kind !== "research") {
     const all = linked.flatMap((l) => l.chosen);
     const [good, total] = [all.filter((f) => f.clear).length, all.length];
