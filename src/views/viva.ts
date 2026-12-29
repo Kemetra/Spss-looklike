@@ -1,5 +1,6 @@
 import { biasChecks } from "./biasReport";
 import { intervalDecides, sayLevel } from "./chosenSettings";
+import { withoutEmptyIntervals } from "./emptyInterval";
 import { recipeName } from "./strongerReport";
 import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { isObject } from "./analysisChoices";
@@ -1219,7 +1220,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
 
   // Each hypothesis.
   const effectOf = (i: AnalysisItem) => {
-    const t = find(i.result, "effect_size");
+    const t = find(withoutEmptyIntervals(i.result), "effect_size");
     const shown = buildReport(i.result, locale).tables[tableKeys(i.result).findIndex((k) => k.split("|")[0].endsWith("effect_size"))];
     return t?.rows.map((_, row) => `${shown?.rows[row]?.[0] ?? ""}: ${facts(num("value", cell(t, row, "value")), range(t, row, "value"))}`) ?? [];
   };

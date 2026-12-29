@@ -27,7 +27,7 @@ This page says where things stand, what must not break, and what to do next. It 
 | | |
 |---|---|
 | `main` | `9975e02` (#207). See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
-| Rules of calculation | `ENGINE` is 13; in `data_analysis.rs` and `engineRules.ts` |
+| Rules of calculation | `ENGINE` is 14; in `data_analysis.rs` and `engineRules.ts` |
 | Published release | None |
 | Open issues | None |
 
@@ -53,10 +53,9 @@ This page says where things stand, what must not break, and what to do next. It 
 **Good candidates afterwards**, none of them promised or started. Each needs a reason and a small proof first:
 
 - "Trust predicted commitment. Workload was not significant. Its only predictor was trust (B = 0.475)." passes the check of a written thesis, where an earlier version said "could not be checked" (B3).
-- The Windows test `a_declined_or_cut_reply_is_never_shown_as_an_answer` failed once and passed on its repeat. It found no key right after it had saved one (`NoKey`, run 52345045923, first attempt). The guess that tests side by side disturb each other in the Windows credential store was tried and not confirmed: eight threads with 60 names each lost none of 480 keys on Windows, without any repair (#206, taken out again). The authors of the store warn only of several threads at the same name, and here each test has its own.
+- The Windows test `a_declined_or_cut_reply_is_never_shown_as_an_answer` failed twice: it found no key right after it had saved one (`NoKey`, runs 52345045923, first attempt, and 52547628574). The cause is not known. The guess that tests side by side disturb each other in the Windows credential store was tried in #206 and not confirmed (none of 480 keys lost), but that trial was too small for a fault of about 1 in 4,000 saves. Since #225 all calls go through one lock, as a precaution. The authors of the store warn only of several threads at the same name, and here each test has its own. If `NoKey` comes again, look for another cause.
 - The 201 places where axe-core could not decide, nearly all about contrast.
 - When data moved and the person shows a different file, there is a warning, but that file takes the place of the missing one in the list of data files.
-- Eta squared can lie outside its own interval of [0, 0], while partial eta squared shows none in the same case.
 
 ## 4. The 20 items
 
@@ -215,3 +214,4 @@ A run may be repeated once to see whether a failure is by chance. A failure that
 | 2026-12-29 03:16 | The owner chose both: no decision on a hypothesis from an impossible solution, and an answer that only one person gave is hidden from the assistant. The first is built. The second is next: taking such an answer out of finished sentences can turn them into their opposite ("no", "لا"), and a regression names an answer without its count, so the count has to come from the data and the names have to change before the report is written |
 | 2026-12-29 03:35 | The second choice is built: each result says which of its answers one person gave (`saidByOne`, an optional part of the saved format), and `oneAnswer.ts` changes the labels before the report for the assistant is written. `studyWithoutRare` does the same for the examiner's evidence and the chapter that is reviewed, and `changeForAi` for the changes of the data. The numbers are the same, so `ENGINE` stays |
 | 2026-12-29 10:36 | R4.0 and R4.1 have begun, in three lanes; their table is [in the ledger](ROADMAP-AND-LEDGER.md#r40-and-r41-what-is-added-to-the-items-above). Merged so far: #210, #212 and #213. The rehearsal of a whole chapter works for made-up studies; the real chapter is BLOCKED OWNER / NOT RUN |
+| 2026-12-29 14:20 | Merged since: #211, #214 to #220. An independent critique of main found six gaps: numbers of an impossible solution taken as sound, titles that said too much, and a limit such as `p < .05` held against the rounded number. They are closed. `ENGINE` 14 |
