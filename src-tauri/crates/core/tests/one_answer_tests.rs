@@ -224,10 +224,17 @@ fn a_person_who_alone_ties_the_groups_of_a_model_together_is_found() {
     // Each line: the answers to three questions, and how many people gave them.
     let found = |cells: &[(&str, usize)], request: Value| -> Vec<String> {
         // The sign between keys can also stand in the name of a column and in an answer.
-        let mut text = "Unit|Shift,B,C,Score,Amount\n".to_string();
+        let mut text = "Unit|Shift,B,C,Score,Amount,Third\n".to_string();
         for (answers, people) in cells {
             for i in 0..*people {
-                text += &format!("{answers},{}.{},{}\n", (i * 7) % 11, (i * 3) % 10, i % 6);
+                let (score, amount) = (format!("{}.{}", (i * 7) % 11, (i * 3) % 10), i % 6);
+                let third = (i * 5) % 7;
+                // Somebody without any measurement, and people with a gap.
+                text += &match i {
+                    _ if answers.ends_with("none") => format!("{answers},,,\n"),
+                    3 => format!("{answers},{score},{amount},\n"),
+                    _ => format!("{answers},{score},{amount},{third}\n"),
+                };
             }
         }
         let data = load_built_in_csv("people.csv", text.as_bytes()).unwrap();
@@ -272,6 +279,47 @@ fn a_person_who_alone_ties_the_groups_of_a_model_together_is_found() {
     // The only one with an answer is known by that answer.
     let one = [("a,c,e", 20), ("b,d,e", 20), ("a,d,e", 9), ("b,Imam,f", 1)];
     assert_eq!(found(&one, model(&["V1", "V2"])), ["|"]);
+    // Whoever has no answer to the third question is not in the model.
+    let gap = [
+        ("a,c,e", 20),
+        ("a,c,f", 9),
+        ("a,d,e", 1),
+        ("b,d,e", 20),
+        ("b,d,f", 9),
+        ("b,c,", 5),
+    ];
+    assert_eq!(found(&gap, model(&["V1", "V2"])), ["|"]);
+    assert_eq!(found(&gap, model(&["V1", "V2", "V3"])), ["|", "V1|V2"]);
+    // Two amounts say the same as two groups, and three do when they are taken as groups.
+    let amounts = [("a,0,e", 20), ("a,1,e", 1), ("b,1,e", 20)];
+    assert_eq!(found(&amounts, model(&["V1", "V2"])), ["|", "V1|V2"]);
+    let more = [
+        ("a,0,5", 20),
+        ("a,1,5", 1),
+        ("b,1,5", 20),
+        ("b,1,6", 9),
+        ("a,0,7", 9),
+    ];
+    let mut as_groups = model(&["V1", "V3"]);
+    let held = [("a,0,5", 20), ("a,1,6", 1), ("b,1,6", 20), ("b,1,7", 9)];
+    assert_eq!(found(&held, as_groups.clone()), ["|"]);
+    as_groups["categories"] = json!(["V3"]);
+    assert_eq!(found(&held, as_groups.clone()), ["|", "V1|V3"]);
+    assert_eq!(found(&more, as_groups), ["|"]);
+    // The only one with a value is said by the column, without the value.
+    let zeros = [("a,0,e", 20), ("b,1,e", 1), ("b,0,e", 20)];
+    assert_eq!(found(&zeros, model(&["V1", "V2"])), ["|", "V2|"]);
+    // In a model of change whoever was measured once takes part, and nobody else.
+    let growth = json!({"analysis": "growth", "variables": ["V4", "V5", "V6"], "further": {"times": [0, 1, 2], "others": ["V1", "V2"]}});
+    assert_eq!(found(&two, growth.clone()), ["|", "V1|V2"]);
+    let unmeasured = [
+        ("a,c,p", 20),
+        ("a,d,p", 1),
+        ("b,d,p", 20),
+        ("b,c,none", 1),
+        ("a,d,some", 0),
+    ];
+    assert_eq!(found(&unmeasured, growth), ["|", "V1|V2"]);
     // Where the only pilot is known by the job, the other of the same shift is the only one on it who is left.
     let after = [("a,c,e", 20), ("b,c,e", 20), ("Pilot,d,e", 1), ("a,d,e", 1)];
     assert_eq!(found(&after, model(&["V1", "V2"])), ["|", "V1|V2"]);
@@ -526,6 +574,23 @@ fn the_number_of_one_person_stands_in_these_results() {
         (
             "mediation_last",
             json!({"analysis": "mediation", "outcome": "V5", "variables": [], "model": {"focal": "V18", "mediators": ["V8"], "serial": false}}),
+        ),
+        (
+            "ask_among_zeros",
+            json!({"analysis": "ask", "outcome": "V5", "variables": ["V23", "V4"], "question": {"factor": "V23", "from": 0, "to": 1}}),
+        ),
+        // The question is about a column that this person does not hold.
+        (
+            "linked_ask_other",
+            json!({"analysis": "ask", "outcome": "V5", "variables": ["V4", "V20", "V21"], "question": {"factor": "V4", "from": 6, "to": 8}}),
+        ),
+        (
+            "linked_counts",
+            json!({"analysis": "counts", "outcome": "V16", "variables": ["V20", "V21"], "further": {"others": []}}),
+        ),
+        (
+            "growth_among_zeros",
+            json!({"analysis": "growth", "variables": ["V5", "V8", "V9"], "further": {"times": [0, 1, 3], "others": ["V23"]}}),
         ),
         (
             "ask_two",

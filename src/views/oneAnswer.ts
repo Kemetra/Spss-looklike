@@ -175,10 +175,12 @@ function restsOnLone(result: DataAnalysisResult, lone: string[][]): { row: (t: T
   /** The columns that a model is about. Where nothing names them, a grouping without a row of its own is one. */
   const about = result.tables.filter((t) => /^(indirect|interaction|turning_point)\b/.test(t.id)).flatMap((t) => t.rows.flatMap((r) => r.label.key.split("|").map(columnOf)));
   const ofMap = compared.filter((c) => c.code === "two_groups").map((c) => columnOf(c.part));
-  const main = [...columns].some((c) => (result.analysis === "cause_map" ? ofMap.includes(c) : about.length > 0 ? about.includes(c) : !own.has(c)));
+  const main = [...columns].some((c) => (result.analysis === "cause_map" ? ofMap.includes(c) : result.analysis === "shake" && compared.length > 0 ? compared.some(({ part }) => columnOf(part) === c) : about.length > 0 ? about.includes(c) : !own.has(c)));
   const row = (t: Table, key: string) => {
     // The ends of the lines are what the model expects of each group.
     if (t.id === "lines") return main;
+    // With the number of people in each group, the expected counts give the coefficients back.
+    if (t.id === "count_scenes") return key.split("|").some((p) => linked.includes(columnOf(p) ?? ""));
     if (!isModel(t)) return false;
     const answers = answersIn(key);
     if (answers.length > 0) return answers.some((p) => against.has(columnOf(p)));
@@ -200,7 +202,10 @@ const otherThan = (v: number | null) => (v === null ? 1.1 : v + (v < 0 ? -1 : 1)
 export function withOtherNumbers(result: DataAnalysisResult): DataAnalysisResult {
   const lone = loneIn(result);
   const rests = restsOnLone(result, lone);
-  if (rests?.linked && result.question?.groups) lone.push(["from"], ["to"], ["difference"]);
+  // The question has the name of its column and not the key. The notes name every column that one person holds.
+  const { question } = result;
+  const held = result.notes.filter((n) => n.code === "one_person_holds").flatMap((n) => n.detail.names);
+  if (question && rests?.linked && (held.length === 0 || held.includes(question.factor))) lone.push(["from"], ["to"], ["difference"]);
   if (lone.length === 0 && !rests) return result;
   const tables = (all: DataAnalysisResult["tables"]) =>
     all.map((t) => {

@@ -144,6 +144,18 @@ describe("a person who stands alone", () => {
     expect(Number(row("Score"))).not.toBe(0);
   });
 
+  it("is found in a question about a column of numbers, and by the expected counts of the groups", () => {
+    const { tables, notes } = resultForAi({ result: results.ask_among_zeros, made: null }, "en");
+    expect(JSON.stringify([tables, notes])).not.toMatch(/91\.8|54\.80|37\.03/);
+    // The question is about Score, which this person does not hold, though they hold two others in the same model.
+    expect(rowOf("linked_ask_other", "The difference", "Difference")[0]).toBe("0.248");
+    // The expected counts of the four groups and the number of people in them give 37 back.
+    const scenes = (result: DataAnalysisResult) => result.tables.find((t) => t.id === "count_scenes")!.rows.map((r) => r.cells[1]);
+    const same = (name: string) => scenes(withOtherNumbers(results[name])).map((v, i) => v === scenes(results[name])[i]);
+    expect([same("linked_counts"), same("counts")]).toEqual([[false, false, false, false], [true, false, true]]);
+    for (const locale of LOCALES) expect(resultForAi({ result: results.linked_counts, made: null }, locale).notes.join(" ")).not.toMatch(/19\.7|1\.07|18\.5|0\.05\d/);
+  });
+
   it("is not taken for safe in a model that was saved before such people were looked for", () => {
     const { unlinked, linked } = results;
     for (const saved of [linked, unlinked]) {
