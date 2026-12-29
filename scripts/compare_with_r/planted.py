@@ -111,8 +111,9 @@ def main(work, words):
 
     wrong = [f"{p[0]}: {why}" for p in PLANTS if (why := stale(p))]
     if wrong: sys.exit("\n".join(wrong))
-    plants = [p for p in PLANTS if not words or any(w == p[1] or len(w) > 4 and w in p[0] for w in words)]
-    if not plants: sys.exit(f"No mistake has this case or these words: {' '.join(words)}")
+    meant = lambda w, p: w == p[1] or len(w) > 4 and w in p[0]
+    if unknown := [w for w in words if not any(meant(w, p) for p in PLANTS)]: sys.exit(f"No mistake has this case or this word: {', '.join(unknown)}")
+    plants = [p for p in PLANTS if not words or any(meant(w, p) for w in words)]
     real, expected, late = shutil.which("Rscript"), json.loads(gate.EXPECTED.read_text(encoding="utf-8")), []
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder); front = folder / "front"; front.mkdir()
