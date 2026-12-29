@@ -26,13 +26,14 @@ LINE = 6.0
 
 
 def plain(text):
-    """A text without its marks. The plus sign between the names of a recipe has a mark at each side in Arabic: a wide one stands for it here, because each name is a part of its own."""
-    return MARKS.sub("", text.replace("\u200f+\u200f", "＋"))
+    """A text without its marks. The plus sign between the names of a recipe has a mark at each side, for the direction of the line. Another one stands for it here, a wide one in Arabic
+    and a small one in English, because each name is a part of its own."""
+    return MARKS.sub("", text.replace("\u200f+\u200f", "＋").replace("\u200e+\u200e", "﹢"))
 
 
 def bare(text):
     """The signs that a person sees, without the spaces. In a part that is read from the left a file writes the English comma."""
-    return re.sub(r"\s+", "", MARKS.sub("", str(text))).replace("＋", "+").replace("،", ",").replace("؛", ";")
+    return re.sub(r"\s+", "", MARKS.sub("", str(text))).replace("＋", "+").replace("﹢", "+").replace("،", ",").replace("؛", ";")
 
 
 def once(words):
@@ -65,9 +66,13 @@ def space(word, wide):
     return (word[3] - word[1]) * (0.6 if wide else 0.36 if ARABIC.search(word[4]) else 0.42)
 
 
-def pieces(path):
+def words_of(path):
+    """The words of a PDF with their places."""
+    return subprocess.run(["pdftotext", "-bbox", path, "-"], capture_output=True, check=True, text=True).stdout
+
+
+def pieces(out):
     """The pieces of every line, those that the usual space makes first, and the height of a page."""
-    out = subprocess.run(["pdftotext", "-bbox", path, "-"], capture_output=True, check=True, text=True).stdout
     pages = []
     for x0, y0, x1, y1, text, new in WORD.findall(out):
         if new:
@@ -159,9 +164,9 @@ def same(piece, words, whole, rtl):
         return False
     if rtl:
         return bool(re.search("[\u0620-\u064a،؛←＋]", whole)) and from_right(piece, words)
-    # A label that begins with an Arabic word is read from the right in an English file too.
+    # A label that begins with an Arabic word is read from the right in an English file too, but not a recipe: its marks keep it from the left.
     first = re.search(r"[^\W\d_]", whole)
-    return bool(ARABIC.search(whole)) and (any(named(piece.drawn, n) == named(words, n, turn=True) for n in NAMES) or bool(ARABIC.match(first[0])) and from_right(piece, words))
+    return bool(ARABIC.search(whole)) and (any(named(piece.drawn, n) == named(words, n, turn=True) for n in NAMES) or "﹢" not in whole and bool(ARABIC.match(first[0])) and from_right(piece, words))
 
 
 class Place:
@@ -175,9 +180,9 @@ class Place:
 
 
 class Paper:
-    def __init__(self, path, rtl):
+    def __init__(self, words, rtl):
         self.rtl = rtl
-        self.all, other, self.high = pieces(path)
+        self.all, other, self.high = pieces(words)
         self.by = defaultdict(list)
         for p in [*self.all, *other]:
             self.by[p.letters].append(p)

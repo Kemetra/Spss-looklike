@@ -24,7 +24,7 @@ from playwright.sync_api import expect, sync_playwright
 from pptx import Presentation
 
 import shell
-from pdf_rows import Paper
+from pdf_rows import Paper, words_of
 from data_analysis import DESKTOP, ROOT, wait
 
 BRIDGE, UI = 14811, 14812
@@ -203,7 +203,7 @@ def compare(name, reports, whole, path):
     texts += [("caution", c) for r in whole for c in r.get("cautions") or []]
     people = [t for r in whole for t in [*r["tables"], *(r.get("more") or {"tables": []})["tables"], *(r.get("printout") or {"tables": []})["tables"]] if t.get("people")] if whole else []
     if kind == "pdf":
-        paper = Paper(path, reports[0]["locale"] == "ar")
+        paper = Paper(words_of(path), reports[0]["locale"] == "ar")
         wrong += paper.tables(tables)
         # The same sentence stands under many results, so each is looked for between the title of its own result and the next one. The titles
         # are found from the end, because the list at the start of the file has them too.
@@ -241,6 +241,31 @@ def compare(name, reports, whole, path):
     return wrong
 
 
+# A row of an English PDF whose name goes on to a second line right after a plus sign, as it was drawn once. Whether a line ends there depends on the
+# fonts of the computer, so its words and their places stand here.
+RECIPE = ["\u200eمتوسط السهولة \u200e+\u200e متوسط التفاعل \u200e+\u200e no النوع", "0.858", "0.748", "0.233", "0.233", "13"]
+RECIPE_DRAWN = [
+    (76.0, 291.2, 105.8, 301.2, "ةلوهسلا"), (108.6, 291.2, 145.0, 301.2, "طسوتم \u200e+\u200e"), (147.8, 291.2, 174.8, 301.2, "لعافتلا"), (177.5, 291.2, 213.9, 301.2, "طسوتم \u200e+\u200e"),
+    (76.0, 306.7, 87.1, 316.1, "no"), (89.9, 306.2, 108.4, 316.2, "عونلا"),
+    (249.8, 299.2, 274.9, 308.6, "0.858"), (310.8, 299.2, 335.8, 308.6, "0.748"), (362.2, 299.2, 387.2, 308.6, "0.233"), (427.2, 299.2, 452.2, 308.6, "0.233"), (491.3, 299.2, 502.4, 308.6, "13"),
+]  # fmt: skip
+
+
+def a_name_on_two_lines():
+    """The row is found where it is drawn, and not when something in it stands elsewhere."""
+    word = '<word xMin="{}" yMin="{}" xMax="{}" yMax="{}">{}</word>'
+    paper = lambda drawn: Paper('<page width="595.3" height="841.9">' + "".join(word.format(*w) for w in drawn), False)
+
+    def changed(a, b):
+        texts = [w[4] for w in RECIPE_DRAWN]
+        texts[a], texts[b] = texts[b], texts[a]
+        return [(*w[:4], text) for w, text in zip(RECIPE_DRAWN, texts)]
+
+    assert paper(RECIPE_DRAWN).row(RECIPE)[1], "a right row is not found"
+    for what, drawn in {"two names": changed(0, 2), "two numbers": changed(6, 7), "a name and the one with no": changed(2, 5)}.items():
+        assert not paper(drawn).row(RECIPE)[1], f"{what} changed places, and the row is found"
+
+
 def planted(reports):
     """The reports with faults that would change what a reader takes from them, and the words by which the comparison has to name each."""
     reports = copy.deepcopy(reports)
@@ -275,6 +300,12 @@ def planted(reports):
     spoil("a number is missing", "row", lambda t: t["rows"][0].__setitem__(2, ""), full)
     spoil("two headings change places", "heading", lambda t: swap(t["headers"], 1, 2), lambda t: full(t) and t["headers"][1] != t["headers"][2])
     spoil("a row too many", "a row too many", lambda t: t["rows"].insert(0, [t["rows"][1][0], *(f"{n}.777" for n in range(1, len(t["headers"])))]), full)
+    # The names of a recipe have a plus sign with its marks between them.
+    recipe = re.compile("^([\u200e\u200f])(.+?)( \\1\\+\\1 )(.+?)(?= \\1\\+|$)")
+    table = next(t for t in tables if any(recipe.match(row[0]) for row in t["rows"]))
+    row = next(row for row in table["rows"] if recipe.match(row[0]))
+    row[0] = recipe.sub(r"\1\4\3\2", row[0])
+    known.append(("two names of a recipe change places", "row", table["title"]))
     # Two numbers of a sentence, each still a number of it.
     apart = re.compile(r"(?<![\d.-])(\d+\.\d+)(?![\d.])(.*?)(?<![\d.-])(\d+\.\d+)(?![\d.])", re.S)
     r, n, x, m = next((r, n, x, m) for r in reports for n, x in enumerate(r["paragraphs"]) if (m := apart.search(x)) and m[1] != m[3])
@@ -291,6 +322,7 @@ def planted(reports):
 
 
 def main():
+    a_name_on_two_lines()
     work = Path(os.environ.get("KEEP") or tempfile.mkdtemp())
     env = {**os.environ, "THESIS_STUDIO_BRIDGE_PORT": str(BRIDGE), "THESIS_STUDIO_DB_PATH": str(Path(tempfile.mkdtemp()) / "db.sqlite")}
     started = [
