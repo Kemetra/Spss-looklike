@@ -224,7 +224,7 @@ describe("a result by older rules", () => {
 
   it("is told from its file when a score that came with it is held against its own answers", () => {
     const data = { fileName: "f.sav", sheet: null, sha256: "s", columns: ["V1", "V2", "V3", "V4"].map((k) => ({ key: k, origin: null })), found: { scores: [{ column: "V4", items: ["V1", "V2"] }], copies: [] } } as unknown as DatasetSummary;
-    const asked = (patch: Parameters<typeof request>[1], analysis: Parameters<typeof request>[0] = "correlation", engine = 14, notes: Note[] = []) =>
+    const asked = (patch: Parameters<typeof request>[1], analysis: DataAnalysisResult["analysis"] = "correlation", engine = 14, notes: Note[] = []) =>
       ({ ...item({ ...having("correlation", engine, ...notes), analysis, fileName: "f.sav", sheet: null, fileSha256: "s" }), made: { request: request(analysis, patch) } }) as unknown as AnalysisItem;
     expect(sharesUnsaid(asked({ variables: ["V4", "V1"] }), data)).toBe(true);
     expect(sharesUnsaid(asked({ variables: ["V4", "V3"] }), data)).toBe(false);
