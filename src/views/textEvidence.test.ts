@@ -68,6 +68,11 @@ describe("the cell behind a number of the thesis", () => {
     expect(at("missing_answers", "All factors together predicted satisfaction, F(2, 99.239) = 10.508, p < .001.").map((x) => x.split(": ")[1])).toEqual(["Gaps filled", "Gaps filled"]);
     expect(at("cause_map", "Trust predicted commitment (B = 0.475, t = 5.951, p < .001).").every((x) => x.endsWith("As the map says"))).toBe(true);
     expect(at("nested", "Age predicted distance (B = 0.660, p < .001).")).toEqual([expect.stringMatching(/: age$/i), expect.stringMatching(/: age$/i)]);
+    // The fit of the whole model stands in a line with the name of the outcome.
+    expect(new Set(at("importance", "Together, trust and workload explained 27.0% of the variance in commitment, F(2, 117) = 21.65, p < .001.").map((x) => x.split(": ")[1]))).toEqual(new Set(["Commitment"]));
+    // Nothing in the sentence says which line has it.
+    expect(at("joint_model", "The model agrees with the 9 studies only in part (χ²(2) = 196.42, p < .001, CFI = 0.808).").filter((x) => x.startsWith("p"))).toEqual([]);
+    expect(at("agreement", "When both say the same, “Commitment” is higher the higher they both are (p < .001).")).toEqual([]);
     expect(new Set(at("before_after_groups", "The times differed, F(1, 58) = 80.788, p < .001.").map((x) => x.split(": ")[1])).size).toBe(1);
   });
   it("lists every cell of a result that can be meant", () => {
@@ -130,19 +135,19 @@ describe("a right number that is no evidence", () => {
   });
   const WELCH = "Commitment did not differ by gender, t(111.71) = -0.21, p = .831.";
   it.each([
-    ["welch", "rows_not_apart", WELCH, ["The assumption of independence of observations was met.", "The t test assumes independent observations.", "Commitment was independent of gender.", "Commitment was not independent of gender.", "There was no evidence of a difference.", "There was no evidence that they differ.", "Employees who did not trust their manager left.", "Commitment was the dependent variable.", "Age was not an independent variable."]],
-    ["welch", "rows_not_apart", "لا توجد فروق ذات دلالة إحصائية في الالتزام تعزى لمتغير النوع، حيث بلغت قيمة ت (0.21).", ["ولا يعتمد الالتزام على النوع.", "ولا تفسر هذه النتيجة الفروق في العمر.", "هذه علاقة، وليست دليلًا على السبب.", "والعمر متغير غير مستقل هنا.", "وتحقق افتراض استقلال المشاهدات."]],
-    ["sem", "negative_variance", SEM.en, ["It was impossible to reach all schools.", "It was impossible to estimate the number of schools.", "There was no evidence of a direct effect of age.", "Many students did not trust the platform.", "The correlation was negative."]],
-    ["sem", "negative_variance", SEM.ar, ["ومن المستحيل تعميم ذلك على كل الجامعات.", "ولا تفسر Ease سوى جزء صغير من التباين.", "وكانت العلاقة سالبة."]],
+    ["welch", "rows_not_apart", WELCH, ["The assumption of independence of observations was met.", "The t test assumes independent observations.", "Commitment was independent of gender.", "Commitment was not independent of gender.", "There was no evidence of a difference.", "There was no evidence that they differ.", "Employees who did not trust their manager left.", "Commitment was the dependent variable.", "Age was not an independent variable.", "These results provide no evidence for the first hypothesis.", "The answers of women and men were alike.", "Participants' responses on trust and commitment were correlated.", "There was no dependence between observations.", "Independence was not violated.", "It was checked whether the observations were not independent."]],
+    ["welch", "rows_not_apart", "لا توجد فروق ذات دلالة إحصائية في الالتزام تعزى لمتغير النوع، حيث بلغت قيمة ت (0.21).", ["ولا يعتمد الالتزام على النوع.", "ولا تفسر هذه النتيجة الفروق في العمر.", "هذه علاقة، وليست دليلًا على السبب.", "والعمر متغير غير مستقل هنا.", "وتحقق افتراض استقلال المشاهدات.", "وكانت إجابات الذكور والإناث متشابهة.", "لا يوجد عدم استقلال بين المشاهدات.", "أفراد العينة غير مترابطين.", "بيانات الدراسة غير مرتبطة ببعضها.", "ولا نعتمد على نموذج واحد في التفسير."]],
+    ["sem", "negative_variance", SEM.en, ["It was impossible to reach all schools.", "It was impossible to estimate the number of schools.", "There was no evidence of a direct effect of age.", "Many students did not trust the platform.", "The correlation was negative.", "No negative variances were found.", "There were no Heywood cases.", "Impossible values such as an age of 200 were removed.", "The model produced no inadmissible estimates."]],
+    ["sem", "negative_variance", SEM.ar, ["ومن المستحيل تعميم ذلك على كل الجامعات.", "ولا تفسر Ease سوى جزء صغير من التباين.", "وكانت العلاقة سالبة.", "ولا توجد تباينات سالبة.", "ولم تظهر أي حالة هيوود.", "ولم ينته النموذج إلى حل غير مقبول."]],
   ])("is still told beside ordinary sentences, %s, %s: %s", (id, note, text, others) => {
     const items = [itemOf(id, noted(id, [note], localeOf(text)))];
     for (const more of ["", ...others]) expect(states(items, `${text} ${more}`).states, more).toEqual(["withheld"]);
   });
   it.each([
-    ["welch", "rows_not_apart", WELCH, ["The answers of one couple are not independent.", "Independence was violated.", "Answers from the same family are related.", "The rows were not independent of each other.", "So this is no evidence, because the test does not suit the pairs.", "These results cannot be interpreted."]],
-    ["welch", "rows_not_apart", "لا توجد فروق ذات دلالة إحصائية في الالتزام تعزى لمتغير النوع، حيث بلغت قيمة ت (0.21).", ["والصفوف غير المستقلة تخالف شرط الاختبار.", "وإجابات الزوجين مترابطة.", "وهذه النتيجة ليست دليلًا، لأن الصفوف أزواج.", "ولا يمكن الاعتماد على هذه النتيجة."]],
-    ["sem", "negative_variance", SEM.en, ["The error variance was negative.", "The solution was not admissible.", "The model gave an improper solution.", "A Heywood case appeared."]],
-    ["sem", "negative_variance", SEM.ar, ["وكان تباين الخطأ سالبًا.", "وظهرت تباينات أخطاء سالبة.", "وانتهى النموذج إلى حل غير ممكن.", "لا تعتمد على هذه النتيجة بعد."]],
+    ["welch", "rows_not_apart", WELCH, ["The answers of one couple are not independent.", "Independence was violated.", "Answers from the same family are related.", "The rows were not independent of each other.", "So this is no evidence, because the test does not suit the pairs.", "These results cannot be interpreted.", "The rows are dependent.", "The assumption of independent observations was violated.", "This result is not evidence.", "The answers of the two partners were correlated."]],
+    ["welch", "rows_not_apart", "لا توجد فروق ذات دلالة إحصائية في الالتزام تعزى لمتغير النوع، حيث بلغت قيمة ت (0.21).", ["والصفوف غير المستقلة تخالف شرط الاختبار.", "وإجابات الزوجين مترابطة.", "وهذه النتيجة ليست دليلًا، لأن الصفوف أزواج.", "ولا يمكن الاعتماد على هذه النتيجة.", "ولم يتحقق شرط استقلال المشاهدات.", "وشرط الاستقلال غير متحقق.", "وإجابات الزوجين تعتمد على بعضها.", "ولا يمكن الوثوق بهذه النتيجة.", "وهذه النتيجة لا تعد دليلًا.", "ولا يُعتد بهذه النتيجة."]],
+    ["sem", "negative_variance", SEM.en, ["The error variance was negative.", "The solution was not admissible.", "The model gave an improper solution.", "A Heywood case appeared.", "One variance was below zero."]],
+    ["sem", "negative_variance", SEM.ar, ["وكان تباين الخطأ سالبًا.", "وظهرت تباينات أخطاء سالبة.", "وانتهى النموذج إلى حل غير ممكن.", "والحل الذي وصل إليه النموذج مستحيل.", "لا تعتمد على هذه النتيجة بعد."]],
   ])("needs no word where the thesis says it in other words, %s, %s: %s", (id, note, text, others) => {
     const items = [itemOf(id, noted(id, [note], localeOf(text)))];
     for (const more of others) expect(states(items, `${text} ${more}`).states, more).toEqual([]);
@@ -158,6 +163,20 @@ describe("a right number that is no evidence", () => {
       expect(states(of("regression", "Workload"), text).states, text).toEqual(["withheld"]);
       expect(states([itemOf("r", resultOf("regression", "en"))], text).states, text).toEqual([]);
     }
+  });
+  it.each([
+    ["sem", "Satisfaction", "Ease explained 10.6% of the variance in interaction."],
+    ["pls", "Satisfaction", "The model explained 6.5% of the variance in interaction."],
+    ["mediation", "Commitment", "Trust explained 4.1% of the variance in workload."],
+  ])("is not told of an equation without such a column, %s", (id, name, text) => {
+    const of = (n: string) => states([itemOf(id, noted(id, ["same_for_place"], "en", { names: [n] }))], text).states;
+    expect(of(name)).toEqual([]);
+    expect(of(id === "mediation" ? "Trust" : "Ease")).toEqual(["withheld"]);
+  });
+  it("does not take long for a long text", () => {
+    const start = performance.now();
+    for (const piece of ["answers ", "variance of x ", "independence of word ", "صفوف ", "إجابات ", "حل كلمة ", "rows of "]) for (const why of ["rows", "impossible"] as const) saysSo(why, spelled(piece.repeat(5000)));
+    expect(performance.now() - start).toBeLessThan(3000);
   });
   it("agrees with the findings of the app for every number that both have", () => {
     const off: string[] = [];
