@@ -5,7 +5,9 @@ import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { oldFileText } from "../i18n/oldFile";
 import { questionnaireText } from "../i18n/questionnaire";
+import { sheetDesignText } from "../i18n/sheetDesign";
 import { studyDesignText } from "../i18n/studyDesign";
+import { sheetSays, type SheetSays } from "./sheetDesign";
 import { designOfJoined } from "./studyDesign";
 import { DesignQuestion } from "../components/DesignQuestion";
 import { OrderAnswers } from "../components/OrderAnswers";
@@ -324,16 +326,18 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
 };
 
 /** One row for each unit that two people answered about. It begins with what the person said about the rows. */
-const JoinSection: React.FC<{ data: DatasetSummary; design: Preparation["design"]; busy: boolean; apply: Apply }> = ({ data, design, busy, apply }) => {
+const JoinSection: React.FC<{ data: DatasetSummary; design: Preparation["design"]; busy: boolean; apply: Apply; says: SheetSays | null }> = ({ data, design, busy, apply, says }) => {
   const { locale } = useI18n();
   const t = questionnaireText[locale].joined;
   const file = fileColumns(data);
   const together = design && (design.rows === "pairs" || design.rows === "times") ? design : null;
   const answersOf = (role: string) => file.find((c) => c.key === role)?.answers.map((a) => a.text) ?? [];
   const bothOf = (role: string) => (answersOf(role).length === 2 ? answersOf(role) : ["", ""]);
-  const first = { unit: together?.unit ?? "", role: (together?.unit && data.designSign?.unit === together.unit && data.designSign.role) || "" };
+  // The sheet for the answers names the two people of its own pairs, and which of them comes first.
+  const told = together?.unit && says?.offers.some((o) => o.rows === "pairs" && o.unit === together.unit) ? says.role : null;
+  const first = { unit: together?.unit ?? "", role: told?.key ?? ((together?.unit && data.designSign?.unit === together.unit && data.designSign.role) || "") };
   const [keys, setKeys] = useState(first);
-  const [people, setPeople] = useState(bothOf(first.role));
+  const [people, setPeople] = useState<string[]>(told?.people ?? bothOf(first.role));
   const [error, setError] = useState<unknown>(null);
   const roles = answersOf(keys.role);
   const pick = (label: string, value: string, options: [string, string][], onChange: (v: string) => void) => (
@@ -368,6 +372,7 @@ const JoinSection: React.FC<{ data: DatasetSummary; design: Preparation["design"
               {pick(label, people[i], roles.map((r) => [r, r]), (v) => setPeople(people.map((p, n) => (n === i ? v : v !== "" && p === v ? people[i] : p))))}
             </React.Fragment>
           ))}
+        {told && keys.unit === first.unit && keys.role === told.key && people[0] === told.people[0] && <p className="sheet-meta">{sheetDesignText[locale].join(...told.people)}</p>}
         <p className="sheet-meta">{t.gives}</p>
         <ErrorText error={error} />
         <div>
@@ -458,6 +463,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
   const [error, setError] = useState<unknown>(null);
   const suggested = useMemo(() => (data ? suggestCodings(data, preparation) : []), [data, preparation]);
   const axes = useMemo(() => (data ? suggestAxes(data, preparation) : []), [data, preparation]);
+  const says = useMemo(() => data && sheetSays(planning.sheet, planning.library, data), [data, planning.sheet, planning.library]);
   if (!data) return null;
 
   const working = busy !== null;
@@ -474,6 +480,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
         data={data}
         preparation={preparation}
         busy={working}
+        says={says}
         onSave={(design) => apply({ design })}
         onJoin={() => {
           const step = document.getElementById("qn-join");
@@ -696,7 +703,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
       </section>
       <OpenAnswersPanel session={session} />
       <OrderAnswers key={`order ${data.fileName}`} data={data} preparation={preparation} busy={working} onSave={({ orders }) => apply({ orders })} />
-      <JoinSection key={`join ${JSON.stringify(preparation.design)}`} data={data} design={preparation.design} busy={working} apply={apply} />
+      <JoinSection key={`join ${JSON.stringify(preparation.design)}`} data={data} design={preparation.design} busy={working} apply={apply} says={says} />
     </div>
   );
 };

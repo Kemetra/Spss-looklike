@@ -48,6 +48,7 @@ import type { DropPlace, DropPlaces } from "../components/useColumnDrag";
 import { NextSteps } from "../components/NextSteps";
 import { DataFiles, takeOut, useDataActs } from "../components/DataFiles";
 import { DesignFit, DesignQuestion } from "../components/DesignQuestion";
+import { sheetSays } from "./sheetDesign";
 import { ChangesNote, FileNotes, NamesNote, NamesRow, PracticeNotice, TurnRound, columnLetters, isSpss } from "../components/FileNotes";
 import { Mixed } from "../components/Mixed";
 import { NewerFile } from "../components/NewerFile";
@@ -592,7 +593,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       <summary>
         {studyDesignText[locale].title} {fit === "unsaid" && <span className="sheet-meta">{studyDesignText[locale].unsaid}</span>}
       </summary>
-      <DesignQuestion key={JSON.stringify(preparation.design)} data={data} preparation={preparation} busy={busy !== null} onSave={(design) => prepareWith(() => ({ design, words: q.words }))} onJoin={goJoin} />
+      <DesignQuestion key={JSON.stringify(preparation.design)} data={data} preparation={preparation} busy={busy !== null} says={sheetSays(planning.sheet, planning.library, data)} onSave={(design) => prepareWith(() => ({ design, words: q.words }))} onJoin={goJoin} />
     </details>
   );
   /** Whether the groups are the same people. It decides the test, so it stands with the question until it is answered. */

@@ -3,10 +3,12 @@ import { Mixed } from "./Mixed";
 import { ColumnOptions } from "./ColumnOptions";
 import { useI18n } from "../i18n";
 import { analysisName, explainError } from "../i18n/dataAnalysis";
+import { sheetDesignText } from "../i18n/sheetDesign";
 import { studyDesignText } from "../i18n/studyDesign";
 import type { AnalysisKind, Chance, DatasetSummary, Design, Preparation, Rows } from "../types/dataAnalysis";
 import { fileColumnNames, fileColumns } from "../views/analysisChoices";
 import { numberOf } from "../views/repeat";
+import { saysOtherwise, type SheetSays } from "../views/sheetDesign";
 import { NEEDS, fitOf, remedyFor, sayChance, sayDesign } from "../views/studyDesign";
 
 const ALL: Rows[] = ["apart", "pairs", "times", "places"];
@@ -64,11 +66,43 @@ const ChanceQuestion: React.FC<{ data: DatasetSummary; decided: boolean | null; 
   );
 };
 
+/** What the sheet for the answers said of the people. One press takes it over, and what does not fit the file stands beside it. */
+const FromSheet: React.FC<{ says: SheetSays; busy: boolean; onTake: (design: Design) => void }> = ({ says: { offers, role, conflicts }, busy, onTake }) => {
+  const { locale } = useI18n();
+  const t = sheetDesignText[locale];
+  return (
+    <div className={`callout ${conflicts.length > 0 ? "callout-warn" : "callout-info"}`} data-from="sheet">
+      <div className="callout-lines">
+        {offers.length > 0 && <p><strong>{t.title}</strong></p>}
+        {offers.map((o) => (
+          <p key={o.rows}>
+            {t.says[o.rows](o.name)} {o.rows === "pairs" && role && t.role(role.name, role.people)}
+          </p>
+        ))}
+        {conflicts.map((c) => <p key={c.code + c.name}>{t.conflict(c)}</p>)}
+        {offers.length > 1 && <p>{t.two}</p>}
+        {offers.length > 0 && (
+          <>
+            <div className="row-wrap">
+              {offers.map((o) => (
+                <button key={o.rows} type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => onTake({ rows: o.rows, unit: o.unit })}>
+                  {t.take[o.rows]}
+                </button>
+              ))}
+            </div>
+            <p className="sheet-meta">{t.confirm}</p>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
 /**
  * How the answers were collected, asked once for a file. What the file shows is offered beside the question and is never
  * taken for the answer.
  */
-export const DesignQuestion: React.FC<{ data: DatasetSummary; preparation: Preparation; busy: boolean; onSave: Save; /** Leads to the step that puts two people in one row. */ onJoin?: () => void }> = ({ data, preparation, busy, onSave, onJoin }) => {
+export const DesignQuestion: React.FC<{ data: DatasetSummary; preparation: Preparation; busy: boolean; onSave: Save; /** Leads to the step that puts two people in one row. */ onJoin?: () => void; /** What the sheet for the answers said of the people. */ says?: SheetSays | null }> = ({ data, preparation, busy, onSave, onJoin, says = null }) => {
   const { locale } = useI18n();
   const t = studyDesignText[locale];
   const n = locale === "ar" ? 1 : 0;
@@ -106,6 +140,13 @@ export const DesignQuestion: React.FC<{ data: DatasetSummary; preparation: Prepa
         <p>{sayDesign(record, Boolean(data.joined))![n]}</p>
         {record.unit !== null && !data.joined && <p className="sheet-meta">{record.shared > 0 ? t.shared(record.shared, data.rows, record.units) : t.nobody(record.unit)}</p>}
         {record.unit === null && record.rows !== "apart" && <p className="sheet-meta">{t.noUnitHint}</p>}
+        {saysOtherwise(says, saved) && (
+          <div className="callout callout-warn" data-from="sheet">
+            <div className="callout-lines">
+              <p>{sheetDesignText[locale].otherwise} {says!.offers.map((o) => sheetDesignText[locale].says[o.rows](o.name)).join(" ")}</p>
+            </div>
+          </div>
+        )}
         {saved.chance ? (
           <p>{sayChance({ ...saved.chance, groups: saved.chance.groups && saved.chance.groups.map(nameOf) })[n]}</p>
         ) : (
@@ -128,7 +169,8 @@ export const DesignQuestion: React.FC<{ data: DatasetSummary; preparation: Prepa
       {!locked && (
         <>
           <p className="sheet-meta">{t.hint}</p>
-          {sign && <p className="callout callout-info">{t.sign(nameOf(sign))}</p>}
+          {says && !saved && says.offers.length + says.conflicts.length > 0 && <FromSheet says={says} busy={busy} onTake={save} />}
+          {sign && !says?.offers.some((o) => o.unit === sign) && <p className="callout callout-info">{t.sign(nameOf(sign))}</p>}
           <div role="radiogroup" aria-label={t.title}>
             {ALL.map((r) => (
               <label key={r} className="da-check">

@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n";
 import type { AnalysisKind, DatasetSummary, Design, DesignRecord } from "../types/dataAnalysis";
 import { NO_PREPARATION } from "../views/analysisChoices";
+import type { SheetSays } from "../views/sheetDesign";
 import { DesignFit, DesignQuestion } from "./DesignQuestion";
 
 const column = (key: string, name: string, distinct: number) => ({ key, name, kind: "text", valid: 120, missing: 0, distinct, answers: [], suspectCodes: [] });
@@ -178,4 +179,36 @@ it("warns before a run that does not suit the rows, and leads to what does", () 
   }
   rerender(fit("regression", file({ rows: "places", unit: "Branch" }), { rows: "places", unit: "V1" }));
   expect(screen.getByRole("status").textContent).toMatch(/does not allow for people of one place being alike/);
+});
+
+const told = (patch: Partial<SheetSays> = {}): SheetSays => ({ offers: [{ rows: "pairs", unit: "V1", name: "Branch" }], role: { key: "V2", name: "Role", people: ["manager", "deputy"] }, conflicts: [], ...patch });
+const withSheet = (says: SheetSays, design?: Design) => {
+  const save = vi.fn(async (_: Design | undefined): Promise<unknown> => null);
+  render(
+    <I18nProvider initialLocale="en">
+      <DesignQuestion data={design ? file({ rows: design.rows, unit: "Branch" }) : file()} preparation={{ ...NO_PREPARATION, design }} busy={false} onSave={save} says={says} />
+    </I18nProvider>,
+  );
+  return save;
+};
+
+it("offers what the sheet for the answers said, and takes it only when it is pressed", async () => {
+  const save = withSheet(told());
+  expect(screen.getByText(/People answer in pairs, by “Branch”\. “Role” tells who of the two answered: first “manager”, then “deputy”\./)).toBeTruthy();
+  screen.getAllByRole("radio").forEach((r) => expect((r as HTMLInputElement).checked).toBe(false));
+  expect(save).not.toHaveBeenCalled();
+  press("Yes, some rows are pairs");
+  await waitFor(() => expect(save).toHaveBeenCalledWith({ rows: "pairs", unit: "V1" }));
+});
+
+it("shows what does not fit the sheet, before and after the answer", () => {
+  withSheet(told({ offers: [], role: null, conflicts: [{ code: "alone", name: "Number" }] }));
+  expect(screen.getByText(/no two rows of this file have the same one/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Yes/ })).toBeNull();
+  cleanup();
+  withSheet(told(), { rows: "places", unit: "V1" });
+  expect(screen.getByText(/says something else: People answer in pairs, by “Branch”\./)).toBeTruthy();
+  cleanup();
+  withSheet(told(), { rows: "pairs", unit: "V1" });
+  expect(screen.queryByText(/says something else/)).toBeNull();
 });
