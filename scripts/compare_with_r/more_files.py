@@ -287,5 +287,7 @@ def cases(name, code, names):
         return alone | dict(cfahw=whole) | (dict(cfahwb=whole) if i == 3 else {})
     if kind == "couple":
         amounts = dict(variables=["V5a", "V5b"])
-        return dict(cpair=("repeated", amounts), cwil=("repeated", dict(variables=["V3a", "V3b"], ranks=True)), cicc=("raters", dict(amounts, rating=dict(task="amounts"))))
+        # Whether a link is stronger for one of the two people. The smallest files hold too few pairs for two factors of both.
+        links = dict(outcome="V5a", further=dict(others=["V5b"]), variables=["V3a", "V3b"] + ["V4a", "V4b"] * (i > 3))
+        return dict(clinks=("pair_links", links), cpair=("repeated", amounts), cwil=("repeated", dict(variables=["V3a", "V3b"], ranks=True)), cicc=("raters", dict(amounts, rating=dict(task="amounts"))))
     return dict(period=("trend_change", dict(outcome="@value", group="@period", variables=[], more=dict(task=["months", "none", "quarters"][i % 3], number=change_of(None, i)))))

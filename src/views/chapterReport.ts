@@ -103,10 +103,11 @@ export function decisionRow(name: string, h: Hypothesis, linked: Linked[], local
   // Of several, the size stands in the text of the chapter.
   const stats = found.map((f, i) => (found.length > 1 ? `${short[i] ?? inThesisVoice(f.label, locale)}: ${numbersOf([f.stat])}` : numbersOf([f.stat, f.size])));
   const tests = [...new Set(linked.flatMap((l) => (l.chosen.length > 0 ? [testName(l.item.result, locale) ?? ""] : [])))].filter(Boolean).join(locale === "ar" ? "، " : ", ");
-  const out = h.kind === "question" ? 0 : leftOut(linked, h.text).length;
+  const left = h.kind === "question" ? [] : leftOut(linked, h.text);
+  const out = left.length;
   // The person can have chosen a test that the hypothesis does not name.
   const named = linked.flatMap(({ all, chosen }) => findingsNamed(all, h.text).filter((f) => chosen.includes(f))).length;
-  const only = out > 0 ? ` (${d.chosenOnly(named, named + out)})` : "";
+  const only = left.some((f) => f.between) ? ` (${d.eachAlone})` : out > 0 ? ` (${d.chosenOnly(named, named + out)})` : "";
   return [`${name}: ${h.text.trim()}`, tests, stats.join("\n"), `${d.short(decide(h.kind, linked, h.text))}${only}${isLimited(linked, locale) ? " *" : ""}`];
 }
 
@@ -151,8 +152,8 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
     if (text) blocks.push({ type: "text", text, ...(tone ? { tone } : {}) });
   };
 
-  const before = resolve(chapter.before, items, "", locale);
-  const parts = chapter.hypotheses.map((h) => ({ h, linked: resolve(h.results, items, h.text, locale) }));
+  const before = resolve(chapter.before, items, "", locale, "question");
+  const parts = chapter.hypotheses.map((h) => ({ h, linked: resolve(h.results, items, h.text, locale, h.kind) }));
   const everything = [...before, ...parts.flatMap((p) => p.linked)];
   const results = [...new Map(everything.map((l) => [l.item.id, l.item.result])).values()];
 

@@ -79,7 +79,7 @@ describe("the chapter in the other language", () => {
       const other = chapterIn(chapter, items, book, "ar");
       const others = itemsIn(items, book, "ar");
       expect(other.hypotheses[0].text).toBe("توجد علاقة");
-      const [was, is] = [resolve(chapter.hypotheses[0].results, items, chapter.hypotheses[0].text, "ar"), resolve(other.hypotheses[0].results, others, other.hypotheses[0].text, "ar")];
+      const [was, is] = [resolve(chapter.hypotheses[0].results, items, chapter.hypotheses[0].text, "ar", "research"), resolve(other.hypotheses[0].results, others, other.hypotheses[0].text, "ar", "research")];
       expect(is[0].chosen.map((f) => f.key), id).toEqual(was[0].chosen.map((f) => f.key));
       expect(decide("research", is, other.hypotheses[0].text), id).toEqual(decide("research", was, chapter.hypotheses[0].text));
       const tables = (c: Chapter, all: typeof others) => buildChapter(c, all, look, "ar").blocks!.filter((b) => b.type === "table").length;

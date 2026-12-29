@@ -59,6 +59,7 @@ const LINKS: Partial<Record<AnalysisKind, Link>> = {
   outcomes: "relation",
   regression: "model",
   blocks: "model",
+  pair_links: "model",
   mediation: "model",
   moderation: "model",
   pls: "model",

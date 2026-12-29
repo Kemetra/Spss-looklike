@@ -37,6 +37,7 @@ export const OPENED_FOR: Partial<Record<MethodId, Kind>> = {
   partial: "partial",
   t_one: "known_number",
   blocks: "blocks",
+  pair_model: "pair_links",
   omega: "steadiness",
   halves: "steadiness",
   bias: "method_bias",

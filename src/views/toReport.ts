@@ -242,7 +242,7 @@ export function reportPoints({ items, words, chapter, prior, data, plans }: Stud
       rests: all.filter((i) => reliableIn(i.result).names.length > 0),
     },
     questions: {
-      lacks: yours ? [yours.untested.length > 0 && t.untested(said(yours.untested.map((h) => h.text))), yours.unfit.length > 0 && t.unfit(said(yours.unfit.map((h) => h.text))), yours.impossible.length > 0 && t.impossible(said(yours.impossible.map((h) => h.text))), yours.direction.length > 0 && t.undecided(said(yours.direction.map((h) => h.text)))] : [],
+      lacks: yours ? [yours.untested.length > 0 && t.untested(said(yours.untested.map((h) => h.text))), yours.unfit.length > 0 && t.unfit(said(yours.unfit.map((h) => h.text))), yours.impossible.length > 0 && t.impossible(said(yours.impossible.map((h) => h.text))), yours.direction.length > 0 && t.undecided(said(yours.direction.map((h) => h.text))), yours.open.length > 0 && t.open(said(yours.open.map((h) => h.text)))] : [],
       go: "chapter",
       rests: tests,
     },

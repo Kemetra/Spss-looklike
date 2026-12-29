@@ -16,6 +16,7 @@
   "partial": {"rows": "apart", "level": true, "nested": true, "takes": {"columns": [2, 20], "others": [1, 20]}},
   "outcomes": {"rows": "apart", "level": true, "paired": "repeated", "nested": true, "takes": {"columns": [2, 60]}},
   "manova": {"rows": "apart", "level": true, "paired": "repeated", "nested": true, "takes": {"columns": [2, 10], "others": [0, 5]}},
+  "pair_links": {"rows": "apart", "level": true, "takes": {"columns": [2, 20], "others": [1, 1]}},
   "regression": {"rows": "apart", "level": true, "nested": true, "takes": {"columns": [1, null]}},
   "blocks": {"rows": "apart", "level": true, "nested": true, "takes": {"columns": [2, 30], "steps": [2, 5]}},
   "mediation": {"rows": "apart", "level": true, "takes": {"columns": [0, 30], "mediators": [1, 10], "chain": [2, 4]}},

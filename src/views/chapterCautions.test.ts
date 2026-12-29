@@ -45,7 +45,7 @@ describe("several results behind one hypothesis", () => {
   it("say so when some go against its direction, and are no yes", () => {
     const h = hypothesis(POSITIVE, [link("correlation", { expected: 1 }), link("against", { expected: 1 })]);
     const items = [item("correlation"), against];
-    const decision = decide(h.kind, resolve(h.results, items, h.text, "en"), h.text);
+    const decision = decide(h.kind, resolve(h.results, items, h.text, "en", h.kind), h.text);
     expect(decision).toEqual({ kind: "partly", good: 1, total: 2, against: 1 });
     expect(isYes(decision)).toBe(false);
     expect(textsOf(chapterOf([h]), items).join("\n")).toMatch(/do not agree with one another at the 0\.05 level: 1 of 2 support the hypothesis, and 1 of 2 are statistically significant in the opposite direction/);
@@ -56,7 +56,7 @@ describe("several results behind one hypothesis", () => {
   it("never call a hypothesis opposite without saying how many results are", () => {
     const h = hypothesis(POSITIVE, [link("weak", { expected: 1 }), link("against", { expected: 1 })]);
     const items = [item("weak", changed("correlation", cell("correlation_pairs", "p", 0.4))), against];
-    expect(decide(h.kind, resolve(h.results, items, h.text, "en"), h.text)).toEqual({ kind: "opposite", good: 0, total: 2, against: 1 });
+    expect(decide(h.kind, resolve(h.results, items, h.text, "en", h.kind), h.text)).toEqual({ kind: "opposite", good: 0, total: 2, against: 1 });
     expect(textsOf(chapterOf([h]), items).join("\n")).toContain("No result supports the hypothesis at the 0.05 level, and 1 of 2 are statistically significant in the opposite direction.");
   });
 

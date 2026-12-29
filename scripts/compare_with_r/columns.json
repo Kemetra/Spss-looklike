@@ -197,6 +197,12 @@
   "stored": [],
   "nowhere": []
  },
+ "pair_links": {
+  "quick": ["model_fit/*/df1", "model_fit/*/df2", "model_fit/*/f", "model_fit/*/p", "model_fit/*/r2", "pair_differences/other|*/b_first", "pair_differences/other|*/b_second", "pair_differences/other|*/ci_high", "pair_differences/other|*/ci_low", "pair_differences/other|*/df", "pair_differences/other|*/diff", "pair_differences/other|*/p", "pair_differences/other|*/p_holm", "pair_differences/other|*/se", "pair_differences/other|*/t", "pair_differences/own|*/b_first", "pair_differences/own|*/b_second", "pair_differences/own|*/ci_high", "pair_differences/own|*/ci_low", "pair_differences/own|*/df", "pair_differences/own|*/diff", "pair_differences/own|*/p", "pair_differences/own|*/p_holm", "pair_differences/own|*/se", "pair_differences/own|*/t", "pair_links/other|*/b", "pair_links/other|*/ci_high", "pair_links/other|*/ci_low", "pair_links/other|*/df", "pair_links/other|*/p", "pair_links/other|*/se", "pair_links/other|*/t", "pair_links/own|*/b", "pair_links/own|*/ci_high", "pair_links/own|*/ci_low", "pair_links/own|*/df", "pair_links/own|*/p", "pair_links/own|*/se", "pair_links/own|*/t", "pair_rest/*/r", "pair_rest/*/sd_first", "pair_rest/*/sd_second"],
+  "whole": [],
+  "stored": [],
+  "nowhere": []
+ },
  "partial": {
   "quick": ["partial_pairs/*/ci_high", "partial_pairs/*/df", "partial_pairs/*/p", "partial_pairs/*/p_plain", "partial_pairs/*/r_partial", "partial_pairs/*/r_plain"],
   "whole": [],

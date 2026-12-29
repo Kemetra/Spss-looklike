@@ -12,7 +12,7 @@ import { NEEDS } from "./studyDesign";
 import { MAX_PARTS, NO_THEORY, groupTargets, moveTheories, readTheories, sameTheory, saysSomething, toTheory, type TheoryChoices } from "./theories";
 
 /** The analyses to choose from. A follow-up is put to a result instead. */
-export const KINDS: Exclude<AnalysisKind, FollowUpKind | "published" | "joined">[] = ["descriptives", "item_table", "compare_groups", "repeated", "mixed_design", "known_number", "association", "many_choices", "weighted", "who_missing", "answer_map", "preferences", "choices", "correlation", "partial", "outcomes", "manova", "regression", "blocks", "mediation", "moderation", "pls", "sem", "fairness", "method_bias", "theories", "cause_map", "nested", "growth", "trend_change", "missing_answers", "clusters", "profiles", "readers", "agreement", "importance", "turning", "must_have", "recipes", "logistic", "many_answers", "counts", "waiting", "factorial", "reliability", "steadiness", "test_items", "find_factors", "raters", "answer_signs"];
+export const KINDS: Exclude<AnalysisKind, FollowUpKind | "published" | "joined">[] = ["descriptives", "item_table", "compare_groups", "repeated", "mixed_design", "known_number", "association", "many_choices", "weighted", "who_missing", "answer_map", "preferences", "choices", "correlation", "partial", "outcomes", "manova", "pair_links", "regression", "blocks", "mediation", "moderation", "pls", "sem", "fairness", "method_bias", "theories", "cause_map", "nested", "growth", "trend_change", "missing_answers", "clusters", "profiles", "readers", "agreement", "importance", "turning", "must_have", "recipes", "logistic", "many_answers", "counts", "waiting", "factorial", "reliability", "steadiness", "test_items", "find_factors", "raters", "answer_signs"];
 export type FurtherKind = "nested" | "growth" | "missing_answers" | "profiles" | "readers";
 const FURTHER: readonly AnalysisKind[] = ["nested", "growth", "missing_answers", "profiles", "readers"] satisfies FurtherKind[];
 export const isFurther = (kind: AnalysisKind): kind is FurtherKind => FURTHER.includes(kind);
@@ -610,7 +610,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
   const accepted = opinions.filter((text) => choices.accepted.includes(text));
   const factorCount = finding ? readFactorCount(choices, variables.length) : null;
   const further = isFurther(kind) ? readFurther(columns, choices, outcome, variables) : null;
-  const used = [...new Set([...((single || model || more) && outcome ? [outcome] : []), ...(model ? [model.focal, ...model.mediators, model.moderator, model.changer] : []), ...((grouped || repeating || more) && group ? [group] : []), ...(second ? [second] : []), ...(structure ? [...structure.constructs.flatMap((c) => c.items), structure.group] : []), ...(cause ? cause.graph.nodes : variables), ...(further?.others ?? more?.others ?? [])])]
+  const used = [...new Set([...((single || model || more) && outcome ? [outcome] : []), ...(model ? [model.focal, ...model.mediators, model.moderator, model.changer] : []), ...((grouped || repeating || more) && group ? [group] : []), ...(second ? [second] : []), ...(structure ? [...structure.constructs.flatMap((c) => c.items), structure.group] : []), ...(cause ? cause.graph.nodes : more?.sent ?? variables), ...(further?.others ?? more?.others ?? [])])]
     .map((k) => byKey.get(k))
     .filter((c): c is DataColumn => c !== undefined);
 
@@ -669,7 +669,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           analysis: kind,
           outcome: single || model || cause || more?.hasOutcome ? outcome : null,
           group: more ? more.group || null : grouped || repeating ? group : structure?.group || null,
-          variables,
+          variables: more?.sent ?? variables,
           method,
           completeRows: (kind === "correlation" || repeating) && completeRows,
           robust: ((Boolean(model) && kind !== "turning") || kind === "regression" || kind === "blocks" || factorial) && choices.robust,

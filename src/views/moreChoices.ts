@@ -4,7 +4,7 @@ import { suggestOrder } from "./questionnaire";
 import { takes, tasksOf } from "./register";
 
 /** The choices of the analyses in `more.rs`, each described by what its form asks for. */
-export const MORE_KINDS = ["mixed_design", "manova", "blocks", "partial", "known_number", "many_choices", "steadiness", "many_answers", "counts", "waiting", "weighted", "who_missing", "test_items", "preferences", "answer_map", "trend_change", "clusters", "must_have", "recipes", "choices"] as const satisfies readonly AnalysisKind[];
+export const MORE_KINDS = ["mixed_design", "manova", "pair_links", "blocks", "partial", "known_number", "many_choices", "steadiness", "many_answers", "counts", "waiting", "weighted", "who_missing", "test_items", "preferences", "answer_map", "trend_change", "clusters", "must_have", "recipes", "choices"] as const satisfies readonly AnalysisKind[];
 export type MoreKind = (typeof MORE_KINDS)[number];
 export const isMore = (kind: AnalysisKind): kind is MoreKind => MORE_KINDS.some((k) => k === kind);
 
@@ -48,6 +48,10 @@ const holdsOptions: Wanted = (c) => c.name.includes("|") && c.name.includes("=")
 const several: Wanted = (c) => c.answers.length > 0 && c.distinct >= 3 && c.distinct <= MAX_TICK_ANSWERS;
 /** A number, or words with digits in them, as written dates have. R is asked about them, so what is no date is told. */
 const inTime: Wanted = (c) => c.distinct >= 2 && (amount(c) || c.answers.length === 0 || /\d/.test(c.answers[0].text));
+/** The same question of the second person, where the two people of each pair stand in one row. */
+export const mateOf = (key: string) => (/^[VS]\d+a$/.test(key) ? `${key.slice(0, -1)}b` : "");
+/** An amount of the first person of a pair. A column of two answers is no amount. */
+const aboutBoth: Wanted = (c) => amount(c) && c.distinct > 2 && mateOf(c.key) !== "";
 /** What those who are missing can be compared on. */
 export const COMPARED = { wanted: factor };
 const periods: Form = { outcome: (c) => amount(c) && c.distinct > 2, group: { wanted: (c) => amount(c) && c.distinct >= 6, optional: true }, number: true };
@@ -58,6 +62,8 @@ const RECIPE_FORM: Form = { outcome: factor, list: { wanted: factor }, asked: "l
 const FORMS: Record<MoreKind, Form | Record<string, Form>> = {
   mixed_design: { group: { wanted: groups(10) }, list: { wanted: amount } },
   manova: { group: { wanted: groups(10) }, list: { wanted: amount }, others: { wanted: factor, optional: true }, asked: "others" },
+  // Only the answers of the first person are listed: `mateOf` finds those of the second.
+  pair_links: { outcome: aboutBoth, list: { wanted: aboutBoth } },
   blocks: { outcome: amount, list: { wanted: factor }, asked: "list" },
   partial: { list: { wanted: amount }, others: { wanted: factor }, asked: "others" },
   known_number: {
@@ -182,7 +188,9 @@ export function readMore(columns: DataColumn[], choices: Choices, real: (c: Data
   const kind = choices.kind as MoreKind;
   const task = taskOf(kind, choices.task);
   const form = formOf(kind, task);
-  const usable = columns.filter((c) => c.valid > 0);
+  const inPairs = kind === "pair_links";
+  const filled = columns.filter((c) => c.valid > 0);
+  const usable = inPairs ? filled.filter((c) => filled.some((o) => o.key === mateOf(c.key) && amount(o))) : filled;
   const byKey = new Map(usable.map((c) => [c.key, c]));
   const choose = (key: string, from: DataColumn[]) => (from.some((c) => c.key === key) ? key : "");
   const outcomes = form.outcome ? usable.filter(form.outcome) : [];
@@ -190,14 +198,16 @@ export function readMore(columns: DataColumn[], choices: Choices, real: (c: Data
   const grouped = form.group;
   const groupList = grouped ? usable.filter((c) => c.key !== outcome && grouped.wanted(c)) : [];
   const group = choose(choices.group, groupList);
-  const list = form.list && { ...form.list, ...takes(kind, "columns", task) };
+  const wide = takes(kind, "columns", task);
+  // The register counts the columns of both people.
+  const list = form.list && { ...form.list, ...(inPairs ? { least: wide.least / 2, most: wide.most / 2 } : wide) };
   /** What the missing people left empty says nothing about them, so it is not among what they are compared on. */
   const emptied = task === "left" ? choices.others : [];
-  const listed = list ? columns.filter((c) => list.wanted(c) && c.key !== outcome && c.key !== group && !emptied.includes(c.key)) : [];
+  const listed = list ? (inPairs ? usable : columns).filter((c) => list.wanted(c) && c.key !== outcome && c.key !== group && !emptied.includes(c.key)) : [];
   const variables = choices.chosen.filter((k) => listed.some((c) => c.key === k && c.valid > 0));
   const second = form.others && { ...form.others, ...takes(kind, "others", task) };
   const otherOptions = second ? usable.filter((c) => c.distinct > 1 && second.wanted(c) && (second.again || ![outcome, group, ...variables].includes(c.key))) : [];
-  const others = choices.others.filter((k) => otherOptions.some((c) => c.key === k)).slice(0, second?.one ? 1 : undefined);
+  const others = inPairs ? [mateOf(outcome)].filter(Boolean) : choices.others.filter((k) => otherOptions.some((c) => c.key === k)).slice(0, second?.one ? 1 : undefined);
 
   /** Among written dates, late answers begin on a day and not at a number. */
   const byDay = task === "late" && byKey.get(group)?.kind === "text";
@@ -303,7 +313,7 @@ export function readMore(columns: DataColumn[], choices: Choices, real: (c: Data
   };
   return {
     kind, task, needsNumber, byDay, items, sets, expected, cut, leastPeople: least, limitsWrong, right, count: kind === "clusters" ? choices.count : null, hasOutcome: form.outcome !== undefined, outcomes, outcome, hasGroup: grouped !== undefined, groupOptional: grouped?.optional === true, groups: groupList, group,
-    many: list !== undefined, exact: list && list.least === list.most ? list.least : null, least: list?.least ?? 0, most: list?.most ?? 0, listed, variables, otherOptions, others, one: second?.one === true, otherOptional: second?.optional === true, asked: form.asked === "list" ? variables : form.asked === "others" ? others : [],
+    many: list !== undefined, exact: list && list.least === list.most ? list.least : null, least: list?.least ?? 0, most: list?.most ?? 0, listed, variables, sent: inPairs ? variables.flatMap((k) => [k, mateOf(k)]) : variables, otherOptions, others, one: second?.one === true, otherOptional: second?.optional === true, asked: form.asked === "list" ? variables : form.asked === "others" ? others : [],
     crossed, answers, event, opinions, accepted, numberWrong, stepsWrong, order, ranked, against, wrongNumber, raked, tooMany, complete, record,
   };
 }

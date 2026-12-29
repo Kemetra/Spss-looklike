@@ -75,6 +75,8 @@ const METHODS = {
   missing: { words: /تحيز (?:عدم|لا) (?:ال)?استجابه|(?:المستجيبين|المستجيبون|المجيبين|المجيبون) (?:ال)?(?:مبكر|متاخر|اوائل)|\bnon ?response bias\b|\battrition (?:analys[ei]s|bias)\b|\b(?:early|late) (?:and|versus|vs|with) (?:early|late) respond\w*/, is: ["who_left", "who_late", "who_asked", "who_population"] },
   stepwise: { words: /انحدار(?: \S+){0,2} (?:ال)?(?:تدريجي|متدرج)|\bstepwise\b/, needs: /^ *stepwise *$|انحدار|طريقه|اسلوب|تدريجي|متدرج|regress|\benter\w*\b|\bmethod\b|\bselect\w*\b|\bentry\b|\belimination\b|\bprocedure\b|\bpredictors?\b/, unless: /\bteach|تدريس/, alone: /\bstepwise\b/, is: [], near: ["multiple", "blocks", "simple"], absent: true },
   blocks: { words: /انحدار(?: \S+){0,2} (?:ال)?هرمي|\bhierarchical (?:multiple |linear )*regressions?\b/, is: ["blocks"], near: ["multiple"] },
+  // "الفاعل والشريك" alone may be two people of a story.
+  pair_model: { words: /(?:نموذج|تحليل|اسلوب) (?:ال)?(?:اعتماد (?:ال)?متبادل|تاثير (?:ال)?متبادل|ترابط (?:ال)?متبادل)?(?: ?(?:بين|لل?))? ?(?:ال)?فاعل و(?:ال)?شريك|\bactor partner (?:interdependence|models?|effects?|analys[ei]s)\b|\bapim\b/, is: ["pair_links"] },
   vif: { words: /تضخم التباين|(?:تداخل|ازدواج|ازدواجيه|تعدديه) (?:ال)?خطي|(?<!\bfull collinearity (?:\w+ ){0,3})\bvif\b|\bmulticollinearity\b/, is: ["vif"] },
   logistic: { words: /انحدار (?:ال)?لوجستي|\blogistic regressions?\b/, is: ["logistic", "ordered", "unordered"] },
   mediation: { words: /تحليل (?:ال)?(?:وساطه|متغير الوسيط)|الاثر غير المباشر|الاثار غير المباشره|سوبل|\bsobel\b|\bmediation analys[ei]s\b|\bindirect effects?\b/, is: ["mediation", "pls", "sem"] },

@@ -1,5 +1,6 @@
 import { isClear } from "./chosenSettings";
 import { MANOVA_TABLES, MANOVA_TITLE, MANOVA_WORDS, describeManova, manovaRow } from "./manovaReport";
+import { PAIR_LINKS_TABLES, PAIR_LINKS_TITLE, PAIR_LINKS_WORDS, describePairLinks, pairLinksRow } from "./pairLinksReport";
 import { OTHERS, describeFactors } from "./factorWords";
 import { byNewRules } from "./engineRules";
 import { leftOutSamples } from "./lostSamples";
@@ -20,6 +21,7 @@ export const MORE_TITLES: Record<string, Pair> = {
   known_number: ["Comparison with a known number", "المقارنة برقم معروف"],
   many_choices: ["Questions with several answers", "أسئلة متعددة الإجابات"],
   manova: MANOVA_TITLE,
+  pair_links: PAIR_LINKS_TITLE,
   who_missing: WHO_MISSING_TITLE,
 };
 
@@ -52,6 +54,7 @@ export const MORE_TABLES: Record<string, Pair> = {
   choice_groups: ["The choices in each group", "الاختيارات في كل مجموعة"],
   choice_tests: ["Does each choice differ between the groups?", "هل يختلف كل اختيار بين المجموعات؟"],
   ...MANOVA_TABLES,
+  ...PAIR_LINKS_TABLES,
   ...WHO_MISSING_TABLES,
 };
 export const MORE_COUNTS = ["items_first", "items_second", "answered", ...WHO_MISSING_COUNTS];
@@ -150,6 +153,7 @@ const WORDS: Record<string, Record<string, Pair>> = {
     p_exact: ["Exact P (Fisher)", "القيمة الدقيقة (فيشر)"],
   },
   manova: MANOVA_WORDS,
+  pair_links: PAIR_LINKS_WORDS,
 };
 
 export const isMoreResult = (r: DataAnalysisResult) => r.analysis in MORE_TITLES;
@@ -174,6 +178,7 @@ export function moreRow(id: string, l: ResultLabel, locale: Locale): string | nu
     return name ? pick(name, locale) + (how ? `${ar ? "، " : ", "}${pick(how[1], locale)}` : "") : null;
   }
   if (id.startsWith("manova_")) return manovaRow(id, l, locale);
+  if (id.startsWith("pair_")) return pairLinksRow(id, l, locale);
   if (id.startsWith("gone_") || id.startsWith("asked_")) return whoMissingRow(id, l, locale);
   if (id === "choice_sizes") {
     const n = Number(l.key.replace("chose", ""));
@@ -239,6 +244,7 @@ export function describeMore(result: DataAnalysisResult, { locale, label, num, p
   if (result.analysis === "steadiness") (parts.find("twice") ? describeTwice : describeOnce)(parts);
   else if (result.analysis === "mixed_design") describeMixed(parts);
   else if (result.analysis === "manova") describeManova(result, parts);
+  else if (result.analysis === "pair_links") describePairLinks(result, parts);
   else if (result.analysis === "who_missing") describeWhoMissing(result, parts);
   else if (result.analysis === "blocks") describeBlocks(parts);
   else if (result.analysis === "partial") describePartial(parts);

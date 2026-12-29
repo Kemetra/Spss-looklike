@@ -113,6 +113,7 @@ CONVENTIONS = {
     ("test*", "test_*/kr20*"): "A question that everybody has right stays one of the questions; psych and SPSS take it out.",
     ("test*", "test_scale/*/ci_*"): "Follows from this reliability.",
     ("offer", "choice_*"): "The errors come from the spread between people, so t and F with the number of people behind them (Hotelling); survival uses the normal and the chi-square curve, which say too much with few people.",
+    ("clinks", "pair_differences/*/p"): "The degrees of freedom of a difference are those of Satterthwaite, worked out from the same likelihood; gls counts the two people of a pair as strangers and takes twice as many.",
     ("rep", "mp"): "Mauchly's p follows the published formula; mauchly.test() and car put the number of times into one term where the number of differences belongs (a gap below .00001).",
 }
 
