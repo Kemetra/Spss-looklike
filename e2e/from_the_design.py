@@ -177,12 +177,13 @@ def pairs(browser, work):
             reference.append([pair, ("mother", "father")[side], *(6 - v if i % 3 == 2 else v for i, v in enumerate(given))])
     book.save(filled)
     # In the middle of collecting: 60 whole pairs and one mother whose husband has not answered. The page counts them, beside the 70 who were asked.
-    # What it adds up stays in a file of its own; the sheet itself is not changed by it.
+    # What it adds up stays in a file of its own, and the file of responses is not changed.
     part, rows_ = openpyxl.Workbook(), list(sheet.iter_rows(values_only=True))
     for row in rows_[:122]:
         part.active.append(row)
     half = work / "so far.xlsx"
     part.save(half)
+    before = half.read_bytes()
     app.plan_tab("Follow the responses")
     app.pick(open=half, save=work / "total.xlsx")
     app.button("Start with the first file of responses").click()
@@ -194,6 +195,7 @@ def pairs(browser, work):
     who.get_by_label("Got the questionnaire: All", exact=True).fill("70")
     expect(who).to_contain_text("Of the 70 pairs that got the questionnaire, somebody answered in 61 (87.1%) and both answered in 60.")
     expect(who.locator("tr", has_text=re.compile("Only one answered: .*mother")).locator("td")).to_have_text("1")
+    assert half.read_bytes() == before
     app.shot("2a-so-far")
     app.plan_tab(EN["sheet"])
     # A father who was written down as a mother is named, and the file with him is not taken for a whole one.
@@ -266,8 +268,10 @@ def pairs(browser, work):
     code[0].write_text(code[0].read_text(encoding="utf-8") + "\n# more\n", encoding="utf-8")
     status, told = clean_r(copy)
     assert status == 1 and f"Changed file: results/{code[0].parent.name}/code.R" in told, (status, told)
-    again_ = {r["result"]: r["again"] for r in table(copy / "again/summary.csv")}
-    assert [c.parent.name for c in code if again_[c.parent.name] == "0"] == [code[0].parent.name], again_
+    counts = {r["result"]: (int(r["numbers"]), int(r["again"]), int(r["same"])) for r in table(copy / "again/summary.csv")}
+    assert set(counts) == {c.parent.name for c in code}, counts
+    for name, (numbers, calculated, same) in counts.items():
+        assert numbers > 0 and (calculated, same) == ((0, 0) if name == code[0].parent.name else (numbers, numbers)), (name, counts)
     app.close()
     print(f"pairs: {len(first)} results from the sheet of the study, and a clean R gave {again} numbers of the pack that the app shows too", flush=True)
 

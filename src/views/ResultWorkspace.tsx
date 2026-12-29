@@ -337,7 +337,7 @@ function EvidenceView<T extends string>({ report, result, tools, open, onOpen }:
           <h3 className="evidence-title">{tx("Checks you can make", "فحوص يمكنك عملها")}</h3>
           <div className="checks-list">
             {tools.map((x) => (
-              <div key={x.id} data-check={x.id} className="check-row">
+              <div key={x.id} data-check={x.id} className="tool-row">
                 <button type="button" aria-expanded={open === x.id} onClick={() => onOpen(open === x.id ? null : x.id)}>
                   <ChevronDown size={17} aria-hidden="true" />
                   <strong>{x.label}</strong>

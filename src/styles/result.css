@@ -104,13 +104,13 @@
 .evidence { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; max-width: 62rem; }
 .evidence-title { margin-bottom: 8px; font-size: 1rem; font-weight: 650; }
 .evidence-none { max-width: 46rem; color: var(--text-secondary); font-family: var(--font-read); line-height: 1.8; }
-.check-row > button { display: grid; grid-template-columns: auto minmax(9rem, auto) 1fr; gap: 2px 12px; align-items: baseline; width: 100%; padding: 11px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
-.check-row > button:hover { background: var(--surface-subtle); }
-.check-row > button svg { align-self: center; color: var(--accent); transition: rotate 140ms; }
-.check-row > button[aria-expanded="false"] svg { rotate: -90deg; }
-[dir="rtl"] .check-row > button[aria-expanded="false"] svg { rotate: 90deg; }
-.check-row > button strong { font-weight: 600; }
-.check-row > button span { color: var(--text-muted); font-size: var(--text-sm); }
+.tool-row > button { display: grid; grid-template-columns: auto minmax(9rem, auto) 1fr; gap: 2px 12px; align-items: baseline; width: 100%; padding: 11px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.tool-row > button:hover { background: var(--surface-subtle); }
+.tool-row > button svg { align-self: center; color: var(--accent); transition: rotate 140ms; }
+.tool-row > button[aria-expanded="false"] svg { rotate: -90deg; }
+[dir="rtl"] .tool-row > button[aria-expanded="false"] svg { rotate: 90deg; }
+.tool-row > button strong { font-weight: 600; }
+.tool-row > button span { color: var(--text-muted); font-size: var(--text-sm); }
 .check-body { padding: 4px 4px 22px; }
 .check-body .sheet { padding-top: 0; border-top: 0; }
 .who { height: 10px; max-width: 30rem; margin-bottom: 8px; border-radius: 3px; background: var(--border-subtle); overflow: hidden; }

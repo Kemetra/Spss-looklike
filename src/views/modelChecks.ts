@@ -27,6 +27,9 @@ const ALL: readonly Look[] = ["spread", "bends", "person"];
 /** The ordered way of a covariance model takes this for granted: each answer is a step of an opinion that has the shape of a bell. */
 const BEHIND_THE_ANSWERS: Pair = ["opinions behind the answers that do not have the shape of a bell", "آراء وراء الإجابات لا يأخذ توزيعها شكل الجرس"];
 
+/** The most items that a covariance model takes, `MAX_SEM_ITEMS` of data_analysis.rs. PLS-SEM takes more. */
+export const MOST_SEM_ITEMS = 60;
+
 /** What the app does not look for in each kind of analysis. Saying nothing would look as if the model had passed.
     A new kind has to be sorted here, or the types fail. */
 const NEVER: Record<AnalysisKind, readonly Look[]> = {
@@ -175,8 +178,9 @@ export function doubtNotes({ analysis, notes, tables, method, structure }: DataA
   // It is not calculated where everybody in a group gave the same answer.
   const welch = tables.some((t) => t.id === "welch_anova" || (t.id === "t_test" && t.rows.some((r) => r.label.key === "welch")));
   const ratios = ["logistic", "counts", "many_answers"].includes(analysis);
-  // Its drawing knows no axes made up of their items, and no moderators.
-  const amos = structure && !structure.moderations?.length && structure.constructs.every((c) => !c.formative);
+  // Its drawing knows no axes made up of their items and no moderators, and it takes fewer items.
+  const amos = structure && !structure.moderations?.length && structure.constructs.every((c) => !c.formative)
+    && structure.constructs.flatMap((c) => c.items).length <= MOST_SEM_ITEMS;
   return {
     one_person_group: (x) => several("one_person_group") ? [
       `Each of these has a group with only one person in it: ${x}. Every comparison with such a group rests on the answer of this one person and says nothing about others like them. Join it in your file with a group that it belongs to, or write that nothing can be said about it.`,
