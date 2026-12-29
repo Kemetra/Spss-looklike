@@ -44,21 +44,24 @@ describe("a person who stands alone", () => {
     for (const number of ["17.37", "91.93", "543", "88.8", "77.7", "63.21"]) expect(JSON.stringify(lone)).toContain(number);
   });
 
-  it("is told with none of their numbers, in any request about a result or a study", () => {
-    const items = itemsOf(results);
-    const chapter = chapterOf(items);
-    for (const locale of LOCALES) {
-      const sent = resultsForAi(items, locale).map(({ item, text }) => {
+  // One request in one language at a time: all of them together are too long for one test on a slow machine.
+  const everybody = itemsOf(results);
+  const study = chapterOf(everybody);
+  it.each(LOCALES)("is told with none of their numbers in a request about a result (%s)", (locale) => {
+      const sent = resultsForAi(everybody, locale).map(({ item, text }) => {
         const highest = HIGHEST.filter(([id]) => id === item.id);
         return { ...text, tables: text.tables.map((t) => ({ ...t, rows: t.rows.map((r) => [r.label, ...r.cells].filter((c) => !highest.some(([, title, value]) => title.test(t.title) && c === value))) })) };
       });
       expect(JSON.stringify(sent).match(LONE)).toBeNull();
-      expect(JSON.stringify(vivaQuestions(items, chapter, locale)).match(LONE)).not.toBeNull();
-      expect(JSON.stringify(questionsForAi(chapter, items, locale)).match(LONE)).toBeNull();
-      expect(paragraphsOf(chapterReport(chapter, items, WORDS, DEFAULT_LOOK, locale, BESIDE)).join("\n").match(LONE)).not.toBeNull();
-      expect(paragraphsOf(chapterForAi(chapter, items, WORDS, DEFAULT_LOOK, locale, BESIDE)).join("\n").match(LONE)).toBeNull();
-    }
-  }, 60_000);
+  });
+  it.each(LOCALES)("is told with none of their numbers in the examiner's questions (%s)", (locale) => {
+    expect(JSON.stringify(vivaQuestions(everybody, study, locale)).match(LONE)).not.toBeNull();
+    expect(JSON.stringify(questionsForAi(study, everybody, locale)).match(LONE)).toBeNull();
+  });
+  it.each(LOCALES)("is told with none of their numbers in a chapter (%s)", (locale) => {
+    expect(paragraphsOf(chapterReport(study, everybody, WORDS, DEFAULT_LOOK, locale, BESIDE)).join("\n").match(LONE)).not.toBeNull();
+    expect(paragraphsOf(chapterForAi(study, everybody, WORDS, DEFAULT_LOOK, locale, BESIDE)).join("\n").match(LONE)).toBeNull();
+  });
 
   it("changes no sentence: it is the same, or it is left out", () => {
     // Also where the engine gives no such result today: each group in turn has one person.
@@ -158,11 +161,41 @@ describe("a person who stands alone", () => {
       for (const id of ["missing_coefficients", "missing_left_out"]) expect(kept(name, id), `${name} ${id}`).toEqual(["V4"]);
       expect(kept(name, "missing_if"), name).toEqual(moved);
     }
-    // The factor of a map that is a column of numbers. Beside another factor this person takes nothing from its effect.
+    // The factor of a map that is a column of numbers. Beside another factor the effect that holds this column constant is free of this person.
     for (const name of ["cause_map_among_zeros", "linked_map"]) expect(kept(name, "map_effect"), name).toEqual([]);
     expect(kept("cause_map_among_zeros", "hidden_cause")).toEqual([]);
     expect(kept("map_beside_zeros", "map_effect")).toEqual(["alone", "held"]);
     for (const name of ["missing_among_zeros", "linked_gaps", "cause_map_among_zeros", "linked_map"]) for (const locale of LOCALES) expect(JSON.stringify(resultForAi({ result: results[name], made: null }, locale)), name).not.toMatch(/3[67]\.\d/);
+  });
+
+  it("is found in the relationships of a column of numbers, which add up to what this person scored", () => {
+    const same = (name: string, id: string, result = results[name]) => {
+      const [real, other] = [result, withOtherNumbers(result)].map((r) => r.tables.find((t) => t.id === id)!);
+      return real.rows.flatMap((r, i) => r.cells.flatMap((v, c) => (v !== null && v === other.rows[i].cells[c] ? [`${r.label.key} ${real.columns[c].key}`] : [])));
+    };
+    // Average + r × standard deviation × 80 / √81 is the score of 91.93.
+    const [scores] = results.correlation_among_zeros.tables[0].rows.map((r) => r.cells as number[]);
+    expect(scores[0] + (results.correlation_among_zeros.tables[1].rows[0].cells[0]! * scores[1] * 80) / 9).toBeCloseTo(91.93, 5);
+    const older = (name: string) => ({ ...results[name], saidByOne: undefined });
+    for (const name of ["correlation_among_zeros", "ranks_among_zeros"]) for (const result of [results[name], older(name)]) expect(same(name, "correlation_pairs", result), name).toEqual(["V5|V23 n"]);
+    // The others keep theirs.
+    const kept = ["V5|V4 r", "V5|V4 ci_low", "V5|V4 ci_high", "V5|V4 p", "V5|V4 p_holm", "V5|V4 n"];
+    expect(same("correlations_among_zeros", "correlation_pairs")).toEqual([...kept, "V5|V23 n", "V4|V23 n"]);
+    expect(same("correlations_among_zeros", "correlation_matrix")).toEqual(["V5 V5", "V5 V4", "V4 V5", "V4 V4", "V23 V23"]);
+    // Adjusted for three tests, a p can be that of the pair before it.
+    const { correlations_among_zeros: many } = results;
+    const taken = { ...many, tables: many.tables.map((t) => ({ ...t, rows: t.rows.map((r) => (r.label.key === "V5|V4" && t.id === "correlation_pairs" ? { ...r, cells: r.cells.map((v, i) => (t.columns[i].key === "p_holm" ? 0.9 : v)) } : r)) })) };
+    expect(same("", "correlation_pairs", taken)).not.toContain("V5|V4 p_holm");
+    expect(same("linked_correlations", "correlation_pairs").filter((cell) => !cell.endsWith(" n"))).toEqual(kept.slice(0, -1));
+    expect(same("partial_among_zeros", "partial_pairs")).toEqual(["V5|V23 df"]);
+    // Held constant, this person is in the plain relationships and not in the others.
+    expect(same("partial_beside_one", "partial_pairs").every((cell) => cell.endsWith(" df"))).toBe(true);
+    for (const locale of LOCALES) for (const name of ["correlation_among_zeros", "partial_among_zeros"]) expect(resultForAi({ result: results[name], made: null }, locale).notes.join(" "), name).not.toMatch(/0?\.8[23]\d|p [=<]/);
+    // An ordinary result is the same object.
+    for (const name of ["correlation", "correlations", "partial"]) {
+      const { [name]: result } = sample as unknown as Record<string, DataAnalysisResult>;
+      expect(withOtherNumbers(result)).toBe(result);
+    }
   });
 
   it("is found in a question about a column of numbers, and by the expected counts of the groups", () => {
