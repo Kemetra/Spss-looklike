@@ -128,7 +128,11 @@ export function withoutReport(everyone: DataAnalysisResult, others: DataAnalysis
   const t = sixQuestionsText[locale].without;
   const after = new Map(mainRows(rest, locale).map((r) => [r.id, r]));
   const rows = mainRows(all, locale).map((before) => ({ before, after: after.get(before.id) }));
-  const missing = [...new Set([all, rest].flatMap((r) => noAgreementInterval(r.tables.find((x) => x.id === "icc"), false)?.[locale === "ar" ? 1 : 0] ?? []))];
+  // Each side says for itself why it has no interval: the other one can have one.
+  const missing = [all, rest].flatMap((r, i) => {
+    const why = noAgreementInterval(r.tables.find((x) => x.id === "icc"), false);
+    return why ? [`${i === 0 ? t.everyone(r.rowsUsed) : t.rest(r.rowsUsed)}: ${why[locale === "ar" ? 1 : 0]}`] : [];
+  });
   const report = { locale, title: t.table, footnotes: missing, tables: [] };
   if (rows.length === 0) return { ...report, paragraphs: [t.nothing] };
   // The place of a turning point is not above or below zero, so only its test can change.

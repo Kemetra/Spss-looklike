@@ -112,4 +112,14 @@ describe("the interval of the same mark", () => {
     expect(said).not.toMatch(/average of the raters/);
     expect(JSON.stringify(report)).toContain("There is no F interval");
   });
+
+  it("names the side that has no interval", () => {
+    const sound = structuredClone(samples.raters_amounts) as unknown as DataAnalysisResult;
+    const low = put("raters_amounts", LOW);
+    const notes = (a: DataAnalysisResult, b: DataAnalysisResult, locale: "ar" | "en") => withoutReport(a, b, locale).footnotes;
+    expect(notes(sound, sound, "en")).toEqual([]);
+    expect(notes(sound, low, "en")).toEqual([expect.stringMatching(/^Without them \(\d+\): There is no F interval/)]);
+    expect(notes(low, sound, "ar")).toEqual([expect.stringMatching(/^الجميع \(\d+\): لا توجد فترة ثقة/)]);
+    expect(notes(low, put("raters_amounts", REVERSED), "en").map((x) => x.split(" (")[0])).toEqual(["Everyone", "Without them"]);
+  });
 });
