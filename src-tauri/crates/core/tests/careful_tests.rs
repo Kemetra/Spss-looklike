@@ -159,6 +159,177 @@ fn a_total_beside_its_own_parts_is_said() {
     assert!(notes(&clean, "part_of_whole").is_empty() && notes(&clean, "same_answers").is_empty());
 }
 
+/// Nine items answered by pure chance, with scores that somebody calculated before, as SPSS or Excel leave them:
+/// V10 to V12 are means of 1 to 3, of 4 to 7 and of all nine, V13 the sum of all nine, V14 the mean of V10 and
+/// V11, V15 is item 1 turned round, V16 the mean of V15 and items 8 and 9.
+fn file_with_scores(people: usize) -> Dataset {
+    let mut chance = chance();
+    let names = [
+        "q1",
+        "q2",
+        "q3",
+        "q4",
+        "q5",
+        "q6",
+        "q7",
+        "q8",
+        "q9",
+        "Ease",
+        "Use",
+        "Quality",
+        "Total",
+        "Both",
+        "q1 turned",
+        "Trust",
+    ];
+    let rows = (0..people).map(|_| {
+        let mut row: Vec<f64> = (0..9).map(|_| (chance() * 5.0).floor() + 1.0).collect();
+        let sum = |items: &[f64]| items.iter().sum::<f64>();
+        let two_digits = |v: f64| (v * 100.0).round() / 100.0;
+        let (ease, use_) = (sum(&row[..3]) / 3.0, sum(&row[3..7]) / 4.0);
+        let turned = 6.0 - row[0];
+        let made = [
+            two_digits(ease),
+            use_,
+            sum(&row) / 9.0,
+            sum(&row),
+            (two_digits(ease) + use_) / 2.0,
+            turned,
+            (turned + row[7] + row[8]) / 3.0,
+        ];
+        row.extend(made);
+        row
+    });
+    csv(&names, rows)
+}
+
+fn shared(data: &Dataset, parts: Value) -> [Vec<String>; 2] {
+    let result = run(data, parts);
+    ["part_of_whole", "same_answers"].map(|code| notes(&result, code))
+}
+
+#[test]
+fn a_score_that_came_with_the_file_shares_the_answers_of_its_items() {
+    if !has_r() {
+        return;
+    }
+    let data = file_with_scores(200);
+    let pair = |a: &str, b: &str| {
+        shared(
+            &data,
+            json!({ "analysis": "correlation", "variables": [a, b] }),
+        )
+    };
+    let nothing: [Vec<String>; 2] = [vec![], vec![]];
+    for (part, whole) in [
+        ("V10", "V12"), // a mean of some of its items
+        ("V1", "V13"),  // an item and the sum
+        ("V10", "V14"), // a mean and the mean of means
+        ("V1", "V14"),  // an item, two steps further down
+        ("V15", "V16"), // a turned item
+        ("V1", "V16"),  // and the question that it was turned from
+    ] {
+        let said = [vec![format!("{part}|{whole}")], vec![]];
+        assert_eq!(pair(part, whole), said, "{part} in {whole}");
+        assert_eq!(pair(whole, part), said, "{whole} with {part}");
+    }
+    // Some answers in both, and none of the two is a part of the other.
+    for (a, b) in [("V10", "V16"), ("V1", "V15")] {
+        assert_eq!(pair(a, b), [vec![], vec![format!("{a}|{b}")]], "{a}, {b}");
+    }
+    for (a, b) in [("V10", "V11"), ("V9", "V10"), ("V11", "V16"), ("V1", "V2")] {
+        assert_eq!(pair(a, b), nothing, "{a}, {b}");
+    }
+    assert_eq!(
+        shared(
+            &data,
+            json!({ "analysis": "regression", "outcome": "V12", "variables": ["V10", "V11"] })
+        )[0],
+        ["V10|V12", "V11|V12"]
+    );
+    assert_eq!(
+        shared(
+            &data,
+            json!({ "analysis": "regression", "outcome": "V13", "variables": ["V1", "V2", "V3"] })
+        )[0],
+        ["V1|V13", "V2|V13", "V3|V13"]
+    );
+    // An axis that the app makes of the same items, beside the score of the file.
+    let axis = json!({ "key": "S1", "name": "Mine", "items": ["V1", "V2", "V3"], "reversed": [], "min": 1, "max": 5, "minAnswered": 0.8 });
+    let preparation = serde_json::from_value(json!({ "axes": [axis] })).unwrap();
+    let prepared = prepare(&Arc::new(file_with_scores(200)), &preparation).unwrap();
+    assert_eq!(
+        shared(
+            &prepared,
+            json!({ "analysis": "correlation", "variables": ["S1", "V12", "V11"] })
+        ),
+        [vec!["S1|V12".to_string(), "V11|V12".to_string()], vec![]]
+    );
+}
+
+#[test]
+fn scores_that_fit_each_other_in_a_circle_end() {
+    if !has_r() {
+        return;
+    }
+    let mut chance = chance();
+    let mut answer = move |most: f64| (chance() * most).floor() + 1.0;
+    let mut rows = vec![];
+    while rows.len() < 80 {
+        let [x, y, z, v, w] = [0; 5].map(|_| answer(9.0));
+        let r = (2.0 * x + y + z + v + w) / 6.0;
+        if r.fract() == 0.0 {
+            let others = [0; 8].map(|_| answer(5.0));
+            let mut row = vec![r, x, y, z, v, w, (r + x) / 2.0, (y + z + v + w) / 4.0];
+            row.extend(others);
+            rows.push(row);
+        }
+    }
+    let names = [
+        "r", "x", "y", "z", "v", "w", "s", "t", "a", "b", "c", "d", "e", "f", "g", "h",
+    ];
+    let data = csv(&names, rows.into_iter());
+    let items = |key: &str| {
+        let found = data.summary.found.scores.iter().find(|s| s.column == key);
+        found.map(|s| s.items.clone()).unwrap_or_default()
+    };
+    // The first is the mean of the seventh and the eighth, and the seventh that of the first and the second.
+    assert_eq!([items("V1"), items("V7")], [["V7", "V8"], ["V1", "V2"]]);
+    assert_eq!(
+        shared(
+            &data,
+            json!({ "analysis": "correlation", "variables": ["V2", "V1"] })
+        )[0],
+        ["V2|V1"]
+    );
+}
+
+#[test]
+fn two_axes_of_a_model_that_hold_the_same_answers_are_named() {
+    if !has_r() {
+        return;
+    }
+    let data = file_with_scores(200);
+    let model = |analysis: &str, second: &[&str]| {
+        json!({ "analysis": analysis, "variables": [], "structure": {
+            "constructs": [
+                { "name": "Ease", "items": ["V1", "V2", "V3"] },
+                { "name": "Second", "items": second },
+                { "name": "Third", "items": ["V4", "V5", "V6"] },
+            ],
+            "paths": [[0, 1], [2, 0]],
+        } })
+    };
+    let whole = run(&data, model("pls", &["V12"]));
+    assert_eq!(notes(&whole, "part_of_whole"), ["L1|L2"]);
+    let named = (whole.notes.iter()).find(|n| n.code == "part_of_whole");
+    assert_eq!(named.unwrap().detail.names, ["Ease", "Second"]);
+    let some = shared(&data, model("pls", &["V15", "V8"]));
+    assert_eq!(some, [vec![], vec!["L1|L2".to_string()]]);
+    let none = shared(&data, model("pls", &["V8", "V9"]));
+    assert_eq!(none, [Vec::<String>::new(), vec![]]);
+}
+
 #[test]
 fn axes_that_are_related_are_not_lost_in_silence() {
     if !has_r() {

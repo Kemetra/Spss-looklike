@@ -21,6 +21,19 @@ Many researchers do not begin with a fresh Excel file but with a `.sav` that som
 - Work from before this way of reading keeps the names it had.
 - Two equal questions cannot both be a name. The first has it, and the other keeps its short name.
 
+## Results with such a score
+
+A score has a relationship with its own items, and with every other score that holds some of them, also when people answer by pure chance. The app said so only about scores that it made itself. Since 2026-12-29 a result says it about the scores and the copies that it finds in the file as well, in the same words: `part_of_whole` when all answers of one stand in the other, `same_answers` when only some do. It also says it about an arrow of PLS-SEM or CB-SEM between two axes with the same answers. No number and no decision changes (`overlapping_columns` in `data_analysis.rs`).
+
+In 2,100 made-up files without any calculated column (20 to 200 people, 4 to 40 columns with answers of three, five and seven steps, yes and no, ages, amounts and marks) no column was taken for a score. In one of them, with 20 people and 40 columns, two columns were taken for copies because they held the same answers for everybody.
+
+What it does not see:
+
+- a score in a file with fewer than 20 people, and a score with weights, of standardised items, or changed afterwards for more than 5 of 100 people;
+- a score whose items are not in the file;
+- the scores of the file after two rows were joined to a pair, because the search is not repeated there;
+- a difference of two columns that somebody calculated in the file.
+
 ## Code
 
 `src-tauri/crates/core/src/file_scores.rs` finds copies and scores; `spss_file.rs` reads the letters and the names. `src/views/foundScores.ts` makes axes of them, and `src/views/ScoresInFile.tsx` shows them. `e2e/old_spss.py` writes an invented file as an old SPSS left it (`e2e/sav.py`), walks the whole way in Arabic and English, and compares the results with ones calculated apart.
