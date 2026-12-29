@@ -1,6 +1,6 @@
 # Handoff for the next engineering agent
 
-**State of:** 2026-12-29, 00:10 UTC, `main` at `bd8e3ca`, together with the rows of the ledger for R3-E1, E2, E3 and D2 that come with this version of the page. The [log at the end](#log-of-this-page) says what changed when.
+**State of:** 2026-12-29, 00:10 UTC, `main` at `49cbfba`, together with the rows of the ledger for R3-E1, E2, E3 and D2 that come with this version of the page. The [log at the end](#log-of-this-page) says what changed when.
 
 This page says where things stand, what must not break, and what to do next. It does not repeat the evidence. The evidence for each of the 20 items stands in the [ledger](ROADMAP-AND-LEDGER.md#candidate-register-of-the-evolution-program), and for each promise of the brief in [the whole program, tried from end to end](plans/2026-12-28-whole-program.md). Where this page and the ledger differ, the ledger and the code are right.
 
@@ -26,7 +26,7 @@ This page says where things stand, what must not break, and what to do next. It 
 
 | | |
 |---|---|
-| `main` | `bd8e3ca`, 2026-12-29 00:02 UTC (#202). See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
+| `main` | `49cbfba` (#203). See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
 | Rules of calculation | `ENGINE` is 13; in `data_analysis.rs` and `engineRules.ts` |
 | Published release | None |
 | Open issues | None |
@@ -46,7 +46,7 @@ This page says where things stand, what must not break, and what to do next. It 
 | | Next action | Waits for | Done when |
 |---|---|---|---|
 | 1 | **Look at the planned runs** of 2026-12-29 and 2026-12-30 (C5): `gh api "repos/Kemetra/Thesis-Studio/actions/runs?event=schedule"` | Time. Look after about 13:30 UTC; before that a missing run means nothing. Do not wait for it, go on with 2 | Five workflows passed on each of the two nights, or the cause of a failure is repaired. One that is still missing in the evening is started by hand on `main`. Then C5 becomes DONE in the ledger |
-| 2 | **R3.0**, in the order of its table in the ledger | Nothing | As the table says, line by line. E1 (but for one repair), E2, E3, D1, D2, D3, W1 and W5 are done, and `e2e/from_the_design.py` goes the whole road. Three threads go on: a change that is silently not carried out when a newer file has moved columns (from E1); the button presser of the Windows journey (from D2); and W2, W3 and W4 held against their acceptance. Up to four pieces can go on side by side. One hand at a time changes the ledger and this page, `columns.json` with `expected.json` and the matrix, `ENGINE`, the format of a saved file, `needs.json` and `what_to_check.py` |
+| 2 | **R3.0**, in the order of its table in the ledger | Nothing | As the table says, line by line. E1 (but for one repair), E2, E3, D1, D2, D3, W1 and W5 are done, and `e2e/from_the_design.py` goes the whole road. Two threads go on: a change that is silently not carried out when a newer file has moved columns (from E1); and W2, W3 and W4 held against their acceptance. Up to four pieces can go on side by side. One hand at a time changes the ledger and this page, `columns.json` with `expected.json` and the matrix, `ENGINE`, the format of a saved file, `needs.json` and `what_to_check.py` |
 
 **Finished:** #192 (the six faults of #186), and the critique of the whole work by three reviewers who wrote none of it. What they found, and what came of it, is in [the ledger](ROADMAP-AND-LEDGER.md#takeover-and-closing-review-2026-12-28). #192 was merged seconds before the third reviewer asked to wait for one more repair (B4 there); that repair came with the closing repairs, #194, which a fourth reviewer tried before they went in.
 
@@ -210,4 +210,4 @@ A run may be repeated once to see whether a failure is by chance. A failure that
 | 2026-12-28 20:45 | #192 is merged; three reviewers looked at the whole work, and their findings are repaired; `ENGINE` 13; the Blueprint is here and has its table in the ledger |
 | 2026-12-28 22:40 | #194 is merged and the 20 items are closed, except for two nights of checks (C5); R3.0 begins with the sheet for the answers |
 | 2026-12-28 23:15 | #195 and #198 are merged (R3-D1, R3-D3); one script goes the whole road from the scales of a study to the pack of a reviewer |
-| 2026-12-29 00:10 | R3-E1 (#196), E2 (#199), E3 (#202) and D2 (#197) are merged; a drop of a file in the scripts waits for the page (#201). Two small candidates of section 3 are repaired, and a decision that was kept but no longer shown is now mentioned |
+| 2026-12-29 00:10 | R3-E1 (#196), E2 (#199), E3 (#202) and D2 (#197) are merged; a drop of a file in the scripts waits for the page (#201), and the Windows journey looks at a page of the installer again right before it presses (#203). Two small candidates of section 3 are repaired, and a decision that was kept but no longer shown is now mentioned |
