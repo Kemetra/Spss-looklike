@@ -24,6 +24,7 @@ import { ONE_SIDED, bootstrapOf, chanceIn, intervalDecides, intervalPercent, isC
 import { DETAILS_PROBABILITIES, DETAILS_TABLES, DETAILS_WORDS, OWN_DETAILS_TABLES, describeDetails, detailsHeading, isHiddenLoading, levelsOf, routesOf } from "./detailsReport";
 import { byScaleRules } from "./engineRules";
 import { mapFigure, mapParagraphs } from "./causeMapReport";
+import { withoutEmptyIntervals } from "./emptyInterval";
 import { SHAKE_TABLES, SHAKE_TITLE, SHAKE_WORDS, describeShake, shakeAbout, shapeShake } from "./shakeReport";
 import { JOINT_ARROWS, JOINT_PAIRS, JOINT_TITLE, STRONGER_COUNTS, STRONGER_ONE_DECIMAL, STRONGER_TABLES, STRONGER_TITLES, describeStronger, isJoint, isStrongerResult, partMark, strongerRow, strongerWords } from "./strongerReport";
 import { STUDIES_TITLE, SURVEY_COUNTS, SURVEY_ONE_DECIMAL, SURVEY_TABLES, SURVEY_TITLES, describeSurvey, isStudies, isSurveyResult, surveyRow, surveyWords } from "./surveyReport";
@@ -471,7 +472,7 @@ export const rowName = (result: DataAnalysisResult, l: ResultLabel, locale: Loca
 /** `all`: also everything that only the page for a browser shows, which can be a row for each person. */
 export function buildReport(given: DataAnalysisResult, locale: Locale, all = false, digits: 2 | 3 | null = null): AnalysisReport {
   if (given.joined) return joinedReport(given.joined, locale, buildReport);
-  const report = sayLevelIn(reportOf(given, locale, all, digits), given);
+  const report = sayLevelIn(reportOf(withoutEmptyIntervals(given), locale, all, digits), given);
   const percent = intervalPercent(given);
   if (percent === 95) return report;
   // A drawing is explained later, in words that do not know the result.
@@ -1575,7 +1576,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
   }
   const noInterval = (t: ResultTable | undefined, value: string, high: string) =>
     t?.columns.some((c) => c.key === high) && t.rows.some((r, i) => (value !== "value" || r.label.key in oneSided) && (at(t, i, value) ?? 1) < 0.5 && at(t, i, high) === null);
-  if (noInterval(size, "value", "ci_high") || noInterval(find("between_effects"), "partial_eta2", "effect_high") || noInterval(find("mixed_tests"), "partial_eta2", "effect_high") || noInterval(find("manova_follow"), "partial_eta2", "effect_high")) {
+  if (noInterval(size, "value", "ci_high") || noInterval(find("outcome_tests"), "eta_squared", "effect_high") || noInterval(find("between_effects"), "partial_eta2", "effect_high") || noInterval(find("mixed_tests"), "partial_eta2", "effect_high") || noInterval(find("manova_follow"), "partial_eta2", "effect_high")) {
     footnotes.push(
       L([
         "An effect size without an interval: the difference there is even smaller than chance alone usually makes it, and an interval cannot be worked out from that. This does not prove that there is no difference.",

@@ -214,7 +214,7 @@ Every effect size of the tests has an interval, of 95% unless the person sets an
 
 - `effectsize` puts another interval beside the rank-biserial correlations. It takes the spread that the ranks have when nothing differs, and on the same kinds of files it held the truth in 67 to 96 of 100 files for two groups and, for a strong change of the same people, in as few as 4 of 100. So the app does not follow it.
 - Partial eta squared of a two-way design uses the noncentral F, and d of a change the noncentral t, as `compare_groups` does. Without equal spreads there is no interval of partial eta squared (robust errors).
-- When the groups are even more alike than chance makes them, the noncentral rule ends at [0, 0]. That would read as proof, so the app shows no interval and says why. The one-way eta squared of `compare_groups` still follows the rule as it is.
+- When the groups are even more alike than chance makes them, the noncentral rule ends at [0, 0]. That would read as proof, so the app shows no interval and says why. The one-way eta squared of `compare_groups`, `outcomes` and `published` is calculated and saved by the rule as it is, and the page, the chapter and the saved files show no interval there either (`emptyInterval.ts`).
 - The intervals of a mixed design are not in `compare.py`; `effect_interval_tests.rs` holds the d of a change against `compare_groups` on the change itself.
 
 ## How often are the later analyses right?
@@ -258,7 +258,7 @@ The table of the intraclass correlation has two 95% intervals: the one from the 
 - **A jump in a short series** whose periods remember each other is found a little too often (see above).
 
 - **Answers from 1 to 5 are taken for numbers** in `sem`, `fairness` and `pls`, and the page says so. With five answers loadings come out about 5% too low, with four 8%, with three 11%, with two 20%; the arrows between axes stay nearly right. The engine can also fit `sem` to the answers as an order (WLSMV), as a choice (`details.ordered`), which the page offers in the settings of the model. How often it is right, and with how many people, is in `docs/plans/2026-12-26-ordered-answers.md`.
-- **Eta squared beside [0, 0]:** when the groups differ so little that fewer than 2.5% of studies without any difference would show less, both ends of the interval of eta squared are 0 by its definition (Steiger, 2004), and the value itself, such as .001, lies outside. `compare_groups`, `outcomes` and `published` show it so. The partial eta squared of the other analyses shows no interval then.
+- **Eta squared beside [0, 0]:** when the groups differ so little that fewer than 2.5% of studies without any difference would show less, both ends of the interval of eta squared are 0 by its definition (Steiger, 2004), and the value itself, such as .001, lies outside. The numbers of `compare_groups`, `outcomes` and `published` keep these ends, so nothing that was saved changes, but no page shows them: like the partial eta squared of the other analyses, it stands without an interval and with the reason.
 - **Rows that belong together** (two people of one branch, a manager and the employees) are found when the column repeats in small groups. Whole schools or classes stay unnoticed, and a number that starts again in each group can look like a pair, so the sentence says "if".
 - **The same analysis for each group apart** gives to the last digit what a file with only that group gives (`apart_tests.rs`, ten analyses, `sem` and `pls` on one group). It is not offered where a row is a pair of people.
 
