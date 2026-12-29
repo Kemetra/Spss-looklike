@@ -214,6 +214,11 @@ fn the_numbers_of_a_difference_are_those_of_one_model_of_both() {
         let here = cell(&both, "pair_rest", "V1|V2", column);
         assert!((here - number).abs() < 1e-7, "{column}: {here}");
     }
+    // The test of each model as a whole, from `summary(lm())`.
+    for (outcome, f) in [("V1", 24.131_408_467), ("V2", 5.267_183_610_4)] {
+        let here = cell(&both, "model_fit", outcome, "f");
+        assert!((here - f).abs() < 1e-7 * f, "{outcome}: {here}");
+    }
 }
 
 /// Answers in very small and very large units give the same tests.

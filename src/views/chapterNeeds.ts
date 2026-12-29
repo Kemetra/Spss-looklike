@@ -205,7 +205,7 @@ export interface Yours {
   impossible: Hypothesis[];
   /** Their words name a direction that nobody has pointed out beside the result, so there is no decision. */
   direction: Hypothesis[];
-  /** Their words leave open which test of a pair they are about. */
+  /** Nobody has said which test of a pair decides on them. */
   open: Hypothesis[];
   /** Their numbers were calculated again, and the words or the decision rest on the older ones. */
   reread: Hypothesis[];

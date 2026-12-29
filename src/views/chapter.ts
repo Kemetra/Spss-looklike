@@ -1,7 +1,7 @@
 import type { DataAnalysisResult, Preparation } from "../types/dataAnalysis";
 import { contentsOf, isObject, readPreparation, sameContents, type Contents } from "./analysisChoices";
 import { PERSON_TABLES } from "./furtherReport";
-import { findingsDeciding, findingsFor, findingsOf, fitting, isNoComparison, mayNameTheStronger, type Finding } from "./findings";
+import { findingsFor, findingsOf, fitting, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { readNamed, type Named } from "./plannedMethods";
 import { inSpssOrder } from "./spssOrder";
@@ -244,7 +244,7 @@ export function resolve(links: LinkedResult[], items: OutputItem[], text: string
     const item = items.find((i): i is AnalysisItem => i.id === link.itemId && i.kind === "analysis");
     if (!item) return [];
     const all = findingsOf(item.result, locale);
-    return [{ link, item, all, chosen: link.findings ? all.filter((f) => link.findings!.includes(f.key)) : kindOf(text) === "question" ? findingsFor(all, text) : findingsDeciding(all, text) }];
+    return [{ link, item, all, chosen: link.findings ? all.filter((f) => link.findings!.includes(f.key)) : ofPair(all) && kindOf(text) !== "question" && text.trim() !== "" ? [] : findingsFor(all, text) }];
   });
 }
 
@@ -255,8 +255,10 @@ export interface Decision {
   total: number;
   /** Of several results: how many are significant in the direction opposite to the hypothesis. */
   against?: number;
-  /** Of "untested": a result stands beside it, and its words leave open which test of it they are about. */
+  /** Of "untested": a result of a pair stands beside it, and nobody has said which of its tests decides. */
   open?: true;
+  /** Of "undecided": what is missing is for whom of the two people of a pair the relationship should be stronger. */
+  stronger?: true;
   /** Of "withheld": why the results behind it are no evidence. "mixed": some for the one reason, some for the other. */
   why?: "rows" | "impossible" | "mixed";
 }
@@ -268,13 +270,17 @@ type Way = "with" | "against" | "unclear" | "asked";
 export const orderIn = (f: Finding, order: LinkedResult["order"]) =>
   order && f.groups?.all.some((g) => g.key === order.higher) && (order.lower === null || f.groups.all.some((g) => g.key === order.lower)) ? order : null;
 
-/** Whether the words of a hypothesis name a direction, or may name one of the two people of a pair. */
-export const namesDirection = ({ all, chosen }: Pick<Linked, "all" | "chosen">, text: string) => statesDirection(text) || mayNameTheStronger(all, chosen, text);
-/** Whether a result of a pair stands beside a hypothesis, and nobody has said yet which of its tests decides. */
-export const isOpen = ({ all, chosen }: Linked, text: string) => all.some((f) => f.between) && chosen.every((f) => isNoComparison(all, f, text));
+/**
+ * Whether a result of a pair stands beside a hypothesis, and the person has not said which of its tests decides. A link that is
+ * clear for one person is no proof that it is stronger there, and words tell the one from the other too seldom to go by them.
+ */
+export const isOpen = ({ link, all, chosen }: Linked) => ofPair(all) && (link.findings === null || chosen.length === 0);
+const ofPair = (all: Finding[]) => all.some((f) => f.between);
+/** Whether a difference between the two people of a pair decides: the person then says for whom the hypothesis expects the stronger relationship, if it does. */
+const isBetween = (chosen: Finding[]) => chosen.some((f) => f.between);
 
 /** Whether the words of a hypothesis name a direction that nobody has pointed out beside this result yet. */
-export const needsDirection = ({ link, all, chosen }: Linked, text: string) => (link.asked || namesDirection({ all, chosen }, text)) && link.expected === null && !chosen.some((f) => orderIn(f, link.order));
+export const needsDirection = ({ link, chosen }: Linked, text: string) => (link.asked || isBetween(chosen) || statesDirection(text)) && link.expected === null && !chosen.some((f) => orderIn(f, link.order));
 
 function waysOf(linked: Linked, text: string): Way[] {
   const { link, chosen } = linked;
@@ -290,6 +296,8 @@ function waysOf(linked: Linked, text: string): Way[] {
       return pairs.map((x) => (!x.clear ? "unclear" : x.higher.key === order.higher ? "with" : "against"));
     }
     if (!link.expected || f.groups) return ["with"];
+    // With a difference beside it, the direction says for whom the relationship is stronger, and nothing about the sign of a link.
+    if (isBetween(chosen) && !f.between) return ["with"];
     // It goes one way for one person of a pair and the other way for the other: that speaks for neither as the stronger one.
     if (f.between && f.sign === 0) return ["unclear"];
     if (f.directions) return [f.sign === -link.expected ? "against" : "with"];
@@ -298,9 +306,8 @@ function waysOf(linked: Linked, text: string): Way[] {
 }
 
 /** "withheld": there are results, and none of them is evidence, because their tests take rows that go together for apart or their model came to an impossible solution. One that is evidence decides alone. */
-export function decide(kind: HypothesisKind, given: Linked[], text: string): Decision {
-  const all = kind === "question" ? given : given.map((l) => ({ ...l, chosen: l.chosen.filter((f) => !isNoComparison(l.all, f, text)) }));
-  const open = given.some((l) => isOpen(l, text)) ? { open: true as const } : {};
+export function decide(kind: HypothesisKind, all: Linked[], text: string): Decision {
+  if (kind !== "question" && all.some(isOpen)) return { kind: "untested", good: 0, total: 0, open: true };
   const linked = all.map((l) => ({ ...l, chosen: l.chosen.filter((f) => !f.withheld) }));
   const [had, left] = [all, linked].map((some) => some.reduce((n, l) => n + l.chosen.length, 0));
   if (had > 0 && left === 0) {
@@ -311,12 +318,12 @@ export function decide(kind: HypothesisKind, given: Linked[], text: string): Dec
     const all = linked.flatMap((l) => l.chosen);
     const [good, total] = [all.filter((f) => f.clear).length, all.length];
     if (kind === "question") return { kind, good: 0, total };
-    return { kind: total === 0 ? "untested" : good === 0 ? "not_rejected" : good === total ? "rejected" : "partly_rejected", good: total === 0 ? 0 : good, total, ...(total === 0 && open) };
+    return { kind: total === 0 ? "untested" : good === 0 ? "not_rejected" : good === total ? "rejected" : "partly_rejected", good: total === 0 ? 0 : good, total };
   }
   const ways = linked.flatMap((l) => waysOf(l, text));
   const total = ways.length;
-  if (total === 0) return { kind: "untested", good: 0, total, ...open };
-  if (ways.includes("asked")) return { kind: "undecided", good: 0, total };
+  if (total === 0) return { kind: "untested", good: 0, total };
+  if (ways.includes("asked")) return { kind: "undecided", good: 0, total, ...(linked.some((l) => isBetween(l.chosen)) && { stronger: true as const }) };
   const [good, against] = [ways.filter((w) => w === "with").length, ways.filter((w) => w === "against").length];
   return { kind: good === total ? "supported" : good > 0 ? "partly" : against > 0 ? "opposite" : "unsupported", good, total, ...(against > 0 && total > 1 && { against }) };
 }

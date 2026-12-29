@@ -30,7 +30,7 @@ import type { useOutputs } from "./useOutputs";
 import "../styles/chapter.css";
 
 /** The first hypothesis that waits for the person: one without a result, or one whose direction is not said. */
-const firstToDo = (entries: ChapterEntry[]) => (entries.find((e) => e.linked.length === 0) ?? entries.find((e) => e.decision.kind === "undecided"))?.h.id ?? null;
+const firstToDo = (entries: ChapterEntry[]) => (entries.find((e) => e.linked.length === 0) ?? entries.find((e) => e.decision.open) ?? entries.find((e) => e.decision.kind === "undecided"))?.h.id ?? null;
 
 /** Hypotheses without a result, each with the one saved result that has its columns. Where several fit, the person chooses. */
 const readyIn = (entries: ChapterEntry[], items: OutputItem[]) =>

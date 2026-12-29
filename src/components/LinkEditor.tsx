@@ -2,10 +2,11 @@ import React, { useMemo } from "react";
 import { Unlink } from "lucide-react";
 import { useI18n } from "../i18n";
 import { chapterText } from "../i18n/chapter";
-import { isPrivate, namesDirection, needsDirection, orderIn, tableKeys, type Linked, type LinkedResult } from "../views/chapter";
+import { isPrivate, needsDirection, orderIn, tableKeys, type Linked, type LinkedResult } from "../views/chapter";
 import { detailsIn } from "../views/chapterTables";
 import { findingsOf, testName, unbroken } from "../views/findings";
 import { titleOf } from "../views/outputExport";
+import { statesDirection } from "../views/statedDirection";
 import { useItemsShown, useReport, useThesisNames } from "../views/thesisFiles";
 import { sayIn, translated } from "../views/thesisWords";
 import { Disclosure } from "./Disclosure";
@@ -23,7 +24,7 @@ export const LinkEditor: React.FC<{
   linked: Linked;
   /** The text of a hypothesis that says something is there; null for a question or a null hypothesis, which have no direction. */
   text: string | null;
-  /** Its words leave open which test of a pair decides. */
+  /** Nobody has said yet which test of a pair decides. */
   open: boolean;
   /** What the numbers of this result lack by now. */
   old: React.ReactNode;
@@ -51,7 +52,7 @@ export const LinkEditor: React.FC<{
   const order = grouped ? orderIn(grouped, link.order) : null;
   const ask = text !== null && needsDirection(linked, text);
   /** A test of its own kind has no direction, so the person reads it from the table. */
-  const judged = text !== null && !directions && !groups && chosen.length > 0 && namesDirection(linked, text);
+  const judged = text !== null && !directions && !groups && chosen.length > 0 && statesDirection(text);
   const way = order || (link.expected === null && ask) ? "" : String(link.expected ?? 0);
   const setWay = (v: string) => onChange({ ...link, order: null, expected: v === "" ? null : (([1, -1, 0] as const).find((x) => String(x) === v) ?? null) });
   const toggle = (list: string[], key: string, on: boolean) => (on ? [...list, key] : list.filter((k) => k !== key));
@@ -100,7 +101,7 @@ export const LinkEditor: React.FC<{
       )}
       {ask && chosen.length > 0 && (
         <p className="callout callout-warn" role="status">
-          {t.chooseDirection}
+          {chosen.some((f) => f.between) ? t.chooseStronger : t.chooseDirection}
         </p>
       )}
       {(directions || judged) && (

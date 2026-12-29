@@ -1232,7 +1232,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   let tests = 0;
   for (const h of chapter?.hypotheses ?? []) {
     const linked = resolve(h.results, items, h.text, locale);
-    const { kind: decision, why } = decide(h.kind, linked, h.text);
+    const { kind: decision, why, open } = decide(h.kind, linked, h.text);
     const text = quote(h.text.trim());
     const id = `hypothesis:${h.id}`;
     /** The level that the results behind this hypothesis have. With two different ones no number is named. */
@@ -1244,7 +1244,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     const size = linked.flatMap((l) => [...effectOf(l.item), ...intervalOf(l.item)].map((s) => from(l.item, s)));
     tests += numbers.length;
     if (decision === "untested") {
-      if (h.kind !== "question") add("hypothesis", `${id}:test`, L(`How did you test this: ${text}?`, `كيف اختبرت هذا: ${text}؟`), [], [L("Link it to a result in the results chapter first.", "اربطه أولًا بنتيجة في فصل النتائج.")]);
+      if (h.kind !== "question") add("hypothesis", `${id}:test`, L(`How did you test this: ${text}?`, `كيف اختبرت هذا: ${text}؟`), [], [open ? L("Choose beside the result of the pairs which of its tests decides.", "حدد بجانب نتيجة الأزواج أي اختبار فيها يحسم.") : L("Link it to a result in the results chapter first.", "اربطه أولًا بنتيجة في فصل النتائج.")]);
       continue;
     }
     if (decision === "withheld" && why !== "rows") {

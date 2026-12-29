@@ -52,7 +52,8 @@ const en = {
   noFinding: "This result has no test, so it stands in the chapter without a decision.",
   direction: "Direction in the hypothesis",
   noDirection: "Not stated",
-  chooseTest: "The words do not say for sure whether this is about one person of the pair or about the difference between the two. Tick above what decides. That a relationship is clear for one person is no proof that it is stronger there.",
+  chooseTest: "This result has tests for each person of the pair and for the difference between the two. Tick above the one that this hypothesis is about. That a relationship is clear for one person is no proof that it is stronger there: only the difference tests that.",
+  chooseStronger: "Say here for whom the hypothesis expects the stronger relationship, or that it does not say, so that the decision can be written.",
   chooseDirection: "This hypothesis names a direction. Say which one it is here, so that the decision can be written.",
   pickDirection: "Choose…",
   sameWay: "The numbers go the way the hypothesis says",
@@ -137,7 +138,8 @@ const ar: typeof en = {
   noFinding: "ليس في هذه النتيجة اختبار، فستظهر في الفصل بدون قرار.",
   direction: "الاتجاه المذكور في الفرض",
   noDirection: "غير مذكور",
-  chooseTest: "لا تحدد الكلمات بوضوح هل هذا عن أحد طرفي الزوج أم عن الفرق بينهما. حدد أعلاه ما الذي يحسمه. ووضوح العلاقة عند أحدهما لا يثبت أنها أقوى عنده.",
+  chooseTest: "في هذه النتيجة اختبارات لكل طرف من طرفي الزوج، واختبار للفرق بينهما. حدد أعلاه الاختبار الذي يخص هذا الفرض. ووضوح العلاقة عند أحد الطرفين لا يثبت أنها أقوى عنده، فالفرق وحده يختبر ذلك.",
+  chooseStronger: "حدد هنا عند من يتوقع الفرض أن تكون العلاقة أقوى، أو أنه لا يذكر ذلك، حتى يُكتب القرار.",
   chooseDirection: "هذا الفرض يذكر اتجاهًا. حدده هنا حتى يُكتب القرار.",
   pickDirection: "اختر…",
   sameWay: "الأرقام في الاتجاه الذي يذكره الفرض",
@@ -275,6 +277,9 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     /** `more`: how many further ones are not named. */
     leftOut: (tests: string, more: number) =>
       L(`The decision below does not count every test that the hypothesis names. These were left out of it: ${tests}${more > 0 ? `; and ${more} more` : ""}.`, `القرار التالي لا يشمل كل الاختبارات التي ${f ? "تذكرها الفرضية" : "يذكرها الفرض"}. والمستبعد منه: ${tests}${more > 0 ? `؛ وغيرها، وعددها ${more}` : ""}.`),
+    leftOutPair: (tests: string, more: number) =>
+      L(`The decision below rests on the relationship as it is for one person of the pair, and says nothing about whether it is stronger there. The difference between the two people is a test of its own: ${tests}${more > 0 ? `; and ${more} more` : ""}.`, `القرار التالي يستند إلى العلاقة عند أحد طرفي الزوج، ولا يقول هل هي أقوى عنده. والفرق بين الطرفين له اختبار خاص به: ${tests}${more > 0 ? `؛ وغيره، وعدده ${more}` : ""}.`),
+    onePerson: L("for one person; the difference between the two is another test", "عند أحد الطرفين، والفرق بينهما اختبار آخر"),
     chosenOnly: (n: number, all: number) => L(`counting ${n} of the ${all} ${all === 1 ? "test" : "tests"} it names`, `باحتساب ${n} من ${all} من اختبارات${f ? "ها" : "ه"}`),
     planned: (names: string) => L(`The research plan names this method: ${names}. Another one was used here.`, `تذكر خطة البحث هذا الأسلوب: ${names}. واستُخدم هنا أسلوب آخر.`),
     many: (n: number) =>
@@ -311,6 +316,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
           if (d.against) return L(`No result supports the hypothesis ${level}, and ${opposed(d)} are statistically significant in the opposite direction.`, `لا توجد نتيجة تدعم ${it} ${level}، والنتائج الدالة في عكس الاتجاه المتوقع ${opposed(d)}.`);
           return L(`The result is statistically significant ${level}, but in the direction opposite to the hypothesis, so it does not support it.`, `النتيجة دالة إحصائيًا ${level}، لكن في عكس الاتجاه المتوقع، فلا تدعم ${it}.`);
         case "undecided":
+          if (d.stronger) return L("[Say beside the result for whom the hypothesis expects the stronger relationship, or that it does not say, and the decision is written here]", `[حدد بجانب النتيجة عند من ${f ? "تتوقع الفرضية" : "يتوقع الفرض"} أن تكون العلاقة أقوى، أو أن النص لا يذكر ذلك، ليُكتب القرار هنا]`);
           return L("[The hypothesis names a direction. Choose it beside the result, and the decision is written here]", `[${f ? "تذكر الفرضية" : "يذكر الفرض"} اتجاهًا. حدده بجانب النتيجة ليُكتب القرار هنا]`);
         case "rejected":
           return L(`The null hypothesis is rejected ${level}.`, `${f ? "تُرفض الفرضية الصفرية" : "يُرفض الفرض الصفري"} ${level}.`);

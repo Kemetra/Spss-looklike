@@ -71,7 +71,7 @@ export const HypothesisEditor: React.FC<{
           key={one.item.id}
           linked={one}
           text={h.kind === "research" ? h.text : null}
-          open={h.kind !== "question" && isOpen(one, h.text)}
+          open={h.kind !== "question" && isOpen(one)}
           old={<OldNumbers item={one.item} data={data} />}
           appendix={chapter.appendix === true}
           onShow={() => onShowResult(one.item.id)}

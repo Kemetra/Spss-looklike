@@ -52,12 +52,11 @@ chance of the trial itself is about 0.7. `scripts/pair_links_trials.R` repeats t
 
 ## In the results chapter
 
-- The app reads a hypothesis about a pair only when it knows every word of it, from short lists, once the names of the columns are out.
-  "Is related to" for one person leads to the link of that person, "differs" to the difference, and "stronger for" to the difference
-  together with the question for whom.
-- Any other word, such as "above all" or "only", leaves the hypothesis open. The app then decides nothing and asks the person to tick
-  the test that decides. A list of words that must not be there would never end.
-- That a link is clear for one person is no answer to a hypothesis that compares the two, also when it was ticked by hand.
+- The result holds a test for each person and one for each difference, and a wrong choice gives a wrong decision. Words tell the one
+  from the other too seldom ("above all for", "for both", "the higher the one, the lower the other"), so the app does not guess: there
+  is no decision until the person ticks the test beside the result. This holds also when another result is linked to the hypothesis.
+- Where a difference decides, the app asks for whom the hypothesis expects the stronger relationship, or whether it does not say.
+- Where the link of one person decides, the chapter names the difference that was left out, with its numbers.
 - A relationship that goes one way for one person and the other way for the other counts for neither as the stronger one.
 
 ## What it does not do

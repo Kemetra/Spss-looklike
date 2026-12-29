@@ -53,15 +53,15 @@ describe("the page of the results chapter", () => {
     expect(head("Hypothesis 1")).toHaveAttribute("aria-expanded", "false");
   });
 
-  it.each(["research", "null"] as const)("asks which test of a pair decides, where the words of the hypothesis (%s) leave it open", async (kind) => {
+  it.each(["research", "null"] as const)("asks which test of a pair decides, before there is a decision on the hypothesis (%s)", async (kind) => {
     render(<Page items={[item("pair_links")]} at="a" first={{ ...NEW_CHAPTER, hypotheses: [hypothesis("a", "Climate matters for stress above all for the deputy", ["pair_links"], { kind })] }} />);
     if (head("Hypothesis 1").getAttribute("aria-expanded") !== "true") await press(head("Hypothesis 1"));
     const link = within(part("Hypothesis 1"));
-    expect(link.getByText(/Tick above what decides/)).toBeInTheDocument();
+    expect(link.getByText(/Tick above the one/)).toBeInTheDocument();
     for (const box of link.getAllByRole("checkbox", { name: /“climate”|“trust”/ })) expect(box).not.toBeChecked();
     await press(link.getAllByRole("checkbox", { name: /“manager” against “deputy”/ })[0]);
     expect(now!.hypotheses[0].results[0].findings).toEqual(["difference:own|V3a|V3b"]);
-    expect(link.queryByText(/Tick above what decides/)).toBeNull();
+    expect(link.queryByText(/Tick above the one/)).toBeNull();
     // For whom it is stronger can be said now.
     expect(link.queryAllByRole("option", { name: "Stronger for “deputy”" })).toHaveLength(1);
   });

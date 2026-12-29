@@ -11,7 +11,6 @@ import { manovaTerms } from "./manovaReport";
 import { mixedRow } from "./moreReport";
 import { isOrdered } from "./orderedAnswers";
 import { pairDifferences, rolesIn, sayPairLink } from "./pairLinksReport";
-import { readPairWords } from "./pairWords";
 import { pairsOf, pairsTable, type PairFound } from "./pairs";
 import { withheldFrom } from "./studyDesign";
 import { hasImpossibleSolution } from "./semReport";
@@ -47,8 +46,8 @@ export interface Finding {
   interval?: string;
   /** For three groups or more: who they are, and every pair of them. */
   groups?: { all: { key: string; name: string }[]; pairs: PairFound[] };
-  /** For the difference of a relationship between the two people of a pair: what is related, each by the names it goes by, and what the first and the second person are called. */
-  between?: { names: string[][]; people: [string[], string[]] };
+  /** The difference of a relationship between the two people of a pair. */
+  between?: true;
 }
 
 type Locale = "ar" | "en";
@@ -678,15 +677,12 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
   if (result.analysis === "pair_links") {
     const [t, links] = [find(result, "pair_differences"), find(result, "pair_links")];
     const all = pairDifferences(result);
-    const called = (two: [string, string]) => { const { name } = rolesIn(...two); return name ? [name] : two; };
-    // Where the names hold no roles, a person goes by the names of their own columns.
-    const people = [0, 1].map((i) => [...new Set(all.filter((d) => d.whose === "own").flatMap((d) => { const { name, roles } = rolesIn(...d.results); return name ? [roles[i]] : [d.results[i], d.factors[i]]; }))]) as [string[], string[]];
     for (const d of all) {
       const { roles } = rolesIn(...d.results);
       const [en, arabic] = sayPairLink(d, quote);
       // Which of the two is the stronger one can be said only where both go the same way.
       const way = { sign: (d.stronger === null ? 0 : d.stronger === 0 ? 1 : -1) as -1 | 0 | 1, directions: [L(`Stronger for ${quote(roles[1])}`, `أقوى عند ${quote(roles[1])}`), L(`Stronger for ${quote(roles[0])}`, `أقوى عند ${quote(roles[0])}`)] as [string, string] };
-      byP(d.p, { key: `difference:${d.key}`, names: [...d.factors, ...d.results], between: { names: [d.factors, d.results].map(called), people }, label: L(`${en}: ${quote(roles[0])} against ${quote(roles[1])}`, `${arabic}: ${quote(roles[0])} مقابل ${quote(roles[1])}`), ...way, ...ci(t, d.row, "diff", gap) }, part("t", "t", d.t, [d.df]));
+      byP(d.p, { key: `difference:${d.key}`, names: [...d.factors, ...d.results], between: true, label: L(`${en}: ${quote(roles[0])} against ${quote(roles[1])}`, `${arabic}: ${quote(roles[0])} مقابل ${quote(roles[1])}`), ...way, ...ci(t, d.row, "diff", gap) }, part("t", "t", d.t, [d.df]));
     }
     // Without the differences a link of one person would stand alone as the answer.
     if (all.length > 0) links?.rows.forEach((row, i) => {
@@ -1042,7 +1038,6 @@ export const findingsNamed = (given: Finding[], text: string): Finding[] => {
   return isNamed ? found : [];
 };
 function aboutText(given: Finding[], text: string): { found: Finding[]; isNamed: boolean } {
-  if (text.trim() !== "" && given.some((f) => f.between)) return aboutPair(given, text);
   // A model can hold a mediator that also changes an arrow: the same three names, and two questions. The words tell which.
   const rest = withoutNames(text, given.flatMap((f) => f.names));
   const apart = asksOfChange(rest) ? given : given.filter((f) => !f.key.startsWith("moderation:"));
@@ -1066,46 +1061,6 @@ function aboutText(given: Finding[], text: string): { found: Finding[]; isNamed:
   const factors = main.some((f) => f.key === "places") && !aboutPlaces(text.replace(VOWELS, "")) ? all.filter((f) => f.key.startsWith("factor:")) : [];
   return { found: factors.length > 0 ? factors : main, isNamed: false };
 }
-
-/** Which tests of a pair a text is about. "open": its words do not say so for sure, and these are the likely ones. */
-function aboutPair(given: Finding[], text: string): { found: Finding[]; isNamed: boolean; open: boolean } {
-  const { asks, whole } = readPair(given, text)!;
-  const near = (all: Finding[], namesOf: (f: Finding) => string[][]) => {
-    const by = (plain: boolean) => {
-      const share = mentioned(text, all.flatMap((f) => namesOf(f).flat()), plain);
-      return all.filter((f) => namesOf(f).every((names) => names.some((n) => share(n) >= HALF)));
-    };
-    return by(false).length > 0 ? by(false) : by(true);
-  };
-  if (asks === "one") {
-    const links = given.filter((f) => !f.between && f.names.length > 0);
-    const exact = links.filter((f) => f.names.every((n) => whole.has(n)));
-    const found = exact.length > 0 ? exact : near(links, (f) => f.names.map((n) => [n]));
-    // The results of both people: the text does not say whose it is about.
-    if (new Set(found.map((f) => f.names.at(-1))).size === 1) return { found, isNamed: true, open: false };
-  }
-  const differences = given.filter((f) => f.between);
-  const named = near(differences, (f) => f.between!.names);
-  return { found: named.length > 0 ? named : differences, isNamed: named.length > 0, open: asks === null || asks === "one" };
-}
-const readPair = (all: Finding[], text: string) => {
-  const people = all.find((f) => f.between)?.between!.people;
-  return people ? readPairWords(text, [...new Set(all.flatMap((f) => [...f.names, ...(f.between?.names.flat() ?? [])]))], people) : null;
-};
-
-/** The findings that decide on a hypothesis: none while its words leave open which test of a pair they are about. */
-export function findingsDeciding(given: Finding[], text: string): Finding[] {
-  if (text.trim() === "" || !given.some((f) => f.between)) return findingsFor(given, text);
-  const { found, open } = aboutPair(given, text);
-  return open ? [] : found;
-}
-/** Whether differences of a pair are chosen, and the text may say for whom the relationship is the stronger one. */
-export const mayNameTheStronger = (all: Finding[], chosen: Finding[], text: string): boolean => chosen.some((f) => f.between) && readPair(all, text)!.asks !== "differ";
-/** That a link is clear for one person is no answer to a text that compares the two. */
-export const isNoComparison = (all: Finding[], f: Finding, text: string): boolean => {
-  const read = f.between ? null : readPair(all, text);
-  return read !== null && (read.compares || read.asks === "differ");
-};
 
 /** What people belong to, by any name. "Pupils of a school", "in schools", "school climate" and "place of residence" are about something else. */
 const PLACES =
