@@ -7,7 +7,7 @@ import { canProveImpossible, numbersCanDiffer, rulesOf } from "./engineRules";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { columnsToday, differencesOf, labelIn, withAxesOf, withoutToken, type Difference, type LockedPlan } from "./planRecord";
 import { followUpBy, isStep, keysOf, numberOf, renamed, type Renames, type Step } from "./repeat";
-import { hasImpossibleSolution } from "./semReport";
+import { hasImpossibleSolution, withCheckOf } from "./semReport";
 import { touchedBy } from "./versions";
 
 /*
@@ -80,8 +80,8 @@ export interface HypothesisPair {
   what: "decision" | "words" | "added" | "gone";
   was?: Decision;
   is?: Decision;
-  /** Without that new check the decision would be the same in both runs. */
-  isByCheck?: boolean;
+  /** Without that new check the decision would be the same in both runs: how far the numbers of the model are the same. */
+  byCheck?: "same" | "digits";
 }
 export interface TwoRuns {
   pairs: Pair[];
@@ -630,16 +630,17 @@ function pairItems(before: OutputItem, after: OutputItem, changes: VersionChange
 
 /** How far two results are from each other. Another analysis of the same columns is the last thing to take. */
 const farness = ({ causes, numbers, before, after }: Pair) =>
-  causes.reduce((n, c) => n + (c.what === "analysis" ? 100 : c.what === "columns" ? 10 : 1), 0) + (before.id === after.id ? 0 : 0.5) + (numbers === "other" ? 0.25 : 0);
+  causes.reduce((n, c) => n + (c.what === "analysis" ? 100 : c.what === "columns" ? 10 : c.what === "check" ? 0 : 1), 0) + (before.id === after.id ? 0 : 0.5) + (numbers === "other" ? 0.25 : 0);
 
 /* ---- the two runs ---- */
 
 const plain = (words: string) => words.normalize("NFKC").replace(/\s+/g, " ").trim();
 function hypothesesOf(before: Run, after: Run, pairs: Pair[], locale: "ar" | "en"): HypothesisPair[] {
   const [was, is] = [before, after].map(({ chapter, items }) => (chapter ? entriesOf(chapter, items, locale) : []));
-  // What the open thesis would decide if its results said of themselves what those of the earlier run say.
+  // What the open thesis would decide if the check had found in its models what it found in those of the earlier run.
   const checked = new Map(pairs.flatMap(({ before: b, after: a, causes }) => (isAnalysis(b) && causes.some((c) => c.what === "check") ? [[a.id, b.result.notes] as const] : [])));
-  const unchecked = after.chapter && checked.size > 0 ? entriesOf(after.chapter, after.items.map((i) => (isAnalysis(i) && checked.has(i.id) ? { ...i, result: { ...i.result, notes: checked.get(i.id)! } } : i)), locale) : null;
+  const far = pairs.some(({ after: a, numbers }) => checked.has(a.id) && numbers === "digits") ? "digits" : "same";
+  const unchecked = after.chapter && checked.size > 0 ? entriesOf(after.chapter, after.items.map((i) => (isAnalysis(i) && checked.has(i.id) ? { ...i, result: { ...i.result, notes: withCheckOf(i.result.notes, checked.get(i.id)!) } } : i)), locale) : null;
   const left = [...was];
   const all = is.flatMap((e, i): HypothesisPair[] => {
     const own = left.findIndex((o) => plain(o.h.text) === plain(e.h.text));
@@ -648,7 +649,7 @@ function hypothesesOf(before: Run, after: Run, pairs: Pair[], locale: "ar" | "en
     const [old] = left.splice(at, 1);
     const found: HypothesisPair[] = [];
     if (own < 0) found.push({ text: e.h.text, what: "words" });
-    if (!same(old.decision, e.decision)) found.push({ text: e.h.text, what: "decision", was: old.decision, is: e.decision, ...(unchecked && same(old.decision, unchecked[i].decision) && { isByCheck: true }) });
+    if (!same(old.decision, e.decision)) found.push({ text: e.h.text, what: "decision", was: old.decision, is: e.decision, ...(unchecked && same(old.decision, unchecked[i].decision) && { byCheck: far }) });
     return found;
   });
   return [...all, ...left.map((o): HypothesisPair => ({ text: o.h.text, what: "gone" }))];

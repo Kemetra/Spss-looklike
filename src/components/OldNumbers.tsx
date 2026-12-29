@@ -57,16 +57,16 @@ export function useBeside(items: OutputItem[], data: DatasetSummary | null = nul
   return useMemo(() => ({ standing, stale }), [standing, stale]);
 }
 
-/** Marks a result with old numbers in the list, and one where the app does not know whether a changed axis belongs in it, so that nobody has to open them all to find it. */
-export const OldMark: React.FC<{ item: OutputItem }> = ({ item }) => {
+/** Marks a result with old numbers in the list, and one where the app does not know whether a changed axis belongs in it, so that nobody has to open them all to find it. `data`: the open file, for results that do not know what they were made of. */
+export const OldMark: React.FC<{ item: OutputItem; data?: DatasetSummary | null }> = ({ item, data = null }) => {
   const { locale } = useI18n();
-  const { old } = useDataToday();
+  const { files, old } = useDataToday();
   const changed = useChanged(item);
   const unsure = useUnsure(item);
   const isOlder = old.some((o) => o.id === item.id);
   const { mark, markCheck, unsure: u } = fileNowText[locale];
   const isNumbers = isOlder || changed.length > 0 || (item.kind === "analysis" && numbersCanDiffer(item.result));
-  const said = isNumbers ? mark : markCheck;
+  const said = isNumbers || (item.kind === "analysis" && isItemOutOfDate(item, data, files)) ? mark : markCheck;
   return (
     <>
       {(isNumbers || byOther(item)) && (

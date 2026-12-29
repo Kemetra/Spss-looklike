@@ -490,7 +490,7 @@ describe("the hypotheses", () => {
     for (const [b, a] of [[model(13), model(14, BAD)], [model(14, BAD), model(13)]]) {
       const { causes, numbers, found, form } = said([b], [a]);
       expect([causes, numbers, form]).toEqual([[["check"]], ["same"], []]);
-      expect(found).toMatchObject([{ what: "decision", isByCheck: true }]);
+      expect(found).toMatchObject([{ what: "decision", byCheck: "same" }]);
       expect(sayHypothesis(found[0], "en", false)).toMatch(/Cannot be judged from this result.*The numbers of the model are the same in both runs\. Only the newer version/);
       expect(sayHypothesis(found[0], "ar", false)).toContain("أرقام النموذج واحدة في التشغيلين");
     }
@@ -500,9 +500,23 @@ describe("the hypotheses", () => {
     // Other numbers can be the reason themselves.
     const others = sem.tables.map((t) => ({ ...t, rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((c) => (c === null ? c : c * 1.1)) })) }));
     const moved = said([model(13)], [model(14, BAD, others)]);
-    expect([moved.causes[0].includes("check"), moved.found[0].isByCheck]).toEqual([false, undefined]);
+    expect([moved.causes[0].includes("check"), moved.found[0].byCheck]).toEqual([false, undefined]);
+    // Only the last digits.
+    const digits = said([model(13)], [model(14, BAD, sem.tables.map((t) => ({ ...t, rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((c) => (c === null ? c : c * (1 + 1e-10))) })) })))]);
+    expect([digits.numbers, digits.found.map((h) => h.byCheck)]).toEqual([["digits"], ["digits"]]);
+    expect(sayHypothesis(digits.found[0], "en", false)).toContain("the same in both runs, apart from their last digits.");
+    // What the person said of the rows since then is another reason, in whichever run and order.
+    const ROWS = "rows_not_apart";
+    for (const [b, a] of [[model(13), model(14, [...BAD, ROWS])], [model(14, [...BAD, ROWS]), model(13)], [model(13, [ROWS]), model(14, BAD)], [model(14, BAD), model(13, [ROWS])]]) {
+      const { causes, found } = said([b], [a]);
+      expect(causes[0]).toContain("check");
+      expect(found.map((h) => h.byCheck).filter(Boolean)).toEqual([]);
+    }
+    // A copy that the check never reached does not take the place of the result itself.
+    const copied = said([model(13)], [model(13, [], sem.tables, "n"), model(14, BAD)]);
+    expect(copied.causes).toEqual([["check"]]);
     // Another direction was chosen beside the result as well, and a second result decides: the check alone is not why.
     const both = said([model(13), model(14, [], sem.tables, "n")], [model(14, BAD), model(14, [], sem.tables, "n")], -1);
-    expect(both.found.map((h) => h.isByCheck)).toEqual([undefined]);
+    expect(both.found.map((h) => h.byCheck)).toEqual([undefined]);
   });
 });
