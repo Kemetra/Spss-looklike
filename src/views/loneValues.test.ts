@@ -221,6 +221,9 @@ describe("a person who stands alone", () => {
       const said = (...keys: string[]) => resultForAi({ result: { ...many, notes: [...many.notes, ...keys.map(pair)] }, made: null }, locale).notes;
       expect(said("V5|V4", "V5|V23", "V4|V23")).toEqual(said("V5|V4"));
       expect(said("V5|V23")).toEqual(said());
+      // The same holds for a chapter and for the questions, which are written from the whole study.
+      const study = (...keys: string[]) => JSON.stringify(studyWithoutRare(null, itemsOf({ many: { ...many, notes: [...many.notes, ...keys.map(pair)] } }), locale));
+      expect(study("V5|V4", "V5|V23", "V4|V23")).toBe(study("V5|V4"));
     }
     // One person can hold a pair alone where the others have gaps, which nothing else in the result says.
     const { correlation } = sample as unknown as Record<string, DataAnalysisResult>;

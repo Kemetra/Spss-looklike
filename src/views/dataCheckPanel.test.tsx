@@ -6,7 +6,7 @@ import type { DataCheck, DatasetSummary } from "../types/dataAnalysis";
 import { NO_PREPARATION } from "./analysisChoices";
 import { DataCheckPanel } from "./DataCheckPanel";
 
-const nothing = { odd: [], incomplete: [], incompleteTotal: 0, repeated: [], repeatedTotal: 0, twice: [], below: [], hidden: [], several: [], sameAnswer: [], sameAnswerTotal: 0, spellings: [], smallGroups: [], likeItems: 9 } as unknown as DataCheck;
+const nothing = { odd: [], incomplete: [], incompleteTotal: 0, repeated: [], repeatedTotal: 0, repeatedIn: 0, twice: [], below: [], hidden: [], several: [], sameAnswer: [], sameAnswerTotal: 0, spellings: [], smallGroups: [], likeItems: 9 } as unknown as DataCheck;
 const file = (token: string) => ({ token, sha256: token, fileName: "f.csv", sheet: null, sheets: [], encoding: null, rows: 9, preview: [], columns: [] }) as unknown as DatasetSummary;
 
 it("does not say that a file is in order while it could not be looked through, nor keep the error of the version before", async () => {
@@ -51,4 +51,18 @@ it("says that rows may belong together, until somebody says how the answers were
   rerender(page({ ...NO_PREPARATION, design: { rows: "apart", unit: null } }));
   expect(await screen.findByText("We found nothing unusual.")).toBeTruthy();
   expect(screen.queryByText("Rows that may belong together")).toBeNull();
+});
+
+it("shows rows that stand there twice in a file with a few columns", async () => {
+  localStorage.setItem("thesis-studio-locale", "en");
+  vi.spyOn(api, "checkDataset").mockResolvedValue({ ...nothing, items: 0, repeated: [[2, 32], [3, 33]], repeatedTotal: 2, repeatedIn: 2 });
+  render(
+    <I18nProvider>
+      <DataCheckPanel session={{ data: file("copied"), preparation: NO_PREPARATION, busy: null, prepareWith: async () => null } as unknown as Parameters<typeof DataCheckPanel>[0]["session"]} onCount={() => {}} />
+    </I18nProvider>,
+  );
+  await screen.findByText("Repeated answers");
+  expect(screen.getByText(/the same in all 2 columns that could tell people apart/)).toBeTruthy();
+  expect(screen.queryByText(/Not checked: repeated answers/)).toBeNull();
+  expect(screen.getByText(/Not checked: one answer to every item/)).toBeTruthy();
 });

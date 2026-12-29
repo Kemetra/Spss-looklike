@@ -815,11 +815,10 @@ warn_about_pull <- function(X, y, say = note) {
 }
 
 # The same for a correlation, which has no result and no slope: what moves is r itself. The person is far from the others in
-# one of the columns or from the line of one on the other, and without them r moves by an error on Fisher's scale (and by more
-# than rounding does on a line). Its size is another one only from CLEAR_MOVE on. A pair can be a small part of a table, where p is adjusted for all of its pairs, so whether the answer
-# turns is only known when all of them are calculated (`warn_about_one_in_pairs`).
+# one of the columns or from the line of one on the other, and without them r moves by an error on Fisher's scale. Its size is
+# another one only from CLEAR_MOVE on. A pair can be a small part of a table, where p is adjusted for all of its pairs, so
+# whether the answer turns is only known when all of them are calculated (`warn_about_one_in_pairs`).
 CLEAR_MOVE <- 0.1
-ANY_MOVE <- 0.01
 one_person_in_pair <- function(x, y) {
   n <- length(x)
   if (n < 6L) return(NULL)
@@ -833,7 +832,7 @@ one_person_in_pair <- function(x, y) {
   part <- n / (n - 1)
   others <- (sum(a * b) - part * a * b) / sqrt(pmax(sum(a^2) - part * a^2, 0) * pmax(sum(b^2) - part * b^2, 0))
   fisher <- function(r) atanh(pmax(-1, pmin(1, r)) * (1 - 1e-12))
-  moves <- function(others, by = ONE_ERROR) abs(fisher(others) - fisher(r)) * sqrt(n - 4) >= by & abs(others - r) >= ANY_MOVE
+  moves <- function(others, by = ONE_ERROR) abs(fisher(others) - fisher(r)) * sqrt(n - 4) >= by
   # The quick way loses its digits where somebody is extremely far out.
   if (!any(alone) && !any(moves(others, 0.9 * ONE_ERROR))) return(list(holds = FALSE, who = integer()))
   tried <- order(-ifelse(alone, Inf, abs(others - r)))[seq_len(MOST_TRIED)]
@@ -881,6 +880,14 @@ warn_about_one_in_pairs <- function(data, pairs, found) {
     n <- s[1L, ]
     size <- (s[4L, ] - s[2L, ]^2 / n) * (s[5L, ] - s[3L, ]^2 / n)
     r <- ifelse(size > 1e-20, (s[6L, ] - s[2L, ] * s[3L, ] / n) / sqrt(pmax(size, 1e-300)), 0)
+    # Where this row held nearly all of a column, the difference of the sums has lost its digits.
+    lost <- pmin((s[4L, ] - s[2L, ]^2 / n) / sums[4L, ], (s[5L, ] - s[3L, ]^2 / n) / sums[5L, ]) < 1e-8
+    for (k in which(lost & out)) {
+      x <- data[[sides[1L, k]]][-row]
+      y <- data[[sides[2L, k]]][-row]
+      ok <- !is.na(x) & !is.na(y)
+      r[[k]] <- if (n[[k]] < 3L || is_constant(x[ok]) || is_constant(y[ok])) 0 else cor(x[ok], y[ok])
+    }
     p <- p_of(pmax(-1, pmin(1, r)), n)
     p[!out] <- vapply(pairs[!out], function(q) q$p, 0)
     without[[key]] <<- p
@@ -1245,6 +1252,8 @@ about_the_people <- function(data) {
     note("most_missing", names(data)[[which.max(colSums(is.na(data)))]])
   }
   if (mode %in% USES_DISTANCES && !any(c("spearman", "kendall") == opts$method)) for (v in names(data)) {
+    # Of the times until something happens only the order counts, so a very late one weighs no more than any other late one.
+    if (mode == "waiting" && v == opts$outcome) next
     x <- data[[v]][!is.na(data[[v]])]
     if (!v %in% c(opts$group, opts$second, opts$categorical)) {
       # Where most answers are equal the middle half has no width. Then 44 for 4 shows by its distance to all the others.

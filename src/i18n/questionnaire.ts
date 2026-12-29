@@ -46,6 +46,7 @@ const en = {
     severalGo: "Open this analysis",
     repeatedTitle: "Repeated answers",
     repeated: (of: number) => `These rows have the same answers in all ${of} columns of choices. The same form may have been entered twice.`,
+    repeatedRows: (of: number) => `These rows are the same in all ${of} columns that could tell people apart. The same people may have been entered twice.`,
     same: (rows: string) => `Rows ${rows}`,
     sameTitle: "One answer to every item",
     sameText: (of: number) => `These people gave the same answer to all their items (out of ${of}). They may not have read the questions.`,
@@ -55,6 +56,7 @@ const en = {
     groupsTitle: "Small groups",
     group: (column: string, text: string, n: number) => `${column}: ${text} has only ${n}. Comparing such a group is weak.`,
     notChecked: "Not checked: repeated answers and one answer to every item, because this file has too few item columns that look alike.",
+    oneNotChecked: "Not checked: one answer to every item, because this file has too few item columns that look alike.",
   },
   exclude: {
     title: "Leave whole people out",
@@ -254,6 +256,7 @@ const ar: typeof en = {
     severalGo: "افتح هذا التحليل",
     repeatedTitle: "إجابات مكررة",
     repeated: (of) => `هذه الصفوف متطابقة في كل أعمدة الاختيارات وعددها ${of}. ربما تم إدخال الاستمارة نفسها مرتين.`,
+    repeatedRows: (of) => `هذه الصفوف متطابقة في كل الأعمدة التي تميز شخصًا عن آخر، وعددها ${of}. ربما تم إدخال الأشخاص أنفسهم مرتين.`,
     same: (rows) => `الصفوف ${rows}`,
     sameTitle: "إجابة واحدة لكل الفقرات",
     sameText: (of) => `هؤلاء اختاروا الإجابة نفسها في كل ما أجابوا عنه من الفقرات وعددها ${of}. ربما لم يقرؤوا الأسئلة.`,
@@ -263,6 +266,7 @@ const ar: typeof en = {
     groupsTitle: "مجموعات صغيرة",
     group: (column, text, n) => `${column}: عدد ${text} هو ${n} فقط، والمقارنة بمجموعة صغيرة كهذه ضعيفة.`,
     notChecked: "لم نفحص الإجابات المكررة ولا الإجابة الواحدة لكل الفقرات، لأن أعمدة الفقرات المتشابهة في هذا الملف قليلة.",
+    oneNotChecked: "لم نفحص الإجابة الواحدة لكل الفقرات، لأن أعمدة الفقرات المتشابهة في هذا الملف قليلة.",
   },
   exclude: {
     title: "اترك أشخاصًا خارج التحليل",

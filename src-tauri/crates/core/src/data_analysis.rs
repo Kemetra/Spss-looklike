@@ -4,7 +4,7 @@
 use crate::analysis_run::{run_script, WorkDir, RUN_PREFIX, SEM_TIME_LIMIT, TIME_LIMIT};
 use crate::apart::{rows_outside, OnlyGroup};
 use crate::dataset::{ColumnKind, Dataset};
-use crate::design::{has_level, told_of_rows};
+use crate::design::{has_level, takes_rows_apart, told_of_rows};
 use crate::error::{CoreError, CoreResult};
 use crate::file_scores::FoundScore;
 use crate::more::{self, More};
@@ -2428,6 +2428,21 @@ fn rows_together(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultNote> {
         .collect()
 }
 
+/// Rows that stand in the file more than once, where the tests take every row for another person.
+fn rows_repeat(data: &Dataset, req: &DataAnalysisRequest) -> Option<ResultNote> {
+    let copied = match takes_rows_apart(req) {
+        true => crate::data_check::copied_rows(data),
+        false => 0,
+    };
+    (copied > 0).then(|| ResultNote {
+        code: "rows_repeat".into(),
+        detail: ResultLabel {
+            key: copied.to_string(),
+            names: vec![],
+        },
+    })
+}
+
 /// Items that hold the same answers for everybody: a question that was copied makes its axis look steadier
 /// than it is.
 fn twin_items(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultNote> {
@@ -2649,6 +2664,7 @@ pub fn run_analysis(
     };
     result.notes = overlapping_columns(data, req);
     result.notes.extend(rows_together(data, req));
+    result.notes.extend(rows_repeat(data, req));
     result.notes.extend(answers_as_numbers(data, req));
     result.notes.extend(twin_items(data, req));
     if let Some(name) = &data.summary.weighted_by {

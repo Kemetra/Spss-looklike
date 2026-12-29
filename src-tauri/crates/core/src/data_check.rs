@@ -4,7 +4,7 @@
 use crate::dataset::{ColumnKind, ColumnSummary, Dataset};
 use crate::more::holds_choices;
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Guidance limits of the app, not published standards.
 const MIN_RUN: usize = 5;
@@ -29,6 +29,9 @@ pub struct DataCheck {
     /// Rows with the same answers in every column that offers a few choices.
     pub repeated: Vec<Vec<usize>>,
     pub repeated_total: usize,
+    /// How many columns the rows in `repeated` were compared in, where these are all columns that could tell
+    /// people apart, and not only those of a few choices. 0 otherwise.
+    pub repeated_in: usize,
     /// Rows that seem to be one person, apart from those in `repeated`.
     pub twice: Vec<Twice>,
     /// Columns of words where some cells hold several choices from one list, each with such a cell.
@@ -301,6 +304,126 @@ fn twice(data: &Dataset, columns: usize) -> Vec<Twice> {
     found
 }
 
+/// Rows that stand there more than once: equal in every column that could tell people apart.
+struct Copies {
+    /// The numbers of the rows that are equal, for each group of them.
+    groups: Vec<Vec<usize>>,
+    /// How many columns they are equal in.
+    columns: usize,
+}
+
+/// How many rows repeat an earlier one, where they look like the same people entered again. 0 otherwise.
+pub fn copied_rows(data: &Dataset) -> usize {
+    copies(data).map_or(0, |c| c.groups.iter().map(|g| g.len() - 1).sum())
+}
+
+/// So many different rows have to come back, and so many of all rows have to be copies.
+const FEWEST_COPIED: usize = 5;
+const COPIED_SHARE: f64 = 0.05;
+/// So many different rows make a file that was put into itself once or more.
+const FEWEST_IN_WHOLE: usize = 10;
+
+/// Whether rows were entered twice, although no column names the people. On short scales equal answers are
+/// usual, and the answers next to them are then common too: somebody else gave the same but for one. Copies
+/// have no such neighbours. How often this is wrong was counted in `repeated_rows_tests.rs`.
+fn copies(data: &Dataset) -> Option<Copies> {
+    let columns: Vec<usize> = (0..data.columns.len())
+        .filter(|i| {
+            let about = &data.summary.columns[*i];
+            about.origin.is_none()
+                && about.distinct > 1
+                && !about.about_reply
+                && !counts_rows(&data.columns[*i].values)
+        })
+        .collect();
+    let k = columns.len();
+    if k < 2 {
+        return None;
+    }
+    let bits = |i: usize, row: usize| data.columns[i].values[row].map(|v| (v + 0.0).to_bits());
+    let mixed = |j: usize, row: usize| mix(bits(columns[j], row), j);
+    // The sum of the mixed cells, so that a cell can be taken out again.
+    let mut same: HashMap<u64, Vec<usize>> = HashMap::new();
+    let mut rows = 0;
+    for row in 0..data.row_numbers.len() {
+        // Whoever left half of it empty is often equal to others who did.
+        if columns.iter().filter(|i| bits(**i, row).is_none()).count() * 2 >= k {
+            continue;
+        }
+        rows += 1;
+        let whole = (0..k).fold(0u64, |sum, j| sum.wrapping_add(mixed(j, row)));
+        same.entry(whole).or_default().push(row);
+    }
+    if same.len() == rows {
+        return None;
+    }
+    let numbers = |groups: Vec<&Vec<usize>>| {
+        let mut groups: Vec<Vec<usize>> = (groups.into_iter())
+            .map(|g| g.iter().map(|row| data.row_numbers[*row]).collect())
+            .collect();
+        groups.sort();
+        Some(Copies { groups, columns: k })
+    };
+    let mut times: BTreeMap<usize, usize> = BTreeMap::new();
+    for group in same.values() {
+        *times.entry(group.len()).or_default() += 1;
+    }
+    let equally_often = times
+        .iter()
+        .any(|(n, groups)| *n > 1 && groups * 10 >= same.len() * 9);
+    if same.len() >= FEWEST_IN_WHOLE && equally_often {
+        return numbers(same.values().filter(|g| g.len() > 1).collect());
+    }
+    // One answer to everything is a way of answering that several people can have.
+    let one_answer = |row: usize| {
+        let next = columns.windows(2);
+        k > 2 && next.filter(|w| bits(w[0], row) == bits(w[1], row)).count() * 4 >= (k - 1) * 3
+    };
+    let copied: Vec<(&u64, &Vec<usize>)> = (same.iter())
+        .filter(|(_, g)| g.len() > 1 && !one_answer(g[0]))
+        .collect();
+    let extra: usize = copied.iter().map(|(_, g)| g.len() - 1).sum();
+    if copied.len() < FEWEST_COPIED || (extra as f64) < COPIED_SHARE * rows as f64 {
+        return None;
+    }
+    let mut beside = vec![false; copied.len()];
+    for j in 0..k {
+        let mut without: HashMap<u64, usize> = HashMap::with_capacity(same.len());
+        for (whole, group) in &same {
+            *(without.entry(whole.wrapping_sub(mixed(j, group[0])))).or_default() += 1;
+        }
+        for (near, (whole, group)) in beside.iter_mut().zip(&copied) {
+            *near |= without[&whole.wrapping_sub(mixed(j, group[0]))] > 1;
+        }
+        if beside.iter().filter(|near| **near).count() * 3 > copied.len() {
+            return None;
+        }
+    }
+    numbers(copied.into_iter().map(|(_, g)| g).collect())
+}
+
+/// Whether these are the numbers 1, 2, 3 of a list, in any order and from any start.
+fn counts_rows(values: &[Option<f64>]) -> bool {
+    let Some(mut all) = values.iter().copied().collect::<Option<Vec<f64>>>() else {
+        return false;
+    };
+    all.sort_by(f64::total_cmp);
+    all.windows(2).all(|w| w[1] - w[0] == 1.0)
+}
+
+/// A number that looks like chance, for one cell in its place.
+fn mix(cell: Option<u64>, place: usize) -> u64 {
+    let place = (place as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let mut z = cell.map_or(0x5851_f42d_4c95_7f2d, |bits| bits ^ 0x1405_7b7e_f767_814f);
+    for _ in 0..2 {
+        z = z.wrapping_add(place);
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^= z >> 31;
+    }
+    z
+}
+
 fn several(data: &Dataset, columns: usize) -> Vec<Several> {
     let texts = (data.summary.columns.iter().enumerate().take(columns))
         .filter(|(_, col)| col.kind == ColumnKind::Text && col.origin.is_none());
@@ -373,8 +496,21 @@ pub fn check(data: &Dataset) -> DataCheck {
         repeated = same.into_values().filter(|r| r.len() > 1).collect();
         repeated.sort();
     }
-    let repeated_total = repeated.len();
     let mut twice = twice(data, columns);
+    // With fewer columns of choices, or with amounts alone, the whole rows can still say it.
+    let mut repeated_in = 0;
+    if repeated.is_empty() {
+        if let Some(found) = copies(data) {
+            repeated = found.groups;
+            repeated.retain(|rows| !twice.iter().any(|t| t.rows == *rows));
+            repeated_in = if repeated.is_empty() {
+                0
+            } else {
+                found.columns
+            };
+        }
+    }
+    let repeated_total = repeated.len();
     twice.retain(|t| !repeated.contains(&t.rows));
     twice.truncate(MAX_PEOPLE);
     // People who were left out already are not among the rows.
@@ -497,6 +633,7 @@ pub fn check(data: &Dataset) -> DataCheck {
         counted_columns: counted.len(),
         repeated,
         repeated_total,
+        repeated_in,
         twice,
         several,
         below: still(&data.below),
