@@ -40,11 +40,11 @@ pair_links <- function(data) {
   # The inverse of the squares of the factors, which both people share.
   inner <- fits[[1L]]$V / S[1L, 1L]
 
-  # The test of each model as a whole goes by the share it explains, which needs no inverse of factors in units far apart.
+  # The test of each model as a whole goes by its sums of squares, which need no inverse of factors in units far apart.
   for (i in 1:2) {
-    r2 <- fits[[i]]$r2
-    f <- (r2 / ncol(X)) / ((1 - r2) / df)
-    put("model_fit", ys[[i]], r2 = r2, f = f, df1 = ncol(X), df2 = df, p = pf(f, ncol(X), df, lower.tail = FALSE))
+    explained <- fits[[i]]$y - left[, i]
+    f <- sum((explained - mean(explained))^2) / ncol(X) / S[i, i]
+    put("model_fit", ys[[i]], r2 = fits[[i]]$r2, f = f, df1 = ncol(X), df2 = df, p = pf(f, ncol(X), df, lower.tail = FALSE))
   }
   # The factor of the person whose result it is, and that of the other one.
   first <- seq(1L, length(xs), 2L)

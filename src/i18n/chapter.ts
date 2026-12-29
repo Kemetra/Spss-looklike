@@ -52,6 +52,7 @@ const en = {
   noFinding: "This result has no test, so it stands in the chapter without a decision.",
   direction: "Direction in the hypothesis",
   noDirection: "Not stated",
+  chooseTest: "The words do not say for sure whether this is about one person of the pair or about the difference between the two. Tick above what decides. That a relationship is clear for one person is no proof that it is stronger there.",
   chooseDirection: "This hypothesis names a direction. Say which one it is here, so that the decision can be written.",
   pickDirection: "Choose…",
   sameWay: "The numbers go the way the hypothesis says",
@@ -136,6 +137,7 @@ const ar: typeof en = {
   noFinding: "ليس في هذه النتيجة اختبار، فستظهر في الفصل بدون قرار.",
   direction: "الاتجاه المذكور في الفرض",
   noDirection: "غير مذكور",
+  chooseTest: "لا تحدد الكلمات بوضوح هل هذا عن أحد طرفي الزوج أم عن الفرق بينهما. حدد أعلاه ما الذي يحسمه. ووضوح العلاقة عند أحدهما لا يثبت أنها أقوى عنده.",
   chooseDirection: "هذا الفرض يذكر اتجاهًا. حدده هنا حتى يُكتب القرار.",
   pickDirection: "اختر…",
   sameWay: "الأرقام في الاتجاه الذي يذكره الفرض",
@@ -317,6 +319,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
         case "not_rejected":
           return L(`The null hypothesis cannot be rejected ${level}. This does not prove that it is true.`, `لا يمكن رفض ${f ? "الفرضية الصفرية" : "الفرض الصفري"} ${level}. وهذا لا يثبت ${f ? "صحتها" : "صحته"}.`);
         case "untested":
+          if (d.open) return L("[Choose beside the result which of its tests decides, and the decision is written here]", "[حدد بجانب النتيجة أي اختبار فيها يحسم ليُكتب القرار هنا]");
           return L("No decision yet: no test is linked.", "لا يوجد قرار بعد، لأنه لم يُربط باختبار.");
         case "withheld":
           if (d.why === "mixed")
@@ -347,7 +350,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
         rejected: L("Null hypothesis rejected", f ? "رُفضت الفرضية الصفرية" : "رُفض الفرض الصفري"),
         partly_rejected: L(`Null hypothesis rejected in part (${share(d)})`, `${f ? "رُفضت الفرضية الصفرية" : "رُفض الفرض الصفري"} جزئيًا (${share(d)})`),
         not_rejected: L("Null hypothesis not rejected", f ? "لم تُرفض الفرضية الصفرية" : "لم يُرفض الفرض الصفري"),
-        untested: L("Not tested yet", f ? "لم تُختبر بعد" : "لم يُختبر بعد"),
+        untested: d.open ? L("Choose the test first", "حدد الاختبار أولًا") : L("Not tested yet", f ? "لم تُختبر بعد" : "لم يُختبر بعد"),
         withheld: d.why === "mixed" ? L("Cannot be judged from these results", "لا يمكن الحكم من هذه النتائج") : d.why === "impossible" ? L("Cannot be judged from this result", "لا يمكن الحكم من هذه النتيجة") : L("No decision: the test does not suit the data", "لا قرار: الاختبار لا يناسب البيانات"),
         question: "",
       })[d.kind],

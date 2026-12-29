@@ -52,10 +52,12 @@ chance of the trial itself is about 0.7. `scripts/pair_links_trials.R` repeats t
 
 ## In the results chapter
 
-- A hypothesis is judged by the difference. The link of one person is taken only where every word of the hypothesis is one of a short
-  list of plain ones, such as "is related to". That a link is clear for one person is no proof that it is stronger there.
-- Unless the words only say that the two people differ, the app asks for whom the relationship should be stronger. So it also asks
-  about words that it does not know, such as "above all for the deputy".
+- The app reads a hypothesis about a pair only when it knows every word of it, from short lists, once the names of the columns are out.
+  "Is related to" for one person leads to the link of that person, "differs" to the difference, and "stronger for" to the difference
+  together with the question for whom.
+- Any other word, such as "above all" or "only", leaves the hypothesis open. The app then decides nothing and asks the person to tick
+  the test that decides. A list of words that must not be there would never end.
+- That a link is clear for one person is no answer to a hypothesis that compares the two, also when it was ticked by hand.
 - A relationship that goes one way for one person and the other way for the other counts for neither as the stronger one.
 
 ## What it does not do

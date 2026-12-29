@@ -205,6 +205,8 @@ export interface Yours {
   impossible: Hypothesis[];
   /** Their words name a direction that nobody has pointed out beside the result, so there is no decision. */
   direction: Hypothesis[];
+  /** Their words leave open which test of a pair they are about. */
+  open: Hypothesis[];
   /** Their numbers were calculated again, and the words or the decision rest on the older ones. */
   reread: Hypothesis[];
   /** Changes after the first results that the chapter tells without a reason. */
@@ -223,6 +225,7 @@ export function yoursIn(chapter: Chapter, items: OutputItem[], locale: "ar" | "e
     unfit: withheld.filter((x) => x.decision.why !== "impossible").map((x) => x.h),
     impossible: withheld.filter((x) => x.decision.why !== "rows").map((x) => x.h),
     direction: tested.filter(({ h, linked }) => decide(h.kind, linked, h.text).kind === "undecided").map((x) => x.h),
+    open: tested.filter(({ h, linked }) => decide(h.kind, linked, h.text).open === true).map((x) => x.h),
     reread: tested.filter(({ h }) => rereadOf(h, chapter, items, locale) !== null).map((x) => x.h),
     reasons: (chapter.changes ?? []).filter((c) => isTold(c) && !c.why.trim()),
     words: tested.filter(({ h }) => !h.comment.trim()).map((x) => x.h),

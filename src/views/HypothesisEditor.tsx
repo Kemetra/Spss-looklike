@@ -6,7 +6,7 @@ import { OldNumbers } from "../components/OldNumbers";
 import { useI18n } from "../i18n";
 import { chapterText, documentText } from "../i18n/chapter";
 import type { DatasetSummary } from "../types/dataAnalysis";
-import { disagreements, kindOf, newLink, suggest, type Chapter, type Hypothesis, type HypothesisKind, type LinkedResult } from "./chapter";
+import { isOpen, disagreements, kindOf, newLink, suggest, type Chapter, type Hypothesis, type HypothesisKind, type LinkedResult } from "./chapter";
 import { disagreeing, leftOutLine, limitsOf, plannedFor, rereadOf } from "./chapterCautions";
 import type { ChapterEntry } from "./chapterEntries";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -71,6 +71,7 @@ export const HypothesisEditor: React.FC<{
           key={one.item.id}
           linked={one}
           text={h.kind === "research" ? h.text : null}
+          open={h.kind !== "question" && isOpen(one, h.text)}
           old={<OldNumbers item={one.item} data={data} />}
           appendix={chapter.appendix === true}
           onShow={() => onShowResult(one.item.id)}
