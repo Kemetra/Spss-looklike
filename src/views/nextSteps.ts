@@ -118,7 +118,7 @@ export function nextSteps(result: DataAnalysisResult, { inChapter, done, tabs }:
   const rule: Rule = (RULES as Partial<Record<AnalysisKind, Rule>>)[result.analysis] ?? { steps: [] };
   const main = rule.tests ? findingsOf(result, "en").filter((f) => f.main) : [];
   // Nothing about a result that is no evidence is worth reading further. Another analysis answers the question.
-  if (isWithheld(result) || (main.length > 0 && main.every((f) => f.withheld))) {
+  if (isWithheld(result) || (main.length > 0 && main.every((f) => f.withheld === "rows"))) {
     const inside = NEEDS[result.analysis].nested && result.preparation.design?.rows === "places";
     return [{ id: "rows", ...(inside && tabs && !done.has("nested") && { go: { kind: "nested" } }) }];
   }

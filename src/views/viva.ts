@@ -1221,7 +1221,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   let tests = 0;
   for (const h of chapter?.hypotheses ?? []) {
     const linked = resolve(h.results, items, h.text, locale);
-    const { kind: decision } = decide(h.kind, linked, h.text);
+    const { kind: decision, impossible } = decide(h.kind, linked, h.text);
     const text = quote(h.text.trim());
     const id = `hypothesis:${h.id}`;
     /** The level that the results behind this hypothesis have. With two different ones no number is named. */
@@ -1234,6 +1234,13 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     tests += numbers.length;
     if (decision === "untested") {
       if (h.kind !== "question") add("hypothesis", `${id}:test`, L(`How did you test this: ${text}?`, `كيف اختبرت هذا: ${text}؟`), [], [L("Link it to a result in the results chapter first.", "اربطه أولًا بنتيجة في فصل النتائج.")]);
+      continue;
+    }
+    if (decision === "withheld" && impossible) {
+      add("hypothesis", `${id}:impossible`, L(`The model behind ${text} came to an impossible solution. What can you conclude from it?`, `النموذج الذي يستند إليه ${text} انتهى إلى حل مستحيل. ماذا يمكنك أن تستنتج منه؟`), [...numbers, ...size], [
+        L("Nothing yet, for or against the hypothesis, however small its p is.", "لا شيء بعد، معه أو ضده، مهما صغرت القيمة الاحتمالية."),
+        L("Say what may cause it, and what you did about it. The result names the usual causes.", "اذكر ما قد يسبب ذلك وما فعلته بشأنه. والنتيجة تذكر الأسباب المعتادة."),
+      ]);
       continue;
     }
     if (decision === "withheld") {

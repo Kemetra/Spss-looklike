@@ -251,14 +251,14 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
     silent = true;
     say.push(L("This part has no short answer that keeps its meaning. Its details are in the thesis.", "ليس لهذا الجزء إجابة قصيرة تحفظ معناه، وتفاصيله في الرسالة."));
   }
+  if (hasImpossibleSolution(result)) {
+    say.splice(0, say.length, NOTHING_FROM_IT[locale]);
+    return { ask, bars: null, say, clear: null, silent: false };
+  }
   // Nothing is left, or what the sentences above are about is no evidence.
   if (all.length > 0 && (sound.length === 0 || (main.some((f) => f.withheld) && analysis !== "regression"))) {
     say.splice(0, say.length, L("This result cannot answer the question. Some of these people belong together, and the calculation took them for people who have nothing to do with each other.", "لا تستطيع هذه النتيجة أن تجيب عن السؤال. فبعض هؤلاء الأشخاص مرتبطون ببعضهم، والحساب اعتبرهم أشخاصًا لا علاقة بينهم."));
     return { ask, bars, say, clear: null, silent: false };
-  }
-  if (hasImpossibleSolution(result)) {
-    say.splice(0, say.length, NOTHING_FROM_IT[locale]);
-    return { ask, bars: null, say, clear: null, silent: false };
   }
   const places = placeColumns(result).map(quote).join(comma);
   if (places) say.push(L(`Nothing can be said here about ${places}, because everybody in one place has the same value there.`, `ولا يمكن قول شيء هنا عن ${places}، لأن كل أفراد المكان الواحد لهم القيمة نفسها فيه.`));

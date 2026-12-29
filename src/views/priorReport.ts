@@ -1,9 +1,8 @@
 import { foundText, priorText } from "../i18n/priorStudies";
 import type { AnalysisReport, ReportBlock } from "../types/dataAnalysis";
 import { formatNumber, formatP } from "./analysisReport";
-import type { Finding } from "./findings";
+import { noEvidence, type Finding } from "./findings";
 import type { OutputItem } from "./outputs";
-import { studyDesignText } from "../i18n/studyDesign";
 import { AGREEING, currentComparison, foundHere, judge, mineOf, sizeOf, type Compared, type PriorBoard, type PriorEntry, type PriorStudy, type Size, type Verdict } from "./priorStudies";
 
 type Locale = "ar" | "en";
@@ -49,7 +48,7 @@ export function agreementSentence(entries: { study: PriorStudy; verdict: Verdict
 }
 
 export const clearText = (f: Finding, locale: Locale) =>
-  f.withheld ? studyDesignText[locale].noEvidence : foundText(foundHere(f), f, locale);
+  f.withheld ? noEvidence(f.withheld, locale) : foundText(foundHere(f), f, locale);
 
 /** The board as Word receives it. Questions whose result is gone or has to be checked first are left out. */
 export function buildPrior(board: PriorBoard, items: OutputItem[], locale: Locale): AnalysisReport {

@@ -8,7 +8,7 @@ import { disagreeing, isLimited, leftOut, leftOutLine, plannedFor, rereadOf, tes
 import { laterChanges } from "./chapterLater";
 import { NOT_BESIDE, behind, besidePlan, lockedOn, wholeBehind, type Beside } from "./chapterPlan";
 import { isReliability, likeItems, shownOf, type Drawn, type Entry } from "./chapterTables";
-import { findingsNamed, testName, type Finding } from "./findings";
+import { findingsNamed, noEvidence, testName, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { beforeNames } from "./publication";
 import { LONGEST, columnsIn } from "./resultNames";
@@ -328,7 +328,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
       if (picked || !said.has(item.id)) sentences(item.result, picked ? chosen.map((f) => f.key) : null, locale, reportOf).forEach((p) => say(voice(p)));
       said.add(item.id);
       // With one test, the sentence above holds its answer already; here are the numbers behind it.
-      for (const f of chosen) say(`${all.length > 1 || linked.length > 1 ? inThesisVoice(f.label, locale) : d.result}: ${numbersOf([f.stat, f.size, f.interval])}${comma}${f.withheld ? d.withheld : f.clear ? d.clear : d.unclear}.`);
+      for (const f of chosen) say(`${all.length > 1 || linked.length > 1 ? inThesisVoice(f.label, locale) : d.result}: ${numbersOf([f.stat, f.size, f.interval])}${comma}${f.withheld ? noEvidence(f.withheld, locale) : f.clear ? d.clear : d.unclear}.`);
     }
 
     disagreeing(linked, d, locale).forEach((sentence) => say(sentence));

@@ -16,6 +16,7 @@ import { claimInterval } from "./claim";
 import { numbersFor, typedCards } from "./comments";
 import { withMendsOf } from "./decisions";
 import { findingsOf } from "./findings";
+import { nextSteps } from "./nextSteps";
 import { buildMethod } from "./methodReport";
 import type { AnalysisItem } from "./outputs";
 import { NO_PAPERS } from "./papers";
@@ -134,6 +135,32 @@ describe("a result whose rows go together", () => {
     const deck = JSON.stringify(buildDeck(items, NO_PAPERS, "en", { chapter: chapterOf(h), items }));
     expect(deck).toMatch(/[Nn]o evidence/);
     expect(vivaQuestions(items, chapterOf(h), "en").some((q) => q.id.endsWith(":rows") || q.id.includes("rows_together"))).toBe(true);
+  });
+
+  it("decides nothing from a model that came to an impossible solution, and says why", () => {
+    const TEXT = "Ease raises satisfaction";
+    for (const code of ["negative_variance", "constructs_not_apart", "axes_impossible_together"]) for (const name of ["sem", "sem_ordered"]) {
+      const sound = results[name];
+      const failed = { ...sound, notes: [...sound.notes, { code, detail: { key: "", names: ["Ease", "Satisfaction"] } }] };
+      const items = [item("t", failed)];
+      const h: Hypothesis = { ...hypothesis(TEXT, "t"), results: [{ itemId: "t", findings: null, expected: 1, skip: [] }] };
+      expect(entriesOf(chapterOf(h), [item("t", sound)], "en")[0].decision.kind, name).not.toBe("withheld");
+      const [{ decision }] = entriesOf(chapterOf(h), items, "en");
+      expect(decision, name).toMatchObject({ kind: "withheld", good: 0, impossible: true });
+      for (const [locale, short, why, supported] of [["en", "Cannot be judged from this result", "came to an impossible solution", /is supported|statistically significant/], ["ar", "لا يمكن الحكم من هذه النتيجة", "انتهى النموذج إلى حل مستحيل", /مدعوم|دالة إحصائيًا/]] as const) {
+        expect(documentText(locale, false).short(decision)).toBe(short);
+        const page = plain(buildChapter(chapterOf(h), items, DEFAULT_LOOK, locale).blocks!.flatMap((b) => (b.type === "text" ? [b.text] : [])));
+        expect(page).toContain(why);
+        expect(page).not.toMatch(supported);
+      }
+      const yours = yoursIn(chapterOf(h), items, "en");
+      expect([yours.unfit, yours.impossible]).toEqual([[], [h]]);
+      const asked = vivaQuestions(items, chapterOf(h), "en").map((q) => q.id);
+      expect(asked.some((id) => id.endsWith(":impossible"))).toBe(true);
+      expect(asked.some((id) => id.endsWith(":rows"))).toBe(false);
+      // It names no analysis for rows that go together: the rows are not what is wrong.
+      expect(nextSteps(failed, { inChapter: false, done: new Set(), tabs: null }).map((s) => s.id)).not.toContain("rows");
+    }
   });
 
   it("leaves the decision to a result that suits the rows", () => {
