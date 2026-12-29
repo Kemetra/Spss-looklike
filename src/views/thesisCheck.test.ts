@@ -451,3 +451,38 @@ describe("results added after these rules were written", () => {
     expect(JSON.stringify(check(copied, [bias]))).toContain('"state":"differs"');
   });
 });
+
+describe("an interval that the page leaves out", () => {
+  /** The ends of the interval of the same mark, for one rater and for the average, as R saved them and as the thesis prints them. */
+  const states = (id: "raters_amounts" | "steady_twice", low: number, from: number, to: number, today?: AnalysisItem["result"]) => {
+    const result = structuredClone(kept[id]);
+    const printed = buildReport(result, "en").tables.find((t) => ["icc", "twice_icc"].includes(t.of?.id ?? ""))!;
+    const icc = result.tables.find((t) => ["icc", "twice_icc"].includes(t.id))!;
+    const at = (key: string) => icc.columns.findIndex((c) => c.key === key);
+    [icc.rows[0].cells[at("ci_low")], icc.rows[1].cells[at("ci_low")], icc.rows[1].cells[at("ci_high")]] = [low, from, to];
+    const rows = [printed.headers, ...printed.rows].map((r) => [...r]);
+    [rows[1][2], rows[2][2], rows[2][3]] = [low, from, to].map((v) => v.toFixed(3));
+    const now = today && { ...structuredClone(today), ranAt: "2030-01-01T00:00:00Z" };
+    const item: AnalysisItem = now ? { ...saved({}), result: now, earlier: [{ result, made: null, aiDraft: null, replacedAt: "2030-01-01T00:00:00Z" }] } : { ...saved({}), result };
+    if (now) for (const row of now.tables.find((t) => t.id === icc.id)!.rows) row.cells[at("ci_low")]! += 0.0137;
+    return checkThesis({ fileName: "a.docx", sha256: "s", tables: [word(rows, printed.title)], paragraphs: [] }, [item], NONE)[0].rows.slice(1).map((r) => r.slice(2, 4).flatMap((c) => c.numbers.map((n) => n.state)));
+  };
+
+  it.each(["raters_amounts", "steady_twice"] as const)("is not confirmed by the saved numbers of %s", (id) => {
+    const [one, average, ...order] = states(id, -1.0921, 23.7612, 0.9078);
+    expect([...one, ...average]).toEqual(Array(4).fill("unknown"));
+    expect(order.flat()).toEqual(Array(4).fill("match"));
+    // A sound one is confirmed as before.
+    expect(states(id, -0.1213, -0.4312, 0.9078).flat()).toEqual(Array(8).fill("match"));
+  });
+
+  it.each(["raters_amounts", "steady_twice"] as const)("is old, not wrong, when %s was run again", (id) => {
+    const [one, average] = states(id, -1.0921, 23.7612, 0.9078, kept[id]);
+    expect([one[0], average[0]]).toEqual(["old", "old"]);
+    // Neither is it confirmed when the interval of today cannot be right either.
+    const turned = structuredClone(kept[id]);
+    const icc = turned.tables.find((t) => ["icc", "twice_icc"].includes(t.id))!;
+    icc.rows[1].cells[icc.columns.findIndex((c) => c.key === "ci_low")] = 23.7475;
+    expect(states(id, -1.0921, 23.7612, 0.9078, turned)[1]).not.toContain("match");
+  });
+});
