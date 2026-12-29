@@ -9,6 +9,12 @@ import { CHART, CHART_AXIS_LABEL, CHART_SPLIT_LINE, columnIndex as idx } from ".
 /** More names than this lie over one another below the bars. They then stand beside them, in rows. */
 const MOST_BELOW = 6;
 const LINE = 14;
+/** Beside the bars, a longer name is cut: the row of one whole question would else be the height of all. The table under the drawing has it whole. */
+const MOST_LINES = 3;
+const atMost = (name: string) => {
+  const lines = inLines(name).split("\n");
+  return lines.length > MOST_LINES ? `${lines.slice(0, MOST_LINES).join("\n")}…` : lines.join("\n");
+};
 
 export const ReliabilityProfileChart: React.FC<{
   table: ParsedTable;
@@ -29,12 +35,15 @@ export const ReliabilityProfileChart: React.FC<{
 
   const { option, height } = useMemo(() => {
     const inRows = table.rows.length > MOST_BELOW;
-    const items = table.rows.map((r) => ({
-      label: inLines(`${nameOf(r[cIdx]?.raw ?? "")}\n${(r[stIdx]?.raw ?? "").replaceAll("_", " ")}`, inRows ? undefined : 16).split("\n").map(ownWay).join("\n"),
-      est: r[estIdx]?.numeric ?? null,
-      lo: r[loIdx]?.numeric ?? null,
-      hi: r[hiIdx]?.numeric ?? null,
-    }));
+    const items = table.rows.map((r) => {
+      const [name, type] = [nameOf(r[cIdx]?.raw ?? ""), (r[stIdx]?.raw ?? "").replaceAll("_", " ")];
+      return {
+        label: (inRows ? `${atMost(name)}\n${inLines(type)}` : inLines(`${name}\n${type}`, 16)).split("\n").map(ownWay).join("\n"),
+        est: r[estIdx]?.numeric ?? null,
+        lo: r[loIdx]?.numeric ?? null,
+        hi: r[hiIdx]?.numeric ?? null,
+      };
+    });
 
     // A coefficient of agreement or consistency can be below zero, and that is the most important thing to see.
     const lowest = Math.min(0, ...items.flatMap((i) => [i.est, i.lo]).filter((v) => v !== null));
@@ -95,7 +104,7 @@ export const ReliabilityProfileChart: React.FC<{
             };
           },
           // Which numbers belong to which axis: without it the drawing in rows would take the row for a value.
-          encode: inRows ? { x: [1, 2], y: 0 } : { x: 0, y: [1, 2] },
+          ...(inRows && { encode: { x: [1, 2], y: 0, tooltip: [1, 2] } }),
           data: items.map((it, i) => [i, it.lo, it.hi, it.est]),
           z: 4,
         },

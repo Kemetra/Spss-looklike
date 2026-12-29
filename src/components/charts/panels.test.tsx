@@ -184,6 +184,14 @@ describe("many scales", () => {
     expect(svg).not.toContain("NaN");
   });
 
+  it("are not all as high as the longest name, and few of them keep it whole", () => {
+    const named = (n: number) => drawn(<ReliabilityProfileChart nameOf={(code) => (code === "s1" ? "word ".repeat(60).trim() : code)} table={table("reliability", headers, Array.from({ length: n }, (_, i) => [`s${i}`, "alpha", "0.8", "0.7", "0.9"]))} />);
+    const s = named(20);
+    expect(s.height).toBeLessThan(1500);
+    expect((s.option.yAxis as unknown as { data: string[] }).data[1]).toMatch(/word…\nalpha$/);
+    expect((named(6).option.xAxis as { data: string[] }).data[1].match(/word/g)).toHaveLength(60);
+  });
+
   it("show an interval from its lower to its upper end, across the page", () => {
     const { series } = many(20).option as unknown as { series: { renderItem: (p: unknown, api: unknown) => { children: { shape: Record<string, number> }[] } }[] };
     const [line, low, high] = series[1].renderItem(null, { value: (k: number) => [3, 0.7, 0.9, 0.8][k], coord: ([x, y]: number[]) => [x * 100, y * 10] }).children.map((c) => c.shape);

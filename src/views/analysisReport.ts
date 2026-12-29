@@ -383,7 +383,7 @@ const ONE_DECIMAL = new Set(["weight", ...PLS_DETAIL_ONE_DECIMAL, "performance",
 const PROBABILITIES = new Set(["p", "cvm_p", "p_holm", "p_exact", "p_approx", "p_bonferroni", "same_p", "mean_p", "spread_p", "p_low", "p_high", "reported_p", "line_p", "total_p", ...DETAILS_PROBABILITIES, ...CLASSIC_PROBABILITIES, ...MORE_PROBABILITIES, ...FURTHER_PROBABILITIES]);
 
 /** What a test comes to. Two groups that are equally spread give 2.3e-29 in place of 0. */
-const TEST_STATISTICS = new Set(["t", "z", "f", "h", "q", "chi2", "chi2_df", "chi_square", "wald", "statistic", "f_change", "f_welch", "f_median"]);
+const TEST_STATISTICS = new Set(["t", "z", "f", "h", "q", "chi2", "chi2_df", "chi_square", "wald", "statistic", "f_change", "f_welch", "f_median", "m", "mi"]);
 /** Below this, such a number is only what the arithmetic leaves over. */
 const LEFT_OVER = 1e-12;
 
@@ -1487,7 +1487,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
           if (t.columns[i].format === "direction") return L(DIRECTIONS[String(v ?? 0)]);
           if (whole[i] && v !== null) return String(v);
           if (isLevel(i)) return levelText(label(t.subject ?? row.label), v);
-          const key = t.id === "choice_importance" && t.columns[i].format.startsWith("ci_") ? "importance" : row.format ?? plsDetailFormat(t.id, furtherFormat(t.id, t.columns[i].format));
+          const key = t.id === "choice_importance" && t.columns[i].format.startsWith("ci_") ? "importance" : t.id === "joint_fit" && row.label.key === "chi_square" ? "chi_square" : row.format ?? plsDetailFormat(t.id, furtherFormat(t.id, t.columns[i].format));
           return `${formatNumber(key, v, guideKey(t.id, keys[r][i]), digits ?? undefined)}${starsOf(key, v)}`;
         }),
       ]),

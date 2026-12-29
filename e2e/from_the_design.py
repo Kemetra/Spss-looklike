@@ -264,7 +264,7 @@ def pairs(browser, work):
     first = app.results()
     marks = app.marks()
     # The last question of the ready plan is the test of what differs between the two people of a pair.
-    assert [i["result"]["analysis"] for i in draft["items"] if i["kind"] == "analysis"].count("pair_links") == 1
+    assert [i["result"]["analysis"] == "pair_links" for i in draft["items"] if i["kind"] == "analysis"] == [False] * 14 + [True]
     assert len(first) == 15 and list(marks.values()) == [app.w["planned"]] * 7, (len(first), marks)
     app.shot("4-results")
 

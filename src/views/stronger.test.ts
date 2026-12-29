@@ -129,6 +129,9 @@ describe("a model on published studies", () => {
     good = changed(good, "joint_fit", "srmr", { value: 0.03 });
     expect(text(good)).toMatch(/agrees well/);
     expect(text(good)).not.toMatch(/It misses most/);
+    // A model that fits exactly: the statistic is written as zero in the table too.
+    const exact = buildReport(changed(r, "joint_fit", "chi_square", { value: 3e-29 }), "en").tables.flatMap((t) => t.rows.flat()).join(" ");
+    expect(exact).not.toMatch(/0\.0000000/);
     expect(buildReport(r, "en").footnotes.join(" ")).toMatch(/typed by the researcher/);
     expect(buildReport(r, "en").title).toMatch(/A model tested on published studies/);
   });
