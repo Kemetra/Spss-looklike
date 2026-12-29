@@ -20,6 +20,8 @@ const results = kept as unknown as Record<string, DataAnalysisResult>;
 const NAMES = Object.keys(results);
 const LOCALES = ["en", "ar"] as const;
 const item = (result: DataAnalysisResult, made: AnalysisItem["made"] = null) => ({ result, made });
+/** The answers that the engine counted once. */
+const saidOf = (result: DataAnalysisResult) => result.saidByOne!.filter((l) => l.names.length > 0);
 const old = ({ saidByOne: _, ...result }: DataAnalysisResult): DataAnalysisResult => result;
 /** The same result with another word for an answer, in the labels alone. */
 const renamed = (result: DataAnalysisResult, from: string, to: string): DataAnalysisResult => JSON.parse(JSON.stringify(result).replaceAll(`"${from}"`, `"${to}"`));
@@ -32,7 +34,7 @@ describe("an answer that only one person gave", () => {
     for (const name of NAMES) for (const locale of LOCALES) {
       const text = sent(results[name], locale);
       expect(text, name).not.toMatch(name === "regression_codes" ? /Imam|\b91\b/ : /Imam/);
-      const hidden = results[name].saidByOne!.length > 0;
+      const hidden = saidOf(results[name]).length > 0;
       expect(text.includes(aiText[locale].ownAnswersOut), name).toBe(hidden);
       if (hidden) expect(text, name).toMatch(locale === "en" ? /\[an answer of one person/ : /\[إجابة شخص واحد/);
       // It is known how many people gave the others.
@@ -42,7 +44,7 @@ describe("an answer that only one person gave", () => {
 
   it("leaves the sentences as they are when the answer is a word of the language", () => {
     // Those where the imam is the only one, so that one word stands for all of them.
-    const alone = NAMES.filter((name) => results[name].saidByOne!.length === 1 && results[name].saidByOne![0].names[0] === "Imam");
+    const alone = NAMES.filter((name) => saidOf(results[name]).length === 1 && saidOf(results[name])[0].names[0] === "Imam");
     expect(alone.length).toBeGreaterThan(6);
     for (const name of alone) for (const locale of LOCALES) for (const word of ["No", "Not", "significant", "one", "لا", "ليست"]) {
       const { result } = withoutRareAnswers(item(renamed(results[name], "Imam", word)), instead(locale));

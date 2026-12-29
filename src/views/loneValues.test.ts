@@ -118,11 +118,71 @@ describe("a person who stands alone", () => {
     expect([row("(Constant)"), row("Nurse"), row("Score")]).toEqual(["54.461", "-0.790", "0.139"]);
   });
 
+  it("is found where many people gave each answer, and only this one ties the groups of a model together", () => {
+    const estimates = (result: DataAnalysisResult) => resultForAi({ result, made: null }, "en").tables.flatMap((t) => t.rows.map((r) => [r.label, r.cells.filter((c) => c && !/^[<.]/.test(c)).length] as const));
+    // The only one of the laboratory by night: the constant and the night are the score of 91.93.
+    for (const name of ["linked", "linked_blocks", "linked_nested", "linked_missing", "linked_mediation", "linked_growth"]) {
+      const rows = estimates(results[name]).filter(([label]) => /(^|: |^Step 2.*)(\(Constant\)|constant|Night|Office)$|: at the start$|^At the start$/i.test(label) && !/^Step 1/.test(label));
+      expect(rows.length, name).toBeGreaterThan(2);
+      // How much people differ at the start, and how many went up or down, is said of groups of many.
+      expect(rows.filter(([, n]) => n > 1).map(([label]) => label).filter((label) => !(name === "linked_growth" && /^(Lab|Office|Day|Night)$/.test(label))), name).toEqual([]);
+    }
+    // The only boy of the laboratory: four averages, one of which is his score.
+    expect(JSON.stringify(resultForAi({ result: results.linked_moderation, made: null }, "en"))).not.toMatch(/91\.93|55\.2|36\.\d/);
+    expect(resultForAi({ result: results.linked_nested, made: null }, "en").tables.flatMap((t) => t.rows).filter((r) => r.label === "Night").map((r) => r.cells.filter((c) => /\d\d\./.test(c)).length)).toEqual([0, 0]);
+    expect(rowOf("linked_ask", "The difference", "Difference")[0]).toBe("");
+    for (const name of Object.keys(results).filter((n) => n.startsWith("linked"))) for (const locale of LOCALES) expect(resultForAi({ result: results[name], made: null }, locale).notes.join(" "), name).not.toMatch(/B = -?\d|3[67]\.\d|86\.\d/);
+    // What the third column adds is no number of this person.
+    expect(resultForAi({ result: results.linked_mediation, made: null }, "en").tables.flatMap((t) => t.rows).filter((r) => r.label === "Far").map((r) => r.cells[0])).toContain("0.300");
+    // Somebody else is there too, so the numbers are those of many.
+    expect(rowOf("unlinked", "Coefficients", "Girls")[0]).toBe("-4.723");
+  });
+
+  it("is found as the only one with a value in a column of numbers", () => {
+    const row = (label: string) => rowOf("one_among_zeros", "Coefficients", label)[0];
+    expect([row("(Constant)"), row("Among zeros")]).toEqual(["", ""]);
+    expect(Number(row("Score"))).not.toBe(0);
+  });
+
+  it("is not taken for safe in a model that was saved before such people were looked for", () => {
+    const { unlinked, linked } = results;
+    for (const saved of [linked, unlinked]) {
+      const before = { ...saved, notes: saved.notes.filter((n) => n.code !== "one_person_holds"), saidByOne: saved.saidByOne!.filter((l) => !l.key.includes("|")) };
+      const rows = resultForAi({ result: before, made: null }, "en").tables.find((t) => t.title === "Coefficients")!.rows;
+      expect(rows.filter((r) => /^(\(Constant\)|Office|Night|Girls)$/.test(r.label)).map((r) => r.cells[0])).toEqual(["", "", ""]);
+    }
+    // One grouping alone ties nothing together.
+    const alone = { ...results.regression, saidByOne: [{ key: "V1", names: ["Imam"] }] };
+    expect(resultForAi({ result: alone, made: null }, "en").tables.find((t) => t.title === "Coefficients")!.rows[0].cells[0]).toBe("55.193");
+  });
+
+  it("is named by the columns alone, so that no answer of many people gets another name", () => {
+    const { linked } = results;
+    const without = { ...linked, saidByOne: linked.saidByOne!.filter((l) => !l.key.includes("|")) };
+    const words = { one: () => "ONE", unknown: () => "UNKNOWN", own: () => "OWN" };
+    const [a, b] = [linked, without].map((result) => withoutRareAnswers({ result, made: null }, words));
+    expect(a.names).toEqual(b.names);
+    expect({ ...a.result, saidByOne: [] }).toEqual({ ...b.result, saidByOne: [] });
+    expect(resultForAi({ result: linked, made: null }, "en").tables.flatMap((t) => t.rows.map((r) => r.label))).toEqual(expect.arrayContaining(["Night", "Office"]));
+  });
+
+  it("does not empty the effects of a cause in which nobody stands alone", () => {
+    const held = { ...results.cause_map_first, notes: [{ code: "reference_group", detail: { key: "V15=1", names: ["Man"] } }] } as DataAnalysisResult;
+    const effect = (result: DataAnalysisResult) => resultForAi({ result, made: null }, "en").tables[0].rows[0].cells[0];
+    expect(effect(held)).toBe("-37.133");
+    expect(effect(results.cause_map_first)).toBe("");
+  });
+
   it("is looked for in the models of older versions, which do not count the people", () => {
     for (const name of ["regression", "regression_first", "regression_more", "ask", "ask_first", "mediation_first", "counts"]) for (const locale of LOCALES) {
       const result = { ...results[name], saidByOne: undefined };
       expect(JSON.stringify(resultForAi({ result, made: null }, locale)).match(/17\.37|91\.93|88\.8|\b37\.000|3[67]\.\d{3}/g), `${name} ${locale}`).toBeNull();
     }
+  });
+
+  it("leaves the tables of older versions that are no models as they were", () => {
+    const { item_table } = results;
+    expect(resultForAi({ result: { ...item_table, saidByOne: undefined }, made: null }, "en").tables).toEqual(resultForAi({ result: item_table, made: null }, "en").tables);
   });
 
   it("does not empty the row of another question with the same name", () => {

@@ -997,7 +997,9 @@ pub struct DataAnalysisResult {
     pub ran_at: String,
     /// The answers named in this result that only one person gave, of all in this run or of those without a gap
     /// where only these were counted. The optional assistant reads them under another name. The key is that of
-    /// the column.
+    /// the column. For a person who alone ties the groups of several
+    /// columns of a model together, the key has all of these columns, "V1|V2", and no names. The key "|" says that such
+    /// people were looked for.
     pub said_by_one: Vec<ResultLabel>,
 }
 
@@ -2725,7 +2727,160 @@ fn said_by_one(
             names: vec![text],
         }));
     }
+    let every: Vec<usize> = rows.collect();
+    let groupings = groupings_of_model(data, req);
+    let entry = |key: String| ResultLabel { key, names: vec![] };
+    // Says that these were counted: a result of an older version does not know.
+    found.push(entry("|".into()));
+    if groupings.len() > 1 {
+        let mut sets: Vec<Vec<usize>> = (groupings.iter().enumerate())
+            .flat_map(|(n, a)| groupings[n + 1..].iter().map(|b| vec![*a, *b]))
+            .collect();
+        if groupings.len() > 2 {
+            sets.push(groupings.clone());
+        }
+        for set in sets {
+            // A moderation has a number for every pair of its two columns, which fits whoever is alone in one.
+            let is_each = req.analysis == AnalysisKind::Moderation
+                && (req.model.iter())
+                    .flat_map(|m| std::iter::once(&m.focal).chain(&m.moderator))
+                    .filter_map(|key| data.index_of(key))
+                    .eq(set.iter().copied());
+            let alone = |rows: &[usize]| {
+                let all = rows.iter().filter_map(|row| {
+                    let answers = set.iter().map(|i| value(*i, *row));
+                    answers.collect::<Option<Vec<f64>>>()
+                });
+                has_only_link(all, is_each)
+            };
+            if alone(&every) || (is_whole && alone(&whole)) {
+                let keys = set.iter().map(|i| data.summary.columns[*i].key.as_str());
+                found.push(entry(keys.collect::<Vec<_>>().join("|")));
+            }
+        }
+    }
     found
+}
+
+/// The columns of groups that a model adds up. The two of a moderation come first.
+fn groupings_of_model(data: &Dataset, req: &DataAnalysisRequest) -> Vec<usize> {
+    use AnalysisKind::{
+        Agreement, Ask, Blocks, Checkup, Counts, Factorial, Growth, Importance, Logistic,
+        ManyAnswers, Mediation, MissingAnswers, Moderation, Nested, Regression, Shake, Turning,
+        Waiting,
+    };
+    if !matches!(
+        req.analysis,
+        Regression
+            | Mediation
+            | Moderation
+            | AnalysisKind::CauseMap
+            | Agreement
+            | Importance
+            | Turning
+            | Logistic
+            | ManyAnswers
+            | Factorial
+            | Ask
+            | Shake
+            | Checkup
+            | Nested
+            | Growth
+            | MissingAnswers
+            | Blocks
+            | Counts
+            | Waiting
+    ) {
+        return vec![];
+    }
+    let factors = (req.model.iter())
+        .flat_map(|m| std::iter::once(&m.focal).chain(&m.moderator))
+        .chain(&req.variables)
+        .chain(req.group.iter().filter(|_| req.analysis != Nested))
+        .chain(&req.second)
+        .chain(req.map.iter().flat_map(|m| m.columns()))
+        .chain(&req.further.others)
+        .filter(|key| Some(*key) != req.outcome.as_ref());
+    let mut found = vec![];
+    for key in factors {
+        if let Some(i) = data.index_of(key) {
+            let groups =
+                data.summary.columns[i].kind == ColumnKind::Text || req.categories.contains(key);
+            if groups && !found.contains(&i) {
+                found.push(i);
+            }
+        }
+    }
+    found
+}
+
+/// Whether there is one person without whom nothing ties the groups of one column to those of the others, such as the
+/// only one of the laboratory on the night shift. The numbers of these groups add up to exactly what this person scored.
+/// `each`: the model has a number for every combination, which fits whoever is alone in one.
+fn has_only_link(people: impl Iterator<Item = Vec<f64>>, each: bool) -> bool {
+    let mut counts: BTreeMap<Vec<u64>, usize> = BTreeMap::new();
+    let mut given: BTreeMap<(usize, u64), usize> = BTreeMap::new();
+    for answers in people {
+        let answers: Vec<u64> = answers.iter().map(|v| (v + 0.0).to_bits()).collect();
+        for answer in answers.iter().copied().enumerate() {
+            *given.entry(answer).or_default() += 1;
+        }
+        *counts.entry(answers).or_default() += 1;
+    }
+    // Whoever gave an answer alone is known by that answer, and has a number of the model for themselves.
+    counts.retain(|c, _| c.iter().copied().enumerate().all(|a| given[&a] > 1));
+    let is_one: Vec<bool> = counts.values().map(|n| *n == 1).collect();
+    if each || !is_one.contains(&true) {
+        return each && is_one.contains(&true);
+    }
+    // A line for everybody and one for each answer, a column for each combination: 1 where it has the answer. A
+    // combination that no sum of the others gives stands alone in its line once the lines are reduced. The numbers are
+    // whole ones modulo a prime, so that nothing is rounded.
+    const PRIME: u64 = 2_147_483_647;
+    let answers: BTreeSet<(usize, u64)> = (counts.keys())
+        .flat_map(|c| c.iter().copied().enumerate())
+        .collect();
+    let mut lines: Vec<Vec<u64>> = vec![vec![1; counts.len()]];
+    lines.extend(
+        (answers.iter()).map(|(i, a)| counts.keys().map(|c| u64::from(c[*i] == *a)).collect()),
+    );
+    let mut done = 0;
+    for column in 0..counts.len() {
+        let Some(found) = (done..lines.len()).find(|l| lines[*l][column] != 0) else {
+            continue;
+        };
+        lines.swap(done, found);
+        let inverse = power(lines[done][column], PRIME - 2, PRIME);
+        for v in &mut lines[done] {
+            *v = *v * inverse % PRIME;
+        }
+        let own = lines[done].clone();
+        for (l, line) in lines.iter_mut().enumerate() {
+            let times = line[column];
+            if l != done && times != 0 {
+                for (v, o) in line.iter_mut().zip(&own) {
+                    *v = (*v + (PRIME - times) * o) % PRIME;
+                }
+            }
+        }
+        done += 1;
+    }
+    lines[..done].iter().any(|line| {
+        let mut others = (0..line.len()).filter(|c| line[*c] != 0);
+        others.next().is_some_and(|c| is_one[c]) && others.next().is_none()
+    })
+}
+
+fn power(mut base: u64, mut times: u64, modulo: u64) -> u64 {
+    let mut result = 1;
+    while times > 0 {
+        if times % 2 == 1 {
+            result = result * base % modulo;
+        }
+        base = base * base % modulo;
+        times /= 2;
+    }
+    result
 }
 
 /// The axis that has exactly these items, so that a check of its reliability can carry its name.
