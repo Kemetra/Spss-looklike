@@ -514,11 +514,12 @@ fn files_now(state: State<'_, AppState>, files: Vec<KnownFile>) -> Vec<Option<Fi
 #[tauri::command(async)]
 fn open_sample_dataset(
     state: State<'_, AppState>,
+    reading: Option<Reading>,
     locale: String,
 ) -> Result<DatasetSummary, String> {
     state
         .service
-        .open_sample_dataset(&locale)
+        .open_sample_dataset(reading, &locale)
         .map_err(Into::into)
 }
 

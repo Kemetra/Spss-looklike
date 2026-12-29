@@ -68,7 +68,7 @@ def main():
             def cells():
                 shell.go(page, "outputs")
                 page.locator(".report-table table").first.wait_for()
-                return [c.replace("\u200e", "").strip() for c in page.locator(".report-table td.tabular").all_inner_texts()]
+                return [c.replace("\u200e", "").replace("\u00a0", " ").strip() for c in page.locator(".report-table td.tabular").all_inner_texts()]
 
             # 1. Numbers as they come, and then as this thesis wants them.
             before = cells()

@@ -42,7 +42,7 @@ A line that differs is a question and not a fault of either side: another data f
 **One number in each claim.** Of `B = 0.476, p < .001` make two lines, one for B and one for p. With two numbers nobody could say which one is meant. The whole claim has to have one of these forms: the name of a statistic with its number, or a limit. A claim with any other word is CLAIM NOT UNDERSTOOD and never passed, because a word such as "not" or "negative" can turn it round:
 
 - A value, with its name or alone: `B = 0.476`, `B = -0.254`, `r (184) = .371`, `F(1, 184) = 26.4`, `χ²(2, N = 186) = 8.1`, `R² = .27`, `p = .031`. The degrees of freedom behind the letter of a test do not count. The name is not held against the column, so look at it yourself.
-- A limit, only for a p: `p < .001`, `0.001 > p`, "less than", "أقل من", "أكبر من", and `significant at the .05 level` or `دالة عند مستوى 0.05`. With a denial, as in `غير دالة عند مستوى 0.05`, or with a sign on both sides, as in `p = 0.18 > 0.05`, it stays open: write `p > .05` or `p = 0.18` if the thesis has it.
+- A limit, only for a p, and held against the agreed number and the number of the app before it is rounded (an agreed number that is the limit itself, such as .050, is taken as rounded): with .0504 `p < .05` is not true, although a table prints .050. `p < .001`, `0.001 > p`, "less than", "أقل من", "أكبر من", and `significant at the .05 level` or `دالة عند مستوى 0.05`. With a denial, as in `غير دالة عند مستوى 0.05`, or with a sign on both sides, as in `p = 0.18 > 0.05`, it stays open: write `p > .05` or `p = 0.18` if the thesis has it.
 - A percentage: of R squared (`27.1%` for .271; only the number, not "27.1% of the variance") and of a column of percentages (`43.5%` for 43.5). For another number of 1 or less it stays open.
 
 Arabic digits are read, and a decimal comma after a leading 0, as in `0,37`; `3,48` stays open. A minus before the number, also with a space between, or as in some Arabic files right behind it, belongs to the number, so it has to be in the claim as well. What the sentence around a claim says, such as "a negative relation", is for the reader: the command does not judge it.
@@ -58,9 +58,9 @@ Arabic digits are read, and a decimal comma after a leading 0, as in `0,37`; `3,
 | CLAIM HAS ANOTHER NUMBER | The app has the expected number, and the words of the thesis say another one |
 | CLAIM NOT IN THESIS | The number is right, and the thesis does not have these words |
 | NOT CALCULATED AGAIN | The number is right, and the pack has no code that gave it again. The app says in the pack why a result has none. For the p in a table of correlations name the row of the pair in the table of details, whose numbers all come out again |
-| NO REFERENCE, NOT COVERED, CLAIM NOT UNDERSTOOD, CLAIM NOT CHECKED, SETTINGS NOT CHECKED | It could not be judged. It is never counted as passed |
+| NO REFERENCE, NOT COVERED, CLAIM NOT UNDERSTOOD, CLAIM NOT CHECKED, RESULT IS NO EVIDENCE, SETTINGS NOT CHECKED | It could not be judged. It is never counted as passed |
 
-It ends with **ACCEPTED** only when every line passed and a clean R gave again every number that the pack has code for. One wrong line, or a pack that is not as its list of files says, is **NOT ACCEPTED**; no code of such a pack runs. It also counts the lines whose result is marked as old or is not as planned: these can pass, so look at them. A line that could not be judged leaves it **INCOMPLETE**.
+It ends with **ACCEPTED** only when every line passed and a clean R gave again every number that the pack has code for. One wrong line, or a pack that is not as its list of files says, is **NOT ACCEPTED**; no code of such a pack runs. It also counts the lines whose result is marked as old or is not as planned: these can pass, so look at them. A confirmatory line never passes on a result that is no evidence, because its model came to an impossible solution or its rows go together: it is RESULT IS NO EVIDENCE. Averages and counts of such a result can pass, and so can the other lines; they are counted. A line that could not be judged leaves it **INCOMPLETE**.
 
 ## What the made-up studies show
 

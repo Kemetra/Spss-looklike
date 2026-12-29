@@ -9,7 +9,7 @@ import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigur
 import { joinedReport } from "./joinedReport";
 import { asItIs, detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
 import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests, notProof, pairedTitle } from "./testsReport";
-import { SEM_ARROWS, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, madeSentences, measurementFigure, semAdvice, semFootnotes, semHeading, semLimits, semOpening, semTitle } from "./semReport";
+import { SEM_ARROWS, hasImpossibleSolution, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, madeSentences, measurementFigure, semAdvice, semFootnotes, semHeading, semLimits, semOpening, semTitle } from "./semReport";
 
 import { axesNamed, columnsNamed } from "./resultNames";
 import { SIX_TABLES, SIX_TITLES, SIX_WORDS, describeLimits, describeSix, shapeSix } from "./sixReport";
@@ -24,6 +24,7 @@ import { ONE_SIDED, bootstrapOf, chanceIn, intervalDecides, intervalPercent, isC
 import { DETAILS_PROBABILITIES, DETAILS_TABLES, DETAILS_WORDS, OWN_DETAILS_TABLES, describeDetails, detailsHeading, isHiddenLoading, levelsOf, routesOf } from "./detailsReport";
 import { byScaleRules } from "./engineRules";
 import { mapFigure, mapParagraphs } from "./causeMapReport";
+import { withoutEmptyIntervals } from "./emptyInterval";
 import { SHAKE_TABLES, SHAKE_TITLE, SHAKE_WORDS, describeShake, shakeAbout, shapeShake } from "./shakeReport";
 import { JOINT_ARROWS, JOINT_PAIRS, JOINT_TITLE, STRONGER_COUNTS, STRONGER_ONE_DECIMAL, STRONGER_TABLES, STRONGER_TITLES, describeStronger, isJoint, isStrongerResult, partMark, strongerRow, strongerWords } from "./strongerReport";
 import { STUDIES_TITLE, SURVEY_COUNTS, SURVEY_ONE_DECIMAL, SURVEY_TABLES, SURVEY_TITLES, describeSurvey, isStudies, isSurveyResult, surveyRow, surveyWords } from "./surveyReport";
@@ -186,6 +187,12 @@ const LEVELS: Record<number, Pair[]> = {
   6: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["somewhat low", "منخفض إلى حد ما"], ["somewhat high", "مرتفع إلى حد ما"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
   7: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["somewhat low", "منخفض إلى حد ما"], ["medium", "متوسط"], ["somewhat high", "مرتفع إلى حد ما"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
 };
+/** In place of the relationships of a model that came to an impossible solution. */
+const NO_FINDING = [
+  "Nothing is said here about the relationships, because the model came to an impossible solution: neither the large numbers in the tables nor the small ones are evidence.",
+  "لا يُقال هنا شيء عن العلاقات، لأن النموذج انتهى إلى حل مستحيل: فلا الأرقام الكبيرة في الجداول دليل ولا الصغيرة.",
+] as const;
+
 /** Where each level of agreement ends, one line for each scale of answers. */
 export function levelLimits(result: DataAnalysisResult, locale: Locale): string[] {
   const at = locale === "ar" ? 1 : 0;
@@ -376,6 +383,11 @@ const COUNTS = new Set(["n", ...PLS_DETAIL_COUNTS, "unknowns", "missing", "items
 const ONE_DECIMAL = new Set(["weight", ...PLS_DETAIL_ONE_DECIMAL, "performance", "inside", "partial_r2", "to_unclear", "to_gone", "r2_factor", "r2_result", "times_unclear", "times_gone", ...SURVEY_ONE_DECIMAL, ...STRONGER_ONE_DECIMAL, ...FURTHER_ONE_DECIMAL, ...WHO_MISSING_ONE_DECIMAL]);
 const PROBABILITIES = new Set(["p", "cvm_p", "p_holm", "p_exact", "p_approx", "p_bonferroni", "same_p", "mean_p", "spread_p", "p_low", "p_high", "reported_p", "line_p", "total_p", ...DETAILS_PROBABILITIES, ...CLASSIC_PROBABILITIES, ...MORE_PROBABILITIES, ...FURTHER_PROBABILITIES]);
 
+/** What a test comes to. Two groups that are equally spread give 2.3e-29 in place of 0. */
+const TEST_STATISTICS = new Set(["t", "z", "f", "h", "q", "chi2", "chi2_df", "chi_square", "wald", "statistic", "f_change", "f_welch", "f_median", "m", "mi"]);
+/** Below this, such a number is only what the arithmetic leaves over. */
+const LEFT_OVER = 1e-12;
+
 /** Answers themselves, not averages of them. A column of whole ones is written without ".000". */
 const ANSWERS = new Set(["min", "q1", "median", "q3", "max"]);
 
@@ -430,6 +442,7 @@ export function formatNumber(key: string, value: number | null, guide = key, dig
   if (key === "chance" || key === "theory1" || key === "theory2" || key === "neither") return formatChance(value);
   if (key === "first" || key === "second" || key === "bf_u") return formatRatio(value);
   const size = Math.abs(value);
+  if (size < LEFT_OVER && TEST_STATISTICS.has(key)) return fixed(0, 3);
   // The bias of the samples, and what stands beside it, is read as "none at three decimals".
   if (size > 0 && size < 0.001 && key !== "bias") return Number(value.toPrecision(2)).toLocaleString("en-US", { maximumSignificantDigits: 2, useGrouping: false });
   // Two digits never hide that a value is not zero, nor on which side of its usual guide it lies.
@@ -471,7 +484,7 @@ export const rowName = (result: DataAnalysisResult, l: ResultLabel, locale: Loca
 /** `all`: also everything that only the page for a browser shows, which can be a row for each person. */
 export function buildReport(given: DataAnalysisResult, locale: Locale, all = false, digits: 2 | 3 | null = null): AnalysisReport {
   if (given.joined) return joinedReport(given.joined, locale, buildReport);
-  const report = sayLevelIn(reportOf(given, locale, all, digits), given);
+  const report = sayLevelIn(reportOf(withoutEmptyIntervals(given), locale, all, digits), given);
   const percent = intervalPercent(given);
   if (percent === 95) return report;
   // A drawing is explained later, in words that do not know the result.
@@ -998,8 +1011,12 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
     const shares = (r2?.rows ?? []).map((row, i) => ({ value: at(r2, i, "r2") ?? 0, name: quote(label(row.label)), share: ltr(`${(100 * (at(r2, i, "r2") ?? 0)).toFixed(1)}%`, locale) }));
     // A variance below zero leaves an axis with more than all of its differences explained. That is no finding.
     const [explained, impossible] = [shares.filter((x) => x.value <= 1), shares.filter((x) => x.value > 1)];
+    // Numbers that cannot be right together answer nothing, so the tables keep them and no sentence draws on them.
+    const noFinding = hasImpossibleSolution(result);
     // A large model says the same in fewer sentences, and leaves nothing out.
-    if (explained.length > 5) {
+    if (noFinding) {
+      // Said below for every arrow.
+    } else if (explained.length > 5) {
       say(
         `The share of the differences that the model accounts for: ${explained.map((x) => `${x.name} ${x.share}`).join(", ")}.`,
         `نسبة التباين التي يفسّرها النموذج: ${explained.map((x) => `${x.name} ${x.share}`).join("، ")}.`,
@@ -1019,7 +1036,8 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
     const bySamples = (a: (typeof arrows)[number]) => sem && intervalDecides(result) && a.low !== null && a.high !== null;
     const clear = arrows.filter((a) => (bySamples(a) ? a.low! > 0 || a.high! < 0 : a.p !== null && a.p < 0.05));
     const route = (names: string[]) => (locale === "ar" ? "\u200f" : "\u200e") + names.join(arrow);
-    const many = clear.length > 8;
+    if (noFinding && arrows.length > 0) say(...NO_FINDING);
+    const many = !noFinding && clear.length > 8;
     if (many) {
       for (const [word, wordAr, all] of [
         ["positive", "موجبة", clear.filter((a) => a.b > 0)],
@@ -1029,7 +1047,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
         if (each.length > 0) say(`There is evidence of a ${word} relationship here: ${each.join("; ")}.`, `توجد أدلة على علاقة ${wordAr} هنا: ${each.join("؛ ")}.`);
       }
     }
-    (many ? [] : clear).forEach((x) => {
+    (many || noFinding ? [] : clear).forEach((x) => {
       const [[a, b], value] = [x.names, x.b];
       const sure = bySamples(x) ? L([`95% interval ${num("b", x.low)} to ${num("b", x.high)}`, `فترة الثقة 95% من ${num("b", x.low)} إلى ${num("b", x.high)}`]) : pText(x.p!);
       say(
@@ -1038,7 +1056,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       );
     });
     const unclear = arrows.filter((a) => !clear.includes(a)).map((a) => route(a.names));
-    if (unclear.length > 0) {
+    if (unclear.length > 0 && !noFinding) {
       const [e, r] = notEnough(`a relationship here: ${unclear.join("; ")}`, `علاقة هنا: ${unclear.join("؛ ")}`);
       say(e, r);
     }
@@ -1049,7 +1067,9 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
     const chance = (i: number, key: string) => (ordered ? at(indirect, i, "p") : sem ? null : chanceIn(result, "pls_indirect_boot", key));
     const byChance = !intervalDecides(result) && indirect?.rows.some((r, i) => chance(i, r.label.key) !== null);
     const found = indirect?.rows.filter((r, i) => isClear(result, at(indirect, i, "boot_low") ?? 0, at(indirect, i, "boot_high") ?? 0, chance(i, r.label.key))) ?? [];
-    if (indirect && found.length > 0) {
+    if (noFinding) {
+      // Said above for every arrow.
+    } else if (indirect && found.length > 0) {
       const routes = found.slice(0, 6).map((r) => rowLabel(indirect, r.label));
       say(
         `${byChance ? "Indirect routes with p below .05" : "Indirect routes whose 95% interval does not include zero"}: ${routes.join("; ")}${found.length > 6 ? "; the rest are in the table" : ""}.`,
@@ -1072,7 +1092,10 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
     const share = (name: string) => r2?.rows.findIndex((r) => label(r.label) === name) ?? -1;
     if (structure.paths.length > 0) figures.push({
       type: "structure",
-      caption: L([
+      caption: L(noFinding ? [
+        "Numbers on the arrows are path coefficients, and R² is the share explained. They come from a solution that cannot be, so neither a solid nor a dashed arrow says anything.",
+        "الأرقام على الأسهم هي معاملات المسار، و‎R²‎ هو معامل التحديد. وهي من حل غير ممكن، فلا يدل السهم المتصل ولا المتقطع على شيء.",
+      ] : [
         "Numbers on the arrows are path coefficients, and R² is the share explained. A dashed arrow: not enough evidence of a relationship.",
         "الأرقام على الأسهم هي معاملات المسار، و‎R²‎ هو معامل التحديد. السهم المتقطع: لا توجد أدلة كافية على العلاقة.",
       ]),
@@ -1465,7 +1488,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
           if (t.columns[i].format === "direction") return L(DIRECTIONS[String(v ?? 0)]);
           if (whole[i] && v !== null) return String(v);
           if (isLevel(i)) return levelText(label(t.subject ?? row.label), v);
-          const key = t.id === "choice_importance" && t.columns[i].format.startsWith("ci_") ? "importance" : row.format ?? plsDetailFormat(t.id, furtherFormat(t.id, t.columns[i].format));
+          const key = t.id === "choice_importance" && t.columns[i].format.startsWith("ci_") ? "importance" : t.id === "joint_fit" && row.label.key === "chi_square" && t.columns[i].format === "value" ? "chi_square" : row.format ?? plsDetailFormat(t.id, furtherFormat(t.id, t.columns[i].format));
           return `${formatNumber(key, v, guideKey(t.id, keys[r][i]), digits ?? undefined)}${starsOf(key, v)}`;
         }),
       ]),
@@ -1575,7 +1598,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
   }
   const noInterval = (t: ResultTable | undefined, value: string, high: string) =>
     t?.columns.some((c) => c.key === high) && t.rows.some((r, i) => (value !== "value" || r.label.key in oneSided) && (at(t, i, value) ?? 1) < 0.5 && at(t, i, high) === null);
-  if (noInterval(size, "value", "ci_high") || noInterval(find("between_effects"), "partial_eta2", "effect_high") || noInterval(find("mixed_tests"), "partial_eta2", "effect_high") || noInterval(find("manova_follow"), "partial_eta2", "effect_high")) {
+  if (noInterval(size, "value", "ci_high") || noInterval(find("outcome_tests"), "eta_squared", "effect_high") || noInterval(find("between_effects"), "partial_eta2", "effect_high") || noInterval(find("mixed_tests"), "partial_eta2", "effect_high") || noInterval(find("manova_follow"), "partial_eta2", "effect_high")) {
     footnotes.push(
       L([
         "An effect size without an interval: the difference there is even smaller than chance alone usually makes it, and an interval cannot be worked out from that. This does not prove that there is no difference.",

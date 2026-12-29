@@ -618,7 +618,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const openSample = (locale: "ar" | "en") =>
     opening(async () => {
       park();
-      adopt(await api.openSampleDataset(locale), { type: "sample", locale });
+      adopt(await api.openSampleDataset(locale, asNew(null)), { type: "sample", locale });
     });
 
   /** Applies the person's decisions about the answers. */
@@ -785,7 +785,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
 
   const resume = async (saved: SavedSession, { path, back, into }: { path?: string; back?: HistoryStep; into?: EntryName } = {}) => {
     const from: DataSource = path ? { type: "file", path } : saved.source;
-    const { opened, near } = from.type === "file" ? await openAgain(from.path, saved, path === undefined) : { opened: await api.openSampleDataset(from.locale), near: null };
+    const { opened, near } = from.type === "file" ? await openAgain(from.path, saved, path === undefined) : { opened: await api.openSampleDataset(from.locale, saved.reading ?? null), near: null };
     const same = isSameData(saved, opened);
     const { data: prepared, preparation: kept, lost } = await replay(opened, same ? (saved.preparation ?? NO_PREPARATION) : movePreparation(saved, opened));
     const chosen = same ? saved.choices : moveChoices(saved, opened);

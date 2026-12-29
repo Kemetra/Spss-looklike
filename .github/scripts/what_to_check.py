@@ -31,7 +31,8 @@ RULES = [
     # A browser script follows this page word by word.
     (r"docs/TRY-IT-YOURSELF\.md$", {"browser"}),
     # test_gate.py finds a reason there for every column that is compared with nothing.
-    (r"docs/VERIFICATION-MATRIX\.md$", {"numbers"}),
+    # It also holds the table of methods against the files that it is written from.
+    (r"docs/(VERIFICATION-MATRIX|METHOD-COVERAGE)\.md$", {"numbers"}),
     (r"docs/|README\.md$|LICENSE$", set()),
     # Tools that a person runs by hand. No check runs them.
     (r"scripts/(guide_pictures|make_icons|make_sample_questionnaire|make_spss_trial|generate_fixtures|generate_manifest)\.py$", set()),
@@ -45,12 +46,14 @@ RULES = [
     # Every other part of the engine: Rust, R, and the files that both, the pages and their tests read.
     (r"src-tauri/", ENGINE),
     (r"scripts/compare_with_r/|scripts/reference_values\.py$|\.github/scripts/reference_r\.sh$", {"numbers"}),
-    # The part that gets R has the list built into it.
-    (r"scripts/r_runtime\.json$", {"pages", "rust", "windows", "installer"}),
+    # The part that gets R has the list built into it, and the table of methods is written from it.
+    (r"scripts/r_runtime\.json$", {"pages", "rust", "windows", "installer", "numbers"}),
     # A test of the pages reads the list of libraries.
     (r"scripts/r_runtime\.", {"pages", "installer"}),
     (r"scripts/licences\.py$", {"installer"}),
     (r"fixtures/", {"rust", "windows", "browser", "installer"}),
+    # The table of methods is written from these.
+    (r"src/(i18n/(notHere|dataAnalysis)|views/catalogueGuide)\.ts$", {"pages", "browser", "numbers"}),
     (r"src/|vitest\.config\.ts$|eslint\.config\.js$", {"pages", "browser"}),
     # These change how the pages are built or first loaded, and the window of the app is stricter than a browser.
     (r"public/|index\.html$|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$|vite\.config\.ts$", {"pages", "browser", "installer"}),
@@ -82,7 +85,7 @@ def choose(files):
 
 def scripts(files):
     """The browser scripts that a change is about, beside the few that always run. Those that others import do nothing alone."""
-    names = {match[1] for file in files if (match := re.fullmatch(r"e2e/(\w+)\.py", file))} - {"run_all", "sav", "shell"}
+    names = {match[1] for file in files if (match := re.fullmatch(r"e2e/(\w+)\.py", file))} - {"pdf_rows", "run_all", "sav", "shell"}
     if "docs/TRY-IT-YOURSELF.md" in files:
         names.add("try_it_yourself")
     return sorted(name for name in names if (ROOT / f"e2e/{name}.py").exists())
