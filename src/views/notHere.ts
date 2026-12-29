@@ -34,12 +34,8 @@ export const OPENED_FOR: Partial<Record<MethodId, Kind>> = {
   pls: "pls",
   sem: "sem",
   cfa: "sem",
-  partial: "partial",
   t_one: "known_number",
-  blocks: "blocks",
   pair_model: "pair_links",
-  omega: "steadiness",
-  halves: "steadiness",
   bias: "method_bias",
   missing: "who_missing",
 };
@@ -52,6 +48,8 @@ export const CHOSEN_IN: Partial<Record<MethodId, Opened>> = {
   wilcoxon: { kind: "repeated", set: { ranks: true } },
   friedman: { kind: "repeated", set: { ranks: true } },
   ancova: { kind: "factorial", set: { second: "" } },
+  omega: { kind: "steadiness", set: { task: "once" } },
+  halves: { kind: "steadiness", set: { task: "once" } },
 };
 
 /** The same for two that no plan is read for. */

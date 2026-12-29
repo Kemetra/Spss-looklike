@@ -193,6 +193,8 @@ export const FITTING: [number, string, string][] = [
 ];
 /** How many places are marked: the number is in the results, but for another variable, or the test of these variables gives another one. */
 export const MARKED: [number, string, string][] = [
+  // The degrees of freedom of the total.
+  [1, "two_way", "Study year had an effect on commitment, F(2, 119) = 6.06, p = .003."],
   [1, "regression", "Several variables were entered; the strongest predictor of commitment was trust (B = 0.137)."],
   [1, "regression", "Workload, the strongest predictor, had B = 0.476."],
   [1, "route_changed", "Trust predicted commitment (B = 0.212, p = .012)."],

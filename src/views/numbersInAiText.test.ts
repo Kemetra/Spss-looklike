@@ -105,9 +105,6 @@ describe("a number in a text of the assistant", () => {
     ["mediation", "Trust and workload were tested with commitment as the outcome:\n- Trust (B = 0.182)\n- Workload (B = 0.137)"],
     ["mediation", "Trust goes together with workload (B = 0.475)."],
     ["mediation", "Commitment was predicted by trust and workload.\n\nTrust was significant (B = 0.182)."],
-    ["mediation", "Trust predicted commitment. Workload was not significant. Its only predictor was trust (B = 0.475)."],
-    ["mediation", "Trust predicted commitment. Workload was not significant. Trust explained that (B = 0.475)."],
-    ["mediation", "Trust predicted commitment. Workload was not significant. In both models, trust was significant (B = 0.475)."],
     ["mediation", "كان الالتزام المتغير التابع، والمتغيران المستقلان الثقة وعبء العمل. ولم يكن عبء العمل دالا (الدلالة = 0.123). وكانت الثقة دالة (ب = 0.182)."],
     ["manova,mediation", "Commitment differed by study year. Workload was not significant. Study year had F(2, 117) = 5.89."],
     // No result has an effect of trust on workload.
@@ -116,6 +113,17 @@ describe("a number in a text of the assistant", () => {
     ["before_after_groups", "Time had an effect, F(1, 58) = 8.26."],
   ])("does not notice yet, in %s: %s", (ids, text) => {
     expect(readIn(ids, text)).toEqual(NO_OWNERS);
+  });
+  // Known misses of 29 December 2026: the last sentence may go on with either outcome.
+  it.each([
+    ["mediation", "Trust predicted commitment. Workload was not significant. Its only predictor was trust (B = 0.475)."],
+    ["mediation", "Trust predicted commitment. Workload was not significant. Trust explained that (B = 0.475)."],
+    ["mediation", "Trust predicted commitment. Workload was not significant. In both models, trust was significant (B = 0.475)."],
+    ["mediation", "تنبأت الثقة بالالتزام. ولم يكن عبء العمل دالا. وكان المنبئ الوحيد به الثقة (ب = 0.475)."],
+  ])("leaves open which outcome is meant, in %s: %s", (ids, text) => {
+    const { wrong, open } = readIn(ids, text);
+    expect(wrong).toEqual([]);
+    expect(open).toHaveLength(1);
   });
   it.each([...NOT_AIMED, ["mediation", "Commitment was predicted by trust and workload. Workload was not significant. Trust was significant, with a coefficient of 0.475."], ["anova", "Commitment rose with study year: it was 3.24 in the first year group and 3.82 in the third year group."], ["manova", "Trust aside, study year had a clear effect, F(2, 117) = 5.89."]])("does not belong to another name behind it, in %s: %s", (ids, text) => {
     expect(readIn(ids, text)).toEqual(NO_OWNERS);

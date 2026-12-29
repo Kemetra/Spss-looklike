@@ -743,7 +743,7 @@ const REPORTS = only(
 );
 /** The sentence with the number goes on with the name before, or with another model: "it was predicted by trust", "in the second model, trust was significant". */
 const TAKES_UP =
-  /\b(?:it|this|latter|outcome|model|analysis|regression|equation|step|second|next|other(?! hand)|another|last|then|turn|again)\b|(?<!\p{L})[وف]?(?:(?:به|فيه|عليه)ا?|هذا|هذه|ثم|بدورها?|(?:فسر|توقع)ت?ه|(?:ال|لل)?(?:نموذج|تحليل|انحدار|تابع|ثاني|تالي|اخر))(?!\p{L})/u;
+  /\b(?:it|this|latter|outcome|model|analysis|regression|equation|step|second|next|other(?! hand)|another|last|then|turn|again|models|its (?:\p{L}+ ){0,2}(?:predictors?|determinants?|source|explanation)|(?:explains|explained|predicts|predicted) that)\b|(?<!\p{L})[وف]?(?:(?:به|فيه|عليه)ا?|هذا|هذه|ثم|بدورها?|(?:ال)?(?:منبئ|متنبئ|محدد)ه|(?:فسر|توقع)ت?ه|(?:ال|لل)?(?:نموذج|تحليل|انحدار|تابع|ثاني|تالي|اخر))(?!\p{L})/u;
 /** A sentence before that with the number. */
 interface Heard {
   read: string;
@@ -1158,7 +1158,8 @@ function otherDf(block: Equation[], fits: ReadonlyMap<Equation, Owned[]>, now: O
   for (const e of block) {
     if (e.df.length === 0) continue;
     const known = fits.get(e)!.filter((p) => p.df.length > 0);
-    const isSame = (p: Owned) => sameDf(e, p.df) || (e.statistic === "r" && sameDf(e, p.df.map((x) => x + 2))) || (p.df.length === e.df.length && e.df.every((x, i) => Math.abs(Number(x) - p.df[i]) < 0.0051 || Number(x) === cutTo(p.df[i], x)));
+    // "F(2) = 5.89" leaves the second one out.
+    const isSame = (p: Owned) => sameDf(e, p.df) || (e.df.length < p.df.length && sameDf(e, p.df.slice(0, e.df.length))) || (e.statistic === "r" && sameDf(e, p.df.map((x) => x + 2))) || (p.df.length === e.df.length && e.df.every((x, i) => Math.abs(Number(x) - p.df[i]) < 0.0051 || Number(x) === cutTo(p.df[i], x)));
     if (known.length > 0 && !known.some(isSame) && !now.some((p) => p.statistic === e.statistic && isNumber(e, p.value) && isSame(p))) return { e, now: known[0] };
   }
   return null;
