@@ -134,15 +134,20 @@ const OTHER = new RegExp(`${word("(?:ال)?بديله?")}|\\balternative\\b|\\bh
 /** Rules and plans: "the hypothesis is rejected if p < .05", "to test whether H1 is supported". */
 const NOT_SAID = new RegExp(`${word("اذا|في حال|في حاله|قاعده|سوف|سيتم|كي|لاختبار")}|\\b(?:if|whether|would|will|should|rule|in order to)\\b|[؟?]\\s*$`, "u");
 const TURN = /[،,؛;:]|\s(?=(?:بينما|في حين|لكن|ولكن|اما|while|whereas|but|however|although)\s)|\s(?=و(?:تم|لم|عدم|قبول|رفض|نقبل|نرفض|قبلت|رفضت)\s)|\s(?=and\s+(?:to\s+|we\s+|failed\s+to\s+)?(?:reject|accept|retain|support|confirm|§))/;
-/** "Neither supported nor rejected", "no evidence for it and none against it": nothing is decided. In the spelling of `Said.read`. */
-const BOTH = (yes: string, no: string, not: string) => `(?:(?:${yes})AND(?:${no}|${not}(?:${yes}))|(?:${no})AND(?:${yes}))`;
-const YES_EN = "support(?:ed|s)?|accept(?:ed)?|confirm(?:ed)?";
-const NO_EN = "reject(?:ed)?|refute(?:d)?|unsupported";
+/** "Neither supported nor rejected", "no evidence for it and none against it": nothing is decided. In the spelling of `Said.read`.
+ *  The second half needs its own "nor" or an "or": "not supported and rejected" is a decision. */
+const YES_EN = "(?:support(?:ed|s)?|accept(?:ed)?|confirm(?:ed)?)";
+const NO_EN = "(?:reject(?:ed)?|refute(?:d)?|unsupported)";
+const NEITHER_AR = "(?<!\\p{L})[وف]?(?:لا|ليست?|لم) (?:يصح القول )?(?:انها? )?";
+const NOR_AR = "و(?:لا|لم|ليست?) (?:انها? )?";
 const NOTHING = new RegExp(
   [
-    `\\b(?:neither|not) (?:be )?${BOTH(YES_EN, NO_EN, "not ").replaceAll("AND", " n?or (?:as )?")}(?!\\p{L})`,
-    "\\b(?:no|not) evidence (?:for|in favou?r of)\\b[^.;:،]{0,40}?(?:\\bn?or|\\band none|\\band no evidence) against(?!\\p{L})",
-    `(?<!\\p{L})[وف]?(?:لا|ليست?|غير|لم) (?:يصح القول )?(?:انها? )?${BOTH(YES_AR, NO_AR, "غير ").replaceAll("AND", " (?:و|او )(?:لا |لم )?(?:انها? )?")}(?!\\p{L})`,
+    `\\b(?:neither|not) (?:be )?(?:${YES_EN} n?or (?:as )?${NO_EN}|${NO_EN} n?or (?:as )?${YES_EN}|${YES_EN} nor (?:as )?not ${YES_EN})(?!\\p{L})`,
+    "\\b(?:no|not) evidence (?:for|in favou?r of)(?: or| nor|,? and none|,? and no evidence) against(?!\\p{L})",
+    // With the hypothesis named between the two, what follows "against" is "it", not another hypothesis.
+    "\\b(?:no|not) evidence (?:for|in favou?r of)\\b[^.;:،]{0,40}?(?:\\bn?or|\\band none|\\band no evidence) against(?!\\p{L})(?! (?:the )?(?:hypothesis )?§)",
+    `(?:${NEITHER_AR}|(?<!\\p{L})[وف]?غير )(?:(?:${YES_AR}) (?:${NOR_AR}|او )(?:${NO_AR})|(?:${NO_AR}) (?:${NOR_AR}|او )(?:${YES_AR}))(?!\\p{L})`,
+    `${NEITHER_AR}(?:${YES_AR}) ولا (?:انها? )?غير (?:${YES_AR})(?!\\p{L})`,
   ].join("|"),
   "gu",
 );

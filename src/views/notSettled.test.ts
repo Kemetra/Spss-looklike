@@ -253,8 +253,12 @@ describe("every place that speaks of a decision", () => {
     for (const kind of ["research", "null"] as const) for (const [locale, text] of [
       ["en", own[0]], ["ar", own[1]], ["en", `The first hypothesis: ${own[0]}`], ["ar", `الفرضية الأولى: ${own[1]}`],
       ["en", "The first hypothesis is neither supported nor rejected."], ["en", "The results neither support nor reject the first hypothesis."], ["ar", "الفرضية الأولى ليست مدعومة ولا غير مدعومة."], ["ar", "الفرضية الأولى لم تُحسم."],
+      ["en", "There is no evidence for or against H1."], ["en", "There is no evidence for H1 or against it."], ["ar", "الفرضية الأولى غير مقبولة ولا مرفوضة."], ["ar", "الفرضية الأولى لم تُقبل ولم تُرفض."],
     ] as const) expect(seen(text, locale, kind), `${kind}: ${text}`).not.toContain('"differs"');
-    for (const [locale, text] of [["en", "The first hypothesis was supported."], ["en", "The first hypothesis was not supported."], ["en", "The first hypothesis was not supported or confirmed."], ["ar", "الفرضية الأولى مدعومة."], ["ar", "الفرضية الأولى غير مدعومة."]] as const) expect(seen(text, locale), text).toContain('"differs"');
+    for (const [locale, text] of [["en", "The first hypothesis was supported."], ["en", "The first hypothesis was not supported."], ["en", "The first hypothesis was not supported or confirmed."], ["ar", "الفرضية الأولى مدعومة."], ["ar", "الفرضية الأولى غير مدعومة."],
+      ["en", "H1 was not supported or not confirmed."], ["ar", "الفرضية الأولى غير مقبولة وغير مدعومة."], ["ar", "الفرضية الأولى غير مدعومة وغير مقبولة."], ["ar", "الفرضية الأولى لم تتحقق وغير مدعومة."]] as const) expect(seen(text, locale), text).toContain('"differs"');
+    // A no and a yes, or a no said twice, is a decision: it is at least said to be not understood.
+    for (const text of ["غير مدعومة ومرفوضة", "لم تُقبل ورفضت", "لم تتحقق ورُفضت", "غير صحيحة ومرفوضة", "لم تُرفض وقبلت", "غير مرفوضة ومدعومة"]) expect(wording(`الفرضية الأولى ${text}.`, "ar"), text).not.toEqual([]);
   });
 
   it("shows no direction of it on the map, and says how many are not settled", () => {
@@ -265,6 +269,16 @@ describe("every place that speaks of a decision", () => {
     expect(said("ar").text).toContain("(نتائج لم تُحسم: 1)");
     const old = { ...chapter, hypotheses: [{ ...chapter.hypotheses[0], results: [link(["V17|V19"])] }] };
     expect(verdictOf(entriesOf(old, [item({ ...open, engine: 14 })], "en")[0], false, "en").text).toBe("A positive relationship [by the newer rules: Not settled]");
+  });
+
+  it("is no change of the data for the committee when only the rules are newer", () => {
+    const before = (result: DataAnalysisResult) => [{ ...item(r), earlier: [{ result, made: null, aiDraft: null, replacedAt: "x" }] }];
+    const asked = (result: DataAnalysisResult) => vivaQuestions(before(result), chapter, "en").some((q) => q.id === "changed");
+    const old = { ...r, engine: 14, notes: results.regression.notes };
+    const other = structuredClone(old);
+    const cells = other.tables.find((x) => x.id === "coefficients")!.rows[0].cells;
+    cells[1] = (cells[1] as number) + 0.1;
+    expect([asked(old), asked(other)]).toEqual([false, true]);
   });
 
   it("speaks plainly, without yes or no", () => {

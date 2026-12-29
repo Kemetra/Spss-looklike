@@ -12,6 +12,7 @@ import { cell, find, findingsOf, hasErrorsByPlace, noEvidence, saidWithNumbers, 
 import { isOrdered } from "./orderedAnswers";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
+import { sameNumbers } from "./repeat";
 import { agreesWeakly } from "./ratersReport";
 import { fitsPoorly, hasImpossibleSolution, impossibleIn, impossiblePart } from "./semReport";
 import { GUESSES, ROW_NOTES, placeColumns, withheldBy, withheldFrom } from "./studyDesign";
@@ -1543,11 +1544,13 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
       L("How the p-values were adjusted, or why they were not.", "كيف عُدلت القيم الاحتمالية، أو لماذا لم تُعدل."),
     ]);
   }
-  const repeated = used.filter((i) => (i.earlier?.length ?? 0) > 0);
+  // Newer rules of the app can also leave an earlier version, with the same numbers. That is no change of the data.
+  const earlierOf = (i: AnalysisItem) => i.earlier?.filter((e) => !sameNumbers(e.result, i.result)).at(-1);
+  const repeated = used.filter((i) => earlierOf(i));
   if (repeated.length > 0) {
     let counts = false;
     add("limits", "changed", L("Your data changed after a first analysis. What changed, and what did it do to the results?", "تغيرت بياناتك بعد تحليل سابق. ماذا تغير؟ وكيف أثر ذلك في النتائج؟"), repeated.flatMap((i) => {
-      const before = findingsOf(i.earlier!.at(-1)!.result, locale);
+      const before = findingsOf(earlierOf(i)!.result, locale);
       return main(i).flatMap((f) => {
         const old = before.find((b) => b.key === f.key);
         counts ||= !!old && (!old.withheld || !f.withheld);

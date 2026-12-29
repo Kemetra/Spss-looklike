@@ -273,6 +273,7 @@ const InChapter: React.FC<{ chapter: Chapter; items: OutputItem[]; done: Repeate
   const changed = all.filter((x) => x.before.kind !== x.now.kind);
   const written = all.filter((x) => x.hypothesis.comment.trim() !== "");
   if (all.length === 0) return null;
+  const onlyRules = done.every((r) => !r.before || sameNumbers(r.before, r.after));
   return (
     <>
       {changed.map((x) => (
@@ -280,8 +281,8 @@ const InChapter: React.FC<{ chapter: Chapter; items: OutputItem[]; done: Repeate
           <strong>{t.changed(nameOf(x))}</strong> {t.now(d.decision(x.now))} {t.before(d.decision(x.before))}
         </p>
       ))}
-      {changed.length > 0 ? <p>{t.say}</p> : isAll && all.some((x) => x.now.kind !== "question") && <p>{t.same}</p>}
-      {written.length > 0 && <p>{t.words(written.map(nameOf).join(locale === "ar" ? "، " : ", "))}</p>}
+      {changed.length > 0 ? <p>{onlyRules ? t.sayRules : t.say}</p> : isAll && all.some((x) => x.now.kind !== "question") && <p>{t.same}</p>}
+      {written.length > 0 && <p>{(onlyRules ? t.wordsRules : t.words)(written.map(nameOf).join(locale === "ar" ? "، " : ", "))}</p>}
     </>
   );
 };
