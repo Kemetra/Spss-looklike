@@ -52,7 +52,7 @@ The four columns of the design say what happens after each answer to “How were
 | `method_bias` | Harman's test and full collinearity | Share of one factor; full collinearity | none for the shares; t for the correlation of two axes | yes | counts rows | counts rows | no warning | stats, by hand |
 | `theories` | Bayesian comparison of informative hypotheses | Approximate adjusted fractional Bayes factor | Volumes of the normal distribution | yes | no evidence | no evidence | warned | mvtnorm, bain |
 | `cause_map` | Causal graph with sensitivity analysis | Least squares with what the drawing says to hold constant | Errors of the model; sensitivity by Cinelli and Hazlett; partial correlations with Holm for what the drawing says is unrelated | yes | no evidence | no evidence | warned | stats, sensemakr |
-| `nested` | Multilevel (mixed) model | Mixed model by restricted maximum likelihood, one kind of place, random averages | Satterthwaite | needs the column | yes | yes | yes | lme4, lmerTest, performance |
+| `nested` | Multilevel (mixed) model | Mixed model by restricted maximum likelihood, one kind of place, random averages | Satterthwaite; or errors by place (CR2) beside them | needs the column | yes | yes | yes | lme4, lmerTest, performance; errors by place: clubSandwich |
 | `growth` | Linear growth model (mixed model) | Mixed model by restricted maximum likelihood, a line for each person | Satterthwaite, Fai and Cornelius | yes | no evidence | no evidence | warned | lme4, lmerTest, numDeriv |
 | `trend_change` | Interrupted time series | Two lines with AR(1) errors by restricted maximum likelihood | Satterthwaite | — | — | — | — | nlme, numDeriv |
 | `missing_answers` | Regression after multiple imputation | Least squares after multiple imputation by chained equations | Rubin, Barnard and Rubin; Li-Raghunathan-Rubin for several together, with the degrees of freedom of Reiter | yes | no evidence | no evidence | warned | stats, lavaan, mice; filled answers by the same and by other draws |
@@ -79,7 +79,7 @@ The four columns of the design say what happens after each answer to “How were
 | `ask` | Ask the result | The regression, read at two values | Errors of the model, or HC3 | yes | no evidence | no evidence | warned | stats, emmeans |
 | `prediction` | Prediction for new people | Least squares, tried on people it did not see | Each person left out once; beside it ten divisions, repeated | yes | no evidence | no evidence | warned | by hand, same draws |
 | `checkup` | Check-up of the regression | The regression once more, with tests of its assumptions | Koenker, RESET, Shapiro-Wilk, Durbin-Watson, and each person left out once | yes | no evidence | no evidence | warned | stats, lmtest, psych |
-| `shake` | Shake the result | The same claim by other defensible ways, in a fixed order | That of each way | yes | no evidence | no evidence | warned | stats, sandwich, lmtest |
+| `shake` | Shake the result | The same claim by other defensible ways, in a fixed order | That of each way | yes | no evidence | no evidence | warned | stats, sandwich, lmtest, coin, lme4, clubSandwich, mvtnorm; mediation by `lm()` on the same draws |
 
 “Compared with” is about numbers on made-up files, and “by hand” is a second calculation that uses no package for it. SPSS, AMOS and SmartPLS themselves were not run. What was compared, how closely and what was not: [verification matrix](VERIFICATION-MATRIX.md).
 
@@ -89,7 +89,7 @@ The four columns of the design say what happens after each answer to “How were
 | --- | --- | --- | --- |
 | A result with two answers, or a count, for people inside places | `nested` takes a number as its result only | `lme4::glmer` | lme4, comes with the app |
 | People in classes in schools (three levels), or in two kinds of places at once | `nested` knows one kind of place | `lme4::lmer` | lme4, comes with the app |
-| A factor whose relationship differs from place to place | `nested` warns of it (`changes_by_place`), but does not fit the spread of the slopes | `lme4::lmer` | lme4, comes with the app |
+| A factor whose relationship differs from place to place | `nested` warns of it (`changes_by_place`) and can give errors that allow for it (CR2), but does not fit the spread of the slopes | `lme4::lmer` | lme4, comes with the app |
 | Two people of a pair whose roles cannot be told apart, such as twins or friends | `pair_links` needs a role for each of the two | `lavaan::sem` | lavaan, comes with the app |
 | Mediation or a model of axes for people inside places | `mediation`, `pls` and `sem` take every row for another person | `lavaan::sem` | lavaan, comes with the app |
 | A sample in stages or strata | `weighted` knows weights only | `survey::svydesign` | survey, has to be installed |
