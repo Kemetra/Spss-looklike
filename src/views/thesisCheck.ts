@@ -21,7 +21,7 @@ import { agrees, hasWords, isPlainHeading, isSerial, namesOrdinaryErrors, namesO
  */
 export type NumberState = "match" | "differs" | "old" | "unknown";
 
-export type Doubted = NonNullable<ReturnType<typeof doubtOf>>;
+export type Doubted = ReturnType<typeof doubtOf>[number];
 export interface CheckedNumber {
   text: string;
   state: NumberState;
@@ -36,7 +36,7 @@ export interface CheckedNumber {
   /** The new number, written as the thesis writes the old one, and where it goes in the cell; null when that is not certain. */
   change: { start: number; end: number; text: string } | null;
   /** The number is right, and no sound result has it at the same place. */
-  doubt?: Doubted;
+  doubts?: Doubted[];
 }
 export interface CheckedCell extends ThesisCell {
   numbers: CheckedNumber[];
@@ -576,10 +576,10 @@ function settle(f: Fit, saved: Saved) {
       tableId: line.tableId,
       change: right || (old && from === line) ? null : change(f, slot, from, key),
     };
-    const doubt = right && !old ? doubtOf(from.result, from.tableId, key, from.cells.get(key)!) : null;
+    const doubts = right && !old ? doubtOf(from.result, from.tableId, key, from.cells.get(key)!) : [];
     // As in a sentence: a sound result with the same number makes it count.
-    const isSound = (l: Line) => l.signature === from.signature && !l.isEarlier && l.cells.get(key) === from.cells.get(key) && !saved.stale.has(l.item.id) && doubtOf(l.result, l.tableId, key, l.cells.get(key)!) === null;
-    if (doubt && !saved.lines.some(isSound) && !saved.written.some((w) => w.own.id === from.tableId && w.lines.flat().some(isSound))) slot.cell.numbers[slot.index].doubt = doubt;
+    const isSound = (l: Line) => l.signature === from.signature && !l.isEarlier && l.cells.get(key) === from.cells.get(key) && !saved.stale.has(l.item.id) && doubtOf(l.result, l.tableId, key, l.cells.get(key)!).length === 0;
+    if (doubts.length > 0 && !saved.lines.some(isSound) && !saved.written.some((w) => w.own.id === from.tableId && w.lines.flat().some(isSound))) slot.cell.numbers[slot.index].doubts = doubts;
   };
   f.hits.forEach((h) => put(h, true));
   f.misses.forEach((m) => put(m, false));
@@ -847,15 +847,17 @@ export function checkThesis(thesis: ThesisFile, items: OutputItem[], /** The ent
   return thesis.tables.map((t) => checkTable(t, saved));
 }
 
-/** Results of which something is no evidence, with the places of the tables in the thesis that hold right numbers of them. */
+/** Results of which something is no evidence, once for each reason, with the places of the tables in the thesis that hold right numbers of them. */
 export function doubtsIn(tables: CheckedTable[]): { itemId: string; doubt: Doubted; tables: number[] }[] {
   const found = new Map<string, { itemId: string; doubt: Doubted; tables: number[] }>();
   tables.forEach((table, index) =>
-    table.rows.flat().flatMap((c) => c.numbers).forEach(({ itemId, doubt }) => {
-      if (!itemId || !doubt) return;
-      const one = found.get(itemId) ?? { itemId, doubt, tables: [] };
-      if (one.tables.at(-1) !== index) one.tables.push(index);
-      found.set(itemId, one);
+    table.rows.flat().flatMap((c) => c.numbers).forEach(({ itemId, doubts = [] }) => {
+      if (!itemId) return;
+      for (const doubt of doubts) {
+        const one = found.get(`${itemId}|${doubt}`) ?? { itemId, doubt, tables: [] };
+        if (one.tables.at(-1) !== index) one.tables.push(index);
+        found.set(`${itemId}|${doubt}`, one);
+      }
     }),
   );
   return [...found.values()];

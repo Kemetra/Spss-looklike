@@ -174,16 +174,19 @@ describe("a result whose rows go together", () => {
     }
   });
 
-  it("gives the reason of the rows where a model has both, and both reasons where two results have one each", () => {
+  it("gives both reasons where a model has both, and where two results have one each", () => {
     const TEXT = "Ease raises satisfaction";
     const failed = { ...results.sem, notes: [...results.sem.notes, { code: "negative_variance", detail: { key: "", names: ["Ease"] } }] };
     const rows = told("sem", PAIRS, ["rows_not_apart", "Branch"]);
     const both = { ...rows, notes: [...rows.notes, ...failed.notes] };
-    expect(new Set(findingsOf(both, "en").map((f) => f.withheld))).toEqual(new Set(["rows"]));
+    expect(new Set(findingsOf(both, "en").map((f) => f.withheld))).toEqual(new Set(["both"]));
     for (const locale of ["en", "ar"] as const) expect(explain(both, locale).say).toEqual(explain(rows, locale).say);
     const linked: Hypothesis = { ...hypothesis(TEXT, "a", "b"), results: ["a", "b"].map((itemId) => ({ itemId, findings: null, expected: 1, skip: [] })) };
     const why = (...of: DataAnalysisResult[]) => entriesOf(chapterOf(linked), of.map((r, i) => item("ab"[i], r)), "en")[0].decision;
-    expect(why(both, both).why).toBe("rows");
+    expect(why(both, both)).toMatchObject({ kind: "withheld", why: "both" });
+    expect(documentText("en", false).decision(why(both, both))).toMatch(/rows that go together.*impossible solution\. For both reasons, these results are no evidence/);
+    expect(documentText("ar", false).decision(why(both, both))).toMatch(/الصفوف المرتبطة.*حل مستحيل\. ولهذين السببين/);
+    expect(why(both, results.sem)).toEqual(why(rows, results.sem));
     expect(why(failed, rows)).toMatchObject({ kind: "withheld", why: "mixed" });
     expect(documentText("en", false).short(why(failed, rows))).toBe("Cannot be judged from these results");
     expect(documentText("ar", false).short(why(failed, rows))).toBe("لا يمكن الحكم من هذه النتائج");

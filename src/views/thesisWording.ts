@@ -7,7 +7,8 @@ import type { AnalysisItem, OutputItem } from "./outputs";
 import { compareMethods, keysOfResult, methodsIn, type MethodId } from "./plannedMethods";
 import { cutAround, sectionsOf } from "./planText";
 import { isCited, readSentences, type PartKind, type Said } from "./thesisSentences";
-import { saysSo, withheldFit } from "./textEvidence";
+import type { Reason } from "./studyDesign";
+import { saysSo, withheldIn } from "./textEvidence";
 import { claimsOf, hypothesisOf, numberingOf, type Claim, type Doubt, type Verdict } from "./thesisVerdicts";
 import { wideClaims, type Link } from "./wideClaims";
 
@@ -28,7 +29,7 @@ export type About =
   /** `people`: how many the result comes from; null when its rows are not people. */
   | { kind: "everyone"; people: number | null }
   | NumberRemark["about"]
-  | { kind: "withheld"; said: string; why: "rows" | "impossible" }
+  | { kind: "withheld"; said: string; why: Reason[] }
   | { kind: "unread"; why: Doubt };
 export interface Remark {
   id: string;
@@ -43,7 +44,7 @@ export interface Remark {
 export interface Admitted {
   text: string;
   itemId: string;
-  why: "rows" | "impossible";
+  why: Reason[];
 }
 export interface Wording {
   remarks: Remark[];
@@ -201,25 +202,32 @@ function numbersOf(sentences: Said[], lines: PlanLine[], items: AnalysisItem[], 
   const { remarks, fits } = checkNumbers(sentences, items, stale, (heading) => texts[hypothesisOf(heading, numbering) ?? -1] ?? null);
   const sound: NumberFit[] = [];
   const admitted: Admitted[] = [];
-  const withheld = new Map<Said, Found>();
+  const withheld = new Map<Said, { why: Reason[]; texts: string[]; itemId: string }[]>();
   for (const fit of fits) {
-    const no = withheldFit(fit);
     const { said } = fit;
-    const admits = no ? sentences.filter((s) => s.under === said.under && saysSo(no.why, s.read)) : [];
     // Whole and all of them: the words about the fault can stand at the end, and the second sentence can be about another model than the first.
-    if (no) for (const { text } of admits) {
-      if (!admitted.some((a) => a.itemId === no.item.id && a.text === text)) admitted.push({ text, itemId: no.item.id, why: no.why });
+    const admitting = (why: Reason) => sentences.filter((s) => s.under === said.under && saysSo(why, s.read));
+    const against = withheldIn(fit, (why) => admitting(why).length > 0);
+    for (const { item, why: whys } of against)
+      for (const why of whys)
+        for (const { text } of admitting(why)) {
+          const known = admitted.find((a) => a.itemId === item.id && a.text === text);
+          if (!known) admitted.push({ text, itemId: item.id, why: [why] });
+          else if (!known.why.includes(why)) known.why.push(why);
+        }
+    const unsaid = against.filter((n) => n.left.length > 0);
+    if (unsaid.length === 0) sound.push(fit);
+    // Several numbers of one sentence are one remark, where the same speaks against them.
+    const found = withheld.get(said) ?? [];
+    for (const { text, item, left } of unsaid) {
+      const same = found.find((f) => f.why.join() === left.join());
+      if (same) same.texts.push(text);
+      else found.push({ why: left, texts: [text], itemId: item.id });
     }
-    if (!no || admits.length > 0) {
-      sound.push(fit);
-      continue;
-    }
-    // Several numbers of one sentence are one remark.
-    const before = withheld.get(said)?.about;
-    const text = [...(before?.kind === "withheld" ? [before.said] : []), ...fit.numbers.map((n) => n.text)].join(", ");
-    withheld.set(said, { ...at(said), state: "withheld", about: { kind: "withheld", said: text, why: no.why }, itemId: no.item.id });
+    withheld.set(said, found);
   }
-  return { remarks: [...remarks.map(({ said, ...r }) => ({ heading: said.heading, ...r })), ...withheld.values()], fits: sound.length, numbers: sound, admitted };
+  const unsaid = [...withheld].flatMap(([said, found]) => found.map(({ why, texts: told, itemId }): Found => ({ ...at(said), state: "withheld", about: { kind: "withheld", said: told.join(", "), why }, itemId })));
+  return { remarks: [...remarks.map(({ said, ...r }) => ({ heading: said.heading, ...r })), ...unsaid], fits: sound.length, numbers: sound, admitted };
 }
 
 const ORDER: RemarkState[] = ["differs", "old", "wide", "withheld", "missing", "unknown"];

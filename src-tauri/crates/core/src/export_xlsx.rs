@@ -4,7 +4,7 @@
 use crate::export_docs::{contents, Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable};
 use crate::look::{excel_color, head_rows, Down, Look, Place};
 use crate::table_shape::{
-    has_two_rows, lowest_heads, plain, sentences, term_of, width, with_marks,
+    has_two_rows, is_arabic, lowest_heads, plain, sentences, term_of, way, width, with_marks,
 };
 use rust_xlsxwriter::{
     Format, FormatAlign, FormatUnderline, Image, Workbook, Worksheet, XlsxError,
@@ -98,6 +98,19 @@ impl Formats<'_> {
             text.to_string()
         })
     }
+
+    fn directed(&self, text: &str, format: Format) -> Format {
+        directed(self.rtl, text, format)
+    }
+}
+
+/// Excel takes the direction of an English cell from its first letter. A line that only begins with
+/// an Arabic name has to be read from the left all the same: "البعدي minus القبلي".
+fn directed(rtl: bool, text: &str, format: Format) -> Format {
+    match !rtl && text.contains(is_arabic) && way(rtl, text) == "ltr" {
+        true => format.set_reading_direction(1),
+        false => format,
+    }
 }
 
 /// The widths of the columns of one sheet, in letters.
@@ -162,6 +175,7 @@ fn put_text(
     widths: &Widths,
 ) -> Result<(), XlsxError> {
     let format = format.clone().set_text_wrap().set_align(FormatAlign::Top);
+    let format = formats.directed(text, format);
     sheet.merge_range(at, 0, at, formats.across, "", &format)?;
     sheet.write_string_with_format(at, 0, formats.text(text), &format)?;
     // Always set: a program that chooses the height itself moves the pictures under it.
@@ -207,7 +221,7 @@ fn put_table(
                 over: over && head.down == Down::No,
                 part: !over && head.down == Down::No && has_two_rows(table),
             };
-            let base = formats.plain.clone().set_text_wrap();
+            let base = formats.directed(head.text, formats.plain.clone().set_text_wrap());
             let format = look.excel_cell(base, place, head.span);
             let room: f64 = widths.0.iter().skip(head.column).take(head.span).sum();
             let room = room / 1.1;
@@ -284,7 +298,7 @@ fn put_table(
                 continue;
             }
             let Some(n) = value(r) else {
-                let base = formats.plain.clone().set_text_wrap();
+                let base = formats.directed(text, formats.plain.clone().set_text_wrap());
                 let base = match column {
                     0 => base,
                     _ if told.get(column) == Some(&true) => base,
@@ -416,10 +430,12 @@ fn put_blocks(
                 )?;
             }
             SimpleBlock::Bars(bars) => {
-                sheet.write_string_with_format(at, 0, cell_text(&bars.caption), &formats.plain)?;
+                let format = formats.directed(&bars.caption, formats.plain.clone());
+                sheet.write_string_with_format(at, 0, cell_text(&bars.caption), &format)?;
                 for bar in &bars.bars {
                     at += 1;
-                    sheet.write_string_with_format(at, 0, cell_text(&bar.name), &formats.plain)?;
+                    let format = formats.directed(&bar.name, formats.plain.clone());
+                    sheet.write_string_with_format(at, 0, cell_text(&bar.name), &format)?;
                     sheet.write_number(at, 1, bar.value)?;
                 }
             }
@@ -480,9 +496,11 @@ fn put_contents(
             sheet_name(n, &doc.title).replace('\'', "''")
         );
         let own = shown(&format!("{}. {}", n + 1, doc.title));
+        let link = directed(rtl, &doc.title, link.clone());
         sheet.write_url_with_options(at, 0, to.as_str(), own, "", Some(&link))?;
         let answer = doc.paragraphs.first().filter(|_| doc.answer);
         let answer = answer.map_or("", String::as_str);
+        let plain = directed(rtl, answer, plain.clone());
         sheet.write_string_with_format(at, 1, shown(answer), &plain)?;
         let high = lines(&doc.title, WIDE.0).max(lines(answer, WIDE.1));
         sheet.set_row_height(at, (high * f64::from(size) * 1.45 + 6.0).min(HIGHEST))?;
