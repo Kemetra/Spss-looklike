@@ -59,7 +59,59 @@ more_shake <- list(shk = function() {
     w <- cor.test(k$y, k$x1, method = how, exact = FALSE); r <- w$estimate[[1]]; p <- if (how == "spearman") cor.test(rank(k$y), rank(k$x1))$p.value else w$p.value
     e <- switch(how, pearson = 1 / sqrt(n - 3), spearman = sqrt((1 + r^2 / 2) / (n - 3)), kendall = sqrt(.437 / (n - 4))); put("shc", "shake", paste(how, rule, sep = "|"), estimate = r, ci_low = tanh(atanh(r) - qnorm(.975) * e), ci_high = tanh(atanh(r) + qnorm(.975) * e), p = p, n = n); all <- rbind(all, data.frame(row = paste(how, rule, sep = "|"), how, rule, p, side = sign(r))) } }
   same_as_first("shc", all)
-})
+}, sht = function() shaken_twice("sht", c("x1", "x2"), c("paired", "signed")), shw = function() shaken_twice("shw", c("i1", "i2"), c("signed", "paired")), shm = function() shaken_route("shm", "g3", FALSE), shn = function() shaken_route("shn", NULL, TRUE))
+# An indirect relationship of x1 with y: through x2 alone beside i1, or by every route of the chain x2 and i1. Every sample of
+# people is a regression of its own, by the same draws. What is drawn from the coefficients goes by draws of our own, a
+# million of them, so the app may be as far from it as chance takes its 100,000.
+shaken_route <- function(case, debated, chain) {
+  held <- c("x3", debated); d <- cc("y", "x1", "x2", "i1", held); V <- function(m) if (s %% 2 == 1) hc3(m) else vcov(m)
+  into <- function(held) list(x2 = reformulate(c("x1", held), "x2"), i1 = reformulate(c("x1", if (chain) "x2", held), "i1"), y = reformulate(c("x1", "x2", "i1", held), "y"))
+  # The product along each route, from the slopes of the three equations.
+  product <- function(b) { one <- b$x2[, "x1"] * b$y[, "x2"]; if (!chain) one else one + b$i1[, "x1"] * b$y[, "i1"] + b$x2[, "x1"] * b$i1[, "x2"] * b$y[, "i1"] }
+  main <- lapply(into(held), lm, d); far <- Reduce(`|`, lapply(main, function(m) abs(rstudent(m)) > 3)); pull <- Reduce(`|`, lapply(main, function(m) cooks.distance(m) > 4 / nrow(d)))
+  rules <- rules_that_count(list(all = rep(TRUE, nrow(d)), no_residual = !far %in% TRUE, no_pull = !pull %in% TRUE)); all <- NULL; close <- FALSE
+  for (set in c("", if (!is.null(debated)) paste0("without|", debated))) for (rule in names(rules)) {
+    k <- droplevels(d[rules[[rule]], ]); stay <- if (nzchar(set)) "x3" else held; stay <- stay[vapply(stay, function(v) length(unique(k[[v]])) > 1, NA)]; m <- lapply(into(stay), lm, k); n <- nrow(k)
+    value <- product(lapply(m, function(m) t(coef(m)))); X <- lapply(into(stay), function(f) model.matrix(f, k)); same_draws(20251225)
+    fit <- function(name, r) { x <- X[[name]][r, ]; own <- colnames(x) %in% c("(Intercept)", "x1", "x2", "i1"); x <- x[, own | apply(x, 2, function(v) any(v != v[1])), drop = FALSE]; f <- .lm.fit(x, k[[name]][r]); if (f$rank == ncol(x)) t(setNames(f$coefficients[order(f$pivot)], colnames(x))) }
+    drawn <- lapply(1:5000, function(i) sample.int(n, n, TRUE)); boot <- unlist(parallel::mclapply(drawn, function(r) { b <- lapply(setNames(nm = names(X)), fit, r); if (!any(vapply(b, is.null, NA))) product(b) }, mc.cores = 2))
+    # Where fewer than half of the samples have a regression, the app says that this way was not calculated.
+    # For the main way it then gives no result at all.
+    if (length(boot) < 2500 && !nzchar(set) && rule == "all") stop("the main way was not calculated")
+    if (length(boot) < 2500) { all <- rbind(all, data.frame(row = paste0(paste(c("percentile", "corrected", "monte_carlo"), rule, sep = "|"), if (nzchar(set)) paste0("|", set)), how = c("percentile", "corrected", "monte_carlo"), rule, set = if (nzchar(set)) set else "all_factors", p = NA, side = NA)); next }
+    # In a file of ten people a sample can be the file itself. It is then as large as the value, up to rounding, and may count on either side.
+    tie <- abs(boot - value[[1]]) < 1e-9 * max(1, abs(value)); corrected_at <- function(share) quantile(boot, pnorm(2 * qnorm(mean(boot < value[[1]] & !tie) + share * mean(tie)) + qnorm(c(.025, .975))), type = 6); by_tie <- if (any(tie)) max(abs(corrected_at(0) - corrected_at(1))) else NA
+    side <- qnorm(mean(boot < value[[1]] & !tie) + mean(tie) / 2); ends <- list(percentile = quantile(boot, c(.025, .975), type = 6), corrected = quantile(boot, pnorm(2 * side + qnorm(c(.025, .975))), type = 6))
+    set.seed(99); many <- product(lapply(m, function(m) { v <- V(m); z <- mvtnorm::rmvnorm(1e6, coef(m), (v + t(v)) / 2); colnames(z) <- names(coef(m)); z })); ends$monte_carlo <- quantile(many, c(.025, .975)); density_at <- vapply(ends$monte_carlo, function(q) mean(abs(many - q) < sd(many) / 50) / (sd(many) / 25), 0); chance <- 5 * sqrt(.025 * .975 * (1 / 1e5 + 1 / 1e6)) / density_at
+    if (any(abs(ends$monte_carlo) < chance, na.rm = TRUE)) close <- TRUE
+    for (how in if (chain) c("corrected", "percentile", "monte_carlo") else c("percentile", "corrected", "monte_carlo")) {
+      row <- paste(c(how, rule, if (nzchar(set)) set), collapse = "|"); put(case, "shake", row, estimate = value[[1]], n = n); add(case, paste0("shake/", row, c("/ci_low", "/ci_high")), ends[[how]], within = if (how == "monte_carlo") chance else if (how == "corrected") by_tie else NA)
+      out <- ends[[how]][[1]] > 0 || ends[[how]][[2]] < 0; all <- rbind(all, data.frame(row, how, rule, set = if (nzchar(set)) set else "all_factors", p = if (out) 0 else 1, side = sign(value)))
+    }
+  }
+  # Where the end of a drawn interval is as near to zero as chance goes, the two sides may fall on either side of it.
+  if (!close) same_as_first(case, all, if (!is.null(debated)) c(all_factors = "all_factors", "without|g3" = "without|g3"))
+  total <- lm(reformulate(c("x1", held), "y"), d); for (row in c("total_effect", "direct_effect")) { e <- if (row == "total_effect") total else main$y; w <- lmtest::coeftest(e, vcov. = V(e))["x1", ]; half <- qt(.975, e$df.residual) * w[[2]]; put(case, "shake_effects", row, estimate = w[[1]], ci_low = w[[1]] - half, ci_high = w[[1]] + half, p = w[[4]]) }
+}
+# Two measurements of the same people, with those who have only one of them in a model of lme4 and the errors of clubSandwich.
+shaken_twice <- function(case, v, tests) {
+  k <- cc(v[1], v[2]); a <- k[[1]]; b <- k[[2]]; change <- round(a - b, 9); rules <- rules_that_count(list(all = rep(TRUE, length(change)), no_extreme = !beyond(change, 3), no_far = !beyond(change, 1.5)))
+  all <- NULL; say <- function(how, rule, p, side) all <<- rbind(all, data.frame(row = paste(how, rule, sep = "|"), how, rule, p, side))
+  for (rule in names(rules)) { x <- a[rules[[rule]]]; z <- b[rules[[rule]]]; d <- change[rules[[rule]]]; n <- length(d); for (how in tests) if (how == "paired") {
+    w <- t.test(x, z, paired = TRUE); put(case, "shake", paste("paired", rule, sep = "|"), estimate = w$estimate[[1]], ci_low = w$conf.int[1], ci_high = w$conf.int[2], p = w$p.value, n = n); say("paired", rule, w$p.value, sign(w$estimate[[1]]))
+  } else {
+    # Hodges and Lehmann by hand: the middle of the averages of every two changes, each with itself too. coin gets the rounded
+    # changes: 2.49 - 2.9 and .5 - .91 are the same change, and their last digits would take them apart.
+    halves <- sort(unlist(lapply(seq_len(n), function(i) (d[i] + d[i:n]) / 2))); w <- moved_ranks(d, 0 * d, sum(d != 0) <= 50); ties <- table(abs(d[d != 0])); at <- max(1, floor(length(halves) / 2 - qnorm(.975) * sqrt(n * (n + 1) * (2 * n + 1) / 24 - sum(ties^3 - ties) / 48)))
+    put(case, "shake", paste("signed", rule, sep = "|"), estimate = median(halves), ci_low = halves[at], ci_high = rev(halves)[at], p = w$p, n = n); say("signed", rule, w$p, sign(sum(w$up) - sum(w$down)))
+  } }
+  once <- xor(is.na(D[[v[1]]]), is.na(D[[v[2]]])); if (any(once)) {
+    long <- data.frame(y = c(D[[v[1]]], D[[v[2]]]), first = rep(1:0, each = nrow(D)), id = factor(rep(seq_len(nrow(D)), 2))); long <- droplevels(long[!is.na(long$y), ])
+    m <- lmer(y ~ first + (1 | id), long, control = close_search()); w <- clubSandwich::coef_test(m, vcov = "CR2", test = "Satterthwaite"); ends <- w$beta[2] + c(-1, 1) * qt(.975, w$df_Satt[2]) * w$SE[2]
+    put(case, "shake", "paired|with_gaps", estimate = w$beta[2], ci_low = ends[1], ci_high = ends[2], p = w$p_Satt[2], n = nlevels(long$id)); say("paired", "with_gaps", w$p_Satt[2], sign(w$beta[2]))
+  }
+  same_as_first(case, all); moved <- sum(change != 0); w <- binom.test(sum(change > 0), moved); put(case, "shake_beside", "sign", percent = 100 * w$estimate[[1]], low_percent = 100 * w$conf.int[1], high_percent = 100 * w$conf.int[2], p = w$p.value, n = moved)
+}
 
 # By hand: a regression for every place where the line may bend.
 more_turning <- function() {

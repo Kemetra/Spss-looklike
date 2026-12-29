@@ -168,16 +168,16 @@ const RULES: Rule[] = [
 ];
 const SPLIT = RULES.map(([keys, names, exact]) => ({ keys, names: names.map((n) => words(n)), exact: (exact ?? []).map((n) => words(n).join(" ")) }));
 /** "HC3 SE" and "OLS SE" are both an SE; which one is asked with `namesRobustErrors`. */
-const headingWords = (heading: string) => words(heading).filter((w) => !["hc3", "robust", "ols"].includes(w));
+const headingWords = (heading: string) => words(heading).filter((w) => !["hc3", "cr2", "robust", "ols"].includes(w));
 const cache = new Map<string, string[] | null>();
 /** Words that do not change what a heading means. */
 const FILLERS = new Set(
   ["قيمه القيمه مستوي حسابي حسابيه احصائيه احصائي محسوبه نسبه مئويه كلي معامل درجه لعينه عينه خماسي عند في من ل بيرسون كرونباخ جنسون the of a value values score 95 percent 2 tailed asymp s cronbach pearson coefficient bound two sided type iii"].flatMap((w) => words(w)),
 );
 /** Words of methods with their own errors and p-values. */
-const OTHER_ERRORS = new Set(["robust", "wald", "bootstrap", "bootstrapped", "bca", "hc0", "hc1", "hc2", "hc3", "hc4", "حصين", "حصينه", "بوتستراب"]);
+const OTHER_ERRORS = new Set(["robust", "wald", "bootstrap", "bootstrapped", "bca", "hc0", "hc1", "hc2", "hc3", "hc4", "cr2", "حصين", "حصينه", "بوتستراب"]);
 /** The one such method that the app has. */
-export const namesRobustErrors = (heading: string) => words(heading).some((w) => ["hc3", "robust", "حصين", "حصينه"].includes(w));
+export const namesRobustErrors = (heading: string) => words(heading).some((w) => ["hc3", "cr2", "robust", "حصين", "حصينه"].includes(w));
 export const namesOrdinaryErrors = (heading: string) => words(heading).some((w) => ["ols", "ordinary", "conventional"].includes(w));
 export const namesOtherErrors = (heading: string) => words(heading).some((w) => OTHER_ERRORS.has(w));
 

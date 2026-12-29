@@ -89,6 +89,15 @@ def main():
             run()
             expect(answer()).to_contain_text("داخل المكان:")
             assert not overflow()
+            # Errors by place stand in a table of their own, and the one of the model stays as it was.
+            usual = answer().locator("table").all_inner_texts()
+            page.get_by_role("checkbox", name="احسب الأخطاء المعيارية أيضًا باعتبار كل مكان").check()
+            run()
+            expect(answer()).to_contain_text("تقوم هذه القراءة على أخطاء معيارية تحسب كل مكان قطعة واحدة")
+            both = answer().locator("table").all_inner_texts()
+            assert len(both) == len(usual) + 1 and all(t in both for t in usual), both
+            assert not overflow()
+            shot("1-errors-by-place")
             page.close()
 
             # 2. The same children, one row each. The times are typed.

@@ -68,6 +68,8 @@ export interface Choices extends TheoryChoices {
   serial: boolean;
   /** HC3 standard errors. One choice for regression, mediation and moderation. */
   robust: boolean;
+  /** People inside places: errors that take each place as one piece. A choice of its own, so that a tick for HC3 never asks for it. */
+  byPlace: boolean;
   /** The parts of a PLS-SEM or CB-SEM model. */
   constructs: Construct[];
   paths: Structure["paths"];
@@ -183,6 +185,7 @@ export const NO_CHOICES: Choices = {
   covariates: [],
   serial: false,
   robust: false,
+  byPlace: false,
   constructs: [],
   paths: [],
   moderations: [],
@@ -672,7 +675,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           variables: more?.sent ?? variables,
           method,
           completeRows: (kind === "correlation" || repeating) && completeRows,
-          robust: ((Boolean(model) && kind !== "turning") || kind === "regression" || kind === "blocks" || factorial) && choices.robust,
+          robust: (((Boolean(model) && kind !== "turning") || kind === "regression" || kind === "blocks" || factorial) && choices.robust) || (kind === "nested" && variables.length > 0 && choices.byPlace),
           ranks: (kind === "compare_groups" || kind === "repeated") && choices.ranks,
           scheffe: kind === "compare_groups" && !choices.ranks && threeGroups && choices.scheffe,
           paired: maybeTwice && choices.askedTwice === true,
@@ -860,7 +863,7 @@ export function readPreparation(raw: unknown): Preparation {
 }
 
 export const isShakeRecord = (x: unknown): x is ShakeRecord =>
-  isObject(x) && ["compare_groups", "correlation", "regression"].some((b) => b === x.base) && isStrings(x.focal) && isStrings(x.debated) && typeof x.reason === "string";
+  isObject(x) && ["compare_groups", "repeated", "correlation", "regression", "mediation"].some((b) => b === x.base) && isStrings(x.focal) && isStrings(x.debated) && typeof x.reason === "string";
 
 const isRange = (x: unknown) => x === undefined || x === null || (Array.isArray(x) && x.length === 2 && x.every((v) => Number.isFinite(v)) && x[0] < x[1]);
 
@@ -898,7 +901,7 @@ export function readSession(raw: unknown): SavedSession | null {
     [undefined, "parallel", "eigenvalue"].some((x) => x === choices.countRule) && [undefined, "", "3", "5", "7", "none"].some((x) => x === choices.levels) &&
     (choices.hideBelow === undefined || (Number.isInteger(choices.hideBelow) && Number(choices.hideBelow) >= 0 && Number(choices.hideBelow) < 100)) &&
     [undefined, ...LEVELS].some((x) => x === choices.level) && (choices.seed === undefined || typeof choices.seed === "string") &&
-    [choices.manySamples, choices.aroundMean, choices.contrasts, choices.shape, choices.corrected, choices.oneSided, choices.factorScheme, choices.fillMeans, choices.ordered].every((x) => x === undefined || typeof x === "boolean") &&
+    [choices.manySamples, choices.aroundMean, choices.contrasts, choices.shape, choices.corrected, choices.oneSided, choices.factorScheme, choices.fillMeans, choices.ordered, choices.byPlace].every((x) => x === undefined || typeof x === "boolean") &&
     [choices.times, choices.partners, choices.steps, choices.shares, choices.right, choices.marks, choices.members].every((texts) => texts === undefined || (isObject(texts) && Object.values(texts).every((t) => typeof t === "string"))) &&
     (choices.count === undefined || choices.count === null || (Number.isInteger(choices.count) && Number(choices.count) >= 2 && Number(choices.count) <= MAX_HIDDEN_GROUPS));
   const drawing = choices.map;

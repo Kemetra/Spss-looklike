@@ -10,6 +10,8 @@
 MIN_PLACES <- 5L
 # Conventions: below the first even the relationships are rough, below the second the places' own values are.
 FEW_PLACES <- 10L
+# Below so many degrees of freedom the p of errors by place is not dependable (Pustejovsky and Tipton, 2018).
+FEW_DF <- 4
 SOME_PLACES <- 30L
 
 # What the likelihood needs from the data. The columns of X are replaced by orthogonal ones, and
@@ -186,8 +188,84 @@ fit_mixed <- function(y, X, Z, id, reml = TRUE) {
     A = A, moves = moves)
 }
 
+# Errors that take each place as one piece (Bell and McCaffrey, 2002; Pustejovsky and Tipton, 2018, called CR2), for the same
+# coefficients. They hold as well where a factor matters more in some places than in others, or where some places are more
+# uneven. The model is only what the correction for few places starts from. For each place and each two coefficients are kept:
+# what its people add to the coefficients (`adds`), the spread of that by the model (`own`), and how it hangs together with the
+# other places through the coefficients (`pull`).
+errors_by_place <- function(fit) {
+  s <- fit$s
+  M <- fit$V
+  X <- s$X
+  left <- as.vector(s$y - X %*% fit$b)
+  between <- fit$spread[[1L]]
+  size <- sqrt(colMeans(X^2))
+  pieces <- lapply(split(seq_len(s$n), s$id), function(who) {
+    x <- X[who, , drop = FALSE]
+    # Everything that differs from no correction happens in the few directions of the factors, however large the place is.
+    basis <- qr(sweep(x, 2L, size, "/"))
+    U <- qr.Q(basis)[, seq_len(basis$rank), drop = FALSE]
+    ux <- crossprod(U, x)
+    target <- between * tcrossprod(colSums(U)) + diag(fit$sigma2, ncol(U))
+    e <- eigen(target, symmetric = TRUE)
+    root <- e$vectors %*% (sqrt(e$values) * t(e$vectors))
+    # The share of the spread that the coefficients leave in each direction, from 0 to 1. A direction that they take whole stays
+    # out. As a share this does not depend on how much larger the differences between places are than those inside them.
+    z <- e$vectors %*% (crossprod(e$vectors, ux) / sqrt(e$values))
+    rest <- eigen(diag(ncol(U)) - z %*% M %*% t(z), symmetric = TRUE)
+    keep <- rest$values > 1e-9
+    correct <- 0 * target
+    if (any(keep)) {
+      v <- svd(target %*% sweep(rest$vectors[, keep, drop = FALSE], 2L, sqrt(rest$values[keep]), "*"), nv = 0L)
+      correct <- root %*% v$u %*% (t(v$u) / v$d) %*% root
+    }
+    E <- correct %*% solve(target, ux, tol = 1e-30) %*% M
+    list(adds = as.vector(crossprod(E, crossprod(U, left[who]))), own = crossprod(E, target %*% E), pull = crossprod(ux, E))
+  })
+  p <- s$p
+  stack <- function(what) array(unlist(lapply(pieces, `[[`, what), use.names = FALSE), c(p, p, length(pieces)))
+  adds <- vapply(pieces, `[[`, numeric(p), "adds")
+  V <- tcrossprod(matrix(adds, p))
+  dimnames(V) <- dimnames(M)
+  list(V = V, M = M, own = stack("own"), pull = stack("pull"))
+}
+
+# How two sums of coefficients hang together in each place, and what each place takes from the others.
+place_parts <- function(e, a, b) {
+  through <- function(w) matrix(apply(e$pull, 3L, function(R) R %*% w), nrow(e$M))
+  ka <- through(a)
+  kb <- through(b)
+  list(own = apply(e$own, 3L, function(Q) sum(a * (Q %*% b))), a = ka, b = kb, taken = colSums(ka * (e$M %*% kb)))
+}
+# The variance of one cell of the matrix of errors, in units of what the model expects. For one sum of coefficients that is
+# twice the square of its variance over Satterthwaite's degrees of freedom.
+place_spread <- function(e, a, b) {
+  aa <- place_parts(e, a, a)
+  bb <- place_parts(e, b, b)
+  ab <- place_parts(e, a, b)
+  across <- function(x, y) e$M %*% tcrossprod(x, y)
+  one <- sum(aa$own * bb$own - aa$own * bb$taken - bb$own * aa$taken) + sum(across(ab$a, ab$b) * t(across(ab$b, ab$a)))
+  two <- sum(ab$own^2 - 2 * ab$own * ab$taken) + sum(across(ab$b, ab$a) * t(across(ab$b, ab$a)))
+  one + two
+}
+# Whether every coefficient has more than one place to learn its error from.
+stop_without_places <- function(e) {
+  short <- vapply(seq_len(nrow(e$M)), function(k) {
+    w <- as.numeric(seq_len(nrow(e$M)) == k)
+    at <- place_parts(e, w, w)
+    abs(sum(at$own - at$taken) / e$M[k, k] - 1)
+  }, 0)
+  if (all(short <= 1e-6)) return(invisible())
+  # One group in one place disturbs the other coefficients a little too, so the one that lacks most is named.
+  # The constant is no column of the person. It hangs on one place whenever the group that the others are compared with does.
+  of <- sub("[=|].*", "", rownames(e$M))
+  named <- if (any(short > 1e-6 & of != "constant")) of != "constant" else TRUE
+  fail("errors_by_place_unavailable", of[named][[which.max(short[named])]])
+}
+
 # Satterthwaite's degrees of freedom of one weighted sum of coefficients.
 mixed_df <- function(fit, weights) {
+  if (!is.null(fit$by_place)) return(2 * sum(weights * (fit$by_place$M %*% weights))^2 / place_spread(fit$by_place, weights, weights))
   v <- sum(weights * (fit$V %*% weights))
   g <- vapply(fit$moves, function(M) sum(weights * (M %*% weights)), 0)
   max(2 * v^2 / sum(g * (fit$A %*% g)), 1)
@@ -195,7 +273,7 @@ mixed_df <- function(fit, weights) {
 
 mixed_estimate <- function(fit, weights) {
   b <- sum(weights * fit$b)
-  se <- sqrt(sum(weights * (fit$V %*% weights)))
+  se <- sqrt(sum(weights * ((if (is.null(fit$by_place)) fit$V else fit$by_place$V) %*% weights)))
   df <- mixed_df(fit, weights)
   half <- qt(ENDS[[2L]], df) * se
   list(b = b, se = se, df = df, t = b / se, p = 2 * pt(-abs(b / se), df), ci_low = b - half, ci_high = b + half)
@@ -205,6 +283,7 @@ mixed_estimate <- function(fit, weights) {
 mixed_joint <- function(fit, terms) {
   L <- diag(fit$p)[match(terms, names(fit$b)), , drop = FALSE]
   k <- nrow(L)
+  if (!is.null(fit$by_place)) return(place_joint(fit, L))
   e <- eigen(L %*% fit$V %*% t(L), symmetric = TRUE)
   rows <- crossprod(e$vectors, L)
   f <- sum((rows %*% fit$b)^2 / e$values) / k
@@ -214,6 +293,21 @@ mixed_joint <- function(fit, terms) {
     if (E > k) 2 * E / (E - k) else 2
   }
   list(f = f, df1 = k, df2 = df2, p = pf(f, k, df2, lower.tail = FALSE))
+}
+
+# The same with errors by place: Hotelling's T squared, with the degrees of freedom of Tipton and Pustejovsky (2015).
+place_joint <- function(fit, L) {
+  k <- nrow(L)
+  e <- eigen(L %*% fit$by_place$M %*% t(L), symmetric = TRUE)
+  C <- e$vectors %*% (t(e$vectors) / sqrt(e$values)) %*% L
+  spread <- sum(outer(seq_len(k), seq_len(k), Vectorize(function(a, b) place_spread(fit$by_place, C[a, ], C[b, ]))))
+  eta <- k * (k + 1) / spread
+  b <- L %*% fit$b
+  q <- sum(b * solve(L %*% fit$by_place$V %*% t(L), b, tol = 1e-30))
+  # Too few places for a test of all these groups at once.
+  if (eta - k + 1 <= 0) return(list(f = NA_real_, df1 = k, df2 = NA_real_, p = NA_real_))
+  f <- (eta - k + 1) / (eta * k) * q
+  list(f = f, df1 = k, df2 = eta - k + 1, p = pf(f, k, eta - k + 1, lower.tail = FALSE))
 }
 
 put_mixed_coefficients <- function(table, fit) {
@@ -295,6 +389,21 @@ nested <- function(data) {
     fit <- fit_mixed(y, cbind(one, X), one, id)
     put_mixed_coefficients("nested_coefficients", fit)
     put_factor_tests("nested_tests", fit, coded$parts)
+    # Beside the errors of the model, never in their place: whoever does not know these tables still reads true words.
+    if (identical(opts$errors, "places")) {
+      cautious <- fit
+      cautious$by_place <- errors_by_place(fit)
+      stop_without_places(cautious$by_place)
+      put_mixed_coefficients("nested_by_place", cautious)
+      put_factor_tests("nested_place_tests", cautious, coded$parts)
+      # Two groups of three places have 4 degrees of freedom but for rounding.
+      few <- function(df) is.na(df) || df < FEW_DF - 1e-6
+      unsure <- vapply(colnames(X), function(v) few(mixed_df(cautious, as.numeric(names(fit$b) == v))), NA)
+      # A factor in two ways keeps the name of its side: the one inside the places can stand where the other cannot.
+      for (v in unique(sub("=[^|]*", "", colnames(X)[unsure]))) note("few_places_behind", v)
+      # A test of several groups at once needs more places than each of them alone.
+      for (v in names(coded$parts)) if (length(coded$parts[[v]]) > 1L && few(mixed_joint(cautious, coded$parts[[v]])$df2)) note("few_places_whole", v)
+    }
     if (!identical(opts$split, "yes")) {
       for (v in colnames(X)) {
         a <- estimate(ordinary, setNames(1, v))

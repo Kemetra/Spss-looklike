@@ -6,9 +6,10 @@ import { NO_CHOICES, NO_PREPARATION, readMade, sessionOf } from "./analysisChoic
 import { buildReport } from "./analysisReport";
 import { findingsOf } from "./findings";
 import { readOutputs } from "./outputs";
-import { ShakePanel, relationshipsOf } from "./ShakePanel";
+import { ShakePanel, canShake, relationshipsOf } from "./ShakePanel";
 import sample from "./testData/sampleResults.json";
 import { useDataAnalysis } from "./useDataAnalysis";
+import { vivaQuestions } from "./viva";
 
 const results = sample as unknown as Record<string, DataAnalysisResult>;
 const word = (key: string) => ({ key, names: [] as string[] });
@@ -88,6 +89,148 @@ describe("the result under other choices", () => {
     const made = { work, request: { analysis: "shake", variables: [] }, followUp: { kind: "shake", question: null, shake: mixed.shake } };
     expect(readMade(made)?.followUp?.shake).toEqual(mixed.shake);
     expect(readMade({ ...made, followUp: { ...made.followUp, shake: { base: "ask" } } })).toBeNull();
+  });
+});
+
+describe("two measurements of the same people", () => {
+  /** "After" against "before", with three people who have one of the two. */
+  const twice = (oneSided = false): DataAnalysisResult => {
+    const base = shaken([
+      ["paired|all", 2, 0.5, 3.5, 0.01, 1],
+      ["signed|all", 1.8, 0.4, 3.2, 0.012, 1],
+      ["paired|no_far", 0.4, -1, 1.8, 0.6, 0],
+      ["paired|with_gaps", 1.9, 0.3, 3.4, 0.02, 1],
+    ]);
+    const beside: ResultTable = { id: "shake_beside", subject: null, columns: ["percent", "low_percent", "high_percent", "p", "n"].map(word), rows: [{ label: word("sign"), cells: [80, 51.9, 95.7, 0.035, 15] }] };
+    const notes = base.notes.map((n) => (n.code === "compared" ? { code: "compared", detail: { key: "V2|V1", names: ["After", "Before"] } } : n));
+    return { ...base, outcome: null, group: null, shake: { base: "repeated", focal: [], debated: [], reason: "The question is about the average." }, tables: [...base.tables, beside], notes: [...notes, { code: "far_with_gaps", detail: word("3") }], details: { ...base.details, oneSided } as DataAnalysisResult["details"] };
+  };
+
+  it("names the ways and the direction, and says how those with one measurement count", () => {
+    const report = buildReport(twice(), "en");
+    const said = report.paragraphs.join("\n");
+    expect(report.tables[0].rows.map((r) => r[0])).toEqual([
+      "Paired t-test, everyone (main analysis)",
+      "Wilcoxon, by ranks, everyone",
+      "Paired t-test, without far values",
+      "Paired t-test, also those with one of the two measurements",
+    ]);
+    expect(said).toContain("“After” is higher than “Before” for the same people");
+    expect(said).toContain("The ways share most of their people");
+    expect(said).not.toContain("All the ways use the same people");
+    expect(JSON.stringify(report)).toContain("People with one of the two measurements: 3.");
+    expect(text(twice(), "ar")).toContain("«After» أعلى من «Before» عند الأشخاص أنفسهم");
+  });
+
+  it("keeps the count of people out of the ways, because it asks something else", () => {
+    const report = buildReport(twice(), "en");
+    expect(report.tables[0].rows).toHaveLength(4);
+    expect(report.paragraphs.join("\n")).toContain("The same result: 3. Another result: 1.");
+    expect(report.paragraphs.join("\n")).toContain("Another question, which is not one of the ways: of the 15 people who changed, 80.0% are higher in “After”");
+    const figure = report.figures!.find((f) => f.type === "ways")!;
+    expect(figure.type === "ways" && figure.ways.length).toBe(4);
+  });
+
+  it("does not speak of people with one measurement where nobody misses one", () => {
+    const all = twice();
+    const none = { ...all, tables: all.tables.map((t) => (t.id === "shake" ? { ...t, rows: t.rows.slice(0, 3) } : t)), notes: all.notes.map((n) => (n.code === "far_with_gaps" ? { ...n, detail: word("0") } : n)) };
+    expect(JSON.stringify(buildReport(none, "en")).toLowerCase()).not.toContain("one of the two measurements");
+    expect(text(none)).toContain("All the ways use the same people");
+  });
+
+  it("says that every way asks about one side where the main one did", () => {
+    expect(JSON.stringify(buildReport(twice(true), "en"))).toContain("Every way asks about the same side");
+    expect(JSON.stringify(buildReport(twice(), "en"))).not.toContain("Every way asks about the same side");
+  });
+
+  it("is offered for two measurements and not for three", () => {
+    const has = (id: string) => ({ ...results.welch, analysis: "repeated", tables: [{ ...results.welch.tables[0], id }] }) as DataAnalysisResult;
+    expect([has("paired_test"), has("wilcoxon"), has("repeated_anova")].map(canShake)).toEqual([true, true, false]);
+  });
+
+  it("is read again from a saved study", () => {
+    const file = { v: 1, items: [{ id: "1", kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: twice() }] };
+    expect(JSON.stringify(readOutputs(file))).toContain("The question is about the average.");
+  });
+});
+
+describe("an indirect relationship", () => {
+  /** One route of a mediation. Its ways have no p, and the third one takes zero in. */
+  const route = (low = 0.02, focal = ["Ease", "Interaction", "Satisfaction"]): DataAnalysisResult => {
+    const table = (id: string, columns: string[], rows: [string, (number | null)[]][]): ResultTable => ({ id, subject: null, columns: columns.map(word), rows: rows.map(([k, cells]) => ({ label: word(k), cells })) });
+    return {
+      ...results.mediation, analysis: "shake", outcome: "Satisfaction",
+      model: { ...results.mediation.model!, focal: "Ease", mediators: ["Interaction"] },
+      shake: { base: "mediation", focal, debated: ["Age"], reason: "The usual interval." },
+      tables: [
+        table("shake", ["estimate", "ci_low", "ci_high", "n", "same"], [["percentile|all", [0.2, low, 0.4, 90, 1]], ["corrected|all", [0.2, 0.03, 0.42, 90, 1]], ["monte_carlo|all", [0.2, -0.01, 0.41, 90, 0]], ["percentile|all|without|V2", [null, null, null, 90, null]]]),
+        table("shake_choices", ["ways", "same_result", "other_result", "not_calculated"], [["all_ways", [4, 2, 1, 1]]]),
+        table("shake_effects", ["estimate", "ci_low", "ci_high", "p"], [["total_effect", [0.1, -0.1, 0.3, 0.31]], ["direct_effect", [-0.1, -0.3, 0.1, 0.32]]]),
+      ],
+      notes: [{ code: "far_no_residual", detail: word("2") }, { code: "far_no_pull", detail: word("5") }, { code: "boot_samples", detail: word("5000") }, { code: "boot_seed", detail: word("20251225") }, { code: "coefficient_draws", detail: word("100000") }],
+    };
+  };
+
+  it("goes by the interval, and shows no p that nobody calculated", () => {
+    const report = buildReport(route(), "en");
+    const said = report.paragraphs.join("\n");
+    expect(said).toContain("“Ease” has a positive indirect relationship with “Satisfaction” through “Interaction” (Indirect relationship = 0.200, 95% interval 0.020 to 0.400).");
+    expect(report.tables[0].headers.join()).not.toContain("Sig.");
+    const figure = report.figures!.find((f) => f.type === "ways")!;
+    expect(figure.type === "ways" && figure.ways.map((w) => w.clear)).toEqual([true, true, false, false]);
+    expect(text(route(), "ar")).toContain("العلاقة غير المباشرة بين «Ease» و«Satisfaction» من خلال «Interaction» موجبة");
+  });
+
+  it("says that the evidence is not enough where the main interval has zero in it, whatever the other ways say", () => {
+    const said = text(route(-0.02));
+    expect(said).toContain("There is no sufficient evidence of an indirect relationship between “Ease” and “Satisfaction” through “Interaction”");
+    expect(said).toContain("Some ways have an interval without zero. This can happen by chance");
+  });
+
+  it("counts the samples that each way lost, and marks the intervals that stand on too few", () => {
+    const lost = (at: number, n: number, robust = false) => ({ ...route(), robust, notes: [...route().notes, { code: `lost_in_${at}`, detail: word(String(n)) }] });
+    const verdicts = (r: DataAnalysisResult) => buildReport(r, "en").tables[0].rows.map((x) => x.at(-1));
+    // The three kinds of interval stand on one drawing, and Monte Carlo on none.
+    expect(verdicts(lost(1, 1798))).toEqual(["Unsure: Main", "Unsure: Same result", "Another result", "Not calculated"]);
+    expect(text(lost(1, 1798))).toContain("Many of the 5000 repeated samples could not be calculated here: Everyone (1798).");
+    expect(text(lost(1, 1798), "ar")).toContain("كل الأشخاص (1798)");
+    const figure = buildReport(lost(1, 1798), "en").figures!.find((f) => f.type === "ways")!;
+    expect(figure.type === "ways" && figure.ways.map((w) => w.name.startsWith("Unsure: "))).toEqual([true, true, false, false]);
+    const asked = (r: DataAnalysisResult) => JSON.stringify(vivaQuestions([{ id: "1", kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: r }], null, "en"));
+    expect(asked(lost(1, 1798))).toContain("The main way (unsure): ");
+    expect(asked(lost(1, 1798))).toContain("because many repeated samples could not be calculated");
+    expect(asked(lost(1, 12))).not.toContain("nsure");
+    const few = buildReport(lost(1, 12), "en");
+    expect(verdicts(lost(1, 12))[0]).toBe("Main");
+    expect(few.footnotes.join(" ")).toContain("left out: Everyone (12).");
+    expect(JSON.stringify(buildReport(route(), "en"))).not.toMatch(/could not be calculated and|HC3/);
+    expect(buildReport(lost(1, 12, true), "en").footnotes.join(" ")).toContain("robust errors (HC3)");
+  });
+
+  it("keeps the total and the direct relationship out of the ways", () => {
+    const report = buildReport(route(), "en");
+    expect(report.tables[0].rows).toHaveLength(4);
+    expect(report.paragraphs.join("\n")).toContain("Two other questions, which are not among the ways: the total relationship of “Ease” with “Satisfaction” (B = 0.100, 95% interval -0.100 to 0.300, p = .310)");
+    expect(report.tables.at(-1)!.rows.map((r) => r[0])).toEqual(["Total", "Direct"]);
+    expect(text(route(0.02, []))).toContain("through all the routes together");
+  });
+
+  it("is offered for each route, but not where a moderator changes it", () => {
+    const { mediation, route_contrasts: several, route_changed: changed } = results;
+    expect([mediation, several, changed].map(canShake)).toEqual([true, true, false]);
+    expect(relationshipsOf(several).map((r) => r.name)).toEqual(expect.arrayContaining(["All the routes together", expect.stringContaining("Mean ease → Age → Mean satisfaction")]));
+  });
+
+  it("sends the columns of the route, and the held factors that could stay or go", async () => {
+    const base = results.mediation;
+    const held = { ...base, tables: base.tables.map((t, i) => (i === 2 ? { ...t, rows: [...t.rows, { label: { key: "V1=2", names: ["Male"] }, cells: t.rows[0].cells }, { label: { key: "V2", names: ["Age"] }, cells: t.rows[0].cells }] } : t)) };
+    const s = { shake: vi.fn(async () => true), shaken: null, shakeError: null, busy: null, fresh: true, data: { columns: [{ key: "V1", name: "Gender" }] } } as unknown as ReturnType<typeof useDataAnalysis>;
+    render(<ShakePanel result={held as DataAnalysisResult & { analysis: "mediation" }} session={s} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Gender" }));
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "The usual interval" } });
+    await act(async () => fireEvent.click(screen.getByRole("button")));
+    expect(s.shake).toHaveBeenCalledWith({ base: "mediation", focal: ["V17", "V18", "V19"], debated: ["V1"], reason: "The usual interval" });
   });
 });
 

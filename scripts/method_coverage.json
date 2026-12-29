@@ -28,7 +28,7 @@
     "method_bias": ["Share of one factor; full collinearity", "none for the shares; t for the correlation of two axes"],
     "theories": ["Approximate adjusted fractional Bayes factor", "Volumes of the normal distribution"],
     "cause_map": ["Least squares with what the drawing says to hold constant", "Errors of the model; sensitivity by Cinelli and Hazlett; partial correlations with Holm for what the drawing says is unrelated"],
-    "nested": ["Mixed model by restricted maximum likelihood, one kind of place, random averages", "Satterthwaite"],
+    "nested": ["Mixed model by restricted maximum likelihood, one kind of place, random averages", "Satterthwaite; or errors by place (CR2) beside them"],
     "growth": ["Mixed model by restricted maximum likelihood, a line for each person", "Satterthwaite, Fai and Cornelius"],
     "trend_change": ["Two lines with AR(1) errors by restricted maximum likelihood", "Satterthwaite"],
     "missing_answers": ["Least squares after multiple imputation by chained equations", "Rubin, Barnard and Rubin; Li-Raghunathan-Rubin for several together, with the degrees of freedom of Reiter"],
@@ -66,7 +66,7 @@
   "with_r": [
     {"what": "A result with two answers, or a count, for people inside places", "why": "`nested` takes a number as its result only", "with": "lme4", "command": "lme4::glmer"},
     {"what": "People in classes in schools (three levels), or in two kinds of places at once", "why": "`nested` knows one kind of place", "with": "lme4", "command": "lme4::lmer"},
-    {"what": "A factor whose relationship differs from place to place", "why": "`nested` warns of it (`changes_by_place`), but does not fit the spread of the slopes", "with": "lme4", "command": "lme4::lmer"},
+    {"what": "A factor whose relationship differs from place to place", "why": "`nested` warns of it (`changes_by_place`) and can give errors that allow for it (CR2), but does not fit the spread of the slopes", "with": "lme4", "command": "lme4::lmer"},
     {"what": "Two people of a pair whose roles cannot be told apart, such as twins or friends", "why": "`pair_links` needs a role for each of the two", "with": "lavaan", "command": "lavaan::sem"},
     {"what": "Mediation or a model of axes for people inside places", "why": "`mediation`, `pls` and `sem` take every row for another person", "with": "lavaan", "command": "lavaan::sem"},
     {"what": "A sample in stages or strata", "why": "`weighted` knows weights only", "with": "survey", "command": "survey::svydesign"}

@@ -91,6 +91,8 @@ describe("a result beside the plan", () => {
   it("names every setting that was changed after the plan", async () => {
     const plan = await locked([{ ...LINE, details: { samples: 10000 } }]);
     expect(says(ran({ ...LINE, robust: true, details: { level: 99 } }, AFTER), plan)).toEqual(["changed", "robust: false -> true", "details.samples: 10000 -> undefined", "details.level: undefined -> 99"]);
+    const places = request("nested", { outcome: "V4", group: "V2", variables: ["V1"] });
+    expect(says(ran({ ...places, robust: true }, AFTER), await locked([places]))).toEqual(["changed", "byPlace: false -> true"]);
     expect(says(ran({ ...GROUPS, ranks: true }, AFTER), await locked([GROUPS]))).toEqual(["changed", "ranks: false -> true"]);
     // What only looks different is no other decision.
     const factors = request("find_factors", { variables: ["V1", "V3", "V4"], factoring: { count: null, extraction: "axis", rotation: "promax" } });

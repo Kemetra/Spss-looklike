@@ -244,6 +244,10 @@ def later_cases(s, d):
       shk=("shake", dict(outcome="@y", variables=V("x1","x2","g3"), shake=dict(base="regression", focal=V("x1"), debated=V("x2"), reason="r"))),
       shg=("shake", dict(outcome="@y", group="@g2", shake=dict(base="compare_groups", reason="r"))),
       shc=("shake", dict(variables=V("y","x1"), method="kendall", shake=dict(base="correlation", focal=V("y","x1"), reason="r"))),
+      sht=("shake", dict(variables=V("x1","x2"), shake=dict(base="repeated", reason="r"))),
+      shw=("shake", dict(variables=V("i1","i2"), ranks=True, shake=dict(base="repeated", reason="r"))),
+      shm=("shake", dict(outcome="@y", variables=V("x3","g3"), robust=bool(s % 2), model=dict(focal="@x1", mediators=V("x2","i1"), serial=False), shake=dict(base="mediation", focal=V("x1","x2","y"), debated=V("g3"), reason="r"))),
+      shn=("shake", dict(outcome="@y", variables=V("x3"), robust=bool(s % 2), model=dict(focal="@x1", mediators=V("x2","i1"), serial=True), details=dict(corrected=True), shake=dict(base="mediation", focal=[], reason="r"))),
       turn=("turning", dict(outcome="@y", variables=V("x2"), model=dict(focal="@x1"))),
       # In x1, x2 and y people do not differ in their lines. In the items they do.
       gro2=("growth", dict(variables=V("i1","i2","i3"), further=dict(times=[0,1,3], others=V("g2")))),
@@ -286,6 +290,8 @@ def other_ways(s, d):
       out3=("outcomes", dict(group="@g3", variables=V("y","x1","x2"))),
       outn=("outcomes", dict(group="@x3", variables=V("y","x1","x2","i1"))),
       nes3=("nested", dict(outcome="@y", group="@place", variables=V("x1","g3"))),
+      # The same places with errors that take each of them as one piece.
+      nesp=("nested", dict(outcome="@y", group="@place", variables=V("x1","g3"), robust=True)),
       gro3=("growth", dict(variables=V("i1","i2","i3"), further=dict(times=[0,1,3], others=V("g3")))),
       # Weights from what is known about the population; a share beside a known one; two columns that go together.
       rake=("weighted", dict(variables=V("y","b"), more=dict(task="shares", shares=shares), further=dict(others=V("g2","g3")))),

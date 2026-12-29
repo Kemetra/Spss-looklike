@@ -371,6 +371,7 @@ pub struct DataAnalysisRequest {
     #[serde(default)]
     pub complete_rows: bool,
     /// Regression, mediation and moderation: standard errors that allow uneven spread (HC3).
+    /// People inside places: also errors that take each place as one piece (CR2), in tables of their own.
     #[serde(default)]
     pub robust: bool,
     /// Group comparison and repeated measures: compare ranks instead of averages.
@@ -782,7 +783,7 @@ pub struct NamedQuestion {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Shake {
-    /// The main analysis: a comparison of groups, a correlation or a regression.
+    /// The main analysis: a comparison of groups, two measurements of the same people, a correlation or a regression.
     pub base: AnalysisKind,
     /// A correlation: the two columns. A regression: one of its rows, such as `V3` or `V3=2`.
     /// In a result: the names, with the group after its column.
@@ -1709,6 +1710,9 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
                 if further.split {
                     push("split", &[&"yes".to_string()]);
                 }
+                if req.robust && uses_robust_errors(req) {
+                    push("errors", &[&"places".to_string()]);
+                }
             } else {
                 push("others", &further.others.iter().collect::<Vec<_>>());
             }
@@ -1773,6 +1777,8 @@ fn uses_robust_errors(req: &DataAnalysisRequest) -> bool {
         | AnalysisKind::Checkup
         | AnalysisKind::Factorial => true,
         AnalysisKind::Turning => false,
+        // Beside the errors of the model, for the factors only.
+        AnalysisKind::Nested => !req.variables.is_empty(),
         _ => req.model.is_some(),
     }
 }
@@ -1895,12 +1901,35 @@ fn shake_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Strin
     args.push(format!("base={}", shake.base.mode()));
     let used = |key: &String| req.variables.contains(key);
     match (shake.base, &shake.focal[..]) {
-        (AnalysisKind::CompareGroups, []) => {
+        (AnalysisKind::Repeated, []) if req.variables.len() != 2 => {
+            return wrong("Only two measurements can be tried in other ways")
+        }
+        (AnalysisKind::CompareGroups | AnalysisKind::Repeated, []) => {
             if req.ranks {
                 args.push("ranks=yes".to_string());
             }
         }
         (AnalysisKind::Correlation, [a, b]) if a != b && used(a) && used(b) => {}
+        // One route is named by its columns, from the factor to the result. Without a name it is all of them.
+        (AnalysisKind::Mediation, route) => {
+            let model = chosen_model(&main)?;
+            let ends =
+                |x: &String, y: &String| *x == model.focal && Some(y) == req.outcome.as_ref();
+            let through = match route {
+                [] => &[][..],
+                [x, through @ .., y] if ends(x, y) && !through.is_empty() => through,
+                _ => return wrong("This route is not in the model"),
+            };
+            if model.moderator.is_some() || through.iter().any(|m| !model.mediators.contains(m)) {
+                return wrong("This route is not in the model");
+            }
+            if shake.debated.iter().any(|d| !used(d)) {
+                return wrong("The factors to try must be in the model");
+            }
+            if !through.is_empty() {
+                args.push(format!("route={}", through.join(",")));
+            }
+        }
         (AnalysisKind::Regression, [row]) => {
             let factor = row.split('=').next().unwrap_or_default().to_string();
             if !used(&factor) || shake.debated.iter().any(|d| *d == factor || !used(d)) {
@@ -1909,7 +1938,7 @@ fn shake_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Strin
         }
         _ => return wrong("This analysis cannot be tried in other ways"),
     }
-    if !shake.focal.is_empty() {
+    if !shake.focal.is_empty() && shake.base != AnalysisKind::Mediation {
         args.push(format!("focal={}", shake.focal.join(",")));
     }
     let mut debated: Vec<&str> = vec![];
@@ -1919,7 +1948,10 @@ fn shake_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResult<Vec<Strin
         }
     }
     if debated.len() > MAX_DEBATED
-        || (shake.base != AnalysisKind::Regression && !debated.is_empty())
+        || (!matches!(
+            shake.base,
+            AnalysisKind::Regression | AnalysisKind::Mediation
+        ) && !debated.is_empty())
     {
         return wrong("Too many factors to try with and without");
     }
@@ -2434,7 +2466,10 @@ pub fn run_analysis(
     // Every sample of a moderated model goes back to the answers of the people, or has more to work out.
     let moderated = (req.structure.as_ref()).is_some_and(|s| !s.moderations.is_empty())
         || (req.model.as_ref()).is_some_and(|m| !m.moderates.is_empty());
-    let limit = if req.analysis == AnalysisKind::Sem || req.details.samples.is_some() || moderated {
+    // Up to 24 mediations, each with samples of its own.
+    let many_mediations = (req.shake.as_ref()).is_some_and(|s| s.base == AnalysisKind::Mediation);
+    let long = req.analysis == AnalysisKind::Sem || moderated || many_mediations;
+    let limit = if long || req.details.samples.is_some() {
         SEM_TIME_LIMIT
     } else {
         TIME_LIMIT

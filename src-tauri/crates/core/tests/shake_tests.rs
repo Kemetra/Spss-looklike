@@ -61,6 +61,7 @@ fn the_first_way_is_the_main_analysis() {
         json!({"analysis": "compare_groups", "outcome": "V5", "group": "V2", "variables": []});
     let pair = json!({"analysis": "correlation", "variables": ["V3", "V4", "V5"]});
     let model = json!({"analysis": "regression", "outcome": "V5", "variables": ["V1", "V3", "V4"]});
+    let twice = json!({"analysis": "repeated", "variables": ["V5", "V3"]});
     let with = |main: &Value, key: &str| {
         let mut m = main.clone();
         m[key] = if key == "method" {
@@ -99,6 +100,8 @@ fn the_first_way_is_the_main_analysis() {
             "r",
             "p",
         ),
+        (twice.clone(), json!([]), "paired_test", 0, "diff", "p"),
+        (with(&twice, "ranks"), json!([]), "wilcoxon", 0, "", "p"),
         (model.clone(), json!(["V1=2"]), "coefficients", 1, "b", "p"),
         (
             with(&model, "robust"),
@@ -207,6 +210,296 @@ fn every_way_is_shown_in_an_order_that_no_result_decides() {
     ] {
         code(&wrong);
     }
+}
+
+/// Two measurements of the same people: a way that also counts those with one of them, and the question of how many went
+/// each way, which stands apart.
+#[test]
+fn two_measurements_are_tried_with_those_who_missed_one() {
+    let Some(r) = rscript() else { return };
+    let before = [12, 15, 11, 18, 14, 16, 13, 17, 10, 19, 15, 14];
+    let change = [2, 3, -1, 4, 2, 0, 5, 1, 3, 2, 40, -2];
+    let file = |gaps: usize| {
+        let mut text = "before,after\n".to_string();
+        for (i, (b, c)) in before.iter().zip(change).enumerate() {
+            text += &if i < gaps {
+                format!("{b},\n")
+            } else {
+                format!("{b},{}\n", b + c)
+            };
+        }
+        load_built_in_csv("twice.csv", text.as_bytes()).unwrap()
+    };
+    let ask = |data: &Dataset, more: Value| {
+        let mut parts = json!({"analysis": "shake", "variables": ["V2", "V1"],
+            "shake": {"base": "repeated", "focal": [], "reason": "why"}});
+        for (key, value) in more.as_object().unwrap() {
+            parts[key] = value.clone();
+        }
+        run_analysis(data, &request(data, parts), &r)
+    };
+    let whole = ask(&file(0), json!({})).unwrap();
+    let grid = [
+        "paired|all",
+        "signed|all",
+        "paired|no_extreme",
+        "signed|no_extreme",
+    ];
+    assert_eq!(rows(&whole, "shake"), grid);
+    let note = |result: &DataAnalysisResult, code: &str| {
+        let found = result.notes.iter().find(|n| n.code == code).unwrap();
+        found.detail.clone()
+    };
+    assert_eq!(note(&whole, "compared").names, ["after", "before"]);
+    assert_eq!(note(&whole, "far_no_extreme").key, "1");
+    // Nine of the eleven who changed went up: 81.8%, and p = 2 * (1 + 11 + 55) / 2048.
+    let share = |col| cell(&whole, "shake_beside", 0, col).unwrap();
+    assert_eq!(
+        (share("n"), (share("percent") * 11.0).round()),
+        (11.0, 900.0)
+    );
+    assert!((share("p") - 134.0 / 2048.0).abs() < 1e-12);
+
+    let some = file(3);
+    let missed = ask(&some, json!({})).unwrap();
+    let last = rows(&missed, "shake").len() - 1;
+    assert_eq!(rows(&missed, "shake")[last], "paired|with_gaps");
+    assert_eq!(
+        (missed.rows_used, cell(&missed, "shake", last, "n")),
+        (9, Some(12.0))
+    );
+    assert_eq!(note(&missed, "far_with_gaps").key, "3");
+    let choices = rows(&missed, "shake_choices");
+    assert_eq!(choices[choices.len() - 1], "with_gaps");
+    // By ranks first, the order turns, and the way with everybody stays last.
+    let ranks = ask(&some, json!({"ranks": true})).unwrap();
+    assert_eq!(rows(&ranks, "shake")[0], "signed|all");
+    assert_eq!(rows(&ranks, "shake")[last], "paired|with_gaps");
+    // To one side, each way has half of its p where it leans to the side of the main one.
+    let side = ask(&some, json!({"details": {"oneSided": true}})).unwrap();
+    for i in [0, last] {
+        let [one, two] = [&side, &missed].map(|x| cell(x, "shake", i, "p").unwrap());
+        assert!((one * 2.0 - two).abs() < 1e-9 * two);
+    }
+    // The count of people asks about that side too: nine of eleven went up, and the average change is up as well.
+    let one_side = cell(&side, "shake_beside", 0, "p").unwrap();
+    let both = cell(&missed, "shake_beside", 0, "p").unwrap();
+    assert!((one_side * 2.0 - both).abs() < 1e-12);
+    // Sixteen are a little lower and four much higher: on average higher, and the count says nothing for that side.
+    let mut text = "before,after\n".to_string();
+    for i in 0..20 {
+        let change = if i < 16 {
+            -0.5 - f64::from(i) / 40.0
+        } else {
+            12.0 + f64::from(i) / 5.0
+        };
+        text += &format!("{},{}\n", 50 + i, f64::from(50 + i) + change);
+    }
+    let against = load_built_in_csv("against.csv", text.as_bytes()).unwrap();
+    let against = ask(&against, json!({"details": {"oneSided": true}})).unwrap();
+    assert!(cell(&against, "shake", 0, "estimate").unwrap() > 0.0);
+    assert!(cell(&against, "shake_beside", 0, "p").unwrap() > 0.9);
+    // People who differ two hundred times as much as they change: the errors by person are those of the paired test
+    // where nobody is missing, and near them where three are.
+    let mut text = "before,after\n".to_string();
+    for i in 0..30 {
+        let level = f64::from((i * 7919) % 30) * 25.0;
+        let change = f64::from((i * 37) % 11) / 5.0 - 1.0;
+        text += &if i < 3 {
+            format!(",{level}\n")
+        } else {
+            format!("{level},{}\n", level + change)
+        };
+    }
+    let wide = load_built_in_csv("wide.csv", text.as_bytes()).unwrap();
+    let wide = ask(&wide, json!({})).unwrap();
+    let last = rows(&wide, "shake").len() - 1;
+    assert_eq!(rows(&wide, "shake")[last], "paired|with_gaps");
+    for (column, limit) in [
+        ("estimate", 0.01),
+        ("ci_low", 0.02),
+        ("ci_high", 0.02),
+        ("p", 0.02),
+    ] {
+        let [a, b] = [0, last].map(|i| cell(&wide, "shake", i, column).unwrap());
+        assert!((a - b).abs() < limit, "{column}: {a} {b}");
+    }
+    // Three measurements have no one difference.
+    let data = people();
+    let three = json!({"analysis": "shake", "variables": ["V3", "V4", "V5"], "shake": {"base": "repeated", "reason": "x"}});
+    assert!(run_analysis(&data, &request(&data, three), &r).is_err());
+}
+
+/// An indirect relationship has no p: its interval decides. Its total and direct parts are other questions.
+#[test]
+fn an_indirect_relationship_is_tried_by_its_interval() {
+    let Some(r) = rscript() else { return };
+    let mut seed = 11u32;
+    let mut next = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        f64::from(seed >> 8) / f64::from(1u32 << 24)
+    };
+    let mut text = "x,first,second,held,group,y\n".to_string();
+    for i in 0..100 {
+        let (x, held) = (next() * 10.0, next() * 10.0);
+        let first = 0.6 * x + 5.0 * next();
+        let second = 0.5 * first + 6.0 * next();
+        let far = if i == 50 { 25.0 } else { 0.0 };
+        let y = 0.5 * first + 0.02 * second + 0.3 * held + 5.0 * next() + far;
+        text += &format!(
+            "{x:.2},{first:.2},{second:.2},{held:.2},g{},{y:.2}\n",
+            i % 3
+        );
+    }
+    let data = load_built_in_csv("route.csv", text.as_bytes()).unwrap();
+    let base = |more: Value| {
+        let mut parts = json!({"analysis": "mediation", "outcome": "V6", "variables": ["V4", "V5"],
+            "model": {"focal": "V1", "mediators": ["V2", "V3"], "serial": true}});
+        for (key, value) in more.as_object().unwrap() {
+            parts[key] = value.clone();
+        }
+        parts
+    };
+    let shaken = |more: Value, focal: Value, debated: Value| {
+        let mut parts = base(more);
+        parts["analysis"] = "shake".into();
+        parts["shake"] =
+            json!({"base": "mediation", "focal": focal, "debated": debated, "reason": "why"});
+        run_analysis(&data, &request(&data, parts), &r)
+    };
+    let settings = [
+        (json!({}), "percentile"),
+        (json!({"details": {"corrected": true}}), "corrected"),
+        (
+            json!({"details": {"level": 90, "seed": 7}, "robust": true}),
+            "percentile",
+        ),
+    ];
+    let kinds = ["percentile", "corrected", "monte_carlo"];
+    for (more, first) in &settings {
+        let main = run_analysis(&data, &request(&data, base(more.clone())), &r).unwrap();
+        // One route, the longest one, and all of them together stand in the main table as they stand here.
+        for focal in [
+            json!(["V1", "V2", "V6"]),
+            json!(["V1", "V2", "V3", "V6"]),
+            json!([]),
+        ] {
+            let result = shaken(more.clone(), focal.clone(), json!([])).unwrap();
+            let route: Vec<&str> = focal
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|k| k.as_str().unwrap())
+                .collect();
+            let key = if route.is_empty() {
+                "total_indirect".to_string()
+            } else {
+                route.join("|")
+            };
+            let row = rows(&main, "indirect")
+                .iter()
+                .position(|k| *k == key)
+                .unwrap();
+            assert_eq!(rows(&result, "shake")[0], format!("{first}|all"));
+            for (own, its) in [
+                ("estimate", "b"),
+                ("ci_low", "boot_low"),
+                ("ci_high", "boot_high"),
+            ] {
+                let [a, b] = [
+                    cell(&result, "shake", 0, own),
+                    cell(&main, "indirect", row, its),
+                ]
+                .map(Option::unwrap);
+                assert!((a - b).abs() < 1e-10, "{key} {own}: {a} {b}");
+            }
+            // The kinds of interval are about one number, and no p is made up for it.
+            let same = |i| cell(&result, "shake", i, "estimate");
+            assert_eq!((same(0), same(1)), (same(1), same(2)));
+            let columns: Vec<&str> = result.tables[0]
+                .columns
+                .iter()
+                .map(|c| c.key.as_str())
+                .collect();
+            assert_eq!(columns, ["estimate", "ci_low", "ci_high", "n", "same"]);
+            for (i, row) in ["total_effect", "direct_effect"].iter().enumerate() {
+                assert_eq!(rows(&result, "shake_effects")[i], *row);
+                for (own, its) in [("estimate", "b"), ("ci_low", "ci_low"), ("p", "p")] {
+                    let [a, b] = [
+                        cell(&result, "shake_effects", i, own),
+                        cell(&main, "effects", i, its),
+                    ]
+                    .map(Option::unwrap);
+                    assert!((a - b).abs() < 1e-10, "{row} {own}");
+                }
+            }
+        }
+    }
+    // Every combination, in the fixed order.
+    let all = shaken(json!({}), json!(["V1", "V2", "V6"]), json!(["V4", "V5"])).unwrap();
+    let mut wanted = vec![];
+    for set in ["", "|without|V4", "|without|V5", "|without|V4|V5"] {
+        for people in ["all", "no_residual", "no_pull"] {
+            wanted.extend(kinds.map(|kind| format!("{kind}|{people}{set}")));
+        }
+    }
+    assert_eq!(rows(&all, "shake"), wanted);
+    assert_eq!(all.shake.as_ref().unwrap().focal, ["x", "first", "y"]);
+    // The same result: zero outside the interval, on the same side.
+    let count =
+        |i: usize| ["ci_low", "ci_high", "same"].map(|c| cell(&all, "shake", i, c).unwrap());
+    for (i, name) in wanted.iter().enumerate() {
+        let [low, high, same] = count(i);
+        assert_eq!(same == 1.0, low > 0.0, "{name} {low} {high}");
+    }
+    // Nobody lost a sample here. Where one person alone makes up a group, many samples miss that person, and each way says so.
+    let lost = |result: &DataAnalysisResult| -> Vec<(String, u32)> {
+        let notes = result.notes.iter();
+        notes
+            .filter_map(|n| Some((n.code.strip_prefix("lost_in_")?, &n.detail.key)))
+            .map(|(row, count)| (row.to_string(), count.parse().unwrap()))
+            .collect()
+    };
+    assert!(lost(&all).is_empty());
+    let alone = text.replace(",g0,", ",g1,").replacen(",g1,", ",g0,", 1);
+    let alone = load_built_in_csv("alone.csv", alone.as_bytes()).unwrap();
+    let ask = |more: Value| {
+        let mut parts = base(json!({}));
+        for (key, value) in more.as_object().unwrap() {
+            parts[key] = value.clone();
+        }
+        run_analysis(&alone, &request(&alone, parts), &r).unwrap()
+    };
+    let main = ask(json!({}));
+    let dropped = main.notes.iter().find(|n| n.code == "boot_dropped");
+    let tried = ask(
+        json!({"analysis": "shake", "shake": {"base": "mediation", "focal": [], "debated": ["V5"], "reason": "why"}}),
+    );
+    let counts = lost(&tried);
+    assert!(dropped.is_some());
+    assert_eq!(
+        dropped.map(|n| n.detail.key.parse().unwrap()),
+        counts.first().filter(|c| c.0 == "1").map(|c| c.1)
+    );
+    // Without that factor nothing is lost.
+    let without = rows(&tried, "shake")
+        .iter()
+        .position(|k| k.contains("without"))
+        .unwrap();
+    assert!(counts
+        .iter()
+        .all(|c| c.0.parse::<usize>().unwrap() <= without));
+    // Refused: a route that is not in the model, a factor that is not held, and a model with a moderator.
+    for (focal, debated) in [
+        (json!(["V1", "V4", "V6"]), json!([])),
+        (json!(["V1", "V6"]), json!([])),
+        (json!(["V2", "V3", "V6"]), json!([])),
+        (json!([]), json!(["V2"])),
+    ] {
+        assert!(shaken(json!({}), focal, debated).is_err());
+    }
+    let moved = json!({"model": {"focal": "V1", "mediators": ["V2"], "moderator": "V3", "moderates": ["first"]}});
+    assert!(shaken(moved, json!([]), json!([])).is_err());
 }
 
 /// A way that has no p is neither the same result nor another one.

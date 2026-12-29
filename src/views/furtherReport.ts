@@ -19,6 +19,8 @@ export const FURTHER_TABLES: Record<string, Pair> = {
   place_share: ["How much depends on the place (intraclass correlation)", "كم يعتمد على المكان (معامل الارتباط داخل الفئة ICC)"],
   nested_coefficients: ["The factors, allowing for the place (multilevel model)", "العوامل مع مراعاة المكان (النموذج متعدد المستويات)"],
   nested_tests: ["Factors with several groups, as a whole", "العوامل متعددة الفئات ككل"],
+  nested_by_place: ["The factors, with errors that take each place as one piece (CR2)", "العوامل بأخطاء معيارية تعتبر كل مكان قطعة واحدة (CR2)"],
+  nested_place_tests: ["Factors with several groups, as a whole, with errors by place (CR2)", "العوامل متعددة الفئات ككل، بأخطاء معيارية حسب المكان (CR2)"],
   nested_ordinary: ["With and without allowing for the place", "مع مراعاة المكان ودونها"],
   nested_model: ["What the model accounts for", "ما يفسره النموذج"],
   nested_variance: ["Differences between places and between people (variance)", "الاختلاف بين الأماكن وبين الأشخاص (التباين)"],
@@ -184,6 +186,14 @@ export const FURTHER_NOTES: Record<string, (x: string) => Pair> = {
     `عدد الأماكن ${x} فقط. استخدم النتيجة للوصف: مع أقل من 10 أماكن لا يُعتمد على الأرقام الخاصة بالأماكن.`,
   ],
   some_places: (x) => [`There are ${x} places. Usual guidance asks for 30 or more, so read the numbers about places with care.`, `عدد الأماكن ${x}. الإرشاد المعتاد هو 30 أو أكثر، فاقرأ الأرقام الخاصة بالأماكن بحذر.`],
+  few_places_behind: (x) => [
+    `Too few places stand behind the errors by place of: ${x}. With fewer than 4 degrees of freedom their p-values and intervals are not dependable. Use them as a description only.`,
+    `عدد الأماكن التي تقوم عليها الأخطاء المعيارية حسب المكان قليل جدًا في: ${x}. ومع أقل من 4 درجات حرية لا يُعتمد على قيمها الاحتمالية ولا على فترات الثقة. استخدمها للوصف فقط.`,
+  ],
+  few_places_whole: (x) => [
+    `Too few places stand behind the test by place of all the groups together of: ${x}. It has fewer than 4 degrees of freedom, or cannot be calculated at all, so nothing can be concluded from it.`,
+    `عدد الأماكن قليل جدًا لاختبار كل الفئات معًا، بالأخطاء المعيارية حسب المكان، في: ${x}. فدرجات حريته أقل من 4، أو لا يمكن حسابه أصلًا، ولذلك لا يمكن الاستنتاج منه.`,
+  ],
   places_alike: () => ["The places are so alike that the model gives the same answers as an ordinary regression.", "الأماكن متشابهة لدرجة أن النموذج يعطي نفس إجابات الانحدار العادي."],
   partly_followed: (x) => [
     `${x} people missed one or more of the times. They are included with the answers they gave, which is fair if the gaps can be explained by those answers.`,
@@ -335,7 +345,8 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
         `لا توجد أدلة كافية على اختلاف الأماكن (${pText(p ?? 1)}). وهذا لا يثبت أنها متساوية.`,
       );
     }
-    const t = find("nested_coefficients");
+    const byPlace = find("nested_by_place");
+    const t = byPlace ?? find("nested_coefficients");
     const rows = t?.rows.flatMap((r, i) => (r.label.key === "constant" ? [] : [{ label: r.label, b: cell(t, i, "b") ?? 0, p: cell(t, i, "p") ?? 1 }])) ?? [];
     const clear = rows.filter((r) => r.p < 0.05);
     for (const { label, b, p: sure } of clear.slice(0, MOST)) {
@@ -359,8 +370,19 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
     if (unsure.length > 0) {
       say(`There is no sufficient evidence of a relationship for: ${list(unsure)}. This does not prove that there is none.`, `لا توجد أدلة كافية على وجود علاقة لـ: ${list(unsure)}. وهذا لا يثبت عدم وجودها.`);
     }
+    if (byPlace) {
+      const usual = find("nested_coefficients");
+      const p = (from: ResultTable | undefined, i: number) => cell(from, i, "p") ?? 1;
+      const turned = byPlace.rows.filter((r, i) => r.label.key !== "constant" && p(byPlace, i) < 0.05 !== p(usual, i) < 0.05).map((r) => rowName("nested_by_place", r.label));
+      say(
+        `This reading rests on errors that take each place as one piece. ${turned.length > 0 ? `With the errors of the model alone, the conclusion would be another one about: ${list(turned)}.` : "The errors of the model alone lead to the same conclusions."}`,
+        `تقوم هذه القراءة على أخطاء معيارية تحسب كل مكان قطعة واحدة. ${turned.length > 0 ? `وبأخطاء النموذج وحدها يختلف الاستنتاج عن: ${list(turned)}.` : "وأخطاء النموذج وحدها تؤدي إلى الاستنتاجات نفسها."}`,
+      );
+    }
     const both = find("nested_ordinary");
-    const flipped = both?.rows.filter((_, i) => (cell(both, i, "p_plain") ?? 1) < 0.05 !== (cell(both, i, "p_nested") ?? 1) < 0.05).map((r) => rowName("", r.label)) ?? [];
+    // The other side is the p that the reading above rests on.
+    const read = (i: number) => (byPlace ? cell(byPlace, byPlace.rows.findIndex((r) => r.label.key === both!.rows[i].label.key), "p") : cell(both, i, "p_nested"));
+    const flipped = both?.rows.filter((_, i) => (cell(both, i, "p_plain") ?? 1) < 0.05 !== (read(i) ?? 1) < 0.05).map((r) => rowName("", r.label)) ?? [];
     if (flipped.length > 0) {
       say(`Ignoring the places would change the conclusion about: ${list(flipped)}.`, `تجاهل الأماكن كان سيغيّر الاستنتاج عن: ${list(flipped)}.`);
     }
@@ -373,6 +395,12 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
       "Sig. of the share of the place is half of the usual chi-square value, because a variance cannot be below zero.",
       "القيمة الاحتمالية لنصيب المكان هي نصف قيمة مربع كاي المعتادة، لأن التباين لا يقل عن الصفر.",
     );
+    if (byPlace) {
+      foot(
+        "Errors by place: the CR2 correction of Bell and McCaffrey with the degrees of freedom of Satterthwaite (Pustejovsky and Tipton). They hold as well where a factor matters more in some places than in others. The coefficients are those of the model.",
+        "الأخطاء المعيارية حسب المكان: تصحيح CR2 بطريقة بيل وماكافري (Bell & McCaffrey) ودرجات حرية ساترثويت (Pustejovsky & Tipton). وتصلح أيضًا عندما يختلف أثر أحد العوامل من مكان إلى آخر. والمعاملات هي معاملات النموذج نفسها.",
+      );
+    }
     if (find("nested_model")) foot("R² here is the marginal and the conditional R² of Nakagawa and Schielzeth.", "معامل التحديد هنا هو الهامشي والمشروط بطريقة ناكاجاوا وشيلزيث (Nakagawa & Schielzeth).");
   }
 

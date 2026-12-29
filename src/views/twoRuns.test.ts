@@ -63,6 +63,11 @@ describe("what was planted between two runs is named", () => {
     expect(said(run(LINE), run({ ...LINE, robust: true }, {}, other))).toEqual(["Robust standard errors (HC3): no before, yes now"]);
     expect(said(run(LINE), run({ ...LINE, variables: ["V1"] }, {}, other))).toEqual(["left out: “trust”"]);
     expect(said(run(LINE), run(request("correlation", { variables: ["V4", "V1", "V3"] }), {}, other))[0]).toMatch(/^another analysis: .+ before, .+ now$/);
+    // The same field stands for errors by place where people stand in places.
+    const places = request("nested", { outcome: "V4", group: "V2", variables: ["V1"] });
+    const [cause] = said(run(places), run({ ...places, robust: true }, {}, other));
+    expect(cause).toMatch(/place.*: no before, yes now$/i);
+    expect(cause).not.toContain("HC3");
     // A choice that moved no number is still another choice.
     expect(said(run(LINE), run({ ...LINE, robust: true }))).toHaveLength(1);
   });

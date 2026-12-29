@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
+import { doubtNotes } from "./modelChecks";
 import sample from "./testData/sampleResults.json";
 import { TO_THE_PERSON, inThesisVoice } from "./thesisVoice";
 
@@ -48,6 +49,19 @@ describe("the voice of a thesis", () => {
     expect(voiced("welch", null, "en")).toContain("The 95% confidence interval for the difference runs from -0.346 to 0.279. Values outside it are less compatible with these answers.");
     expect(voiced("correlation", 0.1, "en").join("\n")).toContain("The relationship is large enough to matter: the whole interval is beyond 0.100, the smallest value set as important.");
     expect(voiced("welch", 0.9, "ar").join("\n")).toContain("لا يوجد فرق بالقدر الذي اعتُبر مهمًا: فترة الثقة 95% من");
+  });
+
+  it("leaves out the choice that would give errors by place, and keeps what is wrong with those of the model", () => {
+    for (const names of [["hours"], ["hours", "age"]]) {
+      const notes = names.map((name) => ({ code: "changes_by_place", detail: { key: name, names: [name] } }));
+      const said = doubtNotes({ ...results.nested, notes } as DataAnalysisResult).changes_by_place(names.join(", "));
+      const [en, ar] = [inThesisVoice(said[0], "en"), inThesisVoice(said[1], "ar")];
+      expect(said[0] + said[1]).toMatch(/Take each place as one piece.*اعتبار كل مكان قطعة واحدة/s);
+      expect(en).toContain("too small");
+      expect(ar).toContain("أصغر من اللازم");
+      expect(en + ar).not.toMatch(/as one piece|choices of this analysis|قطعة واحدة|اختيار/);
+      for (const text of [en, ar]) expect(text).not.toMatch(TO_THE_PERSON);
+    }
   });
 
   it("keeps the name of an axis that is made of axes, which is no predictor", () => {

@@ -1,5 +1,5 @@
 import type { DataAnalysisResult } from "../types/dataAnalysis";
-import { find, isRobust, testKey } from "./findings";
+import { find, hasErrorsByPlace, isRobust, testKey } from "./findings";
 import { manovaTerms } from "./manovaReport";
 
 /**
@@ -13,6 +13,7 @@ export const SOURCES = {
   ayre: "Ayre, C., & Scally, A. J. (2014). Critical values for Lawshe’s content validity ratio: Revisiting the original methods of calculation. *Measurement and Evaluation in Counseling and Development, 47*(1), 79–86. https://doi.org/10.1177/0748175613513808",
   barnard: "Barnard, J., & Rubin, D. B. (1999). Small-sample degrees of freedom with multiple imputation. *Biometrika, 86*(4), 948–955. https://doi.org/10.1093/biomet/86.4.948",
   bauer: "Bauer, D. J., & Curran, P. J. (2005). Probing interactions in fixed and multilevel regression: Inferential and graphical techniques. *Multivariate Behavioral Research, 40*(3), 373–400. https://doi.org/10.1207/s15327906mbr4003_5",
+  bellMcCaffrey: "Bell, R. M., & McCaffrey, D. F. (2002). Bias reduction in standard errors for linear regression with multi-stage samples. *Survey Methodology, 28*(2), 169–181. https://www150.statcan.gc.ca/n1/en/catalogue/12-001-X20020029058",
   bernal: "Lopez Bernal, J., Cummins, S., & Gasparrini, A. (2017). Interrupted time series regression for the evaluation of public health interventions: A tutorial. *International Journal of Epidemiology, 46*(1), 348–355. https://doi.org/10.1093/ije/dyw098",
   bland: "Bland, J. M., & Altman, D. G. (1986). Statistical methods for assessing agreement between two methods of clinical measurement. *The Lancet, 327*(8476), 307–310. https://doi.org/10.1016/S0140-6736(86)90837-8",
   bonett: "Bonett, D. G., & Wright, T. A. (2000). Sample size requirements for estimating Pearson, Kendall and Spearman correlations. *Psychometrika, 65*(1), 23–28. https://doi.org/10.1007/BF02294183",
@@ -137,6 +138,7 @@ export const SOURCES = {
   preacher: "Preacher, K. J., & Hayes, A. F. (2008). Asymptotic and resampling strategies for assessing and comparing indirect effects in multiple mediator models. *Behavior Research Methods, 40*(3), 879–891. https://doi.org/10.3758/BRM.40.3.879",
   rousseeuw: "Rousseeuw, P. J. (1987). Silhouettes: A graphical aid to the interpretation and validation of cluster analysis. *Journal of Computational and Applied Mathematics, 20*, 53–65. https://doi.org/10.1016/0377-0427(87)90125-7",
   rubin: "Rubin, D. B. (1987). *Multiple imputation for nonresponse in surveys*. Wiley. https://doi.org/10.1002/9780470316696",
+  pustejovskyTipton: "Pustejovsky, J. E., & Tipton, E. (2018). Small-sample methods for cluster-robust variance estimation and hypothesis testing in fixed effects models. *Journal of Business & Economic Statistics, 36*(4), 672–683. https://doi.org/10.1080/07350015.2016.1247004",
   satterthwaite: "Satterthwaite, F. E. (1946). An approximate distribution of estimates of variance components. *Biometrics Bulletin, 2*(6), 110–114. https://doi.org/10.2307/3002019",
   scheffe: "Scheffé, H. (1953). A method for judging all contrasts in the analysis of variance. *Biometrika, 40*(1–2), 87–110. https://doi.org/10.1093/biomet/40.1-2.87",
   shanock: "Shanock, L. R., Baran, B. E., Gentry, W. A., Pattison, S. C., & Heggestad, E. D. (2010). Polynomial regression with response surface analysis: A powerful approach for examining moderation and overcoming limitations of difference scores. *Journal of Business and Psychology, 25*(4), 543–554. https://doi.org/10.1007/s10869-010-9183-4",
@@ -285,6 +287,7 @@ const hasParts = (r: DataAnalysisResult) => r.structure?.constructs.some((c) => 
 
 /** What else a result shows, which needs a source only where the thesis mentions it. */
 const PARTS: { is: (r: DataAnalysisResult) => boolean; name: readonly [en: string, ar: string]; sources: SourceId[] }[] = [
+  { is: hasErrorsByPlace, name: ["Errors that take each place as one piece (CR2)", "أخطاء معيارية تعتبر كل مكان قطعة واحدة (CR2)"], sources: ["bellMcCaffrey", "pustejovskyTipton"] },
   { is: isRobust, name: ["Robust standard errors (HC3)", "الأخطاء المعيارية المتينة (HC3)"], sources: ["mackinnon", "long"] },
   { is: (r) => r.tables.some((t) => t.columns.some((c) => c.key === "p_holm")) && !sourcesOf(r)?.includes("holm"), name: ["Correction for several tests (Holm)", "تصحيح عدد الاختبارات (هولم)"], sources: ["holm"] },
   { is: (r) => has(r, "scheffe"), name: ["Scheffé's comparisons", "مقارنات شيفيه البعدية"], sources: ["scheffe"] },

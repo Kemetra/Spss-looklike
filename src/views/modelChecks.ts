@@ -9,6 +9,10 @@ type Pair = readonly [en: string, ar: string];
 /** Notes that say that a model does not hold for these data. Nothing is repaired: the person decides. */
 export const MODEL_DOUBTS = ["one_person_group", "one_person_holds", "one_person_turns", "one_person_pulls", "uneven_spread", "uneven_arrow", "bent_relation", "bent_arrow", "curve_or_interaction", "end_of_scale", "uneven_by_group", "leaning_small_group", "uneven_pair", "changes_by_place", "arrow_from_weights", "arrow_size_unsure"];
 
+/** Whether a result has a doubt about its model that nothing in it answers. Errors by place allow for lines that differ between places. */
+export const isDoubted = ({ notes, tables }: DataAnalysisResult): boolean =>
+  notes.some((n) => MODEL_DOUBTS.includes(n.code) && !(n.code === "changes_by_place" && tables.some((t) => t.id === "nested_by_place")));
+
 const LOOKS = {
   spread: ["errors that are larger for some people than for others (Koenker's test, beside HC3 errors)", "أخطاء أكبر عند بعض الأشخاص من غيرهم (اختبار Koenker مع أخطاء HC3)"],
   bends: ["bent relationships (a square of each factor added to the model)", "علاقات منحنية (بإضافة مربع كل عامل إلى النموذج)"],
@@ -259,12 +263,18 @@ export function doubtNotes({ analysis, notes, tables, method, structure }: DataA
       `One of the two columns is spread more widely where the other one is far from its middle: ${x}. The interval is then too narrow, and the usual test can find a relationship that is not there. A regression of one on the other with “robust standard errors (HC3)” allows for that.`,
       `أحد العمودين أوسع انتشارًا عندما يكون الآخر بعيدًا عن وسطه: ${x}. وعندها تكون فترة الثقة أضيق من اللازم، وقد يُظهر الاختبار المعتاد ارتباطًا غير موجود. ويراعي ذلك انحدار أحدهما على الآخر مع «أخطاء معيارية متينة (HC3)».`,
     ],
-    changes_by_place: (x) => several("changes_by_place") ? [
-      `These factors do not matter alike in every place: ${x}. The model gives all places the same lines, so the errors of these numbers are too small, and they are called clear too often. Each number is only an average of these places. Look at the relationships in each place, and write how much they differ.`,
-      `أثر هذه العوامل ليس واحدًا في كل الأماكن: ${x}. والنموذج يعطي كل الأماكن الخطوط نفسها، لذلك فالأخطاء المعيارية لأرقامها أصغر من اللازم، وتظهر دالة أكثر من اللازم. وكل رقم منها متوسط هذه الأماكن فقط. انظر إلى العلاقات في كل مكان على حدة، واكتب كم تختلف.`,
+    changes_by_place: (x) => tables.some((t) => t.id === "nested_by_place") ? several("changes_by_place") ? [
+      `These factors do not matter alike in every place: ${x}. The errors by place allow for that. Those of the model do not, and are too small. Each number is still only an average of these places. Look at the relationships in each place, and write how much they differ.`,
+      `أثر هذه العوامل ليس واحدًا في كل الأماكن: ${x}. والأخطاء المعيارية حسب المكان تراعي ذلك، أما أخطاء النموذج فلا تراعيه وهي أصغر من اللازم. ويبقى كل رقم متوسط هذه الأماكن فقط. انظر إلى العلاقات في كل مكان على حدة، واكتب كم تختلف.`,
     ] : [
-      `This factor does not matter alike in every place: ${x}. The model gives all places the same line, so the error of its number is too small, and it is called clear too often. Its number is only an average of these places. Look at the relationship in each place, and write how much it differs.`,
-      `أثر هذا العامل ليس واحدًا في كل الأماكن: ${x}. والنموذج يعطي كل الأماكن خطًا واحدًا، لذلك فالخطأ المعياري لرقمه أصغر من اللازم، ويظهر دالًا أكثر من اللازم. ورقمه متوسط هذه الأماكن فقط. انظر إلى العلاقة في كل مكان على حدة، واكتب كم تختلف.`,
+      `This factor does not matter alike in every place: ${x}. The errors by place allow for that. Those of the model do not, and are too small. Its number is still only an average of these places. Look at the relationship in each place, and write how much it differs.`,
+      `أثر هذا العامل ليس واحدًا في كل الأماكن: ${x}. والأخطاء المعيارية حسب المكان تراعي ذلك، أما أخطاء النموذج فلا تراعيه وهي أصغر من اللازم. ويبقى رقمه متوسط هذه الأماكن فقط. انظر إلى العلاقة في كل مكان على حدة، واكتب كم تختلف.`,
+    ] : several("changes_by_place") ? [
+      `These factors do not matter alike in every place: ${x}. The model gives all places the same lines, so the errors of these numbers are too small, and they are called clear too often. Each number is only an average of these places. “Take each place as one piece” in the choices of this analysis gives errors that allow for it. Look at the relationships in each place, and write how much they differ.`,
+      `أثر هذه العوامل ليس واحدًا في كل الأماكن: ${x}. والنموذج يعطي كل الأماكن الخطوط نفسها، لذلك فالأخطاء المعيارية لأرقامها أصغر من اللازم، وتظهر دالة أكثر من اللازم. وكل رقم منها متوسط هذه الأماكن فقط. ويعطيك اختيار «اعتبار كل مكان قطعة واحدة» في هذا التحليل أخطاء معيارية تراعي ذلك. انظر إلى العلاقات في كل مكان على حدة، واكتب كم تختلف.`,
+    ] : [
+      `This factor does not matter alike in every place: ${x}. The model gives all places the same line, so the error of its number is too small, and it is called clear too often. Its number is only an average of these places. “Take each place as one piece” in the choices of this analysis gives errors that allow for it. Look at the relationship in each place, and write how much it differs.`,
+      `أثر هذا العامل ليس واحدًا في كل الأماكن: ${x}. والنموذج يعطي كل الأماكن خطًا واحدًا، لذلك فالخطأ المعياري لرقمه أصغر من اللازم، ويظهر دالًا أكثر من اللازم. ورقمه متوسط هذه الأماكن فقط. ويعطيك اختيار «اعتبار كل مكان قطعة واحدة» في هذا التحليل أخطاء معيارية تراعي ذلك. انظر إلى العلاقة في كل مكان على حدة، واكتب كم تختلف.`,
     ],
     arrow_from_weights: (x) => {
       const more = several("arrow_from_weights");

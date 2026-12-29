@@ -3,7 +3,13 @@ import { resultForAi } from "../ai";
 import type { AnalysisKind, DataAnalysisResult, DataColumn, DatasetSummary, ResultTable } from "../types/dataAnalysis";
 import { NO_CHOICES, keepKnown, moveChoices, readChoices, readSession, type Choices, type SavedSession } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
-import { findingsFor, findingsOf } from "./findings";
+import { detailsIn } from "./chapterTables";
+import { findingsFor, findingsOf, isRobust, testName } from "./findings";
+import { firstPick, sourceOf } from "./joinedFit";
+import { sourcesOfTable } from "./joinedReport";
+import { isDoubted } from "./modelChecks";
+import type { AnalysisItem } from "./outputs";
+import sample from "./testData/sampleResults.json";
 
 const column = (key: string, name: string, more: Partial<DataColumn> = {}): DataColumn => ({
   key, name, description: null, kind: "numeric", valid: 60, missing: 0, distinct: 30, strayText: [], categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null, ...more,
@@ -21,6 +27,11 @@ describe("the choices", () => {
     // Nothing to split without a factor.
     expect(ask({ kind: "nested", outcome: "V1", group: "V4", split: true }).request?.further.split).toBe(false);
     expect(ask({ kind: "nested", outcome: "V1", group: "V4", split: true, chosen: ["V2"] }).request?.further.split).toBe(true);
+    expect(ask({ kind: "nested", outcome: "V1", group: "V4", byPlace: true }).request?.robust).toBe(false);
+    expect(ask({ kind: "nested", outcome: "V1", group: "V4", byPlace: true, chosen: ["V2"] }).request?.robust).toBe(true);
+    // A tick for HC3 that stayed from a regression, or in a study saved earlier, asks for nothing here, nor this one there.
+    expect(ask({ kind: "nested", outcome: "V1", group: "V4", robust: true, chosen: ["V2"] }).request?.robust).toBe(false);
+    expect(ask({ kind: "regression", outcome: "V1", byPlace: true, chosen: ["V2"] }).request?.robust).toBe(false);
   });
 
   it("the times of a change must rise", () => {
@@ -99,6 +110,61 @@ describe("the sentences", () => {
     for (const said of ["There are differences in achievement by sex", "There are differences by sex across all schools", "Achievement differs by place of residence", "Boys and girls differ in achievement in all schools"]) expect(keys("School", "girl", said), said).toEqual(["factor:V5=2"]);
     for (const said of ["توجد فروق في التحصيل تعزى لمتغير المدرسة", "يختلف التحصيل باختلاف المدرسة", "تؤثر المدرسة في التحصيل", "توجد فروق في التحصيل بين المدارس"]) expect(keys("المدرسة", "أنثى", said), said).toEqual(["places"]);
     for (const said of ["توجد فروق في التحصيل تعزى لمتغير مكان السكن", "توجد فروق في التحصيل تعزى لمتغير الفصل الدراسي", "توجد فروق بين الذكور والإناث في جميع المدارس", "توجد فروق تعزى لمتغير الجنس بالمدارس الثانوية", "توجد فروق في الالتزام تعزى للجنس لدى أساتذة الجامعات"]) expect(keys("المدرسة", "أنثى", said), said).toEqual(["factor:V5=2"]);
+  });
+
+  it("rest on the errors by place where these were asked for, and say what the others would have said", () => {
+    const columns = ["b", "se", "t", "df", "p", "ci_low", "ci_high"];
+    const rows = (se: number, p: number): Parameters<typeof table>[2] => [["constant", [], [1, 1, 1, 20, 0.5, 0, 2]], ["V2", ["hours"], [0.4, se, 0.4 / se, 9, p, 0.4 - 2 * se, 0.4 + 2 * se]]];
+    const [share, model, place] = [table("place_share", ["icc", "p"], [["icc", [], [0.3, 0.001]]]), table("nested_coefficients", columns, rows(0.1, 0.001)), table("nested_by_place", columns, rows(0.3, 0.2))];
+    const text = (tables: ResultTable[], locale: "en" | "ar" = "en") => report("nested", tables, {}, locale).paragraphs.join("\n");
+    expect(text([share, model])).toContain("Each extra unit of “hours” goes with “score” higher");
+    expect(text([share, model, place])).toContain("no sufficient evidence of a relationship for: “hours”");
+    expect(text([share, model, place])).toContain("With the errors of the model alone, the conclusion would be another one about: “hours”.");
+    expect(text([share, model, place], "ar")).toContain("يختلف الاستنتاج عن: «hours»");
+    expect(text([share, model, { ...model, id: "nested_by_place" }])).toContain("lead to the same conclusions");
+    const result = (tables: ResultTable[]) => ({ analysis: "nested", method: "pearson", outcome: "score", group: "class", robust: true, notes: [{ code: "changes_by_place", detail: { key: "V2", names: ["hours"] } }], preparation: { codings: [], reversed: [], scores: [] }, tables }) as unknown as DataAnalysisResult;
+    const found = (tables: ResultTable[]) => findingsOf(result(tables), "en").find((f) => f.key === "factor:V2")!.clear;
+    expect([found([share, model]), found([share, model, place])]).toEqual([true, false]);
+    expect(testName(result([share, model, place]), "en")).toMatch(/with cluster-robust standard errors \(CR2\)$/);
+    expect([isDoubted(result([share, model])), isDoubted(result([share, model, place]))]).toEqual([true, false]);
+    expect(isRobust(result([share, model, place]))).toBe(false);
+  });
+
+  it("show the errors by place in the drawing, in the chapter and in a joined table, and keep those of the model beside them", () => {
+    const { nested } = sample as unknown as Record<string, DataAnalysisResult>;
+    const model = nested.tables.find((t) => t.id === "nested_coefficients")!;
+    const wider = model.rows.map((r) => ({ ...r, cells: r.cells.map((v, i) => (model.columns[i].key === "ci_high" && v !== null ? v + 7 : v)) }));
+    const byPlace = { ...nested, robust: true, tables: [...nested.tables, { ...model, id: "nested_by_place", rows: wider }] } as DataAnalysisResult;
+    const inDetail = (r: DataAnalysisResult) => detailsIn(r)[r.tables.findIndex((t) => t.id === "nested_coefficients")];
+    expect([inDetail(nested), inDetail(byPlace), detailsIn(byPlace).at(-1)]).toEqual([false, true, false]);
+    const drawn = (r: DataAnalysisResult) => JSON.stringify(buildReport(r, "en").figures ?? []).includes("by place (CR2)");
+    expect([drawn(nested), drawn(byPlace)]).toEqual([false, true]);
+    const picked = (r: DataAnalysisResult) => {
+      const item: AnalysisItem = { id: "a", kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: r };
+      return firstPick(sourcesOfTable({ sources: [sourceOf(item), sourceOf({ ...item, id: "b" })], digits: null }, "en", buildReport)).table;
+    };
+    expect([picked(nested), picked(byPlace)]).toEqual(["nested_coefficients", "nested_by_place"]);
+  });
+
+  it("compare ignoring the places with the errors that the reading rests on", () => {
+    const said = (ignored: number, model: number, byPlace: number | null, locale: "en" | "ar" = "en") => {
+      const rows = (p: number): Parameters<typeof table>[2] => [["constant", [], [1, 1, 0.5]], ["V2", ["hours"], [0.4, 0.1, p]]];
+      const tables = [table("place_share", ["icc", "p"], [["icc", [], [0.3, 0.001]]]), table("nested_coefficients", ["b", "se", "p"], rows(model)), table("nested_ordinary", ["p_plain", "p_nested"], [["V2", ["hours"], [ignored, model]]])];
+      if (byPlace !== null) tables.push(table("nested_by_place", ["b", "se", "p"], rows(byPlace)));
+      return report("nested", tables, {}, locale).paragraphs.join("\n");
+    };
+    const [en, ar] = ["Ignoring the places would change the conclusion about: “hours”.", "تجاهل الأماكن كان سيغيّر الاستنتاج عن: «hours»"];
+    expect([said(0.2, 0.001, null), said(0.2, 0.001, 0.2), said(0.001, 0.001, 0.2), said(0.001, 0.001, null)].map((t) => t.includes(en))).toEqual([true, false, true, false]);
+    expect([said(0.2, 0.001, 0.2, "ar"), said(0.001, 0.001, 0.2, "ar")].map((t) => t.includes(ar))).toEqual([false, true]);
+  });
+
+  it("name the side of a factor, and the test of all groups, that rest on too few places", () => {
+    const notes = [{ code: "few_places_behind", detail: { key: "V2|between", names: ["hours"] } }, { code: "few_places_whole", detail: { key: "V5", names: ["school type"] } }];
+    const said = (locale: "en" | "ar") => report("nested", [table("nested_by_place", ["b", "p"], [["V2|between", ["hours"], [1, 0.2]]])], { notes } as never, locale).paragraphs.join("\n").replace(/[\u200e\u200f]/g, "");
+    expect(said("en")).toContain("errors by place of: hours: between places.");
+    expect(said("en")).toContain("all the groups together of: school type.");
+    expect(said("ar")).toContain("hours: بين الأماكن");
+    expect(said("ar")).toContain("كل الفئات معًا");
   });
 
   it("keep the two sides of a factor apart", () => {

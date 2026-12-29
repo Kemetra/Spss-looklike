@@ -441,6 +441,8 @@ fn newer_questions() {
         json!({"analysis": "answer_signs", "variables": ["V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11"]}),
         json!({"analysis": "shake", "outcome": "V19", "variables": ["V17", "V18"], "shake": {"base": "regression", "focal": ["V17"], "debated": ["V18"], "reason": "سبب"}}),
         json!({"analysis": "shake", "outcome": "V19", "group": "V1", "variables": [], "shake": {"base": "compare_groups", "reason": "سبب"}}),
+        json!({"analysis": "shake", "variables": ["V17", "V18"], "shake": {"base": "repeated", "reason": "سبب"}}),
+        json!({"analysis": "shake", "outcome": "V19", "variables": ["V3"], "model": {"focal": "V17", "mediators": ["V18", "V12"], "serial": true}, "shake": {"base": "mediation", "focal": [], "debated": ["V3"], "reason": "سبب"}}),
         json!({"analysis": "logistic", "outcome": "V1", "event": 2, "variables": ["V17", "V3"]}),
         json!({"analysis": "factorial", "outcome": "V19", "group": "V3", "second": "V1", "variables": ["V17"], "robust": true}),
         json!({"analysis": "find_factors", "variables": ["V4", "V5", "V6", "V7", "V8", "V9", "V10", "V11"], "factoring": {}}),
@@ -481,6 +483,7 @@ fn newer_questions() {
         json!({"analysis": "must_have", "outcome": "V19", "variables": ["V17", "V18"], "more": {"task": "low"}}),
         json!({"analysis": "recipes", "outcome": "V19", "variables": ["V17", "V1"], "more": {"task": "high", "sets": [{"column": "V19", "marks": [2, 3, 4]}, {"column": "V17", "marks": [2, 3, 4]}, {"column": "V1", "member": 1}], "expected": ["V17"], "cut": 0.6}}),
         json!({"analysis": "nested", "outcome": "V19", "group": "V7", "variables": ["V17"], "further": {"split": true}}),
+        json!({"analysis": "nested", "outcome": "V19", "group": "V7", "variables": ["V17"], "robust": true}),
         json!({"analysis": "growth", "variables": ["V17", "V18", "V19"], "further": {"times": [0, 1, 3], "others": ["V1"]}}),
         json!({"analysis": "profiles", "variables": ["V17", "V18"], "further": {"count": 2, "others": ["V1"]}}),
     ] {
