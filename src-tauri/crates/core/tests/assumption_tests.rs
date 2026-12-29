@@ -1264,7 +1264,13 @@ fn errors_by_place_stand_beside_those_of_the_model() {
             }
             let (place, x) = (i / 15, bell.next());
             let y = 0.7 * level + (0.3 + differ * own) * x + bell.next();
-            vec![y, place as f64, x, f64::from(place % 2 == 0), (i % 3) as f64]
+            vec![
+                y,
+                place as f64,
+                x,
+                f64::from(place % 2 == 0),
+                (i % 3) as f64,
+            ]
         })
     };
     let ask = |factors: &[&str], by_place: bool| json!({"analysis": "nested", "outcome": "V1", "group": "V2", "variables": factors, "categories": ["V5"], "robust": by_place});
@@ -1314,7 +1320,10 @@ fn errors_by_place_stand_beside_those_of_the_model() {
     );
     for (column, by_club_sandwich) in [("f", 28.855_017_371_3), ("df1", 3.0), ("df2", 24.0)] {
         let ours = cell(&ages, "nested_place_tests", "V3", column);
-        assert!((ours / by_club_sandwich - 1.0).abs() < 1e-5, "{column} {ours}");
+        assert!(
+            (ours / by_club_sandwich - 1.0).abs() < 1e-5,
+            "{column} {ours}"
+        );
     }
     assert!(notes(&ages, "few_places_whole").is_empty());
     // Six places are enough for each of five groups, and not for all of them at once.
@@ -1337,7 +1346,13 @@ fn errors_by_place_stand_beside_those_of_the_model() {
     // The column is named whichever of the two groups the others are compared with.
     let alone = file_from(7, "y,place,x,whole,rest", 8 * 15, |i, bell| {
         let first = f64::from(i < 15);
-        vec![bell.next(), (i / 15) as f64, bell.next(), first, 1.0 - first]
+        vec![
+            bell.next(),
+            (i / 15) as f64,
+            bell.next(),
+            first,
+            1.0 - first,
+        ]
     });
     for (column, name) in [("V4", "whole"), ("V5", "rest")] {
         let mut request = ask(&["V3", column], true);
@@ -1345,7 +1360,10 @@ fn errors_by_place_stand_beside_those_of_the_model() {
         request["token"] = json!(alone.summary.token);
         let request: DataAnalysisRequest = serde_json::from_value(request).unwrap();
         let refused = run_analysis(&alone, &request, &r).unwrap_err().to_string();
-        assert!(refused.contains("errors_by_place_unavailable") && refused.contains(name), "{refused}");
+        assert!(
+            refused.contains("errors_by_place_unavailable") && refused.contains(name),
+            "{refused}"
+        );
     }
     // Without factors there is nothing to give such an error to.
     assert!(!run(&data, &r, ask(&[], true)).robust);
