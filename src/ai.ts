@@ -40,9 +40,9 @@ export const connectionOf = (s: AiSettingsValue): AiConnection => ({
 /** `default_model` in `provider.rs`. A model on this computer has none. */
 export const DEFAULT_MODELS: Record<AiProvider, string> = { gemini: "gemini-3.8-flash", openai: "gpt-6.3-astra", claude: "claude-opus-5-6", local: "" };
 
-/** Who wrote a text, or proposed something, for the person. "claude_app": the Claude app on this computer, which does not say its model. */
+/** Who wrote a text, or proposed something, for the person. "claude_app" and "assistant_app": the Claude app, or another assistant app, on this computer, which do not say their model: `model` holds the name that the app gives itself, or nothing. */
 export interface AiWriter {
-  service: AiProvider | "claude_app";
+  service: AiProvider | "claude_app" | "assistant_app";
   model: string;
   at: string;
 }

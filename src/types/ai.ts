@@ -129,11 +129,13 @@ export interface AiTopic {
   answers: number[];
 }
 
-/** One question of the Claude desktop app, and what the app says to it. */
+/** One question of an assistant app on this computer, such as Claude or ChatGPT, and what the app says to it. */
 export interface ClaudeQuestion {
   id: number;
   tool: string;
   arguments: unknown;
+  /** The name that the assistant app gives itself, which nobody can check. An extension of an older version sends none. */
+  client?: string | null;
 }
 export interface ClaudeAnswer {
   ok: boolean;

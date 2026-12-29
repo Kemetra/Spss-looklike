@@ -175,7 +175,7 @@ const WorkspaceApp: React.FC = () => {
   /** The page that the last question came from. */
   const [askedFrom, setAskedFrom] = useState<"map" | "writing">("map");
   const { t, tx, tb, locale } = useI18n();
-  const claude = useClaudeLink((tool, args) => answerCall(tool, args, { data: dataAnalysis.data, items: told.items, locale, names: outputs.words.names, plan }));
+  const claude = useClaudeLink((tool, args, client) => answerCall(tool, args, { client, data: dataAnalysis.data, items: told.items, locale, names: outputs.words.names, plan }));
   const [activeSection, setActiveSection] = useState<NavSection>("home");
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
@@ -380,7 +380,7 @@ const WorkspaceApp: React.FC = () => {
     dataAnalysis.setPicking(true);
     setStartChooser(true);
   };
-  /** Leads to the list of analyses, above which a proposal of Claude stands. An analysis that is open would hide it. */
+  /** Leads to the list of analyses, above which a proposal of an assistant app stands. An analysis that is open would hide it. */
   const showProposal = () => {
     openMenu("analyse");
     if (dataAnalysis.look || dataAnalysis.measuring) dataAnalysis.cancelLook();

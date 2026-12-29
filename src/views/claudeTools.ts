@@ -1,3 +1,4 @@
+import type { AiWriter } from "../ai";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
 import type { ClaudeAnswer } from "../types/ai";
 import type { DatasetSummary } from "../types/dataAnalysis";
@@ -9,7 +10,7 @@ import { isStopped } from "./stopping";
 import type { NamePair } from "./thesisWords";
 import type { Plan, PlanSession } from "./usePlan";
 
-/** What the app answers when Claude calls one of its tools. The texts are for Claude, so they are in English. */
+/** What the app answers when an assistant app, such as Claude or ChatGPT, calls one of its tools. The texts are for the assistant, so they are in English. */
 
 const MAX_STEPS = 12;
 const MAX_REQUEST = 2000;
@@ -22,6 +23,8 @@ export interface ClaudeContext {
   /** What the person calls things in each language. */
   names?: NamePair[];
   plan: Pick<PlanSession, "propose" | "current">;
+  /** The name that the assistant app gives itself. */
+  client?: string | null;
 }
 
 const yes = (value: unknown): ClaudeAnswer => ({ ok: true, text: typeof value === "string" ? value : JSON.stringify(value) });
@@ -31,7 +34,7 @@ const NO_DATA = "No data file is open. Ask the person to open one in Thesis Stud
 const BY_HAND_ABOUT = "Thesis Studio has these too, but propose_analyses cannot hold them. Never say that it lacks one of them: name it, and tell the person to open it in Thesis Studio, under Analysis.";
 
 const field = (from: unknown, name: string): unknown => (typeof from === "object" && from !== null ? (from as Record<string, unknown>)[name] : undefined);
-/** The last list that Claude sent, as it sent it, and the proposal that came of it. */
+/** The last list that an assistant sent, as it sent it, and the proposal that came of it. */
 let sent: { list: string; id: string } | null = null;
 
 /** Why an analysis failed, in the words of the page. What the page adds to them can be an answer of one person, so it stays out. */
@@ -43,9 +46,11 @@ function whyFailed(error: unknown): string {
   return why.endsWith(":") ? `${why.slice(0, -1)}. Thesis Studio shows the person where.` : why;
 }
 
-const words = (value: unknown, max: number) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+/** The first signs of a text. A letter outside the first plane of Unicode is two halves here, and one half alone cannot be saved. */
+const cut = (text: string, max: number) => [...text].slice(0, max).join("").replace(/\p{Cs}/gu, "\ufffd");
+const words = (value: unknown, max: number) => (typeof value === "string" ? cut(value.trim(), max) : "");
 
-export function answerCall(tool: string, args: unknown, { data, items, locale, names, plan }: ClaudeContext): ClaudeAnswer {
+export function answerCall(tool: string, args: unknown, { data, items, locale, names, plan, client }: ClaudeContext): ClaudeAnswer {
   switch (tool) {
     case "list_columns":
       return data ? yes({ columns: columnsForAi(data) }) : no(NO_DATA);
@@ -58,7 +63,7 @@ export function answerCall(tool: string, args: unknown, { data, items, locale, n
       return found ? yes(found.text) : no("There is no such result. Use list_results.");
     }
     case "propose_analyses":
-      return data ? propose(args, data, locale, plan) : no(NO_DATA);
+      return data ? propose(args, data, locale, plan, client) : no(NO_DATA);
     case "check_proposal":
       return check(field(args, "proposal"), items, locale, names, plan);
     default:
@@ -66,7 +71,12 @@ export function answerCall(tool: string, args: unknown, { data, items, locale, n
   }
 }
 
-function propose(args: unknown, data: DatasetSummary, locale: "ar" | "en", plan: ClaudeContext["plan"]): ClaudeAnswer {
+/** What the assistant app calls itself is no proof of who it is, so it is only shown: short, as plain text. */
+export function writerOf(client: string | null | undefined): Pick<AiWriter, "service" | "model"> {
+  return { service: "assistant_app", model: cut((typeof client === "string" ? client : "").replace(/[^\p{L}\p{N} ._-]+/gu, " ").trim(), 40).trim() };
+}
+
+function propose(args: unknown, data: DatasetSummary, locale: "ar" | "en", plan: ClaudeContext["plan"], client?: string | null): ClaudeAnswer {
   const now = plan.current();
   const list = JSON.stringify([field(args, "request"), field(args, "steps")]);
   // The answer to a call can be lost on its way. The same call again gets the proposal that is there, and shows nothing twice.
@@ -89,7 +99,7 @@ function propose(args: unknown, data: DatasetSummary, locale: "ar" | "en", plan:
   const wrong = steps.flatMap((s, i) => (proposedChoices(data, s) ? [] : [i + 1]));
   if (wrong.length > 0) return no(`Nothing was shown to the person. These steps do not fit the analysis or the columns: ${wrong.join(", ")}. Look at list_analyses and list_columns, and send the whole list again.`);
   const request = words(field(args, "request"), MAX_REQUEST);
-  const made = plan.propose({ from: "claude", by: { service: "claude_app", model: "", at: new Date().toISOString() }, request, hypotheses: [], steps, dropped: 0, note: "" });
+  const made = plan.propose({ from: "claude", by: { ...writerOf(client), at: new Date().toISOString() }, request, hypotheses: [], steps, dropped: 0, note: "" });
   sent = made && { list, id: made.id };
   // The person reads the same beside the proposal.
   const named = notHereIn(request, locale).map(({ name, why }) => ({ name, why }));
@@ -110,7 +120,7 @@ function check(id: unknown, items: OutputItem[], locale: "ar" | "en", names: Nam
       analysis: s.choices.kind,
       state: !s.wanted ? "left out by the person" : s.state === "waiting" ? (now.state === "finished" || now.state === "left" ? "not run" : state) : s.state,
       ...(s.state === "failed" && { why: whyFailed(s.error) }),
-      ...(s.itemId && { result: s.itemId, numbers: results.find(({ item }) => item.id === s.itemId)?.text ?? "The person deleted this result." }),
+      ...(s.itemId && { result: s.itemId, numbers: results.find(({ item }) => item.id === s.itemId)?.text ?? (items.some((i) => i.id === s.itemId) ? "This result has no numbers that Thesis Studio can give here. The person sees it there." : "The person deleted this result.") }),
     })),
   });
 }

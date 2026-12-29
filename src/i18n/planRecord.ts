@@ -77,6 +77,8 @@ const en = {
     unknown: "Which service and model wrote it is not known, because an older version of the app did not keep that.",
   },
   claudeApp: "the Claude app",
+  assistantApp: "an assistant app on this computer",
+  callsItself: (name: string) => `an assistant app that calls itself “${name}”`,
   /** For the thesis, so nothing here speaks to the person. */
   chapter: {
     locked: (when: string, near = 0) => `The analyses were fixed in a plan on ${when}, before any test of ${near > 0 ? `this data file. Tests of another file with the same questions had been run by then (${near}).` : "these data."}`,
@@ -159,6 +161,8 @@ const ar: typeof en = {
     unknown: "لا يُعرف أي خدمة أو نموذج كتبها، لأن نسخة أقدم من البرنامج لم تكن تحفظ ذلك.",
   },
   claudeApp: "تطبيق Claude",
+  assistantApp: "برنامج مساعد على هذا الجهاز",
+  callsItself: (name) => `برنامج مساعد يسمي نفسه “${name}”`,
   chapter: {
     locked: (when, near = 0) => `حُددت التحليلات في خطة بتاريخ ${when}، قبل أي اختبار ${near > 0 ? `لهذا الملف. وكانت قد أُجريت قبلها اختبارات لملف آخر بالأسئلة نفسها (${near}).` : "لهذه البيانات."}`,
     late: (when) => `اعتُمد هذا التحليل بتاريخ ${when}، بعد اختبارات أخرى على البيانات نفسها.`,
@@ -187,7 +191,10 @@ export const sayDay = (at: string, locale: Locale) => new Date(at).toLocaleDateS
 
 /** "ChatGPT (OpenAI), gpt-6.3-astra" */
 export function sayWriter({ service, model }: Pick<AiWriter, "service" | "model">, locale: Locale): string {
-  const name = service === "claude_app" ? planRecordText[locale].claudeApp : (aiText[locale].services[service] ?? service);
+  const words = planRecordText[locale];
+  // "claude_app" stands in older work, when only Claude could come this way.
+  if (service === "claude_app" || service === "assistant_app") return model ? words.callsItself(`\u2068${model}\u2069`) : service === "claude_app" ? words.claudeApp : words.assistantApp;
+  const name = (aiText[locale].services[service] ?? service);
   return model ? `${name}${locale === "ar" ? "، " : ", "}\u2066${model}\u2069` : name;
 }
 

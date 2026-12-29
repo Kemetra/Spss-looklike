@@ -144,3 +144,18 @@
   display: grid;
   gap: 4px;
 }
+.claude-start {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.claude-start dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.claude-start code {
+  overflow-wrap: anywhere;
+}

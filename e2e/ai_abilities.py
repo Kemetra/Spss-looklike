@@ -77,9 +77,12 @@ class Claude:
     def __init__(self, file, folder):
         zipfile.ZipFile(file).extractall(folder)
         start = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["server"]["mcp_config"]
-        self.process = subprocess.Popen([start["command"], *(a.replace("${__dirname}", str(folder)) for a in start["args"])], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        self.begin([start["command"], *(a.replace("${__dirname}", str(folder)) for a in start["args"])], "2025-11-25", "claude-ai")
+
+    def begin(self, command, version, name):
+        self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
         self.count = 0
-        self.ask("initialize", {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "e2e", "version": "1"}})
+        self.ask("initialize", {"protocolVersion": version, "capabilities": {}, "clientInfo": {"name": name, "version": "1"}})
 
     def ask(self, method, params):
         self.count += 1
@@ -96,6 +99,13 @@ class Claude:
             page.wait_for_timeout(50)
         text = got[0]["content"][0]["text"]
         return text if got[0]["isError"] else json.loads(text)
+
+
+class OtherApp(Claude):
+    """Starts the server with the command that the Settings show for ChatGPT and other apps, and begins as ChatGPT does."""
+
+    def __init__(self, command):
+        self.begin(command, "2025-06-18", "codex-mcp-client")
 
 
 def main():
@@ -216,12 +226,12 @@ def main():
             # 5. The same app from inside Claude. The switch is off at first, and the person approves.
             page.evaluate(DESKTOP, [f"http://127.0.0.1:{BRIDGE}", str(extension)])
             shell.go(page, "settings")
-            way = page.locator("section[aria-label='البرنامج داخل Claude (اختياري)']")
-            switch = way.get_by_label("اسمح لـ Claude باستخدام هذا البرنامج وهو مفتوح")
+            way = page.locator("section[aria-label='البرنامج داخل مساعدك (اختياري)']")
+            switch = way.get_by_label("اسمح لمساعدك باستخدام هذا البرنامج وهو مفتوح")
             expect(switch).not_to_be_checked()
             assert not (work / "claude-link.json").exists()
             switch.check()
-            way.get_by_text("يستطيع Claude الوصول").wait_for()
+            way.get_by_text("يستطيع مساعدك الوصول").wait_for()
             button("احفظ ملف الإضافة", way).click()
             way.get_by_text("تم الحفظ: ").wait_for()
             claude = Claude(extension, work / "claude")
@@ -246,7 +256,7 @@ def main():
             assert isinstance(claude.tool(page, "propose_analyses", request="x", steps=again["steps"][:1]), str), "a second list while the first one waits"
             shot("6-claude", way)
             button("اعرضها").click()
-            plan.get_by_text("اقتراح من Claude").wait_for()
+            plan.get_by_text("اقتراح من برنامج يسمي نفسه").wait_for()
             for role in plan.locator("[role=group] input[type=radio]").all()[:1]:
                 role.check()
             # Two methods that the app lacks. Only one of them has an analysis for the same question.

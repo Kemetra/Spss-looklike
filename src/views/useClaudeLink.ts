@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { ClaudeAnswer } from "../types/ai";
 
+// An older version of the app saved the switch under this name.
 const STORAGE_KEY = "thesis-studio-claude-link";
 const KEPT = 8;
 const RETRY = 2000;
@@ -28,8 +29,8 @@ const inTurn = (work: () => Promise<unknown>) => {
   return next;
 };
 
-/** Answers Claude while the person allows it. */
-export function useClaudeLink(answer: (tool: string, args: unknown) => ClaudeAnswer) {
+/** Answers the assistant app while the person allows it. */
+export function useClaudeLink(answer: (tool: string, args: unknown, client?: string | null) => ClaudeAnswer) {
   const [on, setOn] = useState(savedOn);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -48,10 +49,10 @@ export function useClaudeLink(answer: (tool: string, args: unknown) => ClaudeAns
       setError(null);
       while (live) {
         const asked = await api.linkTake();
-        for (const { id, tool, arguments: args } of asked) {
+        for (const { id, tool, arguments: args, client } of asked) {
           let said: ClaudeAnswer;
           try {
-            said = live ? newest.current(tool, args) : { ok: false, text: "The person has just closed the way to Thesis Studio." };
+            said = live ? newest.current(tool, args, client) : { ok: false, text: "The person has just closed the way to Thesis Studio." };
           } catch {
             said = { ok: false, text: "Thesis Studio could not answer this." };
           }
