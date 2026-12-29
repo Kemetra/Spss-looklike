@@ -211,6 +211,29 @@ it("marks a result that older rules calculated, and offers to calculate it again
   expect(screen.getAllByRole("img")).toHaveLength(1);
 });
 
+it("says in the list that only the check is old where the numbers stay", () => {
+  const by = (engine: number, preparation = {}) => {
+    const made = item("1", "a", { ...NO_PREPARATION, ...preparation });
+    return { ...made, result: { ...made.result, analysis: "fairness", engine } } as unknown as AnalysisItem;
+  };
+  const now = () => work("a");
+  const markOf = (i: AnalysisItem, old: AnalysisItem[] = [], data: string | null = null) => {
+    const { unmount } = render(within(<OldMark item={i} data={data === null ? null : open(data).data} />, null, now, old));
+    const names = screen.queryAllByRole("img").map((m) => m.getAttribute("aria-label"));
+    unmount();
+    return names;
+  };
+  expect(markOf(by(13))).toEqual(["The check of its model is old, and its numbers are not. Calculate it again."]);
+  expect(markOf(by(ENGINE))).toEqual([]);
+  // One that does not know what it was made of goes by the open file, as its page does.
+  const unknown = { ...by(13), made: null };
+  expect(markOf(unknown, [], "a")).toEqual(["The check of its model is old, and its numbers are not. Calculate it again."]);
+  expect(markOf(unknown, [], "b")).toEqual(["Its numbers are old. Calculate it again."]);
+  // The numbers are old as well.
+  expect(markOf(by(13), [by(13)])).toEqual(["Its numbers are old. Calculate it again."]);
+  expect(markOf(by(13, { missing: [{ column: "V1", value: 9 }] }))).toEqual(["Its numbers are old. Calculate it again."]);
+});
+
 it("calls the same results old for the checks of a thesis as the list of results does", () => {
   const now = { ...NO_PREPARATION, missing: [{ column: "V1", value: 9 }] };
   const by = (id: string, engine: number) => ({ ...item(id, "a", now), result: { ...item(id, "a").result, analysis: "sem", engine } }) as AnalysisItem;

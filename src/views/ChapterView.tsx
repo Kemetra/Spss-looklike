@@ -153,7 +153,7 @@ export const ChapterView: React.FC<{
     return (
       <>
         {e.linked.map((l) => (
-          <OldMark key={l.item.id} item={l.item} />
+          <OldMark key={l.item.id} item={l.item} data={data} />
         ))}
         {text && (
           <span className={isYes(e.decision) ? "cw-yes" : undefined}>

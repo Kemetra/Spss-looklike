@@ -52,6 +52,7 @@ import { PlanRecordPanel } from "./PlanRecordPanel";
 import { usePlansNow } from "./plansNow";
 import { RepeatPanel } from "./RepeatPanel";
 import type { useRepeat } from "./useRepeat";
+import type { DatasetSummary } from "../types/dataAnalysis";
 import "../styles/outputs.css";
 import "../styles/scripts.css";
 
@@ -105,7 +106,7 @@ function useItemActs(outputs: Outputs, theses: ReturnType<typeof useTheses>, cod
 }
 
 /** One name in the list at the side. */
-const ListRow: React.FC<{ item: OutputItem; name: string; current: boolean; entries: Entry[]; onSelect: () => void }> = ({ item, name, current, entries, onSelect }) => {
+const ListRow: React.FC<{ item: OutputItem; data: DatasetSummary | null; name: string; current: boolean; entries: Entry[]; onSelect: () => void }> = ({ item, data, name, current, entries, onSelect }) => {
   const { locale } = useI18n();
   const row = useRef<HTMLDivElement | null>(null);
   const Icon = item.kind === "text" ? StickyNote : item.kind === "script" ? Code2 : ChartColumn;
@@ -114,7 +115,7 @@ const ListRow: React.FC<{ item: OutputItem; name: string; current: boolean; entr
       <button type="button" className="outline-item" aria-current={current ? "page" : undefined} onClick={onSelect}>
         <Icon size={15} aria-hidden="true" />
         <Mixed>{name}</Mixed>
-        <OldMark item={item} />
+        <OldMark item={item} data={data} />
       </button>
       <ActionMenu label={outputsText[locale].acts} entries={entries} area={row} onArea={onSelect} bare />
     </div>
@@ -122,7 +123,7 @@ const ListRow: React.FC<{ item: OutputItem; name: string; current: boolean; entr
 };
 
 /** The list at the side: every item, and the tables of the one that is open. */
-export const OutputsList: React.FC<{ outputs: Outputs; theses: ReturnType<typeof useTheses>; code: CodeShown }> = ({ outputs, theses, code }) => {
+export const OutputsList: React.FC<{ outputs: Outputs; theses: ReturnType<typeof useTheses>; code: CodeShown; data?: DatasetSummary | null }> = ({ outputs, theses, code, data = null }) => {
   const { locale, tx } = useI18n();
   const t = outputsText[locale];
   const { select, selected } = outputs;
@@ -140,7 +141,7 @@ export const OutputsList: React.FC<{ outputs: Outputs; theses: ReturnType<typeof
       </div>
       {items.map((item, i) => (
         <React.Fragment key={item.id}>
-          <ListRow item={item} name={terms(titleOf(item, locale))} current={item.id === selected?.id} entries={acts(outputs.items[i])} onSelect={() => select(item.id)} />
+          <ListRow item={item} data={data} name={terms(titleOf(item, locale))} current={item.id === selected?.id} entries={acts(outputs.items[i])} onSelect={() => select(item.id)} />
           {item.id === selected?.id &&
             tableTitles(item, locale).map((title, i) => (
               <button

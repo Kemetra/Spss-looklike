@@ -113,6 +113,8 @@ const IMPOSSIBLE = ["negative_variance", "constructs_not_apart", "axes_impossibl
 /** The calculation came to an end, but at numbers that cannot be, or that make two axes one. */
 export const hasImpossibleSolution = ({ analysis, notes }: Pick<DataAnalysisResult, "analysis" | "notes">) =>
   (analysis === "sem" || analysis === "fairness") && notes.some((n) => IMPOSSIBLE.includes(n.code));
+/** The notes of a result as they would be with what the check of another one found, and nothing else of that one. */
+export const withCheckOf = (own: DataAnalysisResult["notes"], other: DataAnalysisResult["notes"]) => [...own.filter((n) => !IMPOSSIBLE.includes(n.code)), ...other.filter((n) => IMPOSSIBLE.includes(n.code))];
 /** The steps of a comparison of groups that came to such numbers. A result from before the app looked at every step knows it of the first alone. */
 export const impossibleSteps = (result: Pick<DataAnalysisResult, "analysis" | "notes">): string[] => {
   const steps = result.notes.filter((n) => n.code === "impossible_step").map((n) => n.detail.key);
