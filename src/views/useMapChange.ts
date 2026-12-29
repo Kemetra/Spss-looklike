@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import type { AiWriter } from "../ai";
 import type { AiChanges } from "../types/ai";
 import type { DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { fileColumnNames, isSameData, sameContents, type Choices } from "./analysisChoices";
+import { fileColumnNames, isSameData, preparationBy, sameContents, type Choices, type Contents } from "./analysisChoices";
 import { withChanceOf } from "./studyDesign";
-import { withoutToken } from "./planRecord";
-import { FILE_IS_NEWER, isNewerFile, isStep, reopen, repeatStep, requestWith, type Reopened, type Step } from "./repeat";
+import { readPlan, withoutToken } from "./planRecord";
+import { FILE_IS_NEWER, isNewerFile, isStep, numberOf, reopen, repeatStep, requestWith, type Reopened, type Step } from "./repeat";
 import { NEW_CHAPTER, kindOf, newLink, withDescription, type ChapterChange, type Hypothesis, type LinkedResult } from "./chapter";
 import { answered, reopened, replyTo } from "./commentReply";
 import { changesNow, readingOf, withReadings } from "./commentReading";
@@ -52,6 +52,28 @@ export interface Draft {
   progress: Record<string, Progress>;
 }
 
+/** Whether the keys and the rows of the preparation before a change still say in the open data what they said then. `then`: the data of the change, where they are known. */
+export function holdsIn(data: DatasetSummary, { before, after }: Pick<ChapterChange, "before" | "after">, then: (Contents & { columns: string[] }) | null): boolean {
+  const columns = fileColumnNames(data);
+  const placesIn = (p: Preparation) => {
+    const places = new Set<number>();
+    const add = (key: string) => {
+      const n = numberOf(key);
+      if (n) places.add(Number(n) - 1);
+      return key;
+    };
+    // What columns mean is not taken back.
+    preparationBy({ ...p, meanings: undefined }, add, data);
+    return places;
+  };
+  const isSameTable = then !== null && sameContents(then, data);
+  const rows = (p: Preparation) => JSON.stringify((p.excluded ?? []).filter((e) => e.type === "rows"));
+  if (!isSameTable && rows(before) !== rows(after)) return false;
+  // The preparation of today is the one after the change, and a newer file moves it by the names. So the columns of that one did not move.
+  const stayed = then ? null : placesIn(after);
+  return [...placesIn(before)].every((n) => (then ? then.columns[n] === columns[n] : stayed!.has(n)));
+}
+
 const names = (data: DatasetSummary, keys: string[]) => keys.map((k) => data.columns.find((c) => c.key === k)?.name ?? k);
 
 type Sentence = (choices: ChangeOf<"test">["choices"]) => string;
@@ -71,6 +93,8 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
   /** The effect is worked out for the list as it is now. */
   const [looking, setLooking] = useState(false);
   const running = draft?.state === "running";
+  /** The data of the last change, for one that locked no plan. */
+  const changedIn = useRef<(Contents & { id: string; columns: string[] }) | null>(null);
   /** The data as they are now, for work that began earlier. */
   const live = useRef(session);
   live.current = session;
@@ -186,11 +210,12 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     if ("opened" in read) {
       const { summary } = read.opened;
       const isOpen = sameContents(data, summary) && JSON.stringify(fileColumnNames(data)) === JSON.stringify(fileColumnNames(summary));
-      if (!isOpen || steps.some((s) => !isSameData(s.made.work, summary))) throw new Error(FILE_IS_NEWER);
+      if (!isOpen) throw new Error(FILE_IS_NEWER);
+      if (steps.some((s) => !isSameData(s.made.work, summary))) throw new Error("data_error|result_of_another_file|");
     }
     // What the change would put in place was worked out before the file was read. A decision made since must not get lost under it.
     const { data: is, preparation: wants, busy } = live.current;
-    if (is !== data || wants !== preparation || (busy !== null && session.busy === null)) throw new Error("data_error|decided_meanwhile|");
+    if (is !== data || wants !== preparation || busy === "prepare" || busy === "open") throw new Error("data_error|decided_meanwhile|");
     return read;
   };
   /** Makes every result again for a preparation. Those that fail keep their numbers and say why. */
@@ -258,7 +283,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     ];
     if (planned && analyses.length > 0) {
       try {
-        if (!(await outputs.lockPlan({ from: "change", by: draft.found.length > 0 ? draft.by : null, request: draft.request.trim(), hypotheses: texts.map((text) => ({ text, kind: kindOf(text) })), analyses, work: planned.work }, record, title)) || left()) return;
+        if (!(await outputs.lockPlan({ id: draft.id, from: "change", by: draft.found.length > 0 ? draft.by : null, request: draft.request.trim(), hypotheses: texts.map((text) => ({ text, kind: kindOf(text) })), analyses, work: planned.work }, record, title)) || left()) return;
       } catch (e) {
         if (left()) return;
         // Nothing of the change was done, so the data go back too.
@@ -291,6 +316,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
       before: preparation,
       after: next,
     };
+    changedIn.current = { id: change.id, sha256: data.sha256, contents: data.contents, columns: fileColumnNames(data) };
     outputs.changeChapter((ch) => ({
       ...ch,
       hypotheses: [...ch.hypotheses, ...fresh.map((c): Hypothesis => ({ id: own.get(c.id)!, text: c.text.trim().replace(/[\s.،,؛;]+$/, ""), kind: kindOf(c.text), results: [], comment: "" }))],
@@ -361,8 +387,15 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
   const latest = chapter?.changes?.at(-1) ?? null;
   /** What a column means changes no number, and neither does whether chance formed the groups. So saying it closes no way back, and going back does not take it away. */
   const prepared = (p: Preparation) => JSON.stringify({ ...p, meanings: undefined, design: withChanceOf(p.design, undefined) });
-  /** The way back is open while the data are prepared as that change left them. */
-  const canGoBack = latest !== null && data !== null && !going && draft?.state !== "running" && (latest.data ?? entry) === entry && prepared(latest.after) === prepared(preparation);
+  /** The data that the last change was made in. Its plan has the same id. */
+  const lastIn = () => {
+    if (changedIn.current?.id === latest?.id) return changedIn.current;
+    const plan = outputs.plans.find((p) => p.id === latest?.id);
+    const locked = plan && readPlan(plan);
+    return locked ? { ...locked.data, columns: locked.columns } : null;
+  };
+  /** The way back is open while the data are prepared as that change left them, and the columns stand where they stood then. */
+  const canGoBack = latest !== null && data !== null && !going && draft?.state !== "running" && (latest.data ?? entry) === entry && prepared(latest.after) === prepared(preparation) && holdsIn(data, latest, lastIn());
   /** Everything as it was before the last change. The numbers that go stay with each result, among the earlier ones. */
   const goBack = async ({ record, title }: { record: string; title: string }) => {
     if (!canGoBack || !latest) return;
