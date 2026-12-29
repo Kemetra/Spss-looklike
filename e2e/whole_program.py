@@ -3,7 +3,7 @@
 
 1. Pairs, in both languages: 70 branches, a manager and a deputy in each. The analysis that takes rows for independent is warned about; the
    ready plan is approved; its numbers are held against a model of both people at once; a thesis with two planted faults is checked;
-   the files and the pack are saved, and a clean R calculates the pack again. Then one axis is put together in another way: only what rests
+   the files and the pack are saved, a clean R calculates the pack again, and scripts/rehearsal/accept.R holds it against that model. Then one axis is put together in another way: only what rests
    on it is marked and calculated again, and only that is "not as planned" afterwards. The study goes to another computer in one file and
    gives the same numbers there.
 2. A thesis map with five hypotheses about one questionnaire: one number is followed from its hypothesis over the plan, the data, the
@@ -16,6 +16,7 @@
 Needs R with nlme, Playwright, python-docx, openpyxl and numpy for Python, and a debug build of preview_bridge. SHOTS=folder keeps the pictures.
 """
 import csv
+import hashlib
 import json
 import os
 import re
@@ -35,7 +36,7 @@ import study_template
 import thesis_map
 from data_analysis import ROOT, wait
 from older_files import App
-from pack_rehearsal import agree, clean_r, sums, unpack
+from pack_rehearsal import agree, clean_r, sums, table, unpack
 from study_design import WORDS as DESIGN
 
 older_files.BRIDGE, older_files.UI = 14993, 14994
@@ -157,6 +158,70 @@ def in_row(file, name, number):
     return any(name in row[0] and any(re.search(rf"(?<![\d.]){re.escape(number)}(?!\d)", c) for c in row[1:]) for row in rows)
 
 
+def accept(folder, wanted, thesis, work, differs):
+    """The numbers of a pack against numbers that this script has from elsewhere, by scripts/rehearsal/accept.R. Each planted fault stops it, and what it prints can be shown to others.
+
+    `wanted`: (id, label, analysis, title, settings, row, column, number, claim). `differs`: the place in `wanted` whose number is changed."""
+    head = ["id", "label", "cover", "analysis", "title", "settings", "table", "row", "column", "expected", "tolerance", "source", "claim"]
+    right = [dict(zip(head, (i, label, "app", kind, title, settings, "", row, column, repr(float(number)), "0.00001", "calculated outside the app", claim))) for i, label, kind, title, settings, row, column, number, claim in wanted]
+    expected, details = work / "expected.csv", work / "details.csv"
+
+    def run(lines, *more):
+        with expected.open("w", encoding="utf-8-sig", newline="") as f:
+            out = csv.DictWriter(f, head)
+            out.writeheader()
+            out.writerows(lines)
+        done = subprocess.run(["Rscript", "--vanilla", ROOT / "scripts/rehearsal/accept.R", folder, expected, thesis, f"--details={details}", *more], capture_output=True, text=True)
+        assert done.stderr == "", done.stderr
+        shown = [*(x[k] for x in lines for k in ("title", "expected", "claim") if len(x[k]) > 3), str(work)]
+        assert not [x for x in shown if x in done.stdout], done.stdout
+        with details.open(encoding="utf-8") as f:
+            return done.returncode, [x["state"] for x in csv.DictReader(f)], done.stdout
+
+    status, states, told = run(right)
+    assert (status, set(states)) == (0, {"PASS"}) and "has code for is the same" in told, (told, states)
+    agreed = hashlib.sha256(expected.read_bytes()).hexdigest()
+    saved = hashlib.sha256((folder / "manifest-sha256.txt").read_bytes()).hexdigest()
+    assert run(right, f"--sha256={agreed}", f"--pack-sha256={saved}")[0] == 0
+    assert "Nothing was compared" in run([{**right[0], "tolerance": "9"}, *right[1:]], f"--sha256={agreed}")[2]
+    changed = lambda **new: [*right[:differs], {**right[differs], **new}, *right[differs + 1 :]]
+    for lines, state in (
+        (changed(expected=repr(float(right[differs]["expected"]) + 0.001)), "DIFFERS"),
+        (changed(settings="people=9999"), "OTHER SETTINGS"),
+        (changed(row="nobody"), "NOT FOUND"),
+        (changed(claim="B = 99.123"), "CLAIM HAS ANOTHER NUMBER"),
+        (changed(claim=f"HTMT = {float(right[differs]['expected']):.3f}"), "CLAIM NOT IN THESIS"),
+    ):
+        status, states, told = run(lines)
+        assert status == 1 and "NOT ACCEPTED" in told and [states[differs], states.count("PASS")] == [state, len(right) - 1], (state, told)
+    # With two numbers in a claim, "p < .001" would fit every estimate below zero: nobody can say which one is meant.
+    status, states, told = run(changed(claim="B = 99.123, p < .001"))
+    assert status == 2 and "INCOMPLETE" in told and states[differs] == "CLAIM NOT UNDERSTOOD", (states, told)
+    # What the program cannot do, and a number without a source, stay open and are not passed over.
+    status, states, told = run([*changed(source=""), {**dict.fromkeys(head, ""), "id": "more", "label": "supplementary", "cover": "none"}])
+    assert status == 2 and "INCOMPLETE" in told and sorted(states)[:2] == ["NO REFERENCE", "NOT COVERED"], told
+    # A number that somebody changed inside the pack, and code that somebody put there: it does not run.
+    def fault(name, change, *more):
+        file = folder / name
+        kept = file.read_bytes()
+        file.write_bytes(change(kept))
+        done = subprocess.run(["Rscript", "--vanilla", ROOT / "scripts/rehearsal/accept.R", folder, expected, thesis, *more], capture_output=True, text=True)
+        file.write_bytes(kept)
+        return done.returncode, done.stdout
+
+    before = sorted(folder.rglob("*"))
+    planted = work / "ran.txt"
+    status, told = fault("results/01/tables.csv", lambda x: x + b"\r\n")
+    assert status == 1 and "not as the app saved them" in told, told
+    status, told = fault("run-all.R", lambda x: f'writeLines("x", "{planted}"); quit(status = 0)'.encode())
+    assert status == 1 and "not as the app saved them" in told and not planted.exists(), told
+    # With a list of files that was written again as well, only the fingerprint of the saved list tells.
+    status, told = fault("manifest-sha256.txt", lambda x: b"\n".join(reversed(x.strip().split(b"\n"))) + b"\n", f"--pack-sha256={saved}")
+    assert status == 1 and "not the one that was saved" in told, told
+    assert sorted(folder.rglob("*")) == before
+    return len(right)
+
+
 def write_thesis(file, language, method, *results):
     doc = Document()
     for title, paragraphs in ((("Method", "الفصل الثالث: منهج الدراسة")[language == "ar"], [method]), (("Results", "الفصل الرابع: نتائج الدراسة")[language == "ar"], results)):
@@ -223,8 +288,9 @@ def pairs(browser, work, language):
         for side, rows in each.items():
             for name, (b, se) in zip([f"role{side}", *(f"role{side}:{n}" for n in ("climate", "trust", "other_climate", "other_trust"))], rows, strict=True):
                 assert abs(b - other[name][0]) < 1e-5 and abs(se - other[name][1]) < 1e-5, (name, b, se, other[name])
+        return other
 
-    held(draft["items"])
+    reference = held(draft["items"])
     for r in first.values():
         keys = {c["key"] for x in r["tables"] for c in x["columns"]}
         assert r["analysis"] in ("item_table", "reliability") or keys >= {"ci_low", "ci_high"}, (r["analysis"], keys)
@@ -256,6 +322,16 @@ def pairs(browser, work, language):
     assert app.check_text(thesis) == [], "a right sentence was marked"
     expect(page.locator("main")).to_contain_text(w["clean"])
     app.shot("1-right")
+    # The same thesis and the pack of its results, against the model of both people at once.
+    wanted = []
+    titles = {x["title"]: x for x in table(folder / "results.csv") if x["analysis"] == "regression"}
+    for n, (item, (title, _)) in enumerate(zip([i for i in draft["items"] if i["kind"] == "analysis" and i["result"]["analysis"] == "regression"], titles.items(), strict=True)):
+        side, rows = item["made"]["request"]["outcome"][-1], next(x for x in item["result"]["tables"] if x["id"] == "coefficients")["rows"]
+        for row, name in zip(rows[1:], ("climate", "trust", "other_climate", "other_trust"), strict=True):
+            for column, number in zip(("b", "se"), reference[f"role{side}:{name}"]):
+                claim = f"B = {climate}" if item["result"] is regression and row is rows[1] and column == "b" else ""
+                wanted.append((f"{side}-{name}-{column}", "confirmatory" if n == 0 else "exploratory", "regression", title, f"people={item['result']['rowsUsed']};plan=planned", row["label"]["key"], column, number, claim))
+    print(f"{language} pairs: {accept(folder, wanted, thesis, work, next(i for i, x in enumerate(wanted) if x[-1]))} numbers of the pack accepted, and each planted fault stopped it", flush=True)
     write_thesis(thesis, language, method, say(names[0], trust), cause)
     found = app.check_text(thesis)
     app.shot("2-wrong")
@@ -343,6 +419,10 @@ def by_hand(file, less=False):
     words = lambda name: np.array([row[head.index(name)] for row in rows[1:]])
     mean = lambda items: np.mean([6 - column(q) if "ترك" in q else column(q) for q in items], axis=0)
     climate, commitment, liking = mean(thesis_map.CLIMATE[: -1 if less else None]), mean(thesis_map.COMMITMENT), mean(thesis_map.SATISFACTION)
+    def alpha(items):
+        x = np.column_stack([6 - column(q) if "ترك" in q else column(q) for q in items])
+        return x.shape[1] / (x.shape[1] - 1) * (1 - x.var(axis=0, ddof=1).sum() / x.sum(axis=1).var(ddof=1))
+
     slopes = lambda y, *xs: np.linalg.lstsq(np.column_stack([np.ones(len(y)), *xs]), y, rcond=None)[0]
     groups = lambda name: [liking[words(name) == g] for g in sorted(set(words(name)))]
     one, two = groups("النوع")
@@ -356,6 +436,7 @@ def by_hand(file, less=False):
         "r": np.corrcoef(climate, liking)[0, 1],
         "indirect": slopes(commitment, climate)[1] * slopes(liking, climate, commitment)[2],
         "t": abs(one.mean() - two.mean()) / np.sqrt(sum(v)),
+        "alphas": [alpha(q) for q in (thesis_map.CLIMATE, thesis_map.SATISFACTION, thesis_map.COMMITMENT)],
         "f": ((w * (means - middle) ** 2).sum() / (k - 1)) / (1 + 2 * (k - 2) / (k**2 - 1) * rest),
     }
 
@@ -397,7 +478,7 @@ def questionnaire(browser, work):
 
     def held(results, less=False):
         mine, theirs = by_hand(answers, less), in_app(results)
-        assert all(abs(mine[k] - theirs[k]) < 1e-9 for k in mine), (mine, theirs)
+        assert all(abs(mine[k] - theirs[k]) < 1e-9 for k in theirs), (mine, theirs)
         return f"{theirs['r']:.3f}"
 
     # 2. One number on its whole road: the hypothesis of the plan, the locked plan, the data, the analysis and its table,
@@ -421,15 +502,26 @@ def questionnaire(browser, work):
         [settings] = [x for x in (json.loads(f.read_text(encoding="utf-8")) for f in folder.rglob("settings.json")) if x.get("plan") and "correlation" in json.dumps(x)]
         assert settings["plan"]["state"] == state, settings["plan"]
         print(f"map: a clean R gave {again} numbers of the pack “{name}” again", flush=True)
-        return chapter
+        return chapter, folder
 
-    one = on_paper("chapter-1", r, "planned")
+    one, folder = on_paper("chapter-1", r, "planned")
     thesis = work / "الرسالة.docx"
     n = next(x["rowsUsed"] for x in first.values() if x["analysis"] == "correlation")
     method = f"شارك في الدراسة ({n}) معلمًا."
     say = lambda r: f"توجد علاقة موجبة بين المناخ المدرسي والرضا الوظيفي، ر({n - 2}) = {r}."
     write_thesis(thesis, "ar", method, say(r))
     assert app.check_text(thesis) == [], "a right sentence was marked"
+    # The same thesis and its pack, against what numpy gives for the same file.
+    mine = by_hand(answers)
+    listed = table(folder / "results.csv")
+    name = lambda kind, n=0: [x["title"] for x in listed if x["analysis"] == kind][n]
+    key = lambda kind, where, n=0: next(t for t in [x for x in first.values() if x["analysis"] == kind][n]["tables"] if t["id"] == where)["rows"][0]["label"]["key"]
+    wanted = [
+        ("h1", "confirmatory", "correlation", name("correlation"), f"request.method=pearson;people={n};plan=planned", key("correlation", "correlation_pairs"), "r", mine["r"], f"ر({n - 2}) = {r}"),
+        ("h2", "confirmatory", "mediation", name("mediation"), f"people={n};plan=planned", key("mediation", "indirect"), "b", mine["indirect"], ""),
+        *((f"alpha-{i}", "supplementary", "reliability", name("reliability", i), "", "scale", "alpha", a, "") for i, a in enumerate(mine["alphas"])),
+    ]
+    print(f"map: {accept(folder, wanted, thesis, work, 0)} numbers of the pack accepted, and each planted fault stopped it", flush=True)
 
     # 3. One question less in the axis of the climate. It reaches this number, and not the two comparisons, which have no climate in them.
     shell.side(page, "جهّز الاستبيان")
@@ -450,7 +542,7 @@ def questionnaire(browser, work):
     assert [s for s, _ in app.check_text(thesis)] == [w["states"][2]]
     write_thesis(thesis, "ar", method, say(new))
     assert app.check_text(thesis) == [], "a right sentence was marked"
-    two = on_paper("chapter-2", new, "changed")
+    two, _ = on_paper("chapter-2", new, "changed")
     assert r in one and r not in two
 
     # 4. The saved thesis in an app that has never seen it: the same results, the same words about the plan, and the same chapter in Word.

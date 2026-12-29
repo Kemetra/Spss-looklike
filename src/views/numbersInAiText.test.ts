@@ -44,6 +44,12 @@ describe("a number in a text of the assistant", () => {
     expect(ar.reason).toContain("خاص بـ«الثقة» و«الالتزام»، وليس بـ«عبء العمل»");
   });
 
+  it("goes with a direction that is said before the outcome as well", () => {
+    const of = (way: string) => ownersIn(`أثرت الثقة تأثيرًا ${way} في الالتزام (B = 0.41، p = 0.003).`, SAVED.ar, "ar");
+    expect(of("سالبًا").wrong).toHaveLength(1);
+    expect(of("موجبًا")).toEqual(NO_OWNERS);
+  });
+
   it.each([
     "Trust had a strong effect (B = 0.41, p = 0.003).",
     "The coefficient for trust was 0.41 (p = 0.003).",
