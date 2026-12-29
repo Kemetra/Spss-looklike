@@ -7,7 +7,7 @@ import { PaperHead } from "../components/PaperHead";
 import { PickList } from "../components/PickList";
 import { WorkPanes } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
-import { vivaText } from "../i18n/viva";
+import { doubtText, kindsIn, vivaText } from "../i18n/viva";
 import { useLook } from "../look";
 import { isLinked } from "./chapter";
 import { ExaminerPanel } from "./ExaminerPanel";
@@ -140,11 +140,16 @@ export const VivaView: React.FC<{
       <p className="pick-count" role="status">
         {t.readyCount(questions.filter((q) => isReady(q.id)).length, questions.length)}
       </p>
+      {kindsIn(questions, locale) && (
+        <p className="sheet-meta vv-kinds">
+          <Mixed>{kindsIn(questions, locale)}</Mixed>. {t.rules}
+        </p>
+      )}
       <PickList
         label={t.all}
         current={question.id}
         onPick={goTo}
-        groups={TOPICS.map((topic) => ({ title: t.topics[topic], picks: questions.filter((q) => q.topic === topic).map((q) => ({ id: q.id, name: q.ask, ...(isReady(q.id) && { state: t.isReady, done: true }) })) }))}
+        groups={TOPICS.map((topic) => ({ title: t.topics[topic], picks: questions.filter((q) => q.topic === topic).map((q) => ({ id: q.id, name: q.ask, state: [q.kind !== "question" && t.kinds[q.kind][0], isReady(q.id) && t.isReady].filter(Boolean).join(locale === "ar" ? "، " : ", "), done: isReady(q.id) })) }))}
       />
     </div>
   );
@@ -163,9 +168,20 @@ export const VivaView: React.FC<{
           />
           <article className="stack pick-open" aria-label={t.place(index + 1, questions.length)}>
             <p className="sheet-meta">{t.place(index + 1, questions.length)}</p>
-            <h2 className="pick-title vv-question" aria-live="polite">
-              <Mixed>{question.ask}</Mixed>
-            </h2>
+            <div className="stack" aria-live="polite">
+              <h2 className="pick-title vv-question">
+                <Mixed>{question.ask}</Mixed>
+              </h2>
+              <div className={`vv-kind vv-is-${question.kind}`}>
+                <p>
+                  <strong>{t.kinds[question.kind][0]}.</strong> {t.kinds[question.kind][1]}
+                  {question.again && ` ${t.again}`}
+                </p>
+                <p className="sheet-meta">
+                  {t.asks} {t.eyes[question.eye]}.
+                </p>
+              </div>
+            </div>
             <div className="row-wrap">
               <label className="row-wrap">
                 <span>{t.time}</span>
@@ -192,17 +208,18 @@ export const VivaView: React.FC<{
             {shown && (
               <div className="stack">
                 <section>
-                  <h3 className="vv-part">{t.evidence}</h3>
+                  <h3 className="vv-part">{question.evidence.some((e) => e.doubt) ? t.numbers : t.evidence}</h3>
                   {question.evidence.length === 0 ? (
                     <p>{t.noEvidence}</p>
                   ) : (
-                    question.evidence.map(({ source, texts }) => (
-                      <div key={source?.id ?? ""} className="vv-source">
-                        {source && (
+                    question.evidence.map(({ source, doubt, texts }, n, every) => (
+                      <div key={`${source?.id}|${doubt}`} className="vv-source">
+                        {source && source.id !== every[n - 1]?.source?.id && (
                           <button type="button" className="link" onClick={() => onShowResult(source.id)} title={t.see}>
                             <Mixed>{source.title}</Mixed>
                           </button>
                         )}
+                        {doubt && <p className="vv-doubt">{doubtText(doubt, locale)}</p>}
                         <ul className="vv-list">
                           {texts.map((text) => (
                             <li key={text}>

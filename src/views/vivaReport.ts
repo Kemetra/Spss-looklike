@@ -1,4 +1,4 @@
-import { vivaText } from "../i18n/viva";
+import { doubtText, kindsIn, vivaText } from "../i18n/viva";
 import type { AnalysisReport, ReportBlock } from "../types/dataAnalysis";
 import { TOPICS, type Viva, type VivaQuestion } from "./viva";
 
@@ -7,6 +7,11 @@ export function buildVivaSheet(questions: VivaQuestion[], answers: Viva, locale:
   const t = vivaText[locale];
   const blocks: ReportBlock[] = [];
   const say = (text: string, tone?: "strong" | "note") => blocks.push({ type: "text", text, ...(tone ? { tone } : {}) });
+  const kinds = kindsIn(questions, locale);
+  if (kinds) {
+    say(kinds, "strong");
+    say(t.rules, "note");
+  }
   let n = 0;
   for (const topic of TOPICS) {
     const those = questions.filter((q) => q.topic === topic);
@@ -14,14 +19,17 @@ export function buildVivaSheet(questions: VivaQuestion[], answers: Viva, locale:
     blocks.push({ type: "heading", level: 2, text: t.topics[topic] });
     for (const q of those) {
       blocks.push({ type: "heading", level: 3, text: `${++n}. ${q.ask}` });
+      const [kind, means] = t.kinds[q.kind];
+      if (q.kind !== "question") say(`${kind}. ${means}${q.again ? ` ${t.again}` : ""}`, "note");
       const answer = answers[q.id]?.text.split("\n").filter((line) => line.trim()) ?? [];
       say(`${t.answer}:`, "strong");
       if (answer.length > 0) answer.forEach((line) => say(line.trim()));
       else say(t.toWrite);
       if (q.evidence.length > 0) {
-        say(`${t.evidence}:`, "strong");
-        for (const { source, texts } of q.evidence) {
-          if (source) say(`${source.title}:`);
+        say(`${q.evidence.some((e) => e.doubt) ? t.numbers : t.evidence}:`, "strong");
+        for (const [n, { source, doubt, texts }] of q.evidence.entries()) {
+          if (source && source.id !== q.evidence[n - 1]?.source?.id) say(`${source.title}:`);
+          if (doubt) say(doubtText(doubt, locale), "strong");
           texts.forEach((text) => say(`• ${text}`));
         }
       }
