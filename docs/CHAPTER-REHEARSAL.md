@@ -37,7 +37,9 @@ A line that differs is a question and not a fault of either side: another data f
 | `expected` | The agreed number, with a decimal point |
 | `tolerance` | How far the two can be apart. For a number printed with three digits that is 0.0005. For intervals from random samples it is wider, and the source should say why. The command counts the lines with a tolerance of more than a tenth of their number |
 | `source` | Where the agreed number stands: the table, the page, the output. A line without a source is not judged |
-| `claim` | The words of the thesis with this number, such as `B = 0.476`. One number in it has to be the expected one, as exactly as it is written there, and the words have to be in the Word file. It can stay empty; the command counts such lines |
+| `claim` | The words of the thesis with this one number, such as `B = 0.476`, `t(184) = 2.31`, `27.1%` or `p < .001`. Its number has to be the expected one, as exactly as it is written there, and the words have to be in the Word file. It can stay empty; the command counts such lines. More about it below |
+
+**One number in each claim.** Of `B = 0.476, p < .001` make two lines, one for B and one for p. With two numbers nobody could say which one is meant. Degrees of freedom behind the letter, as in `F(1, 184) = 26.4`, do not count. A limit (`<`, `>`, "less than", "أقل من", "عند مستوى") is only for a p. A minus sign has to be there, before the number or, as in some Arabic files, behind it. Arabic digits, a decimal comma as in `0,37` and every kind of minus sign are read. What cannot be read is CLAIM NOT UNDERSTOOD, and never passed.
 
 ## What comes of a line
 
@@ -49,8 +51,8 @@ A line that differs is a question and not a fault of either side: another data f
 | NOT FOUND, AMBIGUOUS | No result, or no number, or more than one fits the line |
 | CLAIM HAS ANOTHER NUMBER | The app has the expected number, and the words of the thesis say another one |
 | CLAIM NOT IN THESIS | The number is right, and the thesis does not have these words |
-| NOT CALCULATED AGAIN | The number is right, and the pack has no code that gave it again. The app says in the pack why a result has none |
-| NO REFERENCE, NOT COVERED, CLAIM NOT CHECKED, SETTINGS NOT CHECKED | It could not be judged. It is never counted as passed |
+| NOT CALCULATED AGAIN | The number is right, and the pack has no code that gave it again. The app says in the pack why a result has none. For the p in a table of correlations name the row of the pair in the table of details, whose numbers all come out again |
+| NO REFERENCE, NOT COVERED, CLAIM NOT UNDERSTOOD, CLAIM NOT CHECKED, SETTINGS NOT CHECKED | It could not be judged. It is never counted as passed |
 
 It ends with **ACCEPTED** only when every line passed and a clean R gave again every number that the pack has code for. One wrong line, or a pack that is not as its list of files says, is **NOT ACCEPTED**; no code of such a pack runs. It also counts the lines whose result is marked as old or is not as planned: these can pass, so look at them. A line that could not be judged leaves it **INCOMPLETE**.
 
@@ -61,7 +63,7 @@ It ends with **ACCEPTED** only when every line passed and a clean R gave again e
 | Pairs: 70 branches, a manager and a deputy in each, both languages | Two regressions, one for each person of a pair, with the partner's answers as predictors | One model of both people at once, `gls` of the package nlme: 16 numbers | Plan, warning about rows that go together, results, chapter in Word, sentence of the thesis, pack |
 | One questionnaire of teachers, in Arabic | Pearson correlation, mediation, and Cronbach's alpha of three axes | numpy, without any code of the app: 5 numbers | The same, from a written research plan |
 
-In both, a changed number, other settings, a missing row, another number in the sentence, a sentence that the thesis does not have, a changed file of expected numbers a changed pack and foreign code in the pack are each planted, and each stops the acceptance.
+In both, a changed number, other settings, a missing row, another number in the sentence, a sentence that the thesis does not have, a changed file of expected numbers, a changed pack and foreign code in the pack are each planted, and each stops the acceptance.
 
 Other methods are held against other programs in a check of their own; [the verification matrix](VERIFICATION-MATRIX.md) says for each kind of analysis what it was compared with.
 

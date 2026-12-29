@@ -194,6 +194,9 @@ def accept(folder, wanted, thesis, work, differs):
     ):
         status, states, told = run(lines)
         assert status == 1 and "NOT ACCEPTED" in told and [states[differs], states.count("PASS")] == [state, len(right) - 1], (state, told)
+    # With two numbers in a claim, "p < .001" would fit every estimate below zero: nobody can say which one is meant.
+    status, states, told = run(changed(claim="B = 99.123, p < .001"))
+    assert status == 2 and "INCOMPLETE" in told and states[differs] == "CLAIM NOT UNDERSTOOD", (states, told)
     # What the program cannot do, and a number without a source, stay open and are not passed over.
     status, states, told = run([*changed(source=""), {**dict.fromkeys(head, ""), "id": "more", "label": "supplementary", "cover": "none"}])
     assert status == 2 and "INCOMPLETE" in told and sorted(states)[:2] == ["NO REFERENCE", "NOT COVERED"], told
