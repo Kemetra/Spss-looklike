@@ -1365,6 +1365,25 @@ fn errors_by_place_stand_beside_those_of_the_model() {
             "{refused}"
         );
     }
+    // One group of three stands in one place, and disturbs the errors of the columns before it too. They are not named.
+    let third = file_from(3, "y,place,first,second,kind", 8 * 15, |i, bell| {
+        let (place, kind) = (i / 15, if i < 15 && i % 3 == 0 { 2 } else { i % 2 });
+        vec![
+            bell.next(),
+            place as f64,
+            bell.next() + 0.8 * f64::from(kind == 2),
+            bell.next(),
+            kind as f64,
+        ]
+    });
+    let mut request = ask(&["V3", "V4", "V5"], true);
+    request["token"] = json!(third.summary.token);
+    let request: DataAnalysisRequest = serde_json::from_value(request).unwrap();
+    let refused = run_analysis(&third, &request, &r).unwrap_err().to_string();
+    assert!(
+        refused.contains("errors_by_place_unavailable") && refused.contains("kind"),
+        "{refused}"
+    );
     // Without factors there is nothing to give such an error to.
     assert!(!run(&data, &r, ask(&[], true)).robust);
 }

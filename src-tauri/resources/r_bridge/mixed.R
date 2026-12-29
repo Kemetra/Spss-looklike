@@ -250,13 +250,17 @@ place_spread <- function(e, a, b) {
 }
 # Whether every coefficient has more than one place to learn its error from.
 stop_without_places <- function(e) {
-  alone <- vapply(seq_len(nrow(e$M)), function(k) {
+  short <- vapply(seq_len(nrow(e$M)), function(k) {
     w <- as.numeric(seq_len(nrow(e$M)) == k)
     at <- place_parts(e, w, w)
-    abs(sum(at$own - at$taken) / e$M[k, k] - 1) > 1e-6
-  }, NA)
+    abs(sum(at$own - at$taken) / e$M[k, k] - 1)
+  }, 0)
+  if (all(short <= 1e-6)) return(invisible())
+  # One group in one place disturbs the other coefficients a little too, so the one that lacks most is named.
   # The constant is no column of the person. It hangs on one place whenever the group that the others are compared with does.
-  if (any(alone)) fail("errors_by_place_unavailable", sub("[=|].*", "", c(setdiff(rownames(e$M)[alone], "constant"), "constant")[[1L]]))
+  of <- sub("[=|].*", "", rownames(e$M))
+  named <- if (any(short > 1e-6 & of != "constant")) of != "constant" else TRUE
+  fail("errors_by_place_unavailable", of[named][[which.max(short[named])]])
 }
 
 # Satterthwaite's degrees of freedom of one weighted sum of coefficients.

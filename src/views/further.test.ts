@@ -3,8 +3,13 @@ import { resultForAi } from "../ai";
 import type { AnalysisKind, DataAnalysisResult, DataColumn, DatasetSummary, ResultTable } from "../types/dataAnalysis";
 import { NO_CHOICES, keepKnown, moveChoices, readChoices, readSession, type Choices, type SavedSession } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
+import { detailsIn } from "./chapterTables";
 import { findingsFor, findingsOf, isRobust, testName } from "./findings";
+import { firstPick, sourceOf } from "./joinedFit";
+import { sourcesOfTable } from "./joinedReport";
 import { isDoubted } from "./modelChecks";
+import type { AnalysisItem } from "./outputs";
+import sample from "./testData/sampleResults.json";
 
 const column = (key: string, name: string, more: Partial<DataColumn> = {}): DataColumn => ({
   key, name, description: null, kind: "numeric", valid: 60, missing: 0, distinct: 30, strayText: [], categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null, ...more,
@@ -123,6 +128,22 @@ describe("the sentences", () => {
     expect(testName(result([share, model, place]), "en")).toMatch(/with cluster-robust standard errors \(CR2\)$/);
     expect([isDoubted(result([share, model])), isDoubted(result([share, model, place]))]).toEqual([true, false]);
     expect(isRobust(result([share, model, place]))).toBe(false);
+  });
+
+  it("show the errors by place in the drawing, in the chapter and in a joined table, and keep those of the model beside them", () => {
+    const { nested } = sample as unknown as Record<string, DataAnalysisResult>;
+    const model = nested.tables.find((t) => t.id === "nested_coefficients")!;
+    const wider = model.rows.map((r) => ({ ...r, cells: r.cells.map((v, i) => (model.columns[i].key === "ci_high" && v !== null ? v + 7 : v)) }));
+    const byPlace = { ...nested, robust: true, tables: [...nested.tables, { ...model, id: "nested_by_place", rows: wider }] } as DataAnalysisResult;
+    const inDetail = (r: DataAnalysisResult) => detailsIn(r)[r.tables.findIndex((t) => t.id === "nested_coefficients")];
+    expect([inDetail(nested), inDetail(byPlace), detailsIn(byPlace).at(-1)]).toEqual([false, true, false]);
+    const drawn = (r: DataAnalysisResult) => JSON.stringify(buildReport(r, "en").figures ?? []).includes("by place (CR2)");
+    expect([drawn(nested), drawn(byPlace)]).toEqual([false, true]);
+    const picked = (r: DataAnalysisResult) => {
+      const item: AnalysisItem = { id: "a", kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: r };
+      return firstPick(sourcesOfTable({ sources: [sourceOf(item), sourceOf({ ...item, id: "b" })], digits: null }, "en", buildReport)).table;
+    };
+    expect([picked(nested), picked(byPlace)]).toEqual(["nested_coefficients", "nested_by_place"]);
   });
 
   it("compare ignoring the places with the errors that the reading rests on", () => {
