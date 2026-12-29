@@ -7,7 +7,7 @@ set -euo pipefail
 folder=${1:?a folder for the packages that Ubuntu lacks}
 
 ubuntu=(car mass sandwich survival psych lavaan semtools lme4 lmertest emmeans ordinal nnet survey metafor mclust cluster
-  coin lmtest nlme numderiv effectsize performance proc vcd mvtnorm gparotation mice nortest jsonlite)
+  coin lmtest nlme numderiv effectsize performance proc vcd mvtnorm gparotation mice nortest jsonlite clubsandwich)
 "$(dirname "$0")/apt.sh" --no-install-recommends r-base-core unzip zstd "${ubuntu[@]/#/r-cran-}"
 
 work=$(mktemp -d)
