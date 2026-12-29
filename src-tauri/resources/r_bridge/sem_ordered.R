@@ -373,15 +373,8 @@ sem_ordered <- function(data) {
 
   # Things that make the rest doubtful come first.
   below <- c(setNames(diag(M$E), keys), setNames(z$left, m$lv))
-  if (min(below) < 0) note("negative_variance", names(below)[[which.min(below)]])
-  apart <- z$C
-  diag(apart) <- 0
-  if (max(abs(apart)) >= 1) {
-    at <- which(abs(apart) == max(abs(apart)), arr.ind = TRUE)[1L, ]
-    note("constructs_not_apart", paste(m$lv[sort(at)], collapse = "|"))
-  } else if (min(eigen(z$C, TRUE, TRUE)$values) < 0) {
-    note("axes_impossible_together")
-  }
+  impossible <- sem_impossible(M, keys, m$lv, names(below)[[which.min(below)]])
+  note_impossible(impossible)
 
   fits <- ordered_fit_of(fit, s)
   put("sem_test", "model", chi2 = fits$test$chi, df = fits$test$df, p = fits$test$p, chi2_df = if (fits$test$df > 0) fits$test$chi / fits$test$df else NA_real_,
@@ -398,6 +391,7 @@ sem_ordered <- function(data) {
       measures <- sem_standard(alone$M)
       same <- sign(colSums(measures$L * z$L))
       measures$C <- measures$C * outer(same, same)
+      if (length(impossible) == 0L && length(sem_impossible(alone$M, keys, m$lv)) > 0L) note("measures_impossible")
       by <- ordered_fit_of(alone, s)
       if (by$test$df < fits$test$df && by$test$df > 0) put("sem_measurement", "measurement", chi2 = by$test$chi, df = by$test$df, p = by$test$p,
         chi2_df = by$test$chi / by$test$df, cfi = by$cfi, tli = by$tli, rmsea = by$rmsea$rmsea, srmr = by$srmr)
