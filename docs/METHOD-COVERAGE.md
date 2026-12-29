@@ -79,7 +79,7 @@ The four columns of the design say what happens after each answer to “How were
 | `ask` | Ask the result | The regression, read at two values | Errors of the model, or HC3 | yes | no evidence | no evidence | warned | stats, emmeans |
 | `prediction` | Prediction for new people | Least squares, tried on people it did not see | Each person left out once; beside it ten divisions, repeated | yes | no evidence | no evidence | warned | by hand, same draws |
 | `checkup` | Check-up of the regression | The regression once more, with tests of its assumptions | Koenker, RESET, Shapiro-Wilk, Durbin-Watson, and each person left out once | yes | no evidence | no evidence | warned | stats, lmtest, psych |
-| `shake` | Shake the result | The same claim by other defensible ways, in a fixed order | That of each way | yes | no evidence | no evidence | warned | stats, sandwich, lmtest |
+| `shake` | Shake the result | The same claim by other defensible ways, in a fixed order | That of each way | yes | no evidence | no evidence | warned | stats, sandwich, lmtest, coin, lme4, clubSandwich, mvtnorm; mediation by `lm()` on the same draws |
 
 “Compared with” is about numbers on made-up files, and “by hand” is a second calculation that uses no package for it. SPSS, AMOS and SmartPLS themselves were not run. What was compared, how closely and what was not: [verification matrix](VERIFICATION-MATRIX.md).
 
