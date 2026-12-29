@@ -142,7 +142,7 @@ The [architecture decisions](ADR-001-Architecture.md) and the "Structure" part o
 | Trying real data, a person's own Windows computer, Microsoft Office, SPSS, AMOS, SmartPLS | Licences, devices and private files | [Try it yourself](TRY-IT-YOURSELF.md) takes about 20 minutes |
 | Three researchers with a study of their own (B6) | People who are willing | |
 | The rule for required checks on GitHub | Only the owner's account can change it. It asks for "CI passed", "Numbers and pages passed" and "Windows installer passed" on `main`, and nobody can pass by it | It works; #189 proved it with a planted failing test |
-| Whether the bootstrap of a mediation drops every sample that has no single answer (`path_slopes` in `models.R`) | A repair needs a new `ENGINE` and moves saved intervals of a few studies with fewer than 20 people. In 1,320 made-up files no conclusion changed | No change, as recommended. If it is wanted, make it together with another change to mediation |
+| Whether the bootstrap of a mediation drops every sample that has no single answer (`path_slopes` in `models.R`) | A repair needs a new `ENGINE` and moves saved intervals of a few studies with fewer than 20 people. In 1,320 made-up files of three model shapes no conclusion changed | No change, as recommended. If it is wanted, make it together with another change to mediation |
 
 Nothing else waits for the owner.
 
