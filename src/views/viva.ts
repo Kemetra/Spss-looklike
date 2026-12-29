@@ -7,7 +7,7 @@ import { unsureWays } from "./shakeReport";
 import { isObject } from "./analysisChoices";
 import { buildReport, formatNumber, formatP, levelLimits } from "./analysisReport";
 import { decide, disagreements, resolve, tableKeys, type Chapter } from "./chapter";
-import { cell, find, findingsOf, hasErrorsByPlace, isRobust, saidWithNumbers, testName, type Finding } from "./findings";
+import { cell, find, findingsOf, hasErrorsByPlace, saidWithNumbers, testName, type Finding } from "./findings";
 import { isOrdered } from "./orderedAnswers";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -435,7 +435,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   );
   method(
     "robust",
-    isRobust,
+    (r) => r.robust === true && r.analysis !== "nested",
     L("What are robust standard errors, and why did you use them?", "ما الأخطاء المعيارية المتينة؟ ولماذا استخدمتها؟"),
     stats,
     [L("They allow the errors to spread unevenly.", "تسمح بأن يكون تشتت الأخطاء غير متساوٍ."), L("The coefficients stay the same. Only their errors, intervals and p-values change.", "المعاملات لا تتغير، وإنما تتغير أخطاؤها وفترات ثقتها وقيمها الاحتمالية.")],

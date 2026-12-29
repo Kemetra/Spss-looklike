@@ -51,6 +51,18 @@ describe("references", () => {
     // One paper under two names would stand twice in the list of a thesis.
     expect(new Set(Object.values(SOURCES)).size).toBe(Object.keys(SOURCES).length);
   });
+  it("names a test once, with or without errors by place, and gives the papers of those errors", () => {
+    const plain = byName("nested");
+    const model = plain.tables.find((t) => t.id === "nested_coefficients")!;
+    const byPlace = { ...plain, robust: true, tables: [...plain.tables, { ...model, id: "nested_by_place" }] } as typeof plain;
+    for (const locale of ["ar", "en"] as const) {
+      const text = JSON.stringify(buildReferences([byPlace], locale));
+      const first = (result: typeof plain) => JSON.stringify(buildReferences([result], locale).blocks![0]);
+      expect(first(byPlace)).toBe(first(plain));
+      expect(text).toContain("Bell");
+      expect(JSON.stringify(buildReferences([plain], locale))).not.toContain("Bell");
+    }
+  });
   it("names the paper of an axis made of axes that belongs to its method", () => {
     const cited = (name: string) => {
       const r = structuredClone(byName(name));

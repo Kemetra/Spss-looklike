@@ -1256,7 +1256,7 @@ fn a_factor_that_matters_differently_in_each_place_is_told() {
 fn errors_by_place_stand_beside_those_of_the_model() {
     let Some(r) = rscript() else { return };
     // A factor that matters differently in each place, one that belongs to whole places, and three groups of people.
-    let places = |count: usize, differ: f64, alone: bool| {
+    let places = |count: usize, differ: f64| {
         let (mut level, mut own) = (0.0, 0.0);
         file_from(7, "y,place,x,whole,group", count * 15, move |i, bell| {
             if i % 15 == 0 {
@@ -1264,13 +1264,12 @@ fn errors_by_place_stand_beside_those_of_the_model() {
             }
             let (place, x) = (i / 15, bell.next());
             let y = 0.7 * level + (0.3 + differ * own) * x + bell.next();
-            let whole = if alone { place == 0 } else { place % 2 == 0 };
-            vec![y, place as f64, x, f64::from(whole), (i % 3) as f64]
+            vec![y, place as f64, x, f64::from(place % 2 == 0), (i % 3) as f64]
         })
     };
     let ask = |factors: &[&str], by_place: bool| json!({"analysis": "nested", "outcome": "V1", "group": "V2", "variables": factors, "categories": ["V5"], "robust": by_place});
     let all = ["V3", "V4", "V5"];
-    let data = places(20, 0.6, false);
+    let data = places(20, 0.6);
     let usual = run(&data, &r, ask(&all, false));
     let both = run(&data, &r, ask(&all, true));
     assert!(!usual.robust && both.robust);
@@ -1307,16 +1306,47 @@ fn errors_by_place_stand_beside_those_of_the_model() {
         assert!((cell(&grown, place, row, "se") / se - 1.0).abs() < 1e-6);
         assert!((cell(&grown, place, row, "df") / df - 1.0).abs() < 1e-5);
     }
+    // Three ages against the first, all at once: Wald_test(test = "HTZ") on the same model.
+    let ages = run(
+        &children,
+        &r,
+        json!({"analysis": "nested", "outcome": "V4", "group": "V1", "variables": ["V2", "V3"], "categories": ["V3"], "robust": true}),
+    );
+    for (column, by_club_sandwich) in [("f", 28.855_017_371_3), ("df1", 3.0), ("df2", 24.0)] {
+        let ours = cell(&ages, "nested_place_tests", "V3", column);
+        assert!((ours / by_club_sandwich - 1.0).abs() < 1e-5, "{column} {ours}");
+    }
+    assert!(notes(&ages, "few_places_whole").is_empty());
+    // Six places are enough for each of five groups, and not for all of them at once.
+    let groups = |count: usize| {
+        let data = file_from(7, "y,place,group", count * 15, move |i, bell| {
+            vec![bell.next(), (i / 15) as f64, (i % 5) as f64]
+        });
+        let ask = json!({"analysis": "nested", "outcome": "V1", "group": "V2", "variables": ["V3"], "categories": ["V3"], "robust": true});
+        run(&data, &r, ask)
+    };
+    let six = groups(6);
+    assert!(notes(&six, "few_places_behind").is_empty());
+    assert_eq!(notes(&six, "few_places_whole"), ["V3"]);
+    assert!(cell(&six, "nested_place_tests", "V3", "df2") < 4.0);
+    assert!(notes(&groups(20), "few_places_whole").is_empty());
     // Five places: each number stands, with a word that it is not dependable.
-    let few = run(&places(5, 0.0, false), &r, ask(&["V3", "V4"], true));
+    let few = run(&places(5, 0.0), &r, ask(&["V3", "V4"], true));
     assert_eq!(notes(&few, "few_places_behind"), ["V3", "V4"]);
     // One place alone is one of the groups: nothing says how far such places differ.
-    let mut request = ask(&["V3", "V4"], true);
-    let alone = places(8, 0.0, true);
-    request["token"] = json!(alone.summary.token);
-    let request: DataAnalysisRequest = serde_json::from_value(request).unwrap();
-    let refused = run_analysis(&alone, &request, &r).unwrap_err().to_string();
-    assert!(refused.contains("errors_by_place_unavailable"), "{refused}");
+    // The column is named whichever of the two groups the others are compared with.
+    let alone = file_from(7, "y,place,x,whole,rest", 8 * 15, |i, bell| {
+        let first = f64::from(i < 15);
+        vec![bell.next(), (i / 15) as f64, bell.next(), first, 1.0 - first]
+    });
+    for (column, name) in [("V4", "whole"), ("V5", "rest")] {
+        let mut request = ask(&["V3", column], true);
+        request["categories"] = json!([column]);
+        request["token"] = json!(alone.summary.token);
+        let request: DataAnalysisRequest = serde_json::from_value(request).unwrap();
+        let refused = run_analysis(&alone, &request, &r).unwrap_err().to_string();
+        assert!(refused.contains("errors_by_place_unavailable") && refused.contains(name), "{refused}");
+    }
     // Without factors there is nothing to give such an error to.
     assert!(!run(&data, &r, ask(&[], true)).robust);
 }

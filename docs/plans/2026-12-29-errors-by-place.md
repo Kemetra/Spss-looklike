@@ -40,7 +40,8 @@ same place, and a worse one with few places.
 
 ## What it does
 
-- **Off unless asked for.** Without it nothing changes, neither a number nor a table.
+- **Off unless asked for.** Without it nothing changes, neither a number nor a table. It is a choice of its own: a tick for HC3 that
+  stayed in the form, or in a study saved earlier, does not ask for it.
 - **Beside, not in place of.** The table of the model stays as it is. The errors by place stand in two tables of their own
   (`nested_by_place`, `nested_place_tests`). An older version of the app that opens such a result does not know these tables, and still
   reads the table of the model for what it is.
@@ -54,7 +55,10 @@ same place, and a worse one with few places.
 
 - Under 5 places the analysis itself stops, as before.
 - When a coefficient has fewer than 4 degrees of freedom, a warning names it: its p-values and intervals are only a description. This
-  depends on how the factor is spread over the places, and not only on their number. With five places every coefficient has fewer than 4; two groups of three places each have 4.
+  depends on how the factor is spread over the places, and not only on their number. Five places give 4 at most, and
+  fewer as soon as a factor is not spread alike over them. Two groups of three places each have 4.
+- The test of a category with several groups as a whole needs more places than each group alone. When it has fewer than 4 degrees of
+  freedom, or cannot be calculated, a warning of its own names the category.
 - When one place alone decides a coefficient, for example the only private school among eight, no such error exists. The app says
   so and names the column, and gives no number.
 

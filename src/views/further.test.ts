@@ -22,8 +22,11 @@ describe("the choices", () => {
     // Nothing to split without a factor.
     expect(ask({ kind: "nested", outcome: "V1", group: "V4", split: true }).request?.further.split).toBe(false);
     expect(ask({ kind: "nested", outcome: "V1", group: "V4", split: true, chosen: ["V2"] }).request?.further.split).toBe(true);
-    expect(ask({ kind: "nested", outcome: "V1", group: "V4", robust: true }).request?.robust).toBe(false);
-    expect(ask({ kind: "nested", outcome: "V1", group: "V4", robust: true, chosen: ["V2"] }).request?.robust).toBe(true);
+    expect(ask({ kind: "nested", outcome: "V1", group: "V4", byPlace: true }).request?.robust).toBe(false);
+    expect(ask({ kind: "nested", outcome: "V1", group: "V4", byPlace: true, chosen: ["V2"] }).request?.robust).toBe(true);
+    // A tick for HC3 that stayed from a regression, or in a study saved earlier, asks for nothing here, nor this one there.
+    expect(ask({ kind: "nested", outcome: "V1", group: "V4", robust: true, chosen: ["V2"] }).request?.robust).toBe(false);
+    expect(ask({ kind: "regression", outcome: "V1", byPlace: true, chosen: ["V2"] }).request?.robust).toBe(false);
   });
 
   it("the times of a change must rise", () => {
@@ -120,6 +123,27 @@ describe("the sentences", () => {
     expect(testName(result([share, model, place]), "en")).toMatch(/with cluster-robust standard errors \(CR2\)$/);
     expect([isDoubted(result([share, model])), isDoubted(result([share, model, place]))]).toEqual([true, false]);
     expect(isRobust(result([share, model, place]))).toBe(false);
+  });
+
+  it("compare ignoring the places with the errors that the reading rests on", () => {
+    const said = (ignored: number, model: number, byPlace: number | null, locale: "en" | "ar" = "en") => {
+      const rows = (p: number): Parameters<typeof table>[2] => [["constant", [], [1, 1, 0.5]], ["V2", ["hours"], [0.4, 0.1, p]]];
+      const tables = [table("place_share", ["icc", "p"], [["icc", [], [0.3, 0.001]]]), table("nested_coefficients", ["b", "se", "p"], rows(model)), table("nested_ordinary", ["p_plain", "p_nested"], [["V2", ["hours"], [ignored, model]]])];
+      if (byPlace !== null) tables.push(table("nested_by_place", ["b", "se", "p"], rows(byPlace)));
+      return report("nested", tables, {}, locale).paragraphs.join("\n");
+    };
+    const [en, ar] = ["Ignoring the places would change the conclusion about: “hours”.", "تجاهل الأماكن كان سيغيّر الاستنتاج عن: «hours»"];
+    expect([said(0.2, 0.001, null), said(0.2, 0.001, 0.2), said(0.001, 0.001, 0.2), said(0.001, 0.001, null)].map((t) => t.includes(en))).toEqual([true, false, true, false]);
+    expect([said(0.2, 0.001, 0.2, "ar"), said(0.001, 0.001, 0.2, "ar")].map((t) => t.includes(ar))).toEqual([false, true]);
+  });
+
+  it("name the side of a factor, and the test of all groups, that rest on too few places", () => {
+    const notes = [{ code: "few_places_behind", detail: { key: "V2|between", names: ["hours"] } }, { code: "few_places_whole", detail: { key: "V5", names: ["school type"] } }];
+    const said = (locale: "en" | "ar") => report("nested", [table("nested_by_place", ["b", "p"], [["V2|between", ["hours"], [1, 0.2]]])], { notes } as never, locale).paragraphs.join("\n").replace(/[\u200e\u200f]/g, "");
+    expect(said("en")).toContain("errors by place of: hours: between places.");
+    expect(said("en")).toContain("all the groups together of: school type.");
+    expect(said("ar")).toContain("hours: بين الأماكن");
+    expect(said("ar")).toContain("كل الفئات معًا");
   });
 
   it("keep the two sides of a factor apart", () => {

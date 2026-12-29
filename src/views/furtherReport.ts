@@ -190,6 +190,10 @@ export const FURTHER_NOTES: Record<string, (x: string) => Pair> = {
     `Too few places stand behind the errors by place of: ${x}. With fewer than 4 degrees of freedom their p-values and intervals are not dependable. Use them as a description only.`,
     `عدد الأماكن التي تقوم عليها الأخطاء المعيارية حسب المكان قليل جدًا في: ${x}. ومع أقل من 4 درجات حرية لا يُعتمد على قيمها الاحتمالية ولا على فترات الثقة. استخدمها للوصف فقط.`,
   ],
+  few_places_whole: (x) => [
+    `Too few places stand behind the test by place of all the groups together of: ${x}. It has fewer than 4 degrees of freedom, or cannot be calculated at all, so nothing can be concluded from it.`,
+    `عدد الأماكن قليل جدًا لاختبار كل الفئات معًا، بالأخطاء المعيارية حسب المكان، في: ${x}. فدرجات حريته أقل من 4، أو لا يمكن حسابه أصلًا، ولذلك لا يمكن الاستنتاج منه.`,
+  ],
   places_alike: () => ["The places are so alike that the model gives the same answers as an ordinary regression.", "الأماكن متشابهة لدرجة أن النموذج يعطي نفس إجابات الانحدار العادي."],
   partly_followed: (x) => [
     `${x} people missed one or more of the times. They are included with the answers they gave, which is fair if the gaps can be explained by those answers.`,
@@ -376,7 +380,9 @@ export function describeFurther(result: DataAnalysisResult, { locale, ...tools }
       );
     }
     const both = find("nested_ordinary");
-    const flipped = both?.rows.filter((_, i) => (cell(both, i, "p_plain") ?? 1) < 0.05 !== (cell(both, i, "p_nested") ?? 1) < 0.05).map((r) => rowName("", r.label)) ?? [];
+    // The other side is the p that the reading above rests on.
+    const read = (i: number) => (byPlace ? cell(byPlace, byPlace.rows.findIndex((r) => r.label.key === both!.rows[i].label.key), "p") : cell(both, i, "p_nested"));
+    const flipped = both?.rows.filter((_, i) => (cell(both, i, "p_plain") ?? 1) < 0.05 !== (read(i) ?? 1) < 0.05).map((r) => rowName("", r.label)) ?? [];
     if (flipped.length > 0) {
       say(`Ignoring the places would change the conclusion about: ${list(flipped)}.`, `تجاهل الأماكن كان سيغيّر الاستنتاج عن: ${list(flipped)}.`);
     }

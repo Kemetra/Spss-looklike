@@ -34,7 +34,7 @@ export const FurtherPicker: React.FC<{
           </label>
           <span id="da-split" className="sheet-meta">{t.splitHint}</span>
           <label className="da-check">
-            <input type="checkbox" checked={choices.robust} aria-describedby="da-by-place" onChange={(e) => change({ robust: e.target.checked })} />
+            <input type="checkbox" checked={choices.byPlace} aria-describedby="da-by-place" onChange={(e) => change({ byPlace: e.target.checked })} />
             <span>{t.byPlace}</span>
           </label>
           <span id="da-by-place" className="sheet-meta">{t.byPlaceHint}</span>

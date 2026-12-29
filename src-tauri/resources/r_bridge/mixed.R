@@ -250,11 +250,13 @@ place_spread <- function(e, a, b) {
 }
 # Whether every coefficient has more than one place to learn its error from.
 stop_without_places <- function(e) {
-  for (k in seq_len(nrow(e$M))) {
+  alone <- vapply(seq_len(nrow(e$M)), function(k) {
     w <- as.numeric(seq_len(nrow(e$M)) == k)
     at <- place_parts(e, w, w)
-    if (abs(sum(at$own - at$taken) / e$M[k, k] - 1) > 1e-6) fail("errors_by_place_unavailable", sub("[=|].*", "", rownames(e$M)[[k]]))
-  }
+    abs(sum(at$own - at$taken) / e$M[k, k] - 1) > 1e-6
+  }, NA)
+  # The constant is no column of the person. It hangs on one place whenever the group that the others are compared with does.
+  if (any(alone)) fail("errors_by_place_unavailable", sub("[=|].*", "", c(setdiff(rownames(e$M)[alone], "constant"), "constant")[[1L]]))
 }
 
 # Satterthwaite's degrees of freedom of one weighted sum of coefficients.
@@ -390,8 +392,13 @@ nested <- function(data) {
       stop_without_places(cautious$by_place)
       put_mixed_coefficients("nested_by_place", cautious)
       put_factor_tests("nested_place_tests", cautious, coded$parts)
-      unsure <- vapply(colnames(X), function(v) mixed_df(cautious, as.numeric(names(fit$b) == v)) < FEW_DF, NA)
-      for (v in unique(sub("[=|].*", "", colnames(X)[unsure]))) note("few_places_behind", v)
+      # Two groups of three places have 4 degrees of freedom but for rounding.
+      few <- function(df) is.na(df) || df < FEW_DF - 1e-6
+      unsure <- vapply(colnames(X), function(v) few(mixed_df(cautious, as.numeric(names(fit$b) == v))), NA)
+      # A factor in two ways keeps the name of its side: the one inside the places can stand where the other cannot.
+      for (v in unique(sub("=[^|]*", "", colnames(X)[unsure]))) note("few_places_behind", v)
+      # A test of several groups at once needs more places than each of them alone.
+      for (v in names(coded$parts)) if (length(coded$parts[[v]]) > 1L && few(mixed_joint(cautious, coded$parts[[v]])$df2)) note("few_places_whole", v)
     }
     if (!identical(opts$split, "yes")) {
       for (v in colnames(X)) {
