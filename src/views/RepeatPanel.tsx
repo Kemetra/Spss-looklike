@@ -11,7 +11,7 @@ import { explainError } from "../i18n/dataAnalysis";
 import { fileNowText, sayChanged } from "../i18n/fileNow";
 import { quoted, shortList } from "../i18n/mends";
 import { repeatText } from "../i18n/repeat";
-import { calledIn, fileColumnNames, proposed } from "./analysisChoices";
+import { calledIn, fileColumnNames, orderOfSample, proposed, type SavedSession } from "./analysisChoices";
 import { titleOf } from "./outputExport";
 import { isLinked, reconsidered, type Chapter, type Reconsidered } from "./chapter";
 import { changedSince } from "./decisions";
@@ -24,6 +24,7 @@ import { isolated } from "../i18n/direction";
 
 type Repeat = ReturnType<typeof useRepeat>;
 const NO_NAMES: Renames = {};
+const isArabicSample = ({ source }: SavedSession) => source.type === "sample" && source.locale === "ar";
 
 /** Runs the analyses of the output list again on another file, and shows the old and new numbers. */
 export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; chapter: Chapter | null; /** New names of columns that the person has given already. */ calledNow?: Renames; onData: () => void; onChapter: () => void }> = ({ items, repeat, chapter, calledNow = NO_NAMES, onData, onChapter }) => {
@@ -47,6 +48,8 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; chapte
   const next = items.filter(isStep).filter((s) => rest.includes(s.id));
   const others = items.filter((i) => i.kind !== "text" && i.kind !== "spss" && !isStep(i) && !isTable(i));
   const group = groups.find((g) => placeOf(g[0].made.work) === place) ?? groups[0];
+  /** The made-up answers can stand in the list in two orders, and nothing else tells these results apart. */
+  const inOrders = groups.filter((g) => isArabicSample(g[0].made.work)).length > 1;
   const busy = state === "opening" || state === "running";
   const reason = (e: unknown) => (e instanceof CannotRepeat ? t.reasons[e.code](e.detail) : explainError(e, locale));
 
@@ -195,7 +198,7 @@ export const RepeatPanel: React.FC<{ items: OutputItem[]; repeat: Repeat; chapte
               const { work } = g[0].made;
               return (
                 <option key={placeOf(work)} value={placeOf(work)}>
-                  {[work.fileName, work.sheet, t.entries(g.length)].filter(Boolean).join(" · ")}
+                  {[work.fileName, work.sheet, inOrders && isArabicSample(work) && (orderOfSample(work) ? t.byMeaning : t.byAlphabet), t.entries(g.length)].filter(Boolean).join(" · ")}
                 </option>
               );
             })}
