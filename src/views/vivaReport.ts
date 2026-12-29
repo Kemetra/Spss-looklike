@@ -29,7 +29,7 @@ export function buildVivaSheet(questions: VivaQuestion[], answers: Viva, locale:
         say(`${q.evidence.some((e) => e.doubt) ? t.numbers : t.evidence}:`, "strong");
         for (const [n, { source, doubt, texts }] of q.evidence.entries()) {
           if (source && source.id !== q.evidence[n - 1]?.source?.id) say(`${source.title}:`);
-          if (doubt) say(doubtText(doubt, locale), "note");
+          if (doubt) say(doubtText(doubt, locale), "strong");
           texts.forEach((text) => say(`• ${text}`));
         }
       }
