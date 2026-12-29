@@ -437,6 +437,16 @@ describe("a number of another variable", () => {
 });
 
 describe("the examiner", () => {
+  it("is told which numbers are no evidence", async () => {
+    const source = { id: "a", title: "Model" };
+    const question = { ask: "What follows?", cover: [], evidence: [{ source, texts: ["240 of 240 rows"] }, { source, doubt: "impossible", texts: ["β = 1.2"] }, { source, doubt: "part", texts: ["VIF = 2"] }] } as unknown as VivaQuestion;
+    ask.mockResolvedValueOnce({ type: "examine", comment: [], missing: [], next: [] });
+    render(<ExaminerPanel settings={on} question={question} answer="Nothing." sources={[]} />);
+    fireEvent.click(screen.getByText("Show my answer to the examiner"));
+    await send();
+    expect(sent<"examine">(0).evidence).toEqual(["Model: 240 of 240 rows", "Model: β = 1.2 (no evidence, because the model came to an impossible solution)", expect.stringMatching(/^Model: VIF = 2 \(Some of what this result says is no evidence/)]);
+  });
+
   it("reads the person's answer and asks about it, with what was said before", async () => {
     const question = { ask: "Why this test?", cover: ["groups"], evidence: [{ texts: ["t = 2.1"] }] } as unknown as VivaQuestion;
     const said = (next: string): AiReply => ({ type: "examine", comment: [{ text: "Fine.", unverified: false }], missing: [], next: next ? [{ text: next, unverified: false }] : [] });
