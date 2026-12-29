@@ -2804,102 +2804,173 @@ fn said_by_one(
     found
 }
 
-/// The columns of a correlation or a partial correlation that one person stands alone in, or ties together. A
-/// coefficient, the averages and the spreads give the sum of the products over the people who have both numbers. So
-/// one such sum says what a person who holds a column alone scored, and the sums of several columns with the same
-/// score, over the same people, say it of whoever ties these columns together.
+/// The columns of a correlation or a partial correlation whose coefficients together say what one person scored.
+///
+/// A coefficient, the averages and the spreads give, for each other column, a sum over the scores in which everybody
+/// has a known weight. Such sums can be added up. Where some of them come to the score of one person alone, the columns
+/// that they are of are named here: one that this person holds alone, several that this person ties together, two
+/// amounts that differ for this person only, or a column and its copy with one gap. What is left is looked at again.
 fn alone_in_pairs(
     data: &Dataset,
     req: &DataAnalysisRequest,
     columns: &[usize],
 ) -> BTreeSet<String> {
-    let key = |i: usize| data.summary.columns[i].key.as_str();
-    let is_text = |i: usize| {
-        let column = &data.summary.columns[i];
-        column.kind == ColumnKind::Text || req.categories.contains(&column.key)
-    };
     let value = |i: usize, row: usize| {
         let v = data.columns[i].values.get(row).copied().flatten()?;
-        (!is_left_out(data, req, i, v)).then_some((v + 0.0).to_bits())
+        (!is_left_out(data, req, i, v)).then_some(v + 0.0)
     };
     let rows = (columns.iter().map(|i| data.columns[*i].values.len()))
         .max()
         .unwrap_or(0);
-    let whole: Vec<usize> = (0..rows)
-        .filter(|row| columns.iter().all(|i| value(*i, *row).is_some()))
-        .collect();
     let is_whole = req.complete_rows || req.analysis == AnalysisKind::Partial;
-    // The people of each pair, and the columns that go with each column over the same people.
-    let mut people: BTreeMap<Vec<usize>, BTreeSet<(usize, usize)>> = BTreeMap::new();
-    for (n, &a) in columns.iter().enumerate() {
-        for &b in &columns[n + 1..] {
-            let both = if is_whole {
-                whole.clone()
+    let whole: Vec<usize> = (0..rows)
+        .filter(|row| !is_whole || columns.iter().all(|i| value(*i, *row).is_some()))
+        .collect();
+    // The weights that the sums of these columns give to the people who have the score.
+    let weights = |others: &[usize], people: &[usize]| -> Vec<(usize, Vec<u64>)> {
+        let mut lines = vec![(usize::MAX, vec![1; people.len()])];
+        for &i in others {
+            let own: Vec<Option<f64>> = people.iter().map(|row| value(i, *row)).collect();
+            let column = &data.summary.columns[i];
+            if column.kind == ColumnKind::Text || req.categories.contains(&column.key) {
+                // Each group has a weight of its own.
+                let groups: BTreeSet<u64> = own.iter().flatten().map(|v| v.to_bits()).collect();
+                for group in groups {
+                    let is_in = |v: &Option<f64>| v.map(|v| f64::from(v.to_bits() == group));
+                    lines.push((i, weights_of(&own.iter().map(is_in).collect::<Vec<_>>())));
+                }
+            } else if req.method == CorrelationMethod::Pearson {
+                lines.push((i, weights_of(&own)));
             } else {
-                (0..rows)
-                    .filter(|row| value(a, *row).is_some() && value(b, *row).is_some())
-                    .collect()
-            };
-            people.entry(both).or_default().extend([(a, b), (b, a)]);
+                lines.push((i, weights_of(&ranks_of(&own))));
+            }
         }
-    }
+        lines
+    };
+    // All sums together, and those that are over the same people who are not all who have the score: there the
+    // average of these people belongs to the coefficients too.
+    let single = |others: &[usize], people: &[usize]| {
+        let mut found = single_people(weights(others, people));
+        let mut alike: BTreeMap<Vec<usize>, Vec<usize>> = BTreeMap::new();
+        for &i in others {
+            let both: Vec<usize> = (people.iter().copied())
+                .filter(|row| value(i, *row).is_some())
+                .collect();
+            if both.len() < people.len() {
+                alike.entry(both).or_default().push(i);
+            }
+        }
+        for (both, others) in alike {
+            found.extend(single_people(weights(&others, &both)));
+        }
+        found
+    };
     let mut keys = BTreeSet::new();
-    for (rows, pairs) in &people {
-        // The columns with groups, or with two values, which say the same.
-        let mut grouped: Vec<(usize, Vec<u32>)> = vec![];
-        for i in pairs.iter().map(|(a, _)| *a).collect::<BTreeSet<usize>>() {
-            let mut codes: BTreeMap<u64, u32> = BTreeMap::new();
-            let mut answers = vec![];
-            for v in rows.iter().filter_map(|row| value(i, *row)) {
-                let next = codes.len() as u32;
-                answers.push(*codes.entry(v).or_insert(next));
-                if codes.len() > 2 && !is_text(i) {
-                    break;
-                }
-            }
-            if codes.len() < 2 || (codes.len() > 2 && !is_text(i)) {
-                continue;
-            }
-            let held = |code| answers.iter().filter(|a| **a == code).count() == 1;
-            if (0..codes.len() as u32).any(held) {
-                keys.insert(format!("{}|", key(i)));
-            }
-            grouped.push((i, answers));
+    let mut left = columns.to_vec();
+    loop {
+        let mut found: BTreeSet<Vec<usize>> = BTreeSet::new();
+        // The scores that the same people have. Sums that give nobody away do not when there are fewer of them.
+        let mut scores: BTreeMap<Vec<usize>, Vec<usize>> = BTreeMap::new();
+        for &score in &left {
+            let people = (whole.iter().copied())
+                .filter(|row| value(score, *row).is_some())
+                .collect();
+            scores.entry(people).or_default().push(score);
         }
-        // Each other column is a score that such columns can go with. Many of them go with the same columns, and one
-        // that has groups itself is looked at with the others, so that these are looked at once.
-        let mut looked: BTreeSet<Vec<usize>> = BTreeSet::new();
-        let mut look: Vec<Vec<usize>> = (columns.iter())
-            .map(|score| {
-                (0..grouped.len())
-                    .filter(|n| grouped[*n].0 == *score || pairs.contains(&(grouped[*n].0, *score)))
-                    .collect()
-            })
-            .collect();
-        while let Some(beside) = look.pop() {
-            if beside.len() < 2 || !looked.insert(beside.clone()) {
+        for (people, scores) in &scores {
+            if scores.len() > 1 && single(&left, people).is_empty() {
                 continue;
             }
-            let answers =
-                (0..rows.len()).map(|row| beside.iter().map(|n| grouped[*n].1[row]).collect());
-            for set in tied_by_one(answers, beside.len(), false) {
-                let set: Vec<usize> = set.iter().map(|n| grouped[beside[*n]].0).collect();
-                let has_score =
-                    (columns.iter()).any(|score| set.iter().all(|i| pairs.contains(&(*i, *score))));
-                if has_score {
-                    let names: Vec<&str> = set.iter().map(|i| key(*i)).collect();
-                    keys.insert(names.join("|"));
-                } else if set.len() > 2 {
-                    // One of these is the score of the others.
-                    look.extend(
-                        (beside.iter())
-                            .map(|out| beside.iter().copied().filter(|n| n != out).collect()),
-                    );
-                }
+            for score in scores {
+                let others: Vec<usize> = left.iter().copied().filter(|i| i != score).collect();
+                found.extend(single(&others, people));
             }
+        }
+        if found.is_empty() {
+            return keys;
+        }
+        for set in found {
+            left.retain(|i| !set.contains(i));
+            let names: Vec<&str> = (set.iter())
+                .map(|i| data.summary.columns[*i].key.as_str())
+                .collect();
+            keys.insert(if names.len() == 1 {
+                format!("{}|", names[0])
+            } else {
+                names.join("|")
+            });
         }
     }
-    keys
+}
+
+const PRIME: u64 = 2_147_483_647;
+
+/// How far each person is from the average of a column, times the number of people, modulo a prime, so that nothing is
+/// rounded. Whoever has a gap has no weight.
+fn weights_of(own: &[Option<f64>]) -> Vec<u64> {
+    let whole = |v: f64| (v * 1e6).round().rem_euclid(PRIME as f64) as u64;
+    let own: Vec<Option<u64>> = own.iter().map(|v| v.map(whole)).collect();
+    let people = own.iter().flatten().count() as u64;
+    let sum = own.iter().flatten().fold(0, |sum, v| (sum + v) % PRIME);
+    (own.iter())
+        .map(|v| v.map_or(0, |v| (v * people + PRIME - sum) % PRIME))
+        .collect()
+}
+
+/// Twice the rank of each value, so that those who share one have a whole number too.
+fn ranks_of(own: &[Option<f64>]) -> Vec<Option<f64>> {
+    let mut sorted: Vec<f64> = own.iter().flatten().copied().collect();
+    sorted.sort_by(f64::total_cmp);
+    let rank = |v: f64| sorted.partition_point(|o| *o < v) + sorted.partition_point(|o| *o <= v);
+    own.iter().map(|v| v.map(|v| rank(v) as f64)).collect()
+}
+
+/// The sums that add up to one person alone, each as the columns that they are of. A line has the weight of each person
+/// in one sum. In lines that are reduced, each has a person of its own whom no other line holds, so that such a sum is
+/// one of them.
+fn single_people(lines: Vec<(usize, Vec<u64>)>) -> BTreeSet<Vec<usize>> {
+    let columns: Vec<usize> = lines.iter().map(|(i, _)| *i).collect();
+    let take = |line: &mut [u64], from: &[u64], times: u64| {
+        for (v, f) in line.iter_mut().zip(from) {
+            *v = (*v + (PRIME - times) * f) % PRIME;
+        }
+    };
+    let mut reduced: Vec<(usize, Vec<u64>, Vec<u64>)> = vec![];
+    for (n, (_, mut line)) in lines.into_iter().enumerate() {
+        let mut of = vec![0; columns.len()];
+        of[n] = 1;
+        for (own, other, others) in &reduced {
+            let times = line[*own];
+            if times != 0 {
+                take(&mut line, other, times);
+                take(&mut of, others, times);
+            }
+        }
+        let Some(own) = line.iter().position(|v| *v != 0) else {
+            continue;
+        };
+        let inverse = power(line[own], PRIME - 2, PRIME);
+        for v in line.iter_mut().chain(&mut of) {
+            *v = *v * inverse % PRIME;
+        }
+        for (_, other, others) in &mut reduced {
+            let times = other[own];
+            if times != 0 {
+                take(other, &line, times);
+                take(others, &of, times);
+            }
+        }
+        reduced.push((own, line, of));
+    }
+    (reduced.iter())
+        .filter(|(_, line, _)| line.iter().filter(|v| **v != 0).count() == 1)
+        .map(|(_, _, of)| {
+            let used = columns.iter().zip(of).filter(|(_, times)| **times != 0);
+            let set: BTreeSet<usize> = used.map(|(i, _)| *i).filter(|i| *i != usize::MAX).collect();
+            set.into_iter().collect()
+        })
+        .filter(|set: &Vec<usize>| !set.is_empty())
+        .collect()
 }
 
 /// The columns that a model adds up, or whose relationships together say the same as a model. The two of a moderation come first.
@@ -3017,7 +3088,6 @@ fn without_single_answers(mut counts: BTreeMap<Vec<u32>, usize>) -> BTreeMap<Vec
 /// The combinations of one person that no sum of the other combinations gives, where each is a line with 1 for
 /// everybody and for each of its answers. The numbers are whole ones modulo a prime, so that nothing is rounded.
 fn only_links(counts: &BTreeMap<Vec<u32>, usize>) -> BTreeSet<Vec<u32>> {
-    const PRIME: u64 = 2_147_483_647;
     if !counts.values().any(|n| *n == 1) {
         return BTreeSet::new();
     }

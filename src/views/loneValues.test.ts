@@ -203,6 +203,35 @@ describe("a person who stands alone", () => {
     }
   });
 
+  it("cannot be worked out from the same model with this person and without", () => {
+    const { shakeRegression, checkup } = sample as unknown as Record<string, DataAnalysisResult>;
+    /** The people of the ways: everybody, then those of the second and the third choice. */
+    const ways = (...people: number[]) => {
+      const [shake] = shakeRegression.tables;
+      const rows = shake.rows.slice(0, people.length).map((r, i) => ({ ...r, cells: r.cells.map((v, c) => (shake.columns[c].key === "n" ? people[i] : (v ?? 0) + i / 7)) }));
+      const result = { ...shakeRegression, tables: [{ ...shake, rows }, ...shakeRegression.tables.slice(1)] };
+      const other = withOtherNumbers(result).tables[0].rows;
+      return rows.map((r, i) => shake.columns.map((c) => c.key).filter((_, c) => r.cells[c] !== other[i].cells[c]));
+    };
+    const effect = ["estimate", "ci_low", "ci_high", "p"];
+    expect(ways(120, 120, 119, 119)).toEqual([[], [], effect, effect]);
+    // Two people less are the sum of two. The way between them would say it of each.
+    expect(ways(120, 119, 118)).toEqual([[], effect, []]);
+    expect(ways(120, 118, 119, 117)).toEqual([[], [], effect, effect]);
+    expect(ways(120, 118, 115)).toEqual([[], [], []]);
+    const looked = { ...shakeRegression, saidByOne: [{ key: "|", names: [] }] };
+    expect(withOtherNumbers(looked)).toEqual(looked);
+    for (const locale of LOCALES) {
+      const { tables, notes } = resultForAi({ result: { ...results.shake_first, saidByOne: [{ key: "|", names: [] }], notes: [] }, made: null }, locale);
+      expect(tables[0].rows.map((r) => r.cells.filter((c) => /\d\d\.\d/.test(c)).length)).toEqual([3, 0, 0, 0]);
+      expect(notes.join(" ")).not.toMatch(/37\.59|43\.37|31\.81/);
+      const checked = JSON.stringify(resultForAi({ result: checkup, made: null }, locale));
+      const [row] = checkup.tables.find((t) => t.id === "without_one")!.rows;
+      expect(checked).toContain(row.cells[0]!.toFixed(3));
+      for (const end of [row.cells[2]!, row.cells[3]!]) expect(checked).not.toContain(end.toFixed(3));
+    }
+  });
+
   it("is found in a question about a column of numbers, and by the expected counts of the groups", () => {
     const { tables, notes } = resultForAi({ result: results.ask_among_zeros, made: null }, "en");
     expect(JSON.stringify([tables, notes])).not.toMatch(/91\.8|54\.80|37\.03/);
