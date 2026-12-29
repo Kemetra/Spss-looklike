@@ -1,6 +1,6 @@
 # Handoff for the next engineering agent
 
-**State of:** 2026-12-29, 01:05 UTC, `main` at `9975e02`, together with the rows of the ledger for R3-E1, W2, W3 and W4 that come with this version of the page. The [log at the end](#log-of-this-page) says what changed when.
+**State of:** 2026-12-29, 19:10 UTC, `main` at `9f1a34ce` (#233), together with the last rows of the ledger for R4.0 and R4.1 that come with this version of the page. The [log at the end](#log-of-this-page) says what changed when.
 
 This page says where things stand, what must not break, and what to do next. It does not repeat the evidence. The evidence for each of the 20 items stands in the [ledger](ROADMAP-AND-LEDGER.md#candidate-register-of-the-evolution-program), and for each promise of the brief in [the whole program, tried from end to end](plans/2026-12-28-whole-program.md). Where this page and the ledger differ, the ledger and the code are right.
 
@@ -13,11 +13,11 @@ This page says where things stand, what must not break, and what to do next. It 
 | **Completed** | 14 of the 20 items: A1 to A5, A7, B1, B3 to B6, C2, C4, C6, with the limits in the ledger |
 | **Verified** in a named scope | 5 items: A6, B2, B7, C1, C3 |
 | **Deferred or blocked** | The tutor (B7); a public release and a certificate, and a real assistant service, which need the owner |
-| **Pending** | C5 (two nights of checks), R3.0 |
+| **Pending** | C5 (the second night of checks, 2026-12-30). R3.0 and the pieces of R4.0 and R4.1 are in, with their limits in the ledger; a last critique of the whole follows |
 | **`NOT RUN`** | A real assistant service, a person's own Windows computer, Microsoft Office, SPSS, AMOS and SmartPLS, a screen reader, a trial with a person who did not build the app, the whole way with the network cut off, speed on an ordinary laptop |
 
 1. Read this page, then the ledger rows of the items you touch, then the page in `docs/plans/` that the row links to.
-2. Check what changed since the time above: `git fetch origin && git log --oneline 9975e02..origin/main`, the open pull requests, and the last runs on `main`.
+2. Check what changed since the time above: `git fetch origin && git log --oneline 9f1a34ce..origin/main`, the open pull requests, and the last runs on `main`.
 3. Finish what is open in [section 3](#3-open-work-in-order) before anything new.
 
 **The R3.0 Final Blueprint is not in this repository.** The owner has given it to the lead, and what it asks for was held against the code: the result is the table [R3.0 in the ledger](ROADMAP-AND-LEDGER.md#r30-what-is-added-to-the-items-above), with what is there, the real gap, and when a line is done. The 20 items below come from the brief before it (R2.1).
@@ -26,7 +26,7 @@ This page says where things stand, what must not break, and what to do next. It 
 
 | | |
 |---|---|
-| `main` | `9975e02` (#207). See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
+| `main` | `9f1a34ce` (#233), then this page. See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
 | Rules of calculation | `ENGINE` is 14; in `data_analysis.rs` and `engineRules.ts` |
 | Published release | None |
 | Open issues | None |
@@ -37,25 +37,26 @@ This page says where things stand, what must not break, and what to do next. It 
 |---|---|---|---|
 | [#107](https://github.com/Kemetra/Thesis-Studio/pull/107) | A bot that makes 13 pictures smaller | Open since 2026-12-27, reviewed by nobody. It touches the icons of the app | Optional. Close it, or look at the icons before taking it |
 
-**Branches.** Apart from the branch of an open pull request and `imgbot`, every `claude/…` branch belongs to a merged pull request. Changes are squashed, so `git branch --merged` does not show that. None holds work that is missing on `main`. `claude/project-thread-wwcr7g` stands on an older point of `main` and holds nothing of its own.
+**Branches.** Apart from the branch of an open pull request and `imgbot`, every `claude/…` branch belongs to a merged pull request, or to #227, whose work went in with #229. Changes are squashed, so `git branch --merged` does not show that. None holds work that is missing on `main`. `claude/project-thread-wwcr7g` stands on an older point of `main` and holds nothing of its own.
 
-**Planned runs.** Five workflows run every night. The first night (2026-12-28) all five passed, but GitHub started them seven to nine hours late: [CI](https://github.com/Kemetra/Thesis-Studio/actions/runs/52269847713), [numbers and pages](https://github.com/Kemetra/Thesis-Studio/actions/runs/52274272129), [installer](https://github.com/Kemetra/Thesis-Studio/actions/runs/52275950947), [all browser scripts](https://github.com/Kemetra/Thesis-Studio/actions/runs/52254742534), [every number beside R](https://github.com/Kemetra/Thesis-Studio/actions/runs/52295075736).
+**Planned runs.** Five workflows run every night. On 2026-12-29 all five passed. The first night (2026-12-28) they passed too, but GitHub started them seven to nine hours late: [CI](https://github.com/Kemetra/Thesis-Studio/actions/runs/52269847713), [numbers and pages](https://github.com/Kemetra/Thesis-Studio/actions/runs/52274272129), [installer](https://github.com/Kemetra/Thesis-Studio/actions/runs/52275950947), [all browser scripts](https://github.com/Kemetra/Thesis-Studio/actions/runs/52254742534), [every number beside R](https://github.com/Kemetra/Thesis-Studio/actions/runs/52295075736).
 
 ## 3. Open work, in order
 
 | | Next action | Waits for | Done when |
 |---|---|---|---|
-| 1 | **Look at the planned runs** of 2026-12-29 and 2026-12-30 (C5): `gh api "repos/Kemetra/Thesis-Studio/actions/runs?event=schedule"` | Time. Look after about 13:30 UTC; before that a missing run means nothing. Do not wait for it, go on with 2 | Five workflows passed on each of the two nights, or the cause of a failure is repaired. One that is still missing in the evening is started by hand on `main`. Then C5 becomes DONE in the ledger |
-| 2 | **R3.0**, in the order of its table in the ledger | Nothing | All its lines are done, verified or were satisfied before (W1, W5), with their limits in the table, and `e2e/from_the_design.py` goes the whole road. What is left needs the owner or time (section 6 and line 1), or is one of the small candidates below. Up to four pieces can go on side by side. One hand at a time changes the ledger and this page, `columns.json` with `expected.json` and the matrix, `ENGINE`, the format of a saved file, `needs.json` and `what_to_check.py` |
+| 1 | **Look at the planned runs** of 2026-12-30 (C5; those of 2026-12-29 passed): `gh api "repos/Kemetra/Thesis-Studio/actions/runs?event=schedule"` | Time. Look after about 13:30 UTC; before that a missing run means nothing. Do not wait for it, go on with 2 | Five workflows passed on that night too, or the cause of a failure is repaired. One that is still missing in the evening is started by hand on `main`. Then C5 becomes DONE in the ledger |
+| 2 | **The last critique of R4.0 and R4.1**, then the changes that it plans | The commit where `main` stands still | Each change is reviewed by somebody who did not write it. The limits to weigh stand in the ledger rows [R4.0 and R4.1](ROADMAP-AND-LEDGER.md#r40-and-r41-what-is-added-to-the-items-above) and in T11 of the threat model |
+| – | R3.0, finished | – | All its lines are done, verified or were satisfied before (W1, W5), with their limits in the table, and `e2e/from_the_design.py` goes the whole road. What is left needs the owner or time (section 6 and line 1), or is one of the small candidates below. Up to four pieces can go on side by side. One hand at a time changes the ledger and this page, `columns.json` with `expected.json` and the matrix, `ENGINE`, the format of a saved file, `needs.json` and `what_to_check.py` |
 
 **Finished:** #192 (the six faults of #186), and the critique of the whole work by three reviewers who wrote none of it. What they found, and what came of it, is in [the ledger](ROADMAP-AND-LEDGER.md#takeover-and-closing-review-2026-12-28). #192 was merged seconds before the third reviewer asked to wait for one more repair (B4 there); that repair came with the closing repairs, #194, which a fourth reviewer tried before they went in.
 
 **Good candidates afterwards**, none of them promised or started. Each needs a reason and a small proof first:
 
-- "Trust predicted commitment. Workload was not significant. Its only predictor was trust (B = 0.475)." passes the check of a written thesis, where an earlier version said "could not be checked" (B3).
 - The Windows test `a_declined_or_cut_reply_is_never_shown_as_an_answer` failed twice: it found no key right after it had saved one (`NoKey`, runs 52345045923, first attempt, and 52547628574). The cause is not known. The guess that tests side by side disturb each other in the Windows credential store was tried in #206 and not confirmed (none of 480 keys lost), but that trial was too small for a fault of about 1 in 4,000 saves. Since #225 all calls go through one lock, as a precaution. The authors of the store warn only of several threads at the same name, and here each test has its own. If `NoKey` comes again, look for another cause.
 - The 201 places where axe-core could not decide, nearly all about contrast.
-- When data moved and the person shows a different file, there is a warning, but that file takes the place of the missing one in the list of data files.
+- The check whether only a part of a model is impossible stands twice, in `semReport.ts` and `textEvidence.ts`; one place is enough.
+- A claim such as "significant, p = .925" gets no remark (R4-B3).
 
 ## 4. The 20 items
 
@@ -71,7 +72,7 @@ This page says where things stand, what must not break, and what to do next. It 
 | **A6** Register, a method of one's own | Verified for what a row is, how many columns an analysis takes, and a method of one's own | #143, #166, #179 | `needs.json`, `register_tests.rs`, [own methods](plans/2026-12-28-own-methods.md), `own_method.py` | Which kinds of columns suit still stands in the pages and the engine |
 | **A7** Who is missing | Completed | #172 | [Rules](plans/2026-12-28-who-is-missing.md), `who_missing.py` | No weights for those who stayed. No score, on purpose |
 | **B1** From question to claim | Completed | #140, #153, #187 | [Tried from end to end](plans/2026-12-28-whole-program.md), `e2e/whole_program.py` | A result that the app cannot judge after a change gets a question mark, not a yes or no. A model that holds both people of a pair was tried in tests only, not in the browser |
-| **B2** Planner with approval | Verified with a pretend service | #152, #164, #179 | `going_on.py`, `ai_abilities.py`, [kinds](plans/2026-12-28-plan-more-and-say-what-is-missing.md) | **Real service: blocked by the owner.** 18 of 50 kinds of analysis fit into a plan |
+| **B2** Planner with approval | Verified with a pretend service | #152, #164, #179 | `going_on.py`, `ai_abilities.py`, [kinds](plans/2026-12-28-plan-more-and-say-what-is-missing.md) | **Real service: blocked by the owner.** 25 of 51 kinds of analysis fit into a plan since #233 |
 | **B3** Check of claims | Completed; real service `NOT RUN` | #129, #134, #180 | `numbersInText.test.ts`, `numbersInAiText.test.ts`, [wide claims](plans/2026-12-28-claims-wider-than-the-study.md) | It knows words, not meaning. 14 of 90 unseen sentences that claim too much are found. The ledger lists the known misses |
 | **B4** Trust tests of the assistant | Completed with a false service | #134, #140 | `crates/ai/tests/assistant.rs` | **Real service: blocked by the owner** |
 | **B5** Files to hand in, evidence pack | Completed | #163, #182 | [Rules](plans/2026-12-27-reviewers-copy.md), `same_everywhere.py`, `pack_rehearsal.py` | Microsoft Office itself is `NOT RUN`. Some help of an assistant leaves no trace, and the pack says so |
@@ -81,7 +82,7 @@ This page says where things stand, what must not break, and what to do next. It 
 | **C2** Updates and release | Completed on GitHub's Windows Server | #133, #136, #145, #148 | [Windows guide, section 5](USER-GUIDE-WINDOWS.md#5-checked-on-windows-and-not-run), `tests/data/saved` | **Release and certificate: blocked by the owner.** |
 | **C3** Files in and out | Verified for files in and out, and for a study that moves to another computer | #144, #154 | [Files in and out](FILES-IN-AND-OUT.md), [moving a study](plans/2026-12-27-study-on-another-computer.md) | Attributes that an SPSS file defines itself are lost. The file for another computer is not encrypted |
 | **C4** Speed and resilience | Completed | #149, #159, #170, #171, #173, #178 | [Baseline and repairs](plans/2026-12-27-speed-baseline.md) | Not measured on an ordinary laptop. A small-sample covariance model with many questions still takes half a minute or more |
-| **C5** Lean checks | **Pending** | #121, #124, #127, #155, #189 | Section 2, and the ledger | Two more nights to look at |
+| **C5** Lean checks | **Pending** | #121, #124, #127, #155, #189 | Section 2, and the ledger | One more night to look at (2026-12-30) |
 | **C6** Comparison with other programs | Completed, bounded | #118, #119, #122, #125, #131, #132, #137, #186 | [Depth round](plans/2026-12-28-depth-round.md) | PLS-SEM and covariance models over more than two groups are not built |
 
 ## 5. Rules that must hold
@@ -141,6 +142,7 @@ The [architecture decisions](ADR-001-Architecture.md) and the "Structure" part o
 | Trying real data, a person's own Windows computer, Microsoft Office, SPSS, AMOS, SmartPLS | Licences, devices and private files | [Try it yourself](TRY-IT-YOURSELF.md) takes about 20 minutes |
 | Three researchers with a study of their own (B6) | People who are willing | |
 | The rule for required checks on GitHub | Only the owner's account can change it. It asks for "CI passed", "Numbers and pages passed" and "Windows installer passed" on `main`, and nobody can pass by it | It works; #189 proved it with a planted failing test |
+| Whether the bootstrap of a mediation drops every sample that has no single answer (`path_slopes` in `models.R`) | A repair needs a new `ENGINE` and moves saved intervals of a few studies with fewer than 20 people. In 1,320 made-up files of three model shapes no conclusion changed | No change, as recommended. If it is wanted, make it together with another change to mediation |
 
 Nothing else waits for the owner.
 
@@ -216,3 +218,4 @@ A run may be repeated once to see whether a failure is by chance. A failure that
 | 2026-12-29 10:36 | R4.0 and R4.1 have begun, in three lanes; their table is [in the ledger](ROADMAP-AND-LEDGER.md#r40-and-r41-what-is-added-to-the-items-above). Merged so far: #210, #212 and #213. The rehearsal of a whole chapter works for made-up studies; the real chapter is BLOCKED OWNER / NOT RUN |
 | 2026-12-29 14:20 | Merged since: #211, #214 to #220. An independent critique of main found six gaps: numbers of an impossible solution taken as sound, titles that said too much, and a limit such as `p < .05` held against the rounded number. They are closed. `ENGINE` 14 |
 | 2026-12-29 16:35 | Merged since: #221, #222, #225 and #226. A second audit of the researcher's way found seven things; the file that is gone is repaired with this change, the others follow |
+| 2026-12-29 19:10 | Merged since: #223, #224 and #228 to #233. The pieces of R4.0 and R4.1 are in, with what is left in their ledger rows; `main` stands still for the last critique |
