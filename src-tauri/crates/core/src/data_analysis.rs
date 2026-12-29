@@ -948,8 +948,8 @@ pub struct ResultNote {
 
 /// The rules by which the numbers are calculated. It goes up when the same request can give another number
 /// than before. A result that was saved earlier keeps its numbers, so its words must not name the new
-/// rules. Results from before this field count as 1.
-pub const ENGINE: u32 = 13;
+/// rules. Results from before this field count as 1. It goes up as well when the same numbers can bring another verdict.
+pub const ENGINE: u32 = 14;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -2717,6 +2717,14 @@ fn said_by_one(
         sets.push(whole);
     }
     let factors = factors_of_model(data, req);
+    let is_pairs = req.analysis == AnalysisKind::Correlation;
+    if is_pairs {
+        sets.push(
+            (sets[0].iter().copied())
+                .filter(|row| factors.iter().all(|i| value(*i, *row).is_some()))
+                .collect(),
+        );
+    }
     if req.analysis == AnalysisKind::Growth {
         // Whoever was measured once takes part.
         let times: Vec<usize> = (req.variables.iter())
@@ -2756,6 +2764,22 @@ fn said_by_one(
     // Says that these were counted: a result of an older version does not know.
     found.push(entry("|".into()));
     let mut keys: BTreeSet<String> = BTreeSet::new();
+    // Each relationship is about the people who have both numbers, so that somebody can stand alone in one of them only.
+    if is_pairs && !req.complete_rows {
+        for &i in &factors {
+            for &other in factors.iter().filter(|other| **other != i) {
+                let mut people: BTreeMap<u64, usize> = BTreeMap::new();
+                for &row in sets.last().into_iter().flatten() {
+                    if let (Some(v), Some(_)) = (value(i, row), value(other, row)) {
+                        *people.entry((v + 0.0).to_bits()).or_default() += 1;
+                    }
+                }
+                if people.len() == 2 && people.values().any(|n| *n == 1) {
+                    keys.insert(format!("{}|", data.summary.columns[i].key));
+                }
+            }
+        }
+    }
     for rows in &sets {
         let mut columns: Vec<(usize, Vec<Option<u32>>)> = vec![];
         for &i in &factors {
@@ -2772,12 +2796,19 @@ fn said_by_one(
                 .collect();
             let column = &data.summary.columns[i];
             let is_text = column.kind == ColumnKind::Text || req.categories.contains(&column.key);
+            let people = |code| answers.iter().filter(|a| **a == code).count();
+            // What is held constant has no row that names its answers.
+            if is_text
+                && req.analysis == AnalysisKind::Partial
+                && (0..codes.len()).any(|code| people(u32::try_from(code).ok()) == 1)
+            {
+                keys.insert(format!("{}|", column.key));
+            }
             // An amount with two values says the same as two groups.
             if codes.len() < 2 || (!is_text && codes.len() > 2) {
                 continue;
             }
-            let people = |code| answers.iter().filter(|a| **a == Some(code)).count();
-            if !is_text && (people(0) == 1 || people(1) == 1) {
+            if !is_text && (people(Some(0)) == 1 || people(Some(1)) == 1) {
                 keys.insert(format!("{}|", column.key));
             }
             columns.push((i, answers));
@@ -2797,12 +2828,12 @@ fn said_by_one(
     found
 }
 
-/// The columns that a model adds up. The two of a moderation come first.
+/// The columns that a model adds up, or whose relationships together say the same as a model. The two of a moderation come first.
 fn factors_of_model(data: &Dataset, req: &DataAnalysisRequest) -> Vec<usize> {
     use AnalysisKind::{
-        Agreement, Ask, Blocks, Checkup, Counts, Factorial, Growth, Importance, Logistic,
-        ManyAnswers, Mediation, MissingAnswers, Moderation, Nested, PairLinks, Regression, Shake,
-        Turning, Waiting,
+        Agreement, Ask, Blocks, Checkup, Correlation, Counts, Factorial, Growth, Importance,
+        Logistic, ManyAnswers, Mediation, MissingAnswers, Moderation, Nested, PairLinks, Partial,
+        Regression, Shake, Turning, Waiting,
     };
     if !matches!(
         req.analysis,
@@ -2826,6 +2857,8 @@ fn factors_of_model(data: &Dataset, req: &DataAnalysisRequest) -> Vec<usize> {
             | Counts
             | Waiting
             | PairLinks
+            | Correlation
+            | Partial
     ) {
         return vec![];
     }

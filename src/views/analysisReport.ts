@@ -394,7 +394,7 @@ export function formatP(p: number): string {
 
 /** How the reports of models and theories begin a sentence about a result that does not hold yet. */
 const NOT_YET =
-  /^(Do not rely on this|The model does not fit well enough|Whether the model fits stays open|This answer is not steady|A group has fewer than 10 people, so|لا تعتمد على هذه النتيجة|النموذج لا يطابق البيانات بقدر كافٍ|لا يمكن الحكم على مطابقة النموذج|هذه الإجابة غير ثابتة|توجد مجموعة فيها أقل من 10 أشخاص، ف)/;
+  /^(Do not rely on this|The model does not fit well enough|Whether the model fits stays open|This answer is not steady|A group has fewer than 10 people, so|لا تعتمد على هذه النتيجة|النموذج لا يطابق البيانات بقدر كافٍ|لا يمكن الحكم على مطابقة النموذج|هذه الإجابة غير ثابتة|توجد مجموعة فيها أقل من 10 أشخاص، ف|The measurement model alone, the same axes|نموذج القياس وحده، أي نفس المحاور)/;
 const STARS: Pair = ["* p < .05, ** p < .01. The value itself is written beside the star.", "\u200e* p < .05\u200e، \u200e** p < .01\u200e. والقيمة نفسها مكتوبة بجانب النجمة."];
 /** Probabilities that are not the p-value of one test, and never get a star. */
 const NO_STARS = new Set(["cvm_p", "same_p", "mean_p", "spread_p", "p_low", "p_high", "p_lowest", "p_highest", "reported_p"]);
@@ -964,7 +964,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       const top = (i: number) => at(htmt, i, "boot_high") ?? (at(htmt, i, "boot_low") === null ? 0 : Infinity);
       const unsure = htmt.rows.flatMap((r, i) => (top(i) > HIGH_HTMT ? [both(r.label.names)] : []));
       // Fornell and Larcker: an axis shares more with its own items than with any other axis.
-      const square = find("fornell_larcker");
+      const square = result.notes.some((n) => n.code === "measures_impossible") ? undefined : find("fornell_larcker");
       const own = (square?.rows ?? []).map((r, i) => at(square, i, r.label.key) ?? Infinity);
       const mixed = (square?.rows ?? []).flatMap((r, i) =>
         square!.rows.slice(0, i).flatMap((other, j) => (Math.abs(at(square, i, other.label.key) ?? 0) >= Math.min(own[i], own[j]) ? [both([...other.label.names, ...r.label.names])] : [])),
@@ -1475,7 +1475,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       place: placeOf(result.analysis, t.id, shortName(t.id), locale),
       ...(t.subject ? { about: label(t.subject) } : {}),
       ...marksOf(t.id, numbers, judged, (k) => PROBABILITIES.has(k) && k !== "cvm_p", locale),
-      ...ownMarks(t.id, { columns: t.columns.map((c) => c.label), rows: t.rows.map((r) => r.label) }, numbers, structure, locale),
+      ...ownMarks(result.notes.some((n) => n.code === "measures_impossible") && t.id === "fornell_larcker" ? "" : t.id, { columns: t.columns.map((c) => c.label), rows: t.rows.map((r) => r.label) }, numbers, structure, locale),
       of: { id: t.id, columns: t.columns.map((c) => c.id ?? c.format), rows: t.rows.map((r) => r.label.key), kinds: keys },
     };
   });

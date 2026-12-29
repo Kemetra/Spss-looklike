@@ -220,6 +220,38 @@ function restsOnLone(result: DataAnalysisResult, lone: string[][]): { row: (t: T
   return { row, linked: linked.length > 0 };
 }
 
+/**
+ * Which cells of a table of relationships say what a person who stands alone scored: where one person holds a column of two values, its coefficient, the averages, the standard deviations and
+ * the number of people add up to the score, and so do those of columns that one person ties together. Their p and the number of people give the coefficient. Null when nobody does.
+ */
+function besideLone(result: DataAnalysisResult): ((t: Table, row: Table["rows"][number], column: string) => boolean) | null {
+  if (result.analysis !== "correlation" && result.analysis !== "partial") return null;
+  const columns = new Set((result.saidByOne ?? []).flatMap((l) => (l.key.includes("|") ? l.key.split("|").filter(Boolean) : [])));
+  // An older result does not name them, but the average and the standard deviation show such a column: one value for all but one person, and another whole number for this one.
+  for (const t of result.tables.filter((t) => t.id === "correlation_descriptives")) {
+    const [mean, sd, n] = ["mean", "sd", "n"].map((key) => t.columns.findIndex((c) => c.key === key));
+    for (const { label, cells } of t.rows) {
+      const [average, spread, people] = [cells[mean], cells[sd], cells[n]];
+      if (!spread || !people || average === null || average === undefined) continue;
+      const step = spread * Math.sqrt(people);
+      const isWhole = (v: number) => Math.abs(v - Math.round(v)) < 1e-6 * Math.max(1, Math.abs(v));
+      if (isWhole(step) && [step, -step].some((s) => isWhole(average - s / people))) columns.add(label.key);
+    }
+  }
+  if (columns.size === 0) return null;
+  const isTheirs = (key: string) => key.split("|").some((p) => columns.has(columnOf(p) ?? ""));
+  // With and without this person: a few such pairs give the scores.
+  const isHeld = result.notes.some((n) => n.code === "kept_alike" && isTheirs(n.detail.key));
+  return (t, { label: { key: row }, cells }, column) => {
+    if (t.id === "correlation_matrix") return row !== column && (isTheirs(row) || isTheirs(column));
+    if (!/^(correlation|partial)_pairs$/.test(t.id) || /^(n|df)$/.test(column)) return false;
+    if (isHeld || isTheirs(row)) return true;
+    // A p that is adjusted for many tests can be taken over from another pair, and is then no whole multiple of its own.
+    const [p, adjusted] = ["p", "p_holm"].map((key) => cells[t.columns.findIndex((c) => c.key === key)]);
+    return column === "p_holm" && adjusted !== 1 && !(p && adjusted && Math.abs(adjusted / p - Math.round(adjusted / p)) < 1e-9);
+  };
+}
+
 /** Another number that also reads as another one, written with about as many digits. */
 const otherThan = (v: number | null) => (v === null ? 1.1 : v + (v < 0 ? -1 : 1) * (Math.abs(v) * 0.07 + 1.1));
 
@@ -230,13 +262,14 @@ const otherThan = (v: number | null) => (v === null ? 1.1 : v + (v < 0 ? -1 : 1)
 export function withOtherNumbers(result: DataAnalysisResult): DataAnalysisResult {
   const lone = loneIn(result);
   const rests = restsOnLone(result, lone);
+  const beside = besideLone(result);
   // The question has the name of its column and not the key. The notes name every column that one person holds.
   const { question } = result;
   const held = result.notes.filter((n) => n.code === "one_person_holds").flatMap((n) => n.detail.names);
   // The ends hold the start of the model, whose other columns an older result does not name.
   if (question && !isLookedAt(result)) lone.push(["from"], ["to"]);
   if (question && rests?.linked && (held.length === 0 || held.includes(question.factor))) lone.push(["from"], ["to"], ["difference"]);
-  if (lone.length === 0 && !rests) return result;
+  if (lone.length === 0 && !rests && !beside) return result;
   const tables = (all: DataAnalysisResult["tables"]) =>
     all.map((t) => {
       // Each cell has the same weight in the average of a group here, so that such an average gives the cell of the one person away.
@@ -249,7 +282,7 @@ export function withOtherNumbers(result: DataAnalysisResult): DataAnalysisResult
       };
       return {
         ...t,
-        rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((v, i) => (SAFE.test(r.label.key) || SAFE.test(t.columns[i].key) || t.columns[i].key.startsWith("n|") || !isLone(r.label.key, t.columns[i].key) ? v : otherThan(v))) })),
+        rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((v, i) => (beside?.(t, r, t.columns[i].key) ? otherThan(v) : SAFE.test(r.label.key) || SAFE.test(t.columns[i].key) || t.columns[i].key.startsWith("n|") || !isLone(r.label.key, t.columns[i].key) ? v : otherThan(v))) })),
       };
     });
   return { ...result, tables: tables(result.tables), ...(result.printout && { printout: tables(result.printout) }) };

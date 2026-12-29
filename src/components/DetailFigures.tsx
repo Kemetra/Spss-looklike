@@ -1,5 +1,6 @@
 import React from "react";
 import { useI18n } from "../i18n";
+import { withNumbers } from "../i18n/direction";
 import type { ReportFigure } from "../types/dataAnalysis";
 import { Chart } from "./Chart";
 import { useWidth } from "./drawingRoom";
@@ -55,7 +56,7 @@ const LyingLevels: React.FC<{ figure: Levels }> = ({ figure: { caption, x: about
           <g key={i}>
             <Words text={r.name} x={ar ? w : 0} y={middle} room={names} most={MOST_LINES} side={ar ? "right" : "left"} />
             <rect x={Math.min(start, end)} y={middle - 10} width={Math.max(1, Math.abs(end - start))} height={20} rx={2} fill={r.low ? "var(--surface-paper)" : "var(--mark)"} stroke="var(--mark)" strokeWidth={r.low ? 2 : 0}>
-              <title>{`${r.name}: ${r.text}`}</title>
+              <title>{withNumbers(r.name, r.text)}</title>
             </rect>
             <text className="chart-value" x={ar ? after - 8 : after + 8} y={middle + 5} textAnchor={ar ? "end" : "start"} direction="ltr">
               {r.text}
@@ -117,7 +118,7 @@ const StandingLevels: React.FC<{ figure: Levels }> = ({ figure: { caption, x: ab
           stroke="var(--mark)"
           strokeWidth={r.low ? 2 : 0}
         >
-          <title>{`${r.name}: ${r.text}`}</title>
+          <title>{withNumbers(r.name, r.text)}</title>
         </path>
       ))}
       {guides
