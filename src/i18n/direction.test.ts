@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { directionOn, isolated, signsInPlace } from "./direction";
+import { directionOn, isolated, signsInPlace, withNumbers } from "./direction";
 
 const code = import.meta.glob(["../**/*.{ts,tsx}", "!../**/*.test.*", "!./direction.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
@@ -50,4 +50,10 @@ it("keeps the two ends of a range, a date and a difference in their order after 
   // Before the first Arabic letter a plain range is not turned round.
   for (const text of ["18-25، 26-35، 36-45 سنة", "2-3 (30%) سنة", "18-25", "متوسط 3.5 من 5", "الأول - الثاني", "من -0.2 إلى 0.3", "بتاريخ \u200e2026-12-29\u200e", "نموذج Q1-Q5", "إصدار 4.3.3"]) expect(signsInPlace(text)).toBe(text);
   for (const text of ["من −2 - 3 - 4 هنا", "العمر 18-25"]) expect(signsInPlace(signsInPlace(text))).toBe(signsInPlace(text));
+});
+
+it("keeps the numbers of a drawing in their order after an Arabic name", () => {
+  expect(withNumbers("النوع", "1.20 → 2.30")).toBe("النوع: \u20661.20 → 2.30\u2069");
+  expect(withNumbers("Ease", "0.31 [0.12, 0.50]")).toBe("Ease: \u20660.31 [0.12, 0.50]\u2069");
+  expect(withNumbers("النوع", "‏3 من 5")).toBe("النوع: ‏3 من 5");
 });

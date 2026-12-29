@@ -93,10 +93,13 @@ def browse(browser, file):
     expect(page.get_by_text(word("Nothing found", "لا توجد نتائج"))).to_be_visible()
     expect(page.locator(".menu a:visible")).to_have_count(0)
     search.fill("")
+    # A name in the other language has marks around it that nobody sees, and they do not go along.
+    page.locator("tbody tr:not(.group) > *").first.evaluate("cell => { cell.prepend('\u200e\u2067'); cell.append('\u2069'); }")
     page.get_by_role("button", name=word("Copy table", "نسخ الجدول")).first.click()
     expect(page.get_by_role("button", name=word("Copied", "تم النسخ"))).to_be_visible()
     copied = page.evaluate("navigator.clipboard.readText()")
     assert len({line.count("\t") for line in copied.splitlines()}) == 1 and "\t" in copied, copied
+    assert not set(copied) & set("\u200e\u200f\u2066\u2067\u2068\u2069"), ascii(copied)
     page.get_by_role("button", name=word("Dark", "ألوان داكنة")).click()
     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
     # Everything is on the paper, whatever the tabs hide.
