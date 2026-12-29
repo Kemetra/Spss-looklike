@@ -263,7 +263,9 @@ def pairs(browser, work):
     assert draft["items"][-1]["made"]["work"]["preparation"]["joined"]["first"] == "mother"
     first = app.results()
     marks = app.marks()
-    assert len(first) == 14 and list(marks.values()) == [app.w["planned"]] * 6, (len(first), marks)
+    # The last question of the ready plan is the test of what differs between the two people of a pair.
+    assert [i["result"]["analysis"] for i in draft["items"] if i["kind"] == "analysis"].count("pair_links") == 1
+    assert len(first) == 15 and list(marks.values()) == [app.w["planned"]] * 7, (len(first), marks)
     app.shot("4-results")
 
     # 5. The two regressions are those of one model of both people, made from the answers themselves.
