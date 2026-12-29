@@ -130,6 +130,13 @@ describe("two measurements of the same people", () => {
     expect(figure.type === "ways" && figure.ways.length).toBe(4);
   });
 
+  it("does not speak of people with one measurement where nobody misses one", () => {
+    const all = twice();
+    const none = { ...all, tables: all.tables.map((t) => (t.id === "shake" ? { ...t, rows: t.rows.slice(0, 3) } : t)), notes: all.notes.map((n) => (n.code === "far_with_gaps" ? { ...n, detail: word("0") } : n)) };
+    expect(JSON.stringify(buildReport(none, "en")).toLowerCase()).not.toContain("one of the two measurements");
+    expect(text(none)).toContain("All the ways use the same people");
+  });
+
   it("says that every way asks about one side where the main one did", () => {
     expect(JSON.stringify(buildReport(twice(true), "en"))).toContain("Every way asks about the same side");
     expect(JSON.stringify(buildReport(twice(), "en"))).not.toContain("Every way asks about the same side");

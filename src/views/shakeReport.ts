@@ -240,7 +240,7 @@ export function describeShake(result: DataAnalysisResult, { locale, num, pText }
     }
     if (result.details?.oneSided) foot("Every way asks about the same side as the main analysis, so a way whose number points to the other side has a p of .5 or more.", "كل الطرق تختبر الاتجاه نفسه الذي في التحليل الأساسي، لذلك إذا أشار رقم إحدى الطرق إلى الاتجاه الآخر كانت قيمتها الاحتمالية .5 أو أكثر.");
   }
-  const skipped = rules.filter((r) => !used.has(r.rule)).map((r) => name({ key: r.rule, names: [] }));
+  const skipped = rules.filter((r) => r.rule !== "with_gaps" && !used.has(r.rule)).map((r) => name({ key: r.rule, names: [] }));
   if (skipped.length > 0) {
     foot(
       `Not a separate way here, because it leaves out nobody or the same people as another rule: ${list(skipped)}.`,
