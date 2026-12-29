@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { aiText } from "../i18n/ai";
+import { DEFAULT_LOOK } from "../look";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
-import type { AnalysisItem } from "./outputs";
+import { answerTask } from "./askStudy";
+import { NEW_CHAPTER, type Chapter, type ChapterChange, type LinkedResult } from "./chapter";
+import { entriesOf } from "./chapterEntries";
+import { chapterForAi, chapterReport } from "./chapterFile";
+import type { AnalysisItem, OutputItem } from "./outputs";
 import { withoutRareAnswers } from "./ownWords";
-import { resultForAi } from "./resultsForAi";
+import { paragraphsOf } from "./ReviewPanel";
+import { resultForAi, resultsForAi, studyWithoutRare } from "./resultsForAi";
 import kept from "./testData/oneAnswer.json";
+import { vivaQuestions } from "./viva";
 
 /** Real results of the app on invented people: one is an imam, one answered "No" where the others said "Yes" or "Perhaps", and one is 91 years old (`one_answer_tests.rs`). */
 const results = kept as unknown as Record<string, DataAnalysisResult>;
@@ -79,5 +86,67 @@ describe("an answer that only one person gave", () => {
 
   it("leaves out the name of the file also where it holds the answer", () => {
     for (const locale of LOCALES) expect(sent({ ...results.regression, fileName: "Imam study.csv" }, locale)).not.toMatch(/Imam|study\.csv/);
+  });
+
+  it("is hidden in an older answer to a question that names its groups nowhere else", () => {
+    const { ask } = results;
+    const bare = { ...old(ask), tables: [], notes: [], factors: [] };
+    expect(ask.question?.groups).toBe(true);
+    for (const locale of LOCALES) expect(JSON.stringify(withoutRareAnswers(item(bare), instead(locale)).result.question)).not.toMatch(/Imam|Nurse/);
+  });
+
+  it("stays among the points of a scale and the options that people compare", () => {
+    const { descriptives } = results;
+    for (const analysis of ["item_table", "preferences"] as const) expect(withoutRareAnswers(item({ ...descriptives, analysis }), instead("en")).hidden).toBe(false);
+    const made = { work: { columns: ["Job", "Smokes"], preparation: { codings: [], axes: [{ items: ["V1"] }] } }, request: {} } as unknown as AnalysisItem["made"];
+    expect(sent(descriptives, "en", made)).toContain("Imam");
+    expect(sent(descriptives, "en", made)).toContain(aiText.en.oneAnswer(null));
+  });
+});
+
+describe("the sentences that the app writes about a study", () => {
+  const items = NAMES.map((name) => ({ kind: "analysis", id: name, addedAt: "2026-12-29T00:00:00Z", title: null, made: null, earlier: [], result: results[name] })) as unknown as AnalysisItem[];
+  const link = (itemId: string): LinkedResult => ({ itemId, findings: null, expected: null, skip: [] });
+  const change = { id: "c", at: "2026-12-29T00:00:00Z", data: null, request: "", why: "", seen: true, people: { before: 121, after: 118 }, back: [], scales: [], added: [], replaced: [], described: [], again: [], before: null, after: null } as unknown as ChapterChange;
+  const chapter: Chapter = {
+    ...NEW_CHAPTER,
+    before: [link("descriptives")],
+    hypotheses: NAMES.filter((n) => n !== "descriptives").map((n) => ({ id: n, text: `There is an effect in ${n}`, kind: "research", results: [link(n)], comment: "" })),
+    changes: [{ ...change, out: [{ column: "Job", text: "Mayor", count: 1 }, { column: "Job", text: "Porter", count: 2 }], joined: [{ column: "Job", texts: ["Baker", "Smith"], to: "Other" }] }],
+  };
+
+  it("give the examiner the same questions without such an answer", () => {
+    for (const locale of LOCALES) {
+      const all = vivaQuestions(items, chapter, locale);
+      const study = studyWithoutRare(chapter, items, locale);
+      const read = vivaQuestions(study.items, study.chapter, locale);
+      expect(JSON.stringify(all)).toContain("Imam");
+      expect(JSON.stringify(read)).not.toContain("Imam");
+      expect(read.map((q) => q.id)).toEqual(all.map((q) => q.id));
+    }
+  });
+
+  it("give the review a chapter without such an answer, with the same decisions", () => {
+    const beside = { standing: () => null, stale: new Set<string>() };
+    for (const locale of LOCALES) {
+      const words = { language: "screen", names: [], terms: [] } as const;
+      const whole = chapterReport(chapter, items, words as never, DEFAULT_LOOK, locale, beside);
+      const read = chapterForAi(chapter, items, words as never, DEFAULT_LOOK, locale, beside);
+      expect(paragraphsOf(whole).join("\n")).toMatch(/Imam[^]*Mayor|Mayor[^]*Imam/);
+      expect(paragraphsOf(read).join("\n")).not.toMatch(/Imam|Mayor|Baker|Smith/);
+      expect(paragraphsOf(read).join("\n")).toContain("Porter");
+      expect(paragraphsOf(read)).toHaveLength(paragraphsOf(whole).length);
+      const study = studyWithoutRare(chapter, items, locale);
+      const decisions = (c: Chapter, of: OutputItem[]) => entriesOf(c, of, locale).map((e) => e.decision);
+      expect(decisions(study.chapter!, study.items)).toEqual(decisions(chapter, items));
+    }
+  });
+
+  it("tell a question about the study of a change without such an answer", () => {
+    for (const locale of LOCALES) {
+      const { changes } = answerTask("Why?", resultsForAi(items, locale), chapter, items, null, {} as never, locale);
+      expect(changes.join("\n")).not.toMatch(/Mayor|Baker|Smith/);
+      expect(changes.join("\n")).toContain("Porter");
+    }
   });
 });

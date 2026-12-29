@@ -163,3 +163,50 @@ fn an_answer_counts_among_the_people_of_the_run() {
         .collect();
     assert_eq!(names, ["Imam", "Nurse"]);
 }
+
+#[test]
+fn an_answer_counts_among_the_people_without_a_gap() {
+    let Some(rscript) = rscript() else { return };
+    // Two pilots, one of whom left the other questions empty.
+    let mut text = "Job,Score,Age,Visits,Job again\n".to_string();
+    for i in 0..90 {
+        let job = match i {
+            30 | 60 => "Pilot",
+            _ => ["Clerk", "Nurse", "Teacher"][i % 3],
+        };
+        let (score, age) = (3 + (i * 7) % 11 + i % 3, 20 + (i * 13) % 37);
+        text += &match i {
+            60 => format!("{job},,,,\n"),
+            _ => format!("{job},{score},{age},{},{job}\n", (i * 5) % 7),
+        };
+    }
+    let data = load_built_in_csv("people.csv", text.as_bytes()).unwrap();
+    let found = |mut request: Value| -> Vec<String> {
+        request["token"] = data.summary.token.clone().into();
+        let result = run_analysis(
+            &data,
+            &serde_json::from_value(request.clone()).unwrap(),
+            &rscript,
+        );
+        let result = result.unwrap_or_else(|e| panic!("{request}: {e}"));
+        let answers = result.said_by_one.iter();
+        answers
+            .map(|l| format!("{} {}", l.key, l.names[0]))
+            .collect()
+    };
+    for request in [
+        json!({"analysis": "regression", "outcome": "V2", "variables": ["V1", "V3"]}),
+        json!({"analysis": "blocks", "outcome": "V2", "variables": ["V1", "V3"], "more": {"task": "", "steps": [1, 2]}}),
+        json!({"analysis": "counts", "outcome": "V4", "variables": ["V1", "V3"], "further": {"others": []}}),
+        json!({"analysis": "ask", "outcome": "V2", "variables": ["V1", "V3"], "question": {"factor": "V1", "from": 1, "to": 3}}),
+        json!({"analysis": "shake", "outcome": "V2", "variables": ["V1", "V3"], "shake": {"base": "regression", "focal": ["V1=3"], "reason": "Written in the plan"}}),
+        json!({"analysis": "factorial", "outcome": "V2", "group": "V1", "variables": ["V3"]}),
+        json!({"analysis": "many_answers", "outcome": "V1", "variables": ["V3"], "more": {"task": "unordered", "order": [1, 2, 3, 4]}}),
+        json!({"analysis": "moderation", "outcome": "V2", "variables": ["V1"], "model": {"focal": "V3", "mediators": [], "moderator": "V4"}}),
+    ] {
+        assert_eq!(found(request.clone()), ["V1 Pilot"], "{request}");
+    }
+    // Here each question is counted alone, and both pilots stand in the table.
+    let described = json!({"analysis": "descriptives", "variables": ["V1", "V5"]});
+    assert_eq!(found(described), ["V5 Pilot"]);
+}

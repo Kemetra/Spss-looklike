@@ -995,8 +995,9 @@ pub struct DataAnalysisResult {
     /// See [`ENGINE`].
     pub engine: u32,
     pub ran_at: String,
-    /// The answers named in this result that only one person of this run gave. The optional assistant reads
-    /// them under another name. The key is that of the column.
+    /// The answers named in this result that only one person gave, of all in this run or of those without a gap
+    /// where only these were counted. The optional assistant reads them under another name. The key is that of
+    /// the column.
     pub said_by_one: Vec<ResultLabel>,
 }
 
@@ -2682,20 +2683,41 @@ fn said_by_one(
     }
     named.extend((result.question.iter()).flat_map(|q| [q.from.as_str(), q.to.as_str()]));
     named.extend((result.shake.iter()).flat_map(|s| s.focal.iter().map(String::as_str)));
+    let value = |i: usize, row: usize| {
+        let v = data.columns[i].values.get(row).copied().flatten()?;
+        (!is_left_out(data, req, i, v)).then_some(v)
+    };
+    let rows = 0..data
+        .columns
+        .iter()
+        .map(|c| c.values.len())
+        .max()
+        .unwrap_or(0);
+    let asked: Vec<usize> = req.columns().filter_map(|key| data.index_of(key)).collect();
+    let whole: Vec<usize> = (rows.clone())
+        .filter(|row| asked.iter().all(|i| value(*i, *row).is_some()))
+        .collect();
+    // An analysis that takes each column with its own gaps used other rows than these.
+    let is_whole = whole.len() == result.rows_used;
     let mut found = vec![];
     for (i, column) in data.summary.columns.iter().enumerate() {
         if !columns.contains(column.key.as_str()) {
             continue;
         }
-        let mut people: BTreeMap<u64, usize> = BTreeMap::new();
-        for v in data.columns[i].values.iter().flatten() {
-            if !is_left_out(data, req, i, *v) {
+        let alone_in = |rows: &mut dyn Iterator<Item = usize>| {
+            let mut people: BTreeMap<u64, usize> = BTreeMap::new();
+            for v in rows.filter_map(|row| value(i, row)) {
                 *people.entry((v + 0.0).to_bits()).or_default() += 1;
             }
+            people.retain(|_, n| *n == 1);
+            people.into_keys().collect::<BTreeSet<u64>>()
+        };
+        let mut alone = alone_in(&mut rows.clone());
+        if is_whole {
+            alone.extend(alone_in(&mut whole.iter().copied()));
         }
-        let alone = (people.into_iter())
-            .filter(|(_, n)| *n == 1)
-            .map(|(v, _)| data.value_text(i, f64::from_bits(v)))
+        let alone = (alone.into_iter())
+            .map(|v| data.value_text(i, f64::from_bits(v)))
             .filter(|text| named.contains(text.as_str()));
         found.extend(alone.map(|text| ResultLabel {
             key: column.key.clone(),

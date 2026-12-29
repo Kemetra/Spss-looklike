@@ -43,7 +43,7 @@ export interface Instead {
 }
 
 /**
- * The result with other words for each answer that one person gave. `leave`: columns that stay as they are. `unknown`: whether an answer was
+ * The result with other words for each answer that one person gave. `leave`: columns that stay as they are, by key, or by name where a result has no more. `unknown`: whether an answer was
  * taken out because nobody knows how many people gave it.
  */
 export function withoutOneAnswers(result: DataAnalysisResult, leave: (column: string) => boolean, instead: Instead): { result: DataAnalysisResult; hidden: boolean; unknown: boolean } {
@@ -57,6 +57,10 @@ export function withoutOneAnswers(result: DataAnalysisResult, leave: (column: st
     // An answer whose people were left out has no key.
     ...(result.saidByOne ?? []).flatMap(({ key, names }) => names.map((name) => [key, name] as const)),
   ].filter(([column]) => !leave(column));
+  // An older answer to a question can name its two groups in the question alone, without their column.
+  const { question } = result;
+  if (!result.saidByOne && question?.groups && !leave(question.factor))
+    for (const name of [question.from, question.to]) if (!labels.some((l) => l.names.includes(name) && answersOf(l)?.length)) named.push(["", name]);
   const places = [...new Map(named.map(([column, name]) => [placeOf(column, name), name] as const))];
   const alone = places.filter(([place]) => one.has(place));
   const unsure = result.saidByOne ? [] : places.filter(([place]) => !one.has(place) && !more.has(place));

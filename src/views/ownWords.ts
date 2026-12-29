@@ -76,18 +76,21 @@ export function without(report: AnalysisReport, words: string[]): AnalysisReport
   };
 }
 
-/** The columns of a result whose answers are choices: whoever gave them numbers or an order has said so. By name. */
+/** The columns of a result whose answers are choices: whoever gave them numbers or an order, or put them on an axis, has said so. By name. */
 function choicesIn(made: AnalysisItem["made"]): Set<string> {
   const known = (keys: string[]) => keys.map((key) => made?.work.columns[Number(numberOf(key)) - 1] ?? "");
   const preparation = made?.work.preparation;
-  return new Set([...(preparation?.codings ?? []).flatMap((c) => known(c.columns)), ...known((preparation?.orders ?? []).map((o) => o.column))].filter(Boolean));
+  return new Set([...(preparation?.codings ?? []).flatMap((c) => known(c.columns)), ...known((preparation?.orders ?? []).map((o) => o.column)), ...known((preparation?.axes ?? []).flatMap((a) => a.items))].filter(Boolean));
 }
+
+/** Here the names are the points of a scale, or the options that people compared. */
+const OF_CHOICES = ["item_table", "preferences"];
 
 /** The result for the optional assistant before it is written out: with other words for an answer that one person gave. The columns that `withoutPeople` takes out as a whole stay, so that it finds them. */
 export function withoutRareAnswers({ result, made }: Pick<AnalysisItem, "result" | "made">, instead: Instead) {
   const clear = choicesIn(made);
   const { numbers } = wordsOf({ result, made }, { clear, written: new Set() });
-  const leave = (column: string) => numbers.includes(numberOf(column) ?? "") || clear.has(made?.work.columns[Number(numberOf(column)) - 1] ?? "");
+  const leave = (column: string) => OF_CHOICES.includes(result.analysis) || clear.has(column) || numbers.includes(numberOf(column) ?? "") || clear.has(made?.work.columns[Number(numberOf(column)) - 1] ?? "");
   const found = withoutOneAnswers(result, leave, instead);
   // An answer whose people were left out of everything: the report says how many they were.
   const out = result.preparation.excluded;

@@ -15,7 +15,7 @@ import { useLook } from "../look";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { DESCRIBING, NEW_CHAPTER, isLinked, mixesVersions, newLink, parseHypotheses, suggest, withHypotheses, type Chapter, type Hypothesis } from "./chapter";
 import { BEFORE, entriesOf, isYes, type ChapterEntry } from "./chapterEntries";
-import { chapterReport, useChapterFile } from "./chapterFile";
+import { chapterForAi, useChapterFile } from "./chapterFile";
 import { describingLeft, yoursIn } from "./chapterNeeds";
 import { ChapterPaper } from "./ChapterPaper";
 import { HypothesisEditor } from "./HypothesisEditor";
@@ -374,7 +374,7 @@ const ChapterReview: React.FC<{ settings: AiSettingsValue; chapter: Chapter; ite
   const { locale } = useI18n();
   const look = useLook();
   const beside = useBeside(items);
-  const report = useMemo(() => (chapter.hypotheses.length > 0 ? chapterReport(chapter, items, words, look, locale, beside) : null), [chapter, items, words, look, locale, beside]);
+  const report = useMemo(() => (chapter.hypotheses.length > 0 ? chapterForAi(chapter, items, words, look, locale, beside) : null), [chapter, items, words, look, locale, beside]);
   const results = useMemo(() => {
     const own = items.filter((i) => isLinked(chapter, i.id));
     return resultsForAi(itemsIn(own.length > 0 ? own : items, words, locale), locale);
