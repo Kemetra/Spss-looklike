@@ -11,7 +11,7 @@ import type { AnalysisItem } from "./outputs";
 import { withoutRareAnswers } from "./ownWords";
 import { questionsForAi } from "./questionsForAi";
 import { paragraphsOf } from "./ReviewPanel";
-import { resultForAi, resultsForAi, studyWithoutRare } from "./resultsForAi";
+import { fromStudy, resultForAi, resultsForAi, studyWithoutRare } from "./resultsForAi";
 import one from "./testData/oneAnswer.json";
 import lone from "./testData/loneValues.json";
 import sample from "./testData/sampleResults.json";
@@ -19,7 +19,14 @@ import { vivaQuestions } from "./viva";
 
 /** Real results of the app on invented people, in each of which one person stands alone with a number that nobody else has (`one_answer_tests.rs`). */
 const results = lone as unknown as Record<string, DataAnalysisResult>;
-const LONE = /17\.37|91\.93|\b543\b|88\.8|77\.7|63\.21/g;
+const LONE = /17\.37|91\.93|(?<![\d.])543\b|88\.8|77\.7|63\.21|37\.000|92\.62/g;
+/** The highest value of a column is somebody's own, and these tables show how far a column goes. */
+const HIGHEST: [string, RegExp, string][] = [
+  ["waiting", /^The people and their times|^الأشخاص/, "543"],
+  ["agreement_first", /^The expected result for each pair|^النتيجة المتوقعة/, "88.8"],
+  ["moderation_first", /Johnson-Neyman|جونسون-نيمان/, "88.800"],
+  ["turning_first", /^The points of the drawing|^نقاط الرسم/, "17.370"],
+];
 const LOCALES = ["en", "ar"] as const;
 const WORDS = { language: "screen", names: [], terms: [] } as never;
 const BESIDE = { standing: () => null, stale: new Set<string>() };
@@ -40,9 +47,8 @@ describe("a person who stands alone", () => {
     const chapter = chapterOf(items);
     for (const locale of LOCALES) {
       const sent = resultsForAi(items, locale).map(({ item, text }) => {
-        // The longest time of everybody is somebody's own, as the highest value of a column is.
-        if (item.id === "waiting") for (const row of text.tables[0].rows) if (/^(Everyone|الكل|الجميع)/.test(row.label)) row.cells.pop();
-        return text;
+        const highest = HIGHEST.filter(([id]) => id === item.id);
+        return { ...text, tables: text.tables.map((t) => ({ ...t, rows: t.rows.map((r) => [r.label, ...r.cells].filter((c) => !highest.some(([, title, value]) => title.test(t.title) && c === value))) })) };
       });
       expect(JSON.stringify(sent).match(LONE)).toBeNull();
       expect(JSON.stringify(vivaQuestions(items, chapter, locale)).match(LONE)).not.toBeNull();
@@ -90,6 +96,53 @@ describe("a person who stands alone", () => {
     expect(rowOf("two_factors", "Pairwise Comparisons", "Man - Woman").slice(0, 2)).toEqual(["", ""]);
     expect(rowOf("ask", "The difference", "Difference")[0]).toBe("");
     expect(JSON.stringify(rowOf("regression", "Coefficients", "[an answer of one person, 1]"))).not.toMatch(/36\.7/);
+  });
+
+  it("leaves out every estimate against the one person whom a model compares all others with", () => {
+    const numbers = (name: string, table: string) => resultForAi({ result: results[name], made: null }, "en").tables.filter((t) => t.title.startsWith(table)).flatMap((t) => t.rows.map((r) => [r.label, r.cells.filter((c) => c && !/^[<.]/.test(c)).length]));
+    const four = ["(Constant)", "Clerk", "Nurse", "Teacher"].map((label) => [label, 0]);
+    expect(numbers("regression_first", "Coefficients")).toEqual(four);
+    // Another column in the model keeps its numbers.
+    expect(numbers("missing_answers_first", "")).toEqual(expect.arrayContaining([...four, ["With a gap", expect.any(Number)]]));
+    expect(rowOf("ask_two", "The difference", "Difference")[0]).toBe("0.271");
+    expect(resultForAi({ result: results.ask_two, made: null }, "en").notes.join(" ")).toContain("higher by 0.271");
+    for (const name of ["regression_first", "blocks_first", "nested_first", "counts_first", "growth_first", "mediation_first", "mediation_last", "cause_map_first", "cause_map_last", "shake_first", "ask_first"]) for (const locale of LOCALES) {
+      const { notes } = resultForAi({ result: results[name], made: null }, locale);
+      expect(notes.join(" "), `${name} ${locale}`).not.toMatch(/B = |3[67]\.\d|86\.7|28\.0/);
+    }
+  });
+
+  it("leaves out the coefficient of the one person beside other columns too, because it fits this person exactly", () => {
+    const row = (label: string) => rowOf("regression_more", "Coefficients", label)[0];
+    expect(row("[an answer of one person, 1]")).toBe("");
+    expect([row("(Constant)"), row("Nurse"), row("Score")]).toEqual(["54.461", "-0.790", "0.139"]);
+  });
+
+  it("is looked for in the models of older versions, which do not count the people", () => {
+    for (const name of ["regression", "regression_first", "regression_more", "ask", "ask_first", "mediation_first", "counts"]) for (const locale of LOCALES) {
+      const result = { ...results[name], saidByOne: undefined };
+      expect(JSON.stringify(resultForAi({ result, made: null }, locale)).match(/17\.37|91\.93|88\.8|\b37\.000|3[67]\.\d{3}/g), `${name} ${locale}`).toBeNull();
+    }
+  });
+
+  it("does not empty the row of another question with the same name", () => {
+    const { tables } = resultForAi({ result: (one as unknown as Record<string, DataAnalysisResult>).regression, made: null }, "en");
+    const yes = tables.find((t) => t.title === "Coefficients")!.rows.filter((r) => r.label === "Yes").map((r) => r.cells[0]);
+    expect(yes).toEqual(["", "0.130"]);
+  });
+
+  it("is seen where the people are counted along a row, or as the only answer of a column", () => {
+    const table = (columns: string[], rows: [string, (number | null)[]][]) => ({ id: "t", subject: null, columns: columns.map((key) => ({ key, names: [] })), rows: rows.map(([key, cells]) => ({ label: { key, names: [] }, cells })) });
+    const changed = (t: unknown) => withOtherNumbers({ ...results.regression, saidByOne: [], notes: [], tables: [t] } as unknown as DataAnalysisResult).tables[0].rows.map((r) => r.cells);
+    expect(changed(table(["n|V1=1", "mean|V1=1", "n|V1=2", "mean|V1=2"], [["V4", [1, 5, 30, 6]]]))).toEqual([[1, expect.not.closeTo(5), 30, 6]]);
+    expect(changed(table(["V4", "V5"], [["valid", [1, 30]], ["mean", [5, 6]]]))).toEqual([[1, 30], [expect.not.closeTo(5), 6]]);
+  });
+
+  it("is looked for in the results behind one table", () => {
+    const [source] = itemsOf({ regression_first: results.regression_first });
+    const joined = { ...source, id: "table", result: { ...results.turning_first, tables: [], notes: [], saidByOne: [], joined: { sources: [{ id: source.id, name: "Model 1", result: source.result }], picked: {}, digits: null, title: "", note: "" } } } as unknown as AnalysisItem;
+    const written = fromStudy(null, [joined], "en", [], (study) => [JSON.stringify((study.items[0] as AnalysisItem).result.joined!.sources[0].result.tables)], (text, other) => (text[0] === other[0] ? text : ["another"]));
+    expect(written).toEqual(["another"]);
   });
 
   it("changes neither the decisions nor the questions", () => {

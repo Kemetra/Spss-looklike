@@ -116,6 +116,9 @@ describe("what leaves the computer", () => {
   it("knows the name of a file inside another one, and of a file that is behind no result any more", () => {
     const [a, b] = ["survey.xlsx", "Ward 7 Dr Sami survey.xlsx"].map((fileName, i) => ({ ...single[0], id: `f${i}`, earlier: [], title: `Averages (${fileName})`, result: { ...single[0].result, fileName } }));
     for (const list of [[a, b], [b, a]]) expect(resultsForAi(list, "en").map((r) => r.text.title)).toEqual(["Averages ([data file])", "Averages ([data file])"]);
+    // A bracket in the name, and a name that the person wrote into the title: nobody can tell where that begins.
+    expect(resultsForAi([{ ...a, title: "Averages (Sami ward :).xlsx)" }], "en")[0].text.title).toBe("Averages ([data file])");
+    expect(resultsForAi([{ ...a, title: "Dr Sami ward.xlsx again" }], "en")[0].text.title).toBe(resultsForAi([{ ...a, title: null }], "en")[0].text.title);
     const twice = { ...a, title: "Averages (Dr Sami (2).xlsx) (survey.xlsx)" };
     expect(resultsForAi([twice], "en")[0].text.title).toBe("Averages ([data file]) ([data file])");
     expect(resultsForAi([{ ...a, title: "Trust (before) and pay" }], "en")[0].text.title).toBe("Trust (before) and pay");
@@ -128,11 +131,15 @@ describe("what leaves the computer", () => {
       return resultsForAi([{ ...single[0], earlier: [], title, result }], "en", names)[0].text.title === title;
     };
     for (const [answer, title] of [
-      ["Imam", "The Imam, alone"], ["Imam", "the imam alone"], ["إمام", "الموظف والإمام"], ["إمام", "الإمام وإمام"], ["إمام", "ما يخص للإمام"], ["الإمام", "إمام واحد"], ["IT", "Averages of IT and others"], ["Head  nurse", "Score of Head nurse alone"],
+      ["Imam", "The Imam, alone"], ["Imam", "the imam alone"], ["إمام", "الموظف والإمام"], ["إمام", "الإمام وإمام"], ["إمام", "ما يخص للإمام"], ["الإمام", "إمام واحد"], ["IT", "Averages of IT and others"], ["Head  nurse", "Score of Head nurse alone"], ["ممرضة", "درجة الممرضه"], ["مدير عام", "درجة المدير العام"],
     ]) expect(said(answer, title), `${answer}: ${title}`).toBe(false);
     for (const [answer, title] of [["Imam", "Imams of the region"], ["إمام", "الأعمال"], ["إمام", "إمامة المسجد"], ["IT", "What it says"], ["Other", "Other factors and result"], ["No", "No difference by job"], ["أخرى", "عوامل أخرى"]]) expect(said(answer, title), `${answer}: ${title}`).toBe(true);
     // The results are read in Arabic, and the title is as it was written.
     expect(said("إمام", "The Imam alone", [{ name: "Imam", ar: "إمام", en: "" }])).toBe(false);
+    // The tools for Claude know these names too.
+    const result = JSON.parse(JSON.stringify(factorial).replaceAll('"Imam"', '"إمام"')) as DataAnalysisResult;
+    const asked = { data, items: [{ ...single[0], earlier: [], title: "The Imam alone", result }], locale: "en", names: [{ name: "Imam", ar: "إمام", en: "" }], plan: null } as unknown as ClaudeContext;
+    for (const [tool, args] of [["list_results", {}], ["read_result", { result: single[0].id }]] as const) expect(JSON.stringify(answerCall(tool, args, asked)), tool).not.toContain("Imam");
   });
 
   it("does not tell the score of the only person in a group", () => {

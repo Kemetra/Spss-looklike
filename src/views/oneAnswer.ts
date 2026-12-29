@@ -105,16 +105,31 @@ export function withoutOneAnswers(result: DataAnalysisResult, leave: (column: st
 /** What may be read beside a person who stands alone: how many people there are, what share of all that is, and whether a difference is significant. */
 const SAFE = /^(n|missing|valid|total|percent|valid_percent|cum_percent|p|p_holm|p_exact|p_bonferroni)$/;
 const ANSWER = /^~?[VCRU]\d+(?:x\d+)?[abdg]?=/;
+type Table = DataAnalysisResult["tables"][number];
+const columnOf = (part: string) => PART.exec(part)?.[1];
+const answersIn = (key: string) => key.split("|").filter((p) => ANSWER.test(p));
+/** The table of a model: what each column adds to the result. */
+const isModel = (t: Table) => t.columns.some((c) => /^(b(_plain)?|estimate)$/.test(c.key));
+/** The notes that name the two groups that a model sets beside each other. */
+const COMPARED = ["reference_group", "two_groups", "compared"];
+/** What everybody has before a column adds anything. */
+const START = /^(constant|start|step)$/;
 
 /** Who stands alone in a result: each as the parts of the key that names them, such as a cell of two answers or a column that one person filled in. */
 function loneIn(result: DataAnalysisResult): string[][] {
   const lone: string[][] = [];
   const add = (key: string) => {
-    const parts = key.split("|");
-    const answers = parts.filter((p) => ANSWER.test(p));
-    lone.push(answers.length > 0 ? answers : parts);
+    const answers = answersIn(key);
+    lone.push(answers.length > 0 ? answers : key.split("|"));
   };
   const said = new Set((result.saidByOne ?? []).flatMap(({ key, names }) => names.map((name) => placeOf(key, name))));
+  // A result of an older version does not say how many people gave an answer: in a model each of them can be one person's.
+  const { more } = result.saidByOne ? { more: null } : countedIn(result);
+  const canBeOne = (place: string, inModel: boolean) => said.has(place) || (inModel && more !== null && !more.has(place));
+  const look = (label: ResultLabel, inModel: boolean) => {
+    const parts = label.key.split("|").filter((p) => PART.test(p));
+    for (const { column, at } of answersOf(label) ?? []) if (canBeOne(placeOf(column, label.names[at]), inModel)) add(parts[at]);
+  };
   for (const t of [...result.tables, ...(result.printout ?? [])]) {
     const at = t.columns.findIndex((c) => c.key === "n");
     for (const r of t.rows) {
@@ -126,32 +141,42 @@ function loneIn(result: DataAnalysisResult): string[][] {
         if (r.label.key === "valid" || (r.label.key === "total" && c.key.startsWith("count|"))) add(c.key.replace("count|", ""));
       });
     }
-    for (const label of [...t.columns, ...t.rows.map((r) => r.label)]) {
-      const parts = label.key.split("|").filter((p) => PART.test(p));
-      for (const { column, at: place } of answersOf(label) ?? []) if (said.has(placeOf(column, label.names[place]))) add(parts[place]);
-    }
+    for (const label of [...t.columns, ...t.rows.map((r) => r.label)]) look(label, isModel(t));
   }
-  // With nothing else in the model, the expected average of such an answer is what the one person scored.
+  // The group that the others are compared with has no row of its own.
+  for (const n of result.notes) if (COMPARED.includes(n.code)) look(n.detail, true);
   const { question } = result;
-  if (question && question.others.length === 0)
-    for (const end of ["from", "to"] as const) if (said.has(placeOf(question.factor, question[end])) || [...said].some((s) => s.endsWith(`\n${question[end]}`))) lone.push([end], ["difference"]);
+  if (question?.groups)
+    for (const end of ["from", "to"] as const) if (canBeOne(placeOf(question.factor, question[end]), true) || [...said].some((s) => s.endsWith(`\n${question[end]}`))) lone.push([end], ["difference"]);
   return lone;
+}
+
+/** Whether a row of a model rests on a person who stands alone, though it does not name this person. */
+function restsOnLone(result: DataAnalysisResult, lone: string[][]): (t: Table, key: string) => boolean {
+  const models = [...result.tables, ...(result.printout ?? [])].filter(isModel);
+  const compared = result.notes.filter((n) => COMPARED.includes(n.code)).flatMap((n) => answersIn(n.detail.key).map((part) => ({ part, code: n.code })));
+  const own = new Set(models.flatMap((t) => t.rows.flatMap((r) => answersIn(r.label.key).map(columnOf))));
+  const groups = new Set([...own, ...compared.map((c) => columnOf(c.part))]);
+  /** The groupings in which somebody stands alone, and those in which everybody else is compared with this one person. */
+  const people = new Set(lone.filter((one) => one.length === 1).flat().filter((p) => groups.has(columnOf(p))));
+  const columns = new Set([...people].map(columnOf));
+  const against = new Set(compared.filter((c) => c.code === "reference_group" && people.has(c.part)).map((c) => columnOf(c.part)));
+  /** The columns that a model is about. Where no table names them, a grouping without a row of its own is one. */
+  const about = result.tables.filter((t) => /^(indirect|interaction|turning_point)\b/.test(t.id)).flatMap((t) => t.rows.flatMap((r) => r.label.key.split("|").slice(0, t.id.startsWith("indirect") ? 1 : 2).map(columnOf)));
+  const main = [...columns].some((c) => (about.length > 0 ? about.includes(c) : !own.has(c)));
+  return (t, key) => {
+    if (columns.size === 0 || !isModel(t)) return false;
+    const answers = answersIn(key);
+    if (answers.length > 0) return answers.some((p) => against.has(columnOf(p)));
+    const parts = key.split("|").filter((p) => !/^(step\d+|time)$/.test(p));
+    if (START.test(parts.at(-1) ?? "")) return against.size > 0;
+    // "V4|x1" is the effect again, beside a hidden cause as strong as this column.
+    return parts.every(columnOf) ? parts.some((p) => columns.has(columnOf(p))) : main;
+  };
 }
 
 /** Another number that also reads as another one, written with about as many digits. */
 const otherThan = (v: number | null) => (v === null ? 1.1 : v + (v < 0 ? -1 : 1) * (Math.abs(v) * 0.07 + 1.1));
-
-/** The rows of a model that has more than one column in it, by key. A coefficient there is no number of the one person: it depends on what else this person answered, which nobody is told. */
-function amongOthers(t: DataAnalysisResult["tables"][number]): Set<string> {
-  if (!t.columns.some((c) => /^b(_|$)/.test(c.key))) return new Set();
-  const stepOf = (key: string) => /^step\d+/.exec(key)?.[0] ?? "";
-  const columns = new Map<string, Set<string>>();
-  for (const { label } of t.rows) for (const p of label.key.split("|")) {
-    const column = PART.exec(p)?.[1];
-    if (column) columns.set(stepOf(label.key), (columns.get(stepOf(label.key)) ?? new Set()).add(column));
-  }
-  return new Set(t.rows.map((r) => r.label.key).filter((key) => (columns.get(stepOf(key))?.size ?? 0) > 1));
-}
 
 /**
  * The result with another number in each place that gives away what a person who stands alone answered or scored; the same object when nobody does. No one may read it: it only shows, beside the
@@ -160,20 +185,20 @@ function amongOthers(t: DataAnalysisResult["tables"][number]): Set<string> {
 export function withOtherNumbers(result: DataAnalysisResult): DataAnalysisResult {
   const lone = loneIn(result);
   if (lone.length === 0) return result;
+  const rests = restsOnLone(result, lone);
   const tables = (all: DataAnalysisResult["tables"]) =>
     all.map((t) => {
-      const kept = amongOthers(t);
       // Each cell has the same weight in the average of a group here, so that such an average gives the cell of the one person away.
       const evenly = t.id === "adjusted_means" || t.id === "adjusted_pairs";
       const isLone = (row: string, column: string) => {
         const parts = [...row.split("|"), column.replace(/^.*\|/, "")];
         // Another cell of the same group stays.
-        const isCell = new Set(parts.flatMap((p) => (ANSWER.test(p) ? [PART.exec(p)![1]] : []))).size > 1;
-        return lone.some((one) => one.every((p) => parts.includes(p)) || (evenly && !isCell && one.some((p) => parts.includes(p))));
+        const isCell = new Set(parts.flatMap((p) => (ANSWER.test(p) ? [columnOf(p)] : []))).size > 1;
+        return lone.some((one) => one.every((p) => parts.includes(p)) || (evenly && !isCell && one.some((p) => parts.includes(p)))) || rests(t, row);
       };
       return {
         ...t,
-        rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((v, i) => (kept.has(r.label.key) || SAFE.test(r.label.key) || SAFE.test(t.columns[i].key) || t.columns[i].key.startsWith("n|") || !isLone(r.label.key, t.columns[i].key) ? v : otherThan(v))) })),
+        rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((v, i) => (SAFE.test(r.label.key) || SAFE.test(t.columns[i].key) || t.columns[i].key.startsWith("n|") || !isLone(r.label.key, t.columns[i].key) ? v : otherThan(v))) })),
       };
     });
   return { ...result, tables: tables(result.tables), ...(result.printout && { printout: tables(result.printout) }) };

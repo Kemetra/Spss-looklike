@@ -218,7 +218,8 @@ fn an_answer_counts_among_the_people_without_a_gap() {
 
 /// In each analysis one person stands alone somewhere, with a number that nobody else has: a score of 17.37 in
 /// a cell of two factors, 91.93 in a job, 543 days, 88.8 and 77.7 far from everybody, 63.21 as the only
-/// answer of a column, and 2 as the only answer to an item.
+/// answer of a column, 2 as the only answer to an item, and 37 visits. The same
+/// person is the first in the alphabet in some columns, the one that a model compares all others with, and the last in one.
 const LONE: [&str; 6] = ["17.37", "91.93", "543", "88.8", "77.7", "63.21"];
 
 fn alone() -> Dataset {
@@ -228,7 +229,7 @@ fn alone() -> Dataset {
         f64::from(seed >> 8) / f64::from(1u32 << 24)
     };
     let mut text =
-        "Job,Sex,Ward,Score,Again,Days,Happened,Far,Farther,Item one,Item two,Item three,Rare\n"
+        "Job,Sex,Ward,Score,Again,Days,Happened,Far,Farther,Item one,Item two,Item three,Rare,Post,Only,Visits,Place,Last,With a gap\n"
             .to_string();
     for i in 0..81 {
         let imam = i == 40;
@@ -268,10 +269,25 @@ fn alone() -> Dataset {
         let mut item = || 3 + (next() * 3.0) as u32;
         let (one, two) = (item(), item());
         text += &format!(
-            "{job},{},{ward},{score},{again},{days},{happened},{far},{farther},{one},{two},{},{}\n",
+            "{job},{},{ward},{score},{again},{days},{happened},{far},{farther},{one},{two},{},{},{},{},{},P{},{},{}\n",
             if man { "Man" } else { "Woman" },
             if imam { "2" } else { "" },
             if imam { "63.21" } else { "" },
+            // The first in the alphabet is the one that a model compares the others with.
+            if imam {
+                "Aide"
+            } else {
+                ["Clerk", "Nurse", "Teacher"][i % 3]
+            },
+            if imam { "Man" } else { "Woman" },
+            if imam { 37 } else { (i * 7) % 5 },
+            i % 9,
+            if imam { "Zealot" } else { "Other" },
+            if i % 13 == 5 {
+                String::new()
+            } else {
+                (i * 3 % 8).to_string()
+            },
         );
     }
     let data = load_built_in_csv("alone.csv", text.as_bytes()).unwrap();
@@ -315,6 +331,98 @@ fn the_number_of_one_person_stands_in_these_results() {
         (
             "ask",
             json!({"analysis": "ask", "outcome": "V5", "variables": ["V1"], "question": {"factor": "V1", "from": 1, "to": 2}}),
+        ),
+        (
+            "regression_first",
+            json!({"analysis": "regression", "outcome": "V5", "variables": ["V14"]}),
+        ),
+        (
+            "regression_more",
+            json!({"analysis": "regression", "outcome": "V5", "variables": ["V1", "V3", "V4"]}),
+        ),
+        (
+            "blocks_first",
+            json!({"analysis": "blocks", "outcome": "V5", "variables": ["V14", "V4"], "more": {"task": "", "steps": [1, 2]}}),
+        ),
+        (
+            "blocks",
+            json!({"analysis": "blocks", "outcome": "V5", "variables": ["V1", "V4"], "more": {"task": "", "steps": [1, 2]}}),
+        ),
+        (
+            "nested_first",
+            json!({"analysis": "nested", "outcome": "V5", "group": "V17", "variables": ["V14"]}),
+        ),
+        (
+            "nested",
+            json!({"analysis": "nested", "outcome": "V5", "group": "V17", "variables": ["V1"]}),
+        ),
+        (
+            "mediation_first",
+            json!({"analysis": "mediation", "outcome": "V5", "variables": [], "model": {"focal": "V15", "mediators": ["V8"], "serial": false}}),
+        ),
+        (
+            "mediation_held",
+            json!({"analysis": "mediation", "outcome": "V5", "variables": ["V14"], "model": {"focal": "V4", "mediators": ["V8"], "serial": false}}),
+        ),
+        (
+            "moderation_first",
+            json!({"analysis": "moderation", "outcome": "V5", "variables": ["V14"], "model": {"focal": "V4", "mediators": [], "moderator": "V8"}}),
+        ),
+        (
+            "counts_first",
+            json!({"analysis": "counts", "outcome": "V16", "variables": ["V14"], "further": {"others": []}}),
+        ),
+        (
+            "counts",
+            json!({"analysis": "counts", "outcome": "V16", "variables": ["V1"], "further": {"others": []}}),
+        ),
+        (
+            "growth_first",
+            json!({"analysis": "growth", "variables": ["V5", "V8", "V9"], "further": {"times": [0, 1, 3], "others": ["V14"]}}),
+        ),
+        (
+            "growth",
+            json!({"analysis": "growth", "variables": ["V5", "V8", "V9"], "further": {"times": [0, 1, 3], "others": ["V1"]}}),
+        ),
+        (
+            "missing_answers_first",
+            json!({"analysis": "missing_answers", "outcome": "V5", "variables": ["V14", "V19"]}),
+        ),
+        (
+            "ask_first",
+            json!({"analysis": "ask", "outcome": "V5", "variables": ["V14", "V4"], "question": {"factor": "V14", "from": 1, "to": 2}}),
+        ),
+        (
+            "shake_first",
+            json!({"analysis": "shake", "outcome": "V5", "variables": ["V14", "V4"], "shake": {"base": "regression", "focal": ["V14=2"], "reason": "Written in the plan"}}),
+        ),
+        (
+            "factorial_first",
+            json!({"analysis": "factorial", "outcome": "V5", "group": "V14", "variables": ["V4"]}),
+        ),
+        (
+            "cause_map_first",
+            json!({"analysis": "cause_map", "outcome": "V5", "variables": ["V4"], "map": {"nodes": [{"name": "V15"}, {"name": "V5"}, {"name": "V4"}], "arrows": [[0, 1]], "focal": 0, "outcome": 1, "held": [2], "lacking": [], "claims": []}}),
+        ),
+        (
+            "cause_map_last",
+            json!({"analysis": "cause_map", "outcome": "V5", "variables": ["V4"], "map": {"nodes": [{"name": "V18"}, {"name": "V5"}, {"name": "V4"}], "arrows": [[0, 1]], "focal": 0, "outcome": 1, "held": [2], "lacking": [], "claims": []}}),
+        ),
+        (
+            "agreement_first",
+            json!({"analysis": "agreement", "outcome": "V5", "variables": ["V15"], "model": {"focal": "V4", "mediators": [], "moderator": "V8"}}),
+        ),
+        (
+            "turning_first",
+            json!({"analysis": "turning", "outcome": "V5", "variables": ["V15"], "model": {"focal": "V4", "mediators": []}}),
+        ),
+        (
+            "mediation_last",
+            json!({"analysis": "mediation", "outcome": "V5", "variables": [], "model": {"focal": "V18", "mediators": ["V8"], "serial": false}}),
+        ),
+        (
+            "ask_two",
+            json!({"analysis": "ask", "outcome": "V5", "variables": ["V4", "V14"], "question": {"factor": "V4", "from": 6, "to": 8}}),
         ),
     ] {
         request["token"] = data.summary.token.clone().into();

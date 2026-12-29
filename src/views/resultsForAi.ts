@@ -14,25 +14,25 @@ const wordsFor = (locale: "ar" | "en"): Instead => ({ one: aiText[locale].oneAns
 
 /** The words of a text as two people could write them: without marks, in small letters, with one space between. */
 const plainWords = (text: string) =>
-  text.normalize("NFKC").toLowerCase().replace(/[\u064b-\u0652\u0640\u200e\u200f\u2066-\u2069]/g, "").replace(/[أإآ]/g, "ا").replace(/\s+/g, " ").trim();
+  text.normalize("NFKC").toLowerCase().replace(/[\u064b-\u0652\u0640\u200e\u200f\u2066-\u2069]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/\s+/g, " ").trim();
 const LETTER = "\\p{L}\\p{M}\\p{N}";
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Such an answer tells nothing of who gave it, and stands in many titles. */
-const COMMON = new Set(["other", "others", "none", "yes", "no", "all", "اخرى", "اخر", "غير ذلك", "نعم", "لا", "لا شيء", "الكل"]);
+const COMMON = new Set(["other", "others", "none", "yes", "no", "all", "أخرى", "آخر", "غير ذلك", "نعم", "لا", "لا شيء", "الكل"].map(plainWords));
 /** Whether a text repeats an answer, and not only a longer word with the same letters. In Arabic the article, "and" and short prepositions are written onto a word. */
 function repeats(text: string, answer: string): boolean {
   const word = plainWords(answer);
   if (!/\p{L}/u.test(word) || COMMON.has(word)) return false;
   // Two letters are also a word of every sentence, such as "it" beside "IT".
   if (word.length < 3) return /^\p{Lu}{2}$/u.test(answer.trim()) && new RegExp(`(?<![${LETTER}])${answer.trim()}(?![${LETTER}])`, "u").test(text);
-  const arabic = /^\p{Script=Arabic}/u.test(word);
-  const bare = arabic && /^ال../.test(word) ? word.slice(2) : word;
-  return new RegExp(`(?<![${LETTER}])${arabic ? "[وف]?(?:[بك]?(?:ال)?|لل?)" : ""}${escaped(bare)}(?![${LETTER}])`, "u").test(plainWords(text));
+  const words = word.split(" ").map((w) => (/^\p{Script=Arabic}/u.test(w) ? `[وف]?(?:[بك]?(?:ال)?|لل?)${escaped(/^ال../.test(w) ? w.slice(2) : w)}` : escaped(w)));
+  return new RegExp(`(?<![${LETTER}])${words.join(" ")}(?![${LETTER}])`, "u").test(plainWords(text));
 }
 /** What the app writes behind a title when a result is repeated on another file, also for a file that no result in the list has any more. */
 const ENDING = `\\.(?:${DATA_EXTENSIONS.join("|")})`;
-const FILE_BEHIND = new RegExp(`\\((?:[^()]|\\([^()]*\\))+${ENDING}\\)`, "giu");
-const FILE_ALONE = new RegExp(`[^\\s()]+${ENDING}(?![${LETTER}])`, "giu");
+const FILE_BEHIND = new RegExp(`\\(.+${ENDING}\\)`, "giu");
+/** Another name of a file: nobody can tell where it begins. */
+const FILE_ALONE = new RegExp(`${ENDING}(?![${LETTER}])`, "iu");
 
 /** What the titles of results must not repeat. */
 interface Private {
@@ -47,11 +47,11 @@ function privateIn(items: OutputItem[], locale: "ar" | "en", names: NamePair[]):
   for (const n of names) if ([n.name, n.ar, n.en].some((x) => x.trim() && answers.has(x))) [n.name, n.ar, n.en].forEach((x) => answers.add(x));
   return { files: [...new Set(all.map((i) => i.result.fileName))].filter(Boolean).sort((a, b) => b.length - a.length), answers: [...answers].filter((a) => a.trim()) };
 }
-/** The title that a result has in the list, without names of files. Null when it repeats one of the answers that are left out: the title of the app stands for it then. */
+/** The title that a result has in the list, without names of files. Null when it repeats one of the answers that are left out, or holds the name of another file: the title of the app stands for it then. */
 function titleForAi(title: string | null, { files, answers }: Private, locale: "ar" | "en"): string | null {
   const file = aiText[locale].dataFile(null);
-  const plain = files.reduce((text, name) => text.replaceAll(name, file), title ?? "").replace(FILE_BEHIND, `(${file})`).replace(FILE_ALONE, file);
-  return plain && !answers.some((a) => repeats(plain, a)) ? plain : null;
+  const plain = files.reduce((text, name) => text.replaceAll(name, file), title ?? "").replace(FILE_BEHIND, `(${file})`);
+  return plain && !FILE_ALONE.test(plain) && !answers.some((a) => repeats(plain, a)) ? plain : null;
 }
 
 /** A result as the assistant reads it: what the screen shows, without the name of the file, without tables of persons, without answers in people's own words and with other words for an answer that only one person gave (`ownWords.ts`). */
@@ -77,7 +77,10 @@ function alike(text: AiResultText, other: AiResultText): AiResultText {
   const tables = text.tables.flatMap((t, i) => {
     const o = other.tables[i];
     if (o?.title !== t.title || o.columns.join("\n") !== t.columns.join("\n")) return [];
-    return [{ ...t, rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((c, at) => (sameCell(c, o.rows.find((x) => x.label === r.label)?.cells[at]) ? c : "")) })) }];
+    // Two questions can have rows of the same name, and the rows of a table can stand in the order of their numbers.
+    const nth = (rows: typeof t.rows, n: number) => rows.slice(0, n).filter((r) => r.label === rows[n].label).length;
+    const beside = (n: number) => o.rows.filter((r) => r.label === t.rows[n].label)[nth(t.rows, n)]?.cells;
+    return [{ ...t, rows: t.rows.map((r, n) => ({ ...r, cells: r.cells.map((c, at) => (sameCell(c, beside(n)?.[at]) ? c : "")) })) }];
   });
   return { ...text, tables, notes: alikeTexts(text.notes, other.notes).filter(Boolean) };
 }
