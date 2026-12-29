@@ -1,0 +1,71 @@
+# Holding a whole chapter against agreed numbers
+
+A results chapter that was calculated somewhere else can be held against the app, number by number: the app calculates the study, a clean R calculates it again, and `scripts/rehearsal/accept.R` compares every number that the chapter needs with the one that was agreed before. It uses R alone, runs on one computer, and sends nothing anywhere.
+
+**State.** This has run on two made-up studies: pairs of people from one branch, and one questionnaire with five hypotheses (`e2e/whole_program.py`). **The acceptance of the real chapter is BLOCKED / NOT RUN.** It needs the approved data, the approved plan and the approved numbers, which stay on the researcher's own computer and are never part of this repository. That both made-up studies pass says nothing about the numbers of a real thesis.
+
+## The steps, on your own computer
+
+1. **Turn the assistant off** in the settings while the real answers are open.
+2. **Copy** `scripts/rehearsal/accept.R` into a folder of its own, outside the repository.
+3. **Write `expected.csv`** from the approved chapter and its approved outputs, before you look at what the app gives. The columns are below. Excel saves it as "CSV UTF-8".
+4. **Keep its fingerprint**, so that nobody can say later that the numbers were fitted. In PowerShell: `Get-FileHash expected.csv`.
+5. **Calculate the study in the app** by its approved plan, then save the evidence pack with everyone's answers in it (Results, More, "Evidence pack for your supervisor") and unpack it.
+6. **Compare**, in PowerShell or a terminal:
+
+   ```
+   Rscript --vanilla accept.R "folder of the pack" expected.csv "thesis.docx" --sha256=FINGERPRINT --details=details.csv
+   ```
+
+   The thesis is optional. `Rscript` is in the `bin` folder of any R from version 4 on; the one that came with the app is in `r-runtime\bin` of its folder.
+7. **Read `details.csv` yourself.** It has the numbers of the study, so it stays with you. What the command prints has only counts and fingerprints, and can be shown to others.
+
+A line that differs is a question and not a fault of either side: another data file, another rule for empty answers, another version of a package or another estimator all give other numbers. Change neither the thesis nor the tolerance to make a line pass. Find the reason and write it down.
+
+## The columns of `expected.csv`
+
+| Column | What it holds |
+|---|---|
+| `id` | A name of your own for the line, such as `4-2-H1-b`. No two lines have the same one |
+| `label` | `confirmatory`, `exploratory` or `supplementary`, as the approved plan has it. They are counted apart |
+| `cover` | `app`: the app calculates it from its own screens. `script`: a script of the study does, and wrote a CSV file. `none`: nothing does yet, so the line stays open and is counted |
+| `analysis` | The kind of analysis, as `results.csv` in the pack writes it, such as `mediation` |
+| `title` | The title of the result in the same file. It can stay empty when the pack has one result of this kind. For `script`: the CSV file, beside `expected.csv` |
+| `settings` | What has to be true of the result, with `;` between: `people=186; plan=planned; request.method=pearson; code.seeds=20261229`. Every key of `settings.json` can stand here, with a point between the levels. Several values have a `+` between them. `people`, `plan` and `old` come from `results.csv` |
+| `table` | The title of the table. It can stay empty when only one table has this row and column |
+| `row`, `column` | The row and the column in `tables.csv`: `row_key` and `column_key`, or the words that are shown. For `script`: what stands in the first column, and the name of the column |
+| `expected` | The agreed number, with a decimal point |
+| `tolerance` | How far the two can be apart. For a number printed with three digits that is 0.0005. For intervals from random samples it is wider, and the source should say why |
+| `source` | Where the agreed number stands: the table, the page, the output. A line without a source is not judged |
+| `claim` | The words of the thesis with this number, such as `B = 0.476`. They have to be in the Word file. It can stay empty |
+
+## What comes of a line
+
+| Word | Meaning |
+|---|---|
+| PASS | The settings are as said, the number is within the tolerance, and the claim is in the thesis |
+| DIFFERS | The number is further away |
+| OTHER SETTINGS | The result was calculated in another way than the line says, so the number was not compared |
+| NOT FOUND, AMBIGUOUS | No result, or no number, or more than one fits the line |
+| CLAIM NOT IN THESIS | The number is right, and the thesis does not have these words |
+| NO REFERENCE, NOT COVERED, CLAIM NOT CHECKED | It could not be judged. It is never counted as passed |
+
+It ends with **ACCEPTED** only when every line passed and a clean R gave every number of the pack again. One wrong line, or a pack that was changed, is **NOT ACCEPTED**. A line that could not be judged leaves it **INCOMPLETE**.
+
+## What the made-up studies show
+
+| Study | Method and design | Held against | On its way |
+|---|---|---|---|
+| Pairs: 70 branches, a manager and a deputy in each, both languages | Two regressions, one for each person of a pair, with the partner's answers as predictors | One model of both people at once, `gls` of the package nlme: 16 numbers | Plan, warning about rows that go together, results, chapter in Word, sentence of the thesis, pack |
+| One questionnaire of teachers, in Arabic | Pearson correlation, mediation, and Cronbach's alpha of three axes | numpy, without any code of the app: 5 numbers | The same, from a written research plan |
+
+In both, a changed number, other settings, a missing row, a sentence that the thesis does not have, a changed file of expected numbers and a changed pack are each planted, and each stops the acceptance.
+
+Other methods are held against other programs in a check of their own; [the verification matrix](VERIFICATION-MATRIX.md) says for each kind of analysis what it was compared with.
+
+## Limits
+
+- **NOT RUN:** the comparison on Windows itself. It was run with R 4.3 on Linux, in a UTF-8 and in a plain C locale.
+- It finds a number by its place. It does not judge whether the plan suits the question; that stays with the researcher and the supervisor.
+- A claim is found by its words anywhere in the text. Whether the sentence around it says the right thing is what "Check the numbers in my thesis" looks at.
+- Results of your own R scripts are not in the pack with their numbers. Their lines are `script`, and what the script calculated is not calculated again here.
