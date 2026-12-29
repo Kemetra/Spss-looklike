@@ -520,7 +520,7 @@ fn with_document(bytes: &[u8], xml: &str) -> zip::result::ZipResult<Vec<u8>> {
     let mut out = zip::ZipWriter::new(Cursor::new(Vec::with_capacity(bytes.len())));
     for i in 0..archive.len() {
         let part = archive.by_index_raw(i)?;
-        if part.name() == "word/document.xml" {
+        if part.name().is_ok_and(|n| n == "word/document.xml") {
             let options = zip::write::SimpleFileOptions::default()
                 .compression_method(zip::CompressionMethod::Deflated)
                 .last_modified_time(part.last_modified().unwrap_or_default());

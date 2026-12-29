@@ -122,6 +122,7 @@ pub fn parse(bytes: &[u8], name: &str) -> CoreResult<SpssOutput> {
     }
     let mut outlines: Vec<String> = archive
         .file_names()
+        .flatten()
         .filter(|n| n.starts_with("outputViewer") && n.ends_with(".xml"))
         .map(String::from)
         .collect();
