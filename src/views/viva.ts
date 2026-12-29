@@ -6,11 +6,14 @@ import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { isObject } from "./analysisChoices";
 import { buildReport, formatNumber, formatP, levelLimits } from "./analysisReport";
 import { decide, disagreements, resolve, tableKeys, type Chapter } from "./chapter";
-import { cell, find, findingsOf, saidWithNumbers, testName, type Finding } from "./findings";
+import { cell, find, findingsOf, saidWithNumbers, testName, noEvidence, type Finding } from "./findings";
 import { isOrdered } from "./orderedAnswers";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
-import { GUESSES, ROW_NOTES } from "./studyDesign";
+import { agreesWeakly } from "./ratersReport";
+import { fitsPoorly, hasImpossibleSolution, impossibleIn } from "./semReport";
+import { GUESSES, ROW_NOTES, isWithheld } from "./studyDesign";
+import { evidenceIn } from "./textEvidence";
 import { inThesisVoice } from "./thesisVoice";
 import { cutAround } from "./planText";
 import { missingGaps, missingTest, whoMissingWords } from "./whoMissingReport";
@@ -21,18 +24,30 @@ type Locale = "ar" | "en";
 export type Topic = "study" | "questionnaire" | "method" | "hypothesis" | "limits";
 export const TOPICS: Topic[] = ["study", "questionnaire", "method", "hypothesis", "limits"];
 
+/** What a question is, by fixed rules on what the app already says of a result. A question that points to no fault is only a "question". */
+export type VivaKind = "defect" | "unsupported" | "limitation" | "unassessed" | "question";
+/** The gravest first. */
+export const KINDS: VivaKind[] = ["defect", "unsupported", "limitation", "unassessed", "question"];
+/** From whose side it is asked: the numbers, the method, the reviewer who reads the claims, or someone who repeats the work. */
+export type VivaEye = "statistics" | "method" | "reviewer" | "repeat";
+
 /** Pieces of evidence from one saved result; `source` is null for what no result says. */
 export interface Evidence {
   source: { id: string; title: string } | null;
+  /** Why these numbers are no evidence for or against a hypothesis. */
+  doubt?: "rows" | "impossible";
   texts: string[];
 }
-type Piece = { item: AnalysisItem | null; text: string };
+/** `is`: a count of rows or a rule is a fact, whatever the result is worth; the person's own reason is no evidence at all. */
+type Piece = { item: AnalysisItem | null; text: string; is?: "fact" | "reason" };
 
 /** What a committee may ask about the saved results, and what an answer rests on. */
 export interface VivaQuestion {
   /** Stays the same when the numbers change, so that an answer stays with its question. */
   id: string;
   topic: Topic;
+  kind: VivaKind;
+  eye: VivaEye;
   ask: string;
   evidence: Evidence[];
   /** What a good answer covers. The answer itself is the person's. */
@@ -57,6 +72,16 @@ const MOST_EVIDENCE = 12;
 const USUAL_ALPHA = 0.7;
 /** A sentence of the thesis inside a question. */
 const LONGEST_SENTENCE = 180;
+
+const EYES: [ids: RegExp, eye: VivaEye][] = [
+  [/^(sample|missing|reversed|scores|signs|cause|method:rows_together|hypothesis:.*:rows)$/, "method"],
+  [/^(excluded|wide:.*|weakest|new)$/, "reviewer"],
+  [/^(changed|repeatable)$/, "repeat"],
+];
+const eyeOf = (id: string): VivaEye => EYES.find(([ids]) => ids.test(id))?.[1] ?? "statistics";
+
+/** These say how far judges, or two times, agree, or how one column stands to a number from outside. Nothing in them could be a cause. */
+const NO_CAUSE = ["raters", "readers", "steadiness", "known_number"];
 
 /** The analyses that the questions are about: those of the chapter, or all of them while it links none. */
 export function vivaItems(items: OutputItem[], chapter: Chapter | null): AnalysisItem[] {
@@ -95,7 +120,13 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   /** Entries whose method has a question of its own. */
   const asked = new Set<string>();
 
-  const add = (topic: Topic, id: string, ask: string, pieces: Piece[], cover: string[]) => {
+  /** Why nothing that a result says is evidence. A result that is so in part says it beside each number. */
+  const doubtOf = ({ item, is }: Piece): Evidence["doubt"] => {
+    const doubt = item && !is ? evidenceIn(item.result) : "";
+    return doubt === "rows" || doubt === "impossible" ? doubt : undefined;
+  };
+  /** Without a `kind`, a question that no number can help to answer is "not assessed", and any other is only a question. */
+  const add = (topic: Topic, id: string, ask: string, pieces: Piece[], cover: string[], kind?: VivaKind) => {
     const seen = new Set<string>();
     const distinct = pieces.filter(({ item, text }) => {
       const key = `${item?.id}|${text}`;
@@ -104,25 +135,31 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     const more = distinct.length - MOST_EVIDENCE;
     const shown: Piece[] = more > 0 ? [...distinct.slice(0, MOST_EVIDENCE), { item: null, text: L(`And ${more} more in the output list.`, `وغيرها في قائمة المخرجات: ${more}.`) }] : distinct;
     const evidence: Evidence[] = [];
-    for (const { item, text } of shown) {
-      const same = evidence.find((e) => (e.source?.id ?? null) === (item?.id ?? null));
+    for (const piece of shown) {
+      const { item } = piece;
+      const doubt = doubtOf(piece);
+      // The reason stands once above them all, and not again behind every number.
+      const text = doubt ? piece.text.replace(` (${noEvidence(doubt, locale)})`, "") : piece.text;
+      const same = evidence.find((e) => (e.source?.id ?? null) === (item?.id ?? null) && e.doubt === doubt);
       if (same) same.texts.push(text);
-      else evidence.push({ source: item && { id: item.id, title: titleOf(item, locale) }, texts: [text] });
+      else evidence.push({ source: item && { id: item.id, title: titleOf(item, locale) }, ...(doubt && { doubt }), texts: [text] });
     }
-    out.push({ id, topic, ask, evidence, cover });
+    const helps = distinct.some((x) => x.is !== "reason" && !doubtOf(x));
+    out.push({ id, topic, kind: kind ?? (helps ? "question" : "unassessed"), eye: eyeOf(id), ask, evidence, cover });
   };
   const from = (item: AnalysisItem, text: string): Piece => ({ item, text: sayLevel(text, item.result) });
+  const fact = (item: AnalysisItem, text: string): Piece => ({ ...from(item, text), is: "fact" });
   const said = (f: Finding) => saidWithNumbers(f, locale);
   /** The person's own reason stands before the numbers of the entry. */
-  const reason = (i: AnalysisItem): Piece[] => (i.why?.trim() ? [{ item: i, text: L(`The reason you wrote: ${i.why.trim()}`, `السبب الذي كتبته: ${i.why.trim()}`) }] : []);
+  const reason = (i: AnalysisItem): Piece[] => (i.why?.trim() ? [{ item: i, is: "reason", text: L(`The reason you wrote: ${i.why.trim()}`, `السبب الذي كتبته: ${i.why.trim()}`) }] : []);
   const main = (i: AnalysisItem) => findingsOf(i.result, locale).filter((f) => f.main);
 
   /** One question about a choice, with evidence from every entry that made it. */
-  const method = (id: string, applies: (r: DataAnalysisResult) => boolean, ask: string, evidence: (i: AnalysisItem) => (string | null)[], cover: string[]) => {
+  const method = (id: string, applies: (r: DataAnalysisResult) => boolean, ask: string, evidence: (i: AnalysisItem) => (string | null)[], cover: string[], kind?: VivaKind) => {
     const those = used.filter((i) => applies(i.result));
     if (those.length === 0) return;
     those.forEach((i) => asked.add(i.id));
-    add("method", `method:${id}`, ask, those.flatMap((i) => [...reason(i), ...evidence(i).flatMap((text) => (text ? [from(i, text)] : []))]), cover);
+    add("method", `method:${id}`, ask, those.flatMap((i) => [...reason(i), ...evidence(i).flatMap((text) => (text ? [from(i, text)] : []))]), cover, kind);
   };
   const has = (...ids: string[]) => (r: DataAnalysisResult) => ids.some((id) => find(r, id));
   const kind = (...kinds: string[]) => (r: DataAnalysisResult) => kinds.includes(r.analysis);
@@ -133,7 +170,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   // The study. Numbers typed from another study say nothing about this sample.
   const own = used.filter((i) => i.result.analysis !== "published" && i.result.rowsTotal > 0);
   if (own.length > 0) {
-    const counted = (i: AnalysisItem) => from(i, ofTheFile(i));
+    const counted = (i: AnalysisItem) => fact(i, ofTheFile(i));
     const most = Math.max(...own.map((i) => i.result.rowsUsed));
     add("study", "sample", L(`Your results rest on ${most} cases. Is that enough, and whom do they represent?`, `نتائجك مبنية على ${most} حالة. هل هذا العدد كافٍ؟ ومن الذين تمثلهم؟`), own.map(counted), [
       L("The population, and how the participants were chosen from it.", "مجتمع الدراسة، وكيف تم اختيار المشاركين منه."),
@@ -159,7 +196,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
           ...(alone > 0 ? [L(`left out of this result alone: ${alone}`, `استُبعدوا من هذه النتيجة وحدها: ${alone}`)] : []),
         ];
       };
-      add("study", "excluded", L("You left people out. Why, and did you decide it before you saw the results?", "استبعدت أشخاصًا من التحليل. لماذا؟ وهل قررت ذلك قبل رؤية النتائج؟"), excluding.flatMap((i) => what(i).map((text) => from(i, text))), [
+      add("study", "excluded", L("You left people out. Why, and did you decide it before you saw the results?", "استبعدت أشخاصًا من التحليل. لماذا؟ وهل قررت ذلك قبل رؤية النتائج؟"), excluding.flatMap((i) => what(i).map((text) => fact(i, text))), [
         L("One rule that was applied to everyone.", "قاعدة واحدة طُبقت على الجميع."),
         L("When the rule was set.", "متى وُضعت هذه القاعدة."),
         L("Whether the results change when these people are kept.", "هل تتغير النتائج إذا بقي هؤلاء الأشخاص."),
@@ -169,7 +206,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
 
   // The questionnaire.
   const prepared = used.map((i) => ({ i, p: i.result.preparation }));
-  const reversed = prepared.flatMap(({ i, p }) => p.reversed.map((r) => ({ item: i, text: L(`${quote(r.name)}: ${r.min + r.max} − answer`, `${quote(r.name)}: ${r.min + r.max} ناقص الإجابة`) })));
+  const reversed = prepared.flatMap(({ i, p }) => p.reversed.map((r) => ({ item: i, is: "fact" as const, text: L(`${quote(r.name)}: ${r.min + r.max} − answer`, `${quote(r.name)}: ${r.min + r.max} ناقص الإجابة`) })));
   if (reversed.length > 0) {
     add("questionnaire", "reversed", L("Which items are worded the opposite way, and what did you do with them?", "ما الفقرات التي صياغتها عكسية؟ وماذا فعلت بها؟"), reversed, [
       L("That a high number now means the same thing in every item of the axis.", "أن الرقم العالي أصبح له نفس المعنى في كل فقرات المحور."),
@@ -179,6 +216,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   const scores = prepared.flatMap(({ i, p }) =>
     p.scores.map((s) => ({
       item: i,
+      is: "fact" as const,
       text: L(
         `${quote(s.name)}: the mean of ${s.items} ${s.total ? "axes" : "items"}, for people who answered ${s.minAnswered < 1 ? `at least ${Math.round(100 * s.minAnswered)}% of them` : "all of them"}.${s.partial > 0 ? ` Scores from fewer than all items: ${s.partial}.` : ""}`,
         `${quote(s.name)}: متوسط ${s.total ? "المحاور" : "الفقرات"} (عددها ${s.items})، لمن أجاب عن${s.minAnswered < 1 ? ` ${Math.round(100 * s.minAnswered)}% منها على الأقل` : "ها كلها"}.${s.partial > 0 ? ` درجات محسوبة من بعض الفقرات فقط: ${s.partial}.` : ""}`,
@@ -210,7 +248,31 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
         L("How validity was checked: experts, an earlier study, or a factor analysis.", "كيف تم التحقق من الصدق: محكمون أو دراسة سابقة أو تحليل عاملي."),
         ...(low ? [L("What a low value does to the results: relationships look weaker than they are.", "أثر الثبات المنخفض في النتائج: تظهر العلاقات أضعف من حقيقتها.")] : [L("That alpha also rises when items are added.", "أن ألفا يرتفع أيضًا بزيادة عدد الفقرات.")]),
       ],
+      low ? "limitation" : undefined,
     );
+  }
+
+  // What a saved result says against itself, before the questions on the choice of a method.
+  const decided = (chapter?.hypotheses ?? []).map((h) => {
+    const linked = resolve(h.results, items, h.text, locale, h.kind);
+    return { h, linked, decision: decide(h.kind, linked, h.text) };
+  });
+  /** A hypothesis that nothing decides asks about these itself. */
+  const throughHypothesis = new Set(decided.flatMap(({ h, linked, decision }) => (decision.kind === "withheld" && h.kind !== "question" ? linked.map((l) => l.item.id) : [])));
+  const failed = used.filter((i) => hasImpossibleSolution(i.result) && !throughHypothesis.has(i.id));
+  const saysItself = (i: AnalysisItem) => impossibleIn(buildReport(i.result, locale).paragraphs).map((text) => fact(i, text));
+  if (failed.length > 0) {
+    add("method", "impossible", L("A model that you ran came to an impossible solution. What can you conclude from it?", "نموذج من نماذجك انتهى إلى حل مستحيل. ماذا يمكنك أن تستنتج منه؟"), failed.flatMap((i) => [...saysItself(i), ...stats(i).map((text) => from(i, text))]), [
+      L("Nothing yet, however good its fit looks and however small its p-values are.", "لا شيء بعد، مهما بدت مطابقته جيدة ومهما صغرت قيمه الاحتمالية."),
+      L("Say what may cause it, and what you did about it. The result names the usual causes.", "اذكر ما قد يسبب ذلك وما فعلته بشأنه. والنتيجة تذكر الأسباب المعتادة."),
+    ], "defect");
+  }
+  const failedInPart = used.filter((i) => evidenceIn(i.result) === "part" && saysItself(i).length > 0);
+  if (failedInPart.length > 0) {
+    add("method", "impossible_part", L("One part of a result comes from an impossible solution. Which part is it, and what still stands without it?", "جزء من إحدى نتائجك مأخوذ من حل مستحيل. ما هذا الجزء؟ وما الذي يبقى صالحًا بدونه؟"), failedInPart.flatMap(saysItself), [
+      L("That the numbers of this part are not used as evidence.", "أن أرقام هذا الجزء لا تُستخدم كدليل."),
+      L("What the rest of the result rests on instead.", "ما الذي يستند إليه باقي النتيجة."),
+    ], "limitation");
   }
 
   // The method of each kind of analysis.
@@ -283,9 +345,10 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("Between two times, other things may have changed too.", "بين وقتين، قد تتغير أشياء أخرى أيضًا."),
     ],
   );
+  const together = used.map((i) => i.result).filter((r) => r.notes.some((n) => [...ROW_NOTES, ...GUESSES].includes(n.code)));
   method(
     "rows_together",
-    (r) => r.notes.some((n) => [...ROW_NOTES, ...GUESSES].includes(n.code)),
+    (r) => together.includes(r),
     L("Some of your rows go together. How did your analysis allow for that?", "بعض صفوف بياناتك مرتبطة ببعضها. كيف راعى تحليلك ذلك؟"),
     // An analysis that tests nothing has no such line.
     (i) => (main(i).length > 0 ? stats(i) : [ofTheFile(i)]),
@@ -293,6 +356,8 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("How the answers were collected: which people belong together, and by what.", "كيف جُمعت الإجابات: أي الأشخاص مرتبطون ببعضهم، وبماذا."),
       L("Which results do not allow for it, and that they are not used as evidence.", "أي النتائج لا تراعي ذلك، وأنها لا تُستخدم كدليل."),
     ],
+    // The file only looks so, and nobody has said it: then the app does not know.
+    together.some(isWithheld) ? "defect" : together.some((r) => r.notes.some((n) => ROW_NOTES.includes(n.code) && !GUESSES.includes(n.code))) ? "limitation" : together.some((r) => r.preparation.design) ? undefined : "unassessed",
   );
   const PAIRS: [id: string, p: string][] = [["games_howell", "p"], ["dunn", "p_holm"], ["repeated_pairs", "p_holm"], ["signed_rank_pairs", "p_holm"]];
   method(
@@ -505,10 +570,13 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   const FIT = ["cfi", "tli", "rmsea", "srmr"];
   const isModelled = (r: DataAnalysisResult) => r.analysis === "sem" && has("sem_test")(r);
   const modelled = used.map((i) => i.result).filter(isModelled);
+  const misfit = modelled.some((r) => !evidenceIn(r).match(/^(rows|impossible)$/) && fitsPoorly(r));
   method(
     "fit",
     isModelled,
-    L("How well does your model fit the data, and could another model fit as well?", "ما مدى مطابقة نموذجك للبيانات؟ وهل يمكن أن يطابقها نموذج آخر بنفس القدر؟"),
+    misfit
+      ? L("Your model does not fit well enough by the usual guides. What can you still conclude from it?", "نموذجك لا يطابق البيانات بقدر كافٍ حسب الحدود المعتادة. ماذا يمكنك أن تستنتج منه رغم ذلك؟")
+      : L("How well does your model fit the data, and could another model fit as well?", "ما مدى مطابقة نموذجك للبيانات؟ وهل يمكن أن يطابقها نموذج آخر بنفس القدر؟"),
     ({ result }) => {
       const [test, fit] = [find(result, "sem_test"), find(result, "sem_fit")];
       return [facts(`χ²(${num("df", cell(test, 0, "df"))}) = ${num("chi2", cell(test, 0, "chi2"))}`, pIs(cell(test, 0, "p"))), facts(...FIT.map((k) => is(k.toUpperCase(), "cfi", cell(fit, k, "value")))), isOrdered(result) ? named(L("Unbiased SRMR", "SRMR غير المتحيز"), num("cfi", cell(fit, "usrmr", "value"))) : null];
@@ -519,6 +587,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("Every change made to the model after seeing the data.", "كل تعديل تم على النموذج بعد رؤية البيانات."),
       L("A good fit does not show that the arrows point the right way.", "المطابقة الجيدة لا تدل على أن اتجاه الأسهم صحيح."),
     ],
+    misfit ? "limitation" : undefined,
   );
   method(
     "axes",
@@ -799,10 +868,13 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("Approval by experts concerns the content. How people answer the items needs a check of its own.", "موافقة المحكمين تخص المحتوى، أما إجابات الناس عن الفقرات فتحتاج إلى فحص مستقل."),
     ],
   );
+  const weak = used.some((i) => agreesWeakly(i.result));
   method(
     "raters",
     (r) => r.analysis === "readers" || (r.analysis === "raters" && has("kappa", "fleiss", "kendall_w", "icc")(r)),
-    L("How do you know that the judgement does not depend on who gave it?", "كيف تعرف أن الحكم لا يتوقف على الشخص الذي أعطاه؟"),
+    weak
+      ? L("The agreement of your raters is weak, or may be weak. What does that mean for your results?", "الاتفاق بين المحكمين ضعيف، أو قد يكون ضعيفًا. ماذا يعني ذلك لنتائجك؟")
+      : L("How do you know that the judgement does not depend on who gave it?", "كيف تعرف أن الحكم لا يتوقف على الشخص الذي أعطاه؟"),
     (i) => {
       const [icc, one, two] = [find(i.result, "icc"), find(i.result, "kappa") ?? find(i.result, "fleiss"), find(i.result, "readers")];
       const ICC: [string, string][] = [
@@ -825,6 +897,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       L("Agreement does not show that the judgement is right.", "الاتفاق لا يدل على أن الحكم صحيح."),
       L("What was done with the cases they judged differently.", "ماذا فعلت بالحالات التي اختلفوا فيها."),
     ],
+    weak ? "limitation" : undefined,
   );
   method(
     "outcomes",
@@ -1231,9 +1304,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   /** What another result says about the same question, when it is the opposite. */
   const against = (f: Finding, i: AnalysisItem) => findingsOf(i.result, locale).filter((g) => g.about === f.about && !g.withheld && !f.withheld && g.clear !== f.clear);
   let tests = 0;
-  for (const h of chapter?.hypotheses ?? []) {
-    const linked = resolve(h.results, items, h.text, locale, h.kind);
-    const { kind: decision, why, open } = decide(h.kind, linked, h.text);
+  for (const { h, linked, decision: { kind: decision, why, open } } of decided) {
     const text = quote(h.text.trim());
     const id = `hypothesis:${h.id}`;
     /** The level that the results behind this hypothesis have. With two different ones no number is named. */
@@ -1252,20 +1323,20 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       add("hypothesis", `${id}:impossible`, L(`The model behind ${text} came to an impossible solution. What can you conclude from it?`, `النموذج الذي يستند إليه ${text} انتهى إلى حل مستحيل. ماذا يمكنك أن تستنتج منه؟`), [...numbers, ...size], [
         L("Nothing yet, for or against the hypothesis, however small its p is.", "لا شيء بعد، معه أو ضده، مهما صغرت القيمة الاحتمالية."),
         L("Say what may cause it, and what you did about it. The result names the usual causes.", "اذكر ما قد يسبب ذلك وما فعلته بشأنه. والنتيجة تذكر الأسباب المعتادة."),
-      ]);
+      ], "defect");
       if (why === "impossible") continue;
     }
     if (decision === "withheld") {
       add("hypothesis", `${id}:rows`, L(`The test of ${text} takes every row for another person. Does that suit your data?`, `اختبار ${text} يعتبر كل صف شخصًا مختلفًا. هل يناسب ذلك بياناتك؟`), [...numbers, ...size], [
         L("No. Say which rows go together, and that this result is no evidence for or against the hypothesis.", "لا. اذكر أي الصفوف مرتبطة ببعضها، وأن هذه النتيجة ليست دليلًا معه أو ضده."),
         L("Better: answer the question with an analysis that allows for it, before the defence.", "والأفضل أن تجيب عن السؤال قبل المناقشة بتحليل يراعي ذلك."),
-      ]);
+      ], "defect");
       continue;
     }
     if (decision === "undecided") {
       add("hypothesis", `${id}:direction`, L(`${text} names a direction. Does the result go that way?`, `${text} يذكر اتجاهًا. هل النتيجة في هذا الاتجاه؟`), [...numbers, ...size], [
         L("Choose the direction beside the result in the results chapter first.", "حدد الاتجاه بجانب النتيجة في فصل النتائج أولًا."),
-      ]);
+      ], "unassessed");
     }
     if (decision === "supported" || decision === "rejected" || decision === "partly" || decision === "partly_rejected") {
       add("hypothesis", `${id}:size`, decision.startsWith("partly") ? L(`Only a part of the results for ${text} is statistically significant. What do you conclude?`, `جزء فقط من نتائج ${text} دال إحصائيًا. ماذا تستنتج؟`) : L(`The result for ${text} is statistically significant. Is it large enough to matter?`, `نتيجة ${text} دالة إحصائيًا. هل هي كبيرة بقدر يجعلها مهمة؟`), [...numbers, ...size], [
@@ -1327,7 +1398,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
       first.clear
         ? L("The words that you would use instead, such as “is related to”.", "الكلمات التي ستستخدمها بدلًا من ذلك، مثل «يرتبط بـ».")
         : L("The words that you would use instead, so that they say what the result says.", "الكلمات التي ستستخدمها بدلًا من ذلك، بحيث تقول ما تقوله النتيجة."),
-    ]);
+    ], "unsupported");
   }
   const [widest, ...alsoWide] = claims.filter((c): c is EveryoneClaim => c.kind === "everyone");
   if (widest) {
@@ -1335,16 +1406,16 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
     const people = widest.people === null ? L("a sample", "عينة") : L(`${widest.people} people`, `عينة عددها ${widest.people}`);
     const about = findingsOf(item.result, locale).filter((f) => (widest.key ? f.key === widest.key : f.main));
     add("limits", "wide:everyone", L(`You write: ${inWords(widest)} Your results come from ${people}. What lets you say it of everybody?`, `كتبت: ${inWords(widest)} ونتائجك مأخوذة من ${people}. ما الذي يسمح لك بقول ذلك عن الجميع؟`), [
-      from(item, ofTheFile(item)),
+      fact(item, ofTheFile(item)),
       ...about.map((f) => from(item, said(f))),
       ...alsoIn(alsoWide),
     ], [
       L("Who could be chosen for the sample, and whether chance chose them.", "من كان يمكن اختياره في العينة، وهل كان الاختيار عشوائيًا."),
       L("Who could not be chosen: other places, and other kinds of people.", "من لم يكن يمكن اختياره: أماكن أخرى، وفئات أخرى من الناس."),
       L("The words that you would use instead: for whom the results hold.", "الكلمات التي ستستخدمها بدلًا من ذلك: على من تنطبق النتائج."),
-    ]);
+    ], "unsupported");
   }
-  const related = used.flatMap((i) => main(i).filter((f) => f.clear && !f.withheld).map((f) => from(i, said(f))));
+  const related = used.filter((i) => !NO_CAUSE.includes(i.result.analysis)).flatMap((i) => main(i).filter((f) => f.clear && !f.withheld).map((f) => from(i, said(f))));
   if (related.length > 0) {
     const chances = used.flatMap((i) => i.result.preparation.chance ?? []);
     const decided = chances.some((c) => c.decided);

@@ -147,6 +147,43 @@ def main():
             expect(page.locator(".callout-info", has_text="The first model gave an improper solution")).to_contain_text("not about an earlier model")
             told.scroll_into_view_if_needed()
             page.screenshot(path=SHOTS / "failed-tables.png")
+
+            # 5. The viva room says it too: a critical defect with its cause, and the numbers of that model alone are no evidence.
+            shell.go(page, shell.OUTPUT)
+            shell.thesis(page, "Prepare for the viva")
+            card = page.locator("article")
+            for locale, (ask, defect, nothing, numbers, show, save, sheet) in {
+                "en": ("came to an impossible solution", "Critical defect", "These numbers are no evidence", "The numbers in the result", "Show the numbers and what to cover", "Save in Word", "viva-en.docx"),
+                "ar": ("انتهى إلى حل مستحيل", "خلل جوهري", "هذه الأرقام ليست دليلًا", "الأرقام في النتيجة", "اعرض الأرقام وما ينبغي ذكره", "احفظها في Word", "viva-ar.docx"),
+            }.items():
+                if locale == "ar":
+                    page.locator("[data-language-switch]").click()
+                pick = page.locator(".pick li", has_text=ask)
+                expect(pick).to_have_count(1)
+                expect(pick).to_contain_text(defect)
+                expect(page.locator(".pick li", has_text=defect)).to_have_count(1)
+                pick.get_by_role("button").click()
+                expect(card).to_contain_text(defect)
+                page.get_by_role("button", name=show, exact=True).click()
+                expect(card).to_contain_text(numbers)
+                assert ADVICE[locale][0] in card.inner_text()
+                # The same question holds two results elsewhere: only the one that failed is marked.
+                expect(card.locator(".vv-doubt")).to_have_count(1)
+                expect(card.locator(".vv-doubt")).to_contain_text(nothing)
+                expect(card.locator(".vv-source .link")).to_have_count(1)
+                page.screenshot(path=SHOTS / f"failed-viva-{locale}.png")
+                page.locator(".pick li", has_text="مطابقة نموذجك" if locale == "ar" else "How well does your model fit").get_by_role("button").click()
+                page.get_by_role("button", name=show, exact=True).click()
+                expect(card.locator(".vv-source")).to_have_count(2)
+                expect(card.locator(".vv-doubt")).to_have_count(1)
+                page.screenshot(path=SHOTS / f"failed-viva-fit-{locale}.png")
+                assert not page.evaluate("document.querySelector('.work-area').scrollWidth > document.querySelector('.work-area').clientWidth")
+                page.evaluate("(p) => Object.assign(window.pick, p)", {"save": str(SHOTS / sheet)})
+                page.get_by_role("button", name=save, exact=True).click()
+                expect(page.get_by_text(sheet)).to_be_visible(timeout=30000)
+                written = [MARKS.sub("", x.text) for x in Document(SHOTS / sheet).paragraphs]
+                assert any(t.startswith(f"{defect}: 1") for t in written[:4]), written[:4]
+                assert any(t.startswith(nothing) for t in written)
             assert not errors, errors
             browser.close()
         print("A model that failed: all checks passed. Screenshots:", SHOTS)

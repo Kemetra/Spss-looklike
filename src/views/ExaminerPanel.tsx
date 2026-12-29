@@ -9,6 +9,7 @@ import { assistantText } from "../i18n/assistant";
 import type { AiReply, AiSegment, AiTask, AiTurn } from "../types/ai";
 import { ownersIn } from "./numbersInAiText";
 import type { AnalysisItem } from "./outputs";
+import { noEvidence } from "./findings";
 import type { VivaQuestion } from "./viva";
 import "../styles/assistant.css";
 
@@ -35,7 +36,7 @@ export const ExaminerPanel: React.FC<{
       language: locale,
       question: question.ask,
       cover: question.cover,
-      evidence: question.evidence.flatMap((e) => e.texts.map((x) => (e.source ? `${e.source.title}: ${x}` : x))),
+      evidence: question.evidence.flatMap((e) => e.texts.map((x) => `${e.source ? `${e.source.title}: ` : ""}${x}${e.doubt ? ` (${noEvidence(e.doubt, locale)})` : ""}`)),
       turns: [...before, turn],
     });
   const receive = (reply: AiReply) => {
