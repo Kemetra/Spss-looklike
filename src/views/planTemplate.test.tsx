@@ -321,7 +321,7 @@ describe("the form of the ready plan", () => {
     expect(on.offer).toHaveBeenCalledTimes(1);
     const [name, plan, caution] = on.offer.mock.calls[0];
     expect([name, caution]).toEqual(["pairs", t.caution]);
-    expect(plan.hypotheses).toHaveLength(6);
+    expect(plan.hypotheses).toHaveLength(7);
   });
 
   it("says what is missing instead of a plan", () => {

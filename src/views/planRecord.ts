@@ -184,6 +184,9 @@ const tidy = (v: unknown): unknown => (Array.isArray(v) ? v.map(tidy) : isObject
 const textOf = (v: unknown) => (isEmpty(tidy(v)) ? "" : JSON.stringify(tidy(v), inOrder));
 const sorted = (list: string[]) => [...list].sort();
 
+/** The columns of a pair stand two by two, and which of the two comes first says whose answer it is. */
+const twoByTwo = (list: string[]) => sorted(list.flatMap((v, i) => (i % 2 === 0 ? [JSON.stringify([v, list[i + 1] ?? null])] : [])));
+
 /** Where the order of the columns is part of the question. */
 const IN_ORDER: ReadonlySet<string> = new Set<AnalysisKind>(["repeated", "mixed_design", "growth", "trend_change", "blocks"]);
 
@@ -228,7 +231,7 @@ function partsOf(request: Asked, of: Session) {
   return {
     used, outcome, group: group ?? null, only: only && { ...only, column: label(only.column) }, leaveOut: leaveOut ?? [],
     places: textOf([
-      outcome, group, second, IN_ORDER.has(request.analysis) ? variables : sorted(variables), sorted(further?.others ?? []), model && { ...model, mediators: model.serial ? model.mediators : sorted(model.mediators), moderates: sorted(model.moderates ?? []) }, question,
+      outcome, group, second, request.analysis === "pair_links" ? twoByTwo(variables) : IN_ORDER.has(request.analysis) ? variables : sorted(variables), sorted(further?.others ?? []), model && { ...model, mediators: model.serial ? model.mediators : sorted(model.mediators), moderates: sorted(model.moderates ?? []) }, question,
       structure && modelOf(structure),
       map && { ...map, nodes: map.nodes.map((n) => [n.name, n.hidden]) },
     ]),

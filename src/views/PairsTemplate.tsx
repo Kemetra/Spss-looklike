@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { studyTemplateText } from "../i18n/studyTemplate";
 import type { DatasetSummary, Design } from "../types/dataAnalysis";
 import type { Have } from "./chapterNeeds";
-import { pairMeasures, pairsPlan, pairsState, startAnswers, stillOpen, type About, type PairAnswers } from "./studyTemplate";
+import { isTooWideToCompare, pairMeasures, pairsPlan, pairsState, startAnswers, stillOpen, type About, type PairAnswers } from "./studyTemplate";
 import type { PlanSession } from "./usePlan";
 
 const ABOUT: About[] = ["own", "same", "mixed"];
@@ -125,6 +125,7 @@ export const PairsTemplate: React.FC<{
               </div>
             )}
             {outcome && ticks(t.by, chosen.filter((m) => m.keys[0] !== outcome), answers.by, (by) => change({ by }), t.byHint)}
+            {isTooWideToCompare(measures, answers) && <p role="status">{t.tooWide}</p>}
             {open && <p id={`${id}-open`} role="status">{t.open[open]}</p>}
             {none && <p className="callout callout-warn" role="status">{t.none}</p>}
             <div>

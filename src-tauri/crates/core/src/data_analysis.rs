@@ -86,6 +86,7 @@ const TEST_ITEMS: &str = include_str!("../../../resources/r_bridge/test_items.R"
 const PREFERENCES: &str = include_str!("../../../resources/r_bridge/preferences.R");
 const ANSWER_MAP: &str = include_str!("../../../resources/r_bridge/answer_map.R");
 const MANOVA: &str = include_str!("../../../resources/r_bridge/manova.R");
+const PAIR_LINKS: &str = include_str!("../../../resources/r_bridge/pair_links.R");
 const METHOD_BIAS: &str = include_str!("../../../resources/r_bridge/method_bias.R");
 const TREND_CHANGE: &str = include_str!("../../../resources/r_bridge/trend_change.R");
 const CLUSTERS: &str = include_str!("../../../resources/r_bridge/clusters.R");
@@ -95,7 +96,7 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 53] = [
+pub(crate) const PARTS: [(&str, &str); 54] = [
     ("models.R", MODELS),
     ("share.R", SHARE),
     ("prediction.R", PREDICTION),
@@ -136,6 +137,7 @@ pub(crate) const PARTS: [(&str, &str); 53] = [
     ("preferences.R", PREFERENCES),
     ("answer_map.R", ANSWER_MAP),
     ("manova.R", MANOVA),
+    ("pair_links.R", PAIR_LINKS),
     ("method_bias.R", METHOD_BIAS),
     ("trend_change.R", TREND_CHANGE),
     ("clusters.R", CLUSTERS),
@@ -231,6 +233,9 @@ pub enum AnalysisKind {
     MixedDesign,
     /// Groups compared on several results at once.
     Manova,
+    /// Whether a link is stronger for one of the two people of a pair. `outcome` belongs to the first person and the one of
+    /// `further.others` to the second; `variables` holds the factors two by two, that of the first person before that of the second.
+    PairLinks,
     /// A regression whose factors enter in the steps of `more.steps`.
     Blocks,
     /// Relationships of `variables` with the columns of `further.others` held constant.
@@ -314,6 +319,7 @@ impl AnalysisKind {
             Self::Steadiness => "steadiness",
             Self::MixedDesign => "mixed_design",
             Self::Manova => "manova",
+            Self::PairLinks => "pair_links",
             Self::Blocks => "blocks",
             Self::Partial => "partial",
             Self::KnownNumber => "known_number",
@@ -1735,6 +1741,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
         AnalysisKind::Steadiness
         | AnalysisKind::MixedDesign
         | AnalysisKind::Manova
+        | AnalysisKind::PairLinks
         | AnalysisKind::Blocks
         | AnalysisKind::Partial
         | AnalysisKind::KnownNumber
@@ -2266,6 +2273,9 @@ fn overlapping_columns(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultN
             .flat_map(|a| req.variables.iter().map(move |b| (a, b)))
             .collect(),
         A::Manova => (req.group.iter().chain(&req.further.others))
+            .flat_map(|a| req.variables.iter().map(move |b| (a, b)))
+            .collect(),
+        A::PairLinks => (req.outcome.iter().chain(&req.further.others))
             .flat_map(|a| req.variables.iter().map(move |b| (a, b)))
             .collect(),
         A::Regression

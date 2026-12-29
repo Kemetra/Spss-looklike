@@ -16,7 +16,7 @@ const DETAILS = new Set([
   "lambdas", "omega_items", "block_models", "choice_sizes", "answer_model", "answer_limits", "answer_guesses", "count_spread", "waiting_shares",
   "crossmap_rows", "crossmap_columns", "cluster_counts", "meta_without", "meta_common", "test_answers", "trend_points",
   "item_counts", "recipe_rows", "recipe_long", "recipe_short", "recipe_sets", "offer_counts", "choice_places", "joint_pooled",
-  "manova_functions", "manova_structure", "manova_centroids", "manova_levene", "manova_box", "manova_slopes",
+  "manova_functions", "manova_structure", "manova_centroids", "manova_levene", "manova_box", "manova_slopes", "pair_rest",
   "missing_shift", "missing_if", "gone_together",
 ]);
 

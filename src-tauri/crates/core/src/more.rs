@@ -92,6 +92,7 @@ pub(crate) fn is_ours(kind: AnalysisKind) -> bool {
         AnalysisKind::Steadiness
             | AnalysisKind::MixedDesign
             | AnalysisKind::Manova
+            | AnalysisKind::PairLinks
             | AnalysisKind::Blocks
             | AnalysisKind::Partial
             | AnalysisKind::KnownNumber
@@ -344,6 +345,19 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             }
             asked.push("second", &second);
             asked.push("covariates", &held);
+        }
+        AnalysisKind::PairLinks => {
+            let outcome = chosen(&req.outcome)?;
+            // A factor of one person needs the same one of the other, or there is no difference to ask about.
+            if vars.len() % 2 == 1 {
+                return Err(CoreError::data("choose_columns", ""));
+            }
+            for v in vars.iter().chain(others).chain([outcome]) {
+                asked.quantity(v)?;
+            }
+            asked.push("outcome", &[outcome]);
+            asked.push("partner", others);
+            asked.push("predictors", vars);
         }
         AnalysisKind::Blocks => {
             let outcome = chosen(&req.outcome)?;

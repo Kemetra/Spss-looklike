@@ -105,6 +105,9 @@ export function stillOpen(measures: PairMeasure[], a: PairAnswers): Open {
   if (a.chosen.includes(a.outcome) && explaining(chosen, a).length === 0) return "by";
   return null;
 }
+/** Whether so many answers may go with the result that no one table holds the comparison of the two people, so that its question is not proposed. */
+export const isTooWideToCompare = (measures: PairMeasure[], a: PairAnswers) =>
+  a.chosen.includes(a.outcome) && 2 * explaining(measures.filter((m) => a.chosen.includes(m.keys[0])), a).length > takes("pair_links", "columns").most!;
 const explaining = (chosen: PairMeasure[], { outcome, by }: PairAnswers) => chosen.filter((m) => m.keys[0] !== outcome && by.includes(m.keys[0]));
 
 /** The proposed questions and analyses; null while something is open. `have`: what the chapter tells already, so that it is not calculated twice. */
@@ -134,6 +137,7 @@ export function pairsPlan(data: DatasetSummary, a: PairAnswers, locale: "ar" | "
       const others = by.map((m) => m.keys[1 - side]);
       asked.push({ text: t.ask.goesWith(outcome.name, by.map((m) => m.name), roles[side], roles[1 - side]), choices: { ...start, kind: "regression", outcome: outcome.keys[side], chosen: [...own, ...others] }, reason: t.why.goesWith(roles[side]) });
     }
+    asked.push({ text: t.ask.stronger(outcome.name, by.map((m) => m.name), roles), choices: { ...start, kind: "pair_links", outcome: outcome.keys[0], chosen: by.map((m) => m.keys[0]) }, reason: t.why.stronger });
   }
   // What the form would not take, such as a column without numbers left, is not proposed.
   const fits = ({ choices }: { choices: Choices }) => {

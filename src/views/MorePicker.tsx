@@ -152,6 +152,7 @@ export const MoreAbove: React.FC<Part> = ({ form, columns, choices, change }) =>
           ))}
         </fieldset>
       )}
+      {form.kind === "pair_links" && form.outcomes.length === 0 && <p className="callout callout-info">{t.noPairs}</p>}
       {form.hasOutcome && <Select id="da-outcome" label={t.outcome[form.kind]!} value={form.outcome} options={form.outcomes} empty={dataAnalysisText[locale].choose} onPick={(outcome) => change({ outcome, order: [], orderSure: false, against: "" })} />}
       {form.kind === "many_answers" && <Answers form={form} choices={choices} change={change} />}
       {form.one && (

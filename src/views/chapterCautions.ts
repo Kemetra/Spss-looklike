@@ -41,13 +41,19 @@ export function disagreeing(linked: Linked[], d: ChapterWords, locale: Locale): 
   });
 }
 
-/** The findings that the hypothesis names and that the person took out of its decision: with them it could be another one. */
-export const leftOut = (linked: Linked[], text: string): Finding[] => linked.flatMap(({ link, all, chosen }) => (link.findings && chosen.length > 0 ? findingsNamed(all, text).filter((f) => !f.withheld && !chosen.includes(f)) : []));
+/** "own" or "other": whether a test of a pair is about one's own answer or that of the other person. */
+const whose = (f: Finding) => f.key.split(/[:|]/)[1];
+/**
+ * The findings that the hypothesis names and that the person took out of its decision: with them it could be another one.
+ * Beside the link of one person of a pair these are always the differences of what it relates, whatever the words are.
+ */
+export const leftOut = (linked: Linked[], text: string): Finding[] => linked.flatMap(({ link, all, chosen }) => all.some((f) => f.between) ? all.filter((f) => f.between && !f.withheld && !chosen.includes(f) && chosen.some((c) => !c.between && whose(c) === whose(f) && c.names.every((n) => f.names.includes(n)))) : (link.findings && chosen.length > 0 ? findingsNamed(all, text).filter((f) => !f.withheld && !chosen.includes(f)) : []));
 const MOST = 5;
 /** The same in a sentence of the chapter; "" when nothing was taken out. */
 export function leftOutLine(linked: Linked[], text: string, d: ChapterWords, locale: Locale): string {
   const out = leftOut(linked, text);
   const said = out.slice(0, MOST).map((f) => `${inThesisVoice(f.label, locale)} (${f.stat}${locale === "ar" ? "، " : ", "}${f.clear ? d.clear : d.unclear})`);
+  if (out.some((f) => f.between)) return d.leftOutPair(said.join(locale === "ar" ? "؛ " : "; "), out.length - said.length);
   return out.length > 0 ? d.leftOut(said.join(locale === "ar" ? "؛ " : "; "), out.length - said.length) : "";
 }
 
@@ -142,7 +148,7 @@ export function rereadOf(h: Hypothesis, chapter: Pick<Chapter, "changes">, items
     return { ...i, result };
   });
   if (!changed) return replaced && words ? { words, decision: false } : null;
-  const [before, now] = [then, items].map((all) => resolve(h.results, all, h.text, locale));
+  const [before, now] = [then, items].map((all) => resolve(h.results, all, h.text, locale, h.kind));
   const [was, is] = [before, now].map((linked) => decide(h.kind, linked, h.text));
   const decision = was.kind !== is.kind || was.good !== is.good || was.total !== is.total || was.against !== is.against;
   const old = words && (replaced || numbersOf(before) !== numbersOf(now));

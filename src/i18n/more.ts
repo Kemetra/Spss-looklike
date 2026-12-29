@@ -2,7 +2,7 @@ import type { MoreKind } from "../views/moreChoices";
 
 /** Texts of the forms in `MorePicker.tsx`. Lists come first, then the questions beside them. */
 const en = {
-  outcome: { blocks: "The result", known_number: "The question", many_choices: "The column that holds the choices", many_answers: "The result", counts: "The column that holds the count", waiting: "The column that holds the time", answer_map: "The first column", trend_change: "What you followed over time", must_have: "The result", recipes: "The result", choices: "The column that says whether the option was chosen" } as Partial<Record<MoreKind, string>>,
+  outcome: { pair_links: "The result of the first person", blocks: "The result", known_number: "The question", many_choices: "The column that holds the choices", many_answers: "The result", counts: "The column that holds the count", waiting: "The column that holds the time", answer_map: "The first column", trend_change: "What you followed over time", must_have: "The result", recipes: "The result", choices: "The column that says whether the option was chosen" } as Partial<Record<MoreKind, string>>,
   group: { manova: "The groups", mixed_design: "The groups", many_choices: "Compare groups (optional)", waiting: "Compare groups (optional)", weighted: "Compare groups (optional)", who_missing: "When each person answered", answer_map: "The second column", trend_change: "The time", choices: "The person" } as Partial<Record<MoreKind, string>>,
   noGroup: "Without groups",
   noMoment: "The rows are in the order in which people answered",
@@ -23,6 +23,7 @@ const en = {
   list: {
     mixed_design: "The same measure at each time, one column each, in order",
     manova: "The results that belong together",
+    pair_links: "What may go with it, as the first person answered it",
     blocks: "The factors",
     partial: "The columns whose relationship you want",
     known_number: "The columns to compare with the known number",
@@ -47,6 +48,7 @@ const en = {
   hint: {
     mixed_design: "Each row is one person, with the group in one column and each time in a column of its own.",
     manova: "Choose results that are sides of one thing, such as three axes of satisfaction. Results that have nothing to do with each other are better tested one by one.",
+    pair_links: "The same questions of the second person are taken with them. Both must have answered on the same scale.",
     many_choices: "Survey programs often give every choice a column of its own.",
     counts: "For example days absent or books read: whole numbers from 0.",
     who_missing: "Choose what was known of everyone, such as age, gender, or the answers of the first time.",
@@ -132,6 +134,7 @@ const en = {
   stepsHint: "Put first what is known already, such as age and gender. The last step holds what your study adds.",
   step: (n: number) => `Step ${n}`,
   stepsWrong: "Use two steps or more, without a gap between them.",
+  noPairs: "This analysis needs the two people of each pair in one row, and a question with numbers that both answered. Step 3 of “Prepare the questionnaire” joins them.",
   held: "What to hold constant",
   heldHint: "The relationship is then asked among people who are alike in these columns.",
   heldOrCrossed: "One more column of groups, or what to hold constant (optional)",
@@ -152,7 +155,7 @@ const en = {
 };
 
 const ar: typeof en = {
-  outcome: { blocks: "النتيجة", known_number: "السؤال", many_choices: "العمود الذي فيه الاختيارات", many_answers: "النتيجة", counts: "العمود الذي فيه العدد", waiting: "العمود الذي فيه المدة", answer_map: "العمود الأول", trend_change: "ما تابعته عبر الزمن", must_have: "النتيجة", recipes: "النتيجة", choices: "العمود الذي يحدد هل تم اختيار هذا الخيار" },
+  outcome: { pair_links: "نتيجة الطرف الأول", blocks: "النتيجة", known_number: "السؤال", many_choices: "العمود الذي فيه الاختيارات", many_answers: "النتيجة", counts: "العمود الذي فيه العدد", waiting: "العمود الذي فيه المدة", answer_map: "العمود الأول", trend_change: "ما تابعته عبر الزمن", must_have: "النتيجة", recipes: "النتيجة", choices: "العمود الذي يحدد هل تم اختيار هذا الخيار" },
   group: { manova: "المجموعات", mixed_design: "المجموعات", many_choices: "مقارنة بين مجموعات (اختياري)", waiting: "مقارنة بين مجموعات (اختياري)", weighted: "مقارنة بين مجموعات (اختياري)", who_missing: "وقت إجابة كل شخص", answer_map: "العمود الثاني", trend_change: "الزمن", choices: "الشخص" },
   noGroup: "بدون مجموعات",
   noMoment: "الصفوف مرتبة بترتيب وصول الإجابات",
@@ -173,6 +176,7 @@ const ar: typeof en = {
   list: {
     mixed_design: "نفس القياس في كل مرة، كل مرة في عمود، بالترتيب",
     manova: "النتائج التي تنتمي إلى بعضها",
+    pair_links: "ما قد يرتبط بها، كما أجاب عنه الطرف الأول",
     blocks: "العوامل",
     partial: "الأعمدة التي تسأل عن العلاقة بينها",
     known_number: "الأعمدة التي نقارنها بالرقم المعروف",
@@ -197,6 +201,7 @@ const ar: typeof en = {
   hint: {
     mixed_design: "كل صف شخص واحد، والمجموعة في عمود، وكل مرة قياس في عمود.",
     manova: "اختر نتائج تمثل جوانب لشيء واحد، مثل ثلاثة محاور للرضا. أما النتائج التي لا علاقة بينها فالأفضل اختبار كل منها وحدها.",
+    pair_links: "تؤخذ معها الأسئلة نفسها للطرف الثاني. ويجب أن يكون الاثنان أجابا بالمقياس نفسه.",
     many_choices: "برامج الاستبيانات تعطي غالبًا كل اختيار عمودًا خاصًا به.",
     counts: "مثل عدد أيام الغياب أو عدد الكتب المقروءة: أرقام صحيحة تبدأ من 0.",
     who_missing: "اختر ما هو معروف عن الجميع، مثل السن والنوع أو إجابات المرة الأولى.",
@@ -282,6 +287,7 @@ const ar: typeof en = {
   stepsHint: "ضع أولًا ما هو معروف من قبل، مثل السن والنوع. والخطوة الأخيرة فيها ما تضيفه دراستك.",
   step: (n) => `الخطوة ${n}`,
   stepsWrong: "استخدم خطوتين أو أكثر، بدون خطوة فارغة بينها.",
+  noPairs: "يحتاج هذا التحليل إلى وجود طرفي كل زوج في صف واحد، وإلى سؤال إجاباته أرقام أجاب عنه الاثنان. والخطوة 3 في «جهّز الاستبيان» تجمعهما.",
   held: "ما الذي نثبته؟",
   heldHint: "عندها نسأل عن العلاقة بين أشخاص متشابهين في هذه الأعمدة.",
   heldOrCrossed: "عمود آخر للمجموعات، أو ما نثبته (اختياري)",

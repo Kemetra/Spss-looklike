@@ -163,6 +163,8 @@ fn tests_of_rows() -> Vec<Value> {
             json!({ "analysis": kind, "group": "V2", "outcome": "V10", "variables": ["V3", "V4"] }),
         );
     }
+    // Two columns of one person each stand for the two people of a pair: what goes with V5 for one and with V10 for the other.
+    all.push(json!({ "analysis": "pair_links", "outcome": "V5", "further": { "others": ["V10"] }, "variables": ["V3", "V4"] }));
     all
 }
 

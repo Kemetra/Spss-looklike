@@ -57,7 +57,7 @@ const BY_NAME = new Set([
   "descriptives", "group_stats", "correlation_descriptives", "repeated_stats", "items", "known_stats", "twice_stats", "cell_stats", "mixed_stats", "item_scores", "axis_scores", "factor_items", "growth_means", "adjusted_means",
   "correlation_pairs", "paired_correlation", "partial_pairs", "coefficients", "block_coefficients", "between_effects", "simple_effects",
   "games_howell", "tukey", "scheffe", "dunn", "repeated_pairs", "signed_rank_pairs", "adjusted_pairs", "mixed_changes", "mixed_gaps", "mixed_differences", "paired_test", "known_tests",
-  "manova_stats", "manova_tests", "manova_follow", "model_fit", "pls_quality", "pls_r2", "pls_paths", "pls_indirect", "sem_quality", "sem_r2", "sem_paths", "sem_indirect", "sem_total", "sem_total_indirect", "sem_joined", "joint_paths", "joint_explained",
+  "pair_links", "manova_stats", "manova_tests", "manova_follow", "model_fit", "pls_quality", "pls_r2", "pls_paths", "pls_indirect", "sem_quality", "sem_r2", "sem_paths", "sem_indirect", "sem_total", "sem_total_indirect", "sem_joined", "joint_paths", "joint_explained",
 ]);
 /** The other lines of a comparison, which some theses report instead of the one that leads. */
 const OF_THE_GROUPS = new Set(["t_test", "welch_anova", "anova", "effect_size", "levene", "mann_whitney", "kruskal"]);
@@ -104,6 +104,8 @@ function named(r: DataAnalysisResult, t: ResultTable, names: string[]): About {
   }
   // The result stands last, and has the place of an outcome.
   if (t.id === "manova_follow") return { names: [names.slice(0, -1)], implied: names.slice(-1), around: manovaGroups(r) };
+  // Each link of a pair names its own result first.
+  if (t.id === "pair_links") return { names: [names.slice(1)], implied: names.slice(0, 1), around: [] };
   // A model of several steps has a table for each result: "age on workload" is not "age on commitment".
   const others = some(...(t.subject && t.id === "coefficients" ? t.subject.names : [r.outcome, ...(t.subject?.names ?? [])])).filter((n) => !names.includes(n));
   const outcome = t.subject && t.id === "coefficients" ? t.subject.names : r.outcome ? [r.outcome] : [];
@@ -146,9 +148,9 @@ function fromFindings(item: AnalysisItem, r: DataAnalysisResult): Place[] {
     const levels = compared ? f.names.filter((n) => n !== outcome && n !== group) : [];
     const own = f.names.filter((n) => n !== outcome);
     const names = whole ? [[]] : compared ? [[group], ...(levels.length > 1 ? [levels] : [])] : [own];
-    // One result of several: it has the place of an outcome here too, and stands first.
-    const one = r.analysis === "manova" && f.key.startsWith("result:");
-    const about: About = one ? { names: [f.names.slice(1)], implied: f.names.slice(0, 1), around: [] } : { names, implied: some(f.names.includes(outcome ?? "") ? outcome : null), around: whole || compared ? own : [] };
+    // One result of several has the place of an outcome here too: it stands first, and in the links of a pair last.
+    const one = r.analysis === "manova" && f.key.startsWith("result:") ? 0 : r.analysis === "pair_links" && f.key.startsWith("link:") ? 1 : null;
+    const about: About = one !== null ? { names: [f.names.filter((_, i) => i !== one)], implied: [f.names[one]], around: [] } : { names, implied: some(f.names.includes(outcome ?? "") ? outcome : null), around: whole || compared ? own : [] };
     const row = `finding|${f.key}`;
     return equationsIn(spelled([f.stat, f.size].filter(Boolean).join(", "))).map((e): Place => ({
       item, key: `${f.key}|${e.statistic}`, row, statistic: e.statistic, value: inLimit(e), df: e.df.map(Number), ...about, to: endOf(row, about), shown: f.stat, ranks: isOfRanks(r), kind: kindOf(f.key),

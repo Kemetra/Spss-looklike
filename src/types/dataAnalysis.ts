@@ -33,6 +33,7 @@ export type AnalysisKind =
   | "steadiness"
   | "mixed_design"
   | "manova"
+  | "pair_links"
   | "blocks"
   | "partial"
   | "known_number"

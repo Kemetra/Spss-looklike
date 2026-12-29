@@ -127,7 +127,7 @@ How many columns an analysis takes, and its forms, came into the same list later
   answer is not taken for a property of the place, and a code with two rows each is a sign also without a column of roles.
 - `studyDesign.test.ts`, `decisions.test.ts`, `limitsStay.test.ts`: the decision, the chapter, the slides, the summary, the
   questions of the committee, the answers to comments and the comparison with earlier studies.
-- `rows_told.json`: what the engine says of each of the 54 analyses for ten answers. `design_tests.rs` holds the engine to it, and
+- `rows_told.json`: what the engine says of each of the 56 analyses for ten answers. `design_tests.rs` holds the engine to it, and
   `readToday.test.ts` holds the reading of older results to it. The same file has the cases above for older results.
 - `repeat.test.ts`: what is said when an analysis is repeated on a file that was collected in another way.
 - `e2e/study_design.py`: the whole journey in the app, in both languages. Its last step answers the question about chance with yes and with no, and

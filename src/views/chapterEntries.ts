@@ -18,7 +18,7 @@ export function entriesOf(chapter: Chapter, items: OutputItem[], locale: "ar" | 
   const d = documentText(locale, chapter.feminine);
   const names = partNames(chapter.hypotheses, d);
   return chapter.hypotheses.map((h, i) => {
-    const linked = resolve(h.results, items, h.text, locale);
+    const linked = resolve(h.results, items, h.text, locale, h.kind);
     return { h, name: names[i], linked, decision: decide(h.kind, linked, h.text) };
   });
 }

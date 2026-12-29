@@ -403,7 +403,9 @@ export function chapterOf(t: Template, steps: { step: string; id: string }[]): C
   const links = (all: Link[]): LinkedResult[] =>
     all.flatMap(({ step, expected }) => {
       const itemId = steps.find((s) => s.step === step)?.id;
-      return itemId ? [{ itemId, findings: null, expected, skip: [] }] : [];
+      // The tests are chosen again in the new thesis, and for a pair a direction means something only beside its test.
+      const isPair = t.steps.find((s) => s.id === step)?.made.request.analysis === "pair_links";
+      return itemId ? [{ itemId, findings: null, expected: isPair ? null : expected, skip: [] }] : [];
     });
   const { number, feminine, before, hypotheses } = t.chapter;
   return { ...NEW_CHAPTER, number, feminine, before: links(before), hypotheses: hypotheses.map((h) => ({ id: crypto.randomUUID(), text: h.text, kind: h.kind, results: links(h.results), comment: "" })) };
