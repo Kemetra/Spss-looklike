@@ -1,4 +1,4 @@
-import { noAgreementInterval } from "./agreementInterval";
+import { noAgreementInterval, noSecondInterval } from "./agreementInterval";
 import { isClear } from "./chosenSettings";
 import { MANOVA_TABLES, MANOVA_TITLE, MANOVA_WORDS, describeManova, manovaRow } from "./manovaReport";
 import { PAIR_LINKS_TABLES, PAIR_LINKS_TITLE, PAIR_LINKS_WORDS, describePairLinks, pairLinksRow } from "./pairLinksReport";
@@ -367,10 +367,12 @@ function describeTwice({ result, say, warn, foot, quote, find, notes, num, pText
   if (notes("few_twice").length > 0) warn("Fewer than 30 people answered both times, so these numbers are uncertain.", "عدد من أجابوا في المرتين أقل من 30، لذلك هذه الأرقام غير مؤكدة.");
   foot("The standard error of measurement and the smallest real change (1.96 × √2 × the error) count a steady shift between the times as error too.", "الخطأ المعياري للقياس وأصغر تغير حقيقي (1.96 × √2 × الخطأ) يحسبان التحرك العام بين المرتين ضمن الخطأ.");
   if (none) foot(...none);
+  const noSecond = noSecondInterval(icc, true);
+  if (noSecond) foot(...noSecond);
   foot("ICC: two-way model. “The same score” is absolute agreement, and “the same order” is consistency.", "معامل ICC من نموذج ثنائي الاتجاه. «نفس الدرجة» تعني الاتفاق التام، و«نفس الترتيب» تعني الاتساق.");
   const [[samples], [seed]] = [notes("boot_samples"), notes("boot_seed")];
-  if (again && samples && seed) {
-    foot(...aboutAgain(samples, seed, ltr, ["times other than these two", "مرات أخرى غير هاتين المرتين"]));
+  if ((again || noSecond) && samples && seed) {
+    foot(...aboutAgain(samples, seed, ltr, none ? null : ["times other than these two", "مرات أخرى غير هاتين المرتين"]));
     const lost = leftOutSamples(result, ltr);
     if (lost) foot(...lost);
   }
