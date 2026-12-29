@@ -58,12 +58,16 @@ public static class Hands {
     return found;
   }
   // The mouse itself: a click sent as a message (BM_CLICK) does nothing on the last page of the installer.
-  public static void Press(IntPtr w) {
+  public static void Press(IntPtr w) { Press(w, IntPtr.Zero, null); }
+  // With the words of a window: looks at it once more right before the click, and leaves the button alone if they changed.
+  public static bool Press(IntPtr w, IntPtr d, string words) {
     Rect r; GetWindowRect(w, out r);
     SetWindowPos(GetAncestor(w, 2), new IntPtr(-1), 0, 0, 0, 0, 0x43); // above the others, same place and size
     SetCursorPos((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2);
     System.Threading.Thread.Sleep(150);
+    if (words != null && (!IsWindowEnabled(w) || Words(d) != words)) return false;
     mouse_event(2, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, IntPtr.Zero);
+    return true;
   }
 }
 '@
@@ -138,7 +142,9 @@ switch ($Do) {
   }
   'wizard' {
     $setup = Start-Process $Program -PassThru
-    $seen = ''; $page = 0
+    # A page is read whole before it is passed: on 28 December 2026 a page was read half drawn, and the page after the
+    # next press never came into the log. So a page has to say the same twice, and once pressed it gets time to go away.
+    $seen = ''; $page = 0; $pressed = ''; $since = Get-Date
     # Adding WebView2 is the slow part; after the page that names it, nothing takes this long.
     $end = (Get-Date).AddMinutes(8)
     while (-not $setup.HasExited) {
@@ -158,8 +164,16 @@ switch ($Do) {
         if ($next -ne [IntPtr]::Zero -and [Hands]::IsWindowEnabled($next)) {
           Start-Sleep -Milliseconds 700
           $words = [Hands]::Words($d)
-          if ($words -ne $seen) { $page++; Shot "$Name-$page"; Write-Output "page ${page}: $words"; $seen = $words }
-          [Hands]::Press($next)
+          Start-Sleep -Milliseconds 500
+          # A window that is still busy with its page does not answer.
+          if ([Hands]::Inside($d) -eq '(no answer)' -or [Hands]::Words($d) -cne $words) { continue }
+          if ($words -cne $seen) { $page++; Shot "$Name-$page"; Write-Output "page $page at $(Get-Date -Format HH:mm:ss.fff): $words"; $seen = $words }
+          if ("$d $words" -ceq $pressed) {
+            if (((Get-Date) - $since).TotalSeconds -lt 10) { Start-Sleep -Milliseconds 200; continue }
+            Write-Output "page $page is still there 10 seconds after the press; pressing again"
+          }
+          if ([Hands]::Press($next, $d, $words)) { $pressed = "$d $words"; $since = Get-Date }
+          else { Write-Output "page $page changed before the press, so it was not pressed; now: $([Hands]::Words($d))" }
         }
       }
       Start-Sleep -Milliseconds 800

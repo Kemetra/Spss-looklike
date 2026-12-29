@@ -231,6 +231,9 @@ def main():
     # 7. A clean R runs everything, and its numbers are those of the tables.
     status, told = clean_r(bare)
     assert status == 2 and "بلا إجابات" in told, (status, told)
+    # It names every file that it needs, with its sum.
+    for row in table(bare / "results.csv"):
+        assert row["numbers"] == "0" or f"results/{row['result']}/data.csv  {row['sha256']}" in told, (row, told)
     numbers = {}
     for folder in (whole, after):
         status, told = clean_r(folder)
@@ -248,6 +251,18 @@ def main():
     assert "results/01/tables.csv" in sums(whole).stdout
     status, told = clean_r(whole)
     assert status == 1 and "results/01/tables.csv" in told
+
+    # A file of answers that is gone is named, and a script that somebody changed is named and does not run. All others run.
+    hurt = unpack(packs["whole"], away / "hurt pack")
+    scripts = sorted(f.parent.name for f in hurt.glob("results/*/code.R"))
+    (hurt / f"results/{scripts[0]}/data.csv").unlink()
+    code = hurt / f"results/{scripts[1]}/code.R"
+    code.write_text(f'file.create("{away / "trace"}")\n' + code.read_text(encoding="utf-8"), encoding="utf-8")
+    status, told = clean_r(hurt)
+    assert status == 1 and f"ملف ناقص: results/{scripts[0]}/data.csv" in told and f"ملف تغيّر: results/{scripts[1]}/code.R" in told, (status, told)
+    assert not (away / "trace").exists() and not (hurt / f"again/{scripts[1]}.csv").exists()
+    calculated = {r["result"]: r["again"] for r in table(hurt / "again/summary.csv")}
+    assert [n for n in scripts if calculated[n] == "0"] == scripts[:2], calculated
 
     # 9. The difference shows in the same hypothesis, and the change is told.
     one, two = study(bare), study(after)

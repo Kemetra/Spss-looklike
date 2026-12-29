@@ -137,8 +137,190 @@ fn one_script_runs_all_the_others_without_the_app() {
     assert_eq!(status, 2, "{said}");
     assert!(said.contains("no code for any result"), "{said}");
 
+    // Another number of the app, in a pack that is whole.
     let wrong = SCRIPT.replace("m,1,mean,2", "m,1,mean,2.5");
-    let (status, said) = run(&files, Some(("results/01/code.R", &wrong)));
+    let mut other = files.clone();
+    other[1] = file("results/01/code.R", &wrong);
+    let (status, said) = run(&other, None);
     assert_eq!(status, 1, "{said}");
     assert!(said.contains("0 of 1 numbers are the same"), "{said}");
+}
+
+/// What a reviewer finds in an empty place: a missing or altered input is named, and only code that the app wrote is run.
+#[test]
+fn a_missing_or_altered_input_is_named_and_altered_code_never_runs() {
+    let Some(rscript) = find_rscript_executable(None) else {
+        return;
+    };
+    let data = "x\n1\n3\n";
+    let sum = sha256_bytes(data.as_bytes());
+    let files = [
+        file(
+            "results.csv",
+            &format!("result,numbers,sha256\n01,1,{sum}\n02,1,{sum}\n"),
+        ),
+        file("results/01/code.R", SCRIPT),
+        file("results/01/data.csv", data),
+        file("results/02/code.R", SCRIPT),
+        file("results/02/data.csv", data),
+    ];
+    let run = |files: &[PackFile], locale: &str, spoil: &dyn Fn(&Path)| {
+        let folder = tempfile::tempdir().unwrap();
+        let to = folder.path().join("pack");
+        unpack(&pack(files, locale).unwrap(), &to);
+        spoil(&to);
+        let done = (Command::new(&rscript)
+            .arg("--vanilla")
+            .arg(to.join(RUN_ALL)))
+        .output()
+        .unwrap();
+        let said = String::from_utf8_lossy(&done.stdout) + String::from_utf8_lossy(&done.stderr);
+        // Every altered script of this test leaves this trace when it runs.
+        assert!(!folder.path().join("trace").exists(), "{said}");
+        (done.status.code().unwrap(), said.into_owned())
+    };
+    let gone = |name: &'static str| move |to: &Path| std::fs::remove_file(to.join(name)).unwrap();
+    let trace = format!("file.create(\"../../../trace\")\n{SCRIPT}");
+    let spoiled = |to: &Path| std::fs::write(to.join("results/01/code.R"), &trace).unwrap();
+
+    // The other result still runs, and the whole is no success.
+    let (status, said) = run(&files, "en", &spoiled);
+    assert_eq!(status, 1, "{said}");
+    assert!(said.contains("Changed file: results/01/code.R"), "{said}");
+    assert!(
+        said.contains("not run, because its code is missing or was changed: results/01/code.R"),
+        "{said}"
+    );
+    assert!(said.contains("Result 02: 1 of 1"), "{said}");
+
+    for (name, says) in [
+        ("results/01/code.R", "was changed: results/01/code.R"),
+        ("results/01/data.csv", "not here: results/01/data.csv"),
+        ("results.csv", "so no script was run"),
+        (MANIFEST, "so no script was run"),
+    ] {
+        let (status, said) = run(&files, "en", &gone(name));
+        assert_eq!(status, 1, "{name}: {said}");
+        assert!(said.contains(&format!("Missing file: {name}")), "{said}");
+        assert!(said.contains(says), "{name}: {said}");
+        assert!(!said.contains("Error"), "{name}: {said}");
+    }
+    // A list that was cut or damaged is no list.
+    let cut = |to: &Path| {
+        let list = std::fs::read_to_string(to.join(MANIFEST)).unwrap();
+        let lines: Vec<&str> = list.lines().collect();
+        std::fs::write(to.join(MANIFEST), lines[..lines.len() - 1].join("\n")).unwrap();
+    };
+    let garbled = |to: &Path| std::fs::write(to.join(MANIFEST), b"\xe9\xff\n").unwrap();
+    let emptied = |to: &Path| std::fs::write(to.join(MANIFEST), "").unwrap();
+    for (how, spoil) in [
+        ("cut", &cut as &dyn Fn(&Path)),
+        ("garbled", &garbled),
+        ("emptied", &emptied),
+    ] {
+        let (status, said) = run(&files, "en", spoil);
+        assert_eq!(status, 1, "{how}: {said}");
+        assert!(
+            said.contains(&format!("Damaged file: {MANIFEST}")),
+            "{said}"
+        );
+        assert!(
+            !said.contains("Result 0") && !said.contains("Error"),
+            "{how}: {said}"
+        );
+    }
+    // The numbers of an earlier run do not stay.
+    run(&files, "en", &|to| {
+        std::fs::create_dir(to.join("again")).unwrap();
+        std::fs::write(to.join("again/01.csv"), "old").unwrap();
+        std::fs::write(to.join("again/2024.csv"), "mine").unwrap();
+        spoiled(to);
+        Command::new(&rscript)
+            .arg("--vanilla")
+            .arg(to.join(RUN_ALL))
+            .output()
+            .unwrap();
+        assert!(!to.join("again/01.csv").exists() && to.join("again/02.csv").exists());
+        // What a person keeps there does.
+        assert!(to.join("again/2024.csv").exists());
+    });
+    // A file that the list does not know, where the app writes its own.
+    let (status, said) = run(&files, "en", &|to| {
+        std::fs::create_dir_all(to.join("codebook")).unwrap();
+        std::fs::write(to.join("codebook/7.csv"), "x").unwrap();
+    });
+    assert_eq!(status, 1, "{said}");
+    assert!(
+        said.contains("Not a file of the pack: codebook/7.csv"),
+        "{said}"
+    );
+    assert!(
+        said.contains("But the files of the pack are not as the app saved them"),
+        "{said}"
+    );
+    // Without the list, an altered script could not be told from the one of the app.
+    let (status, said) = run(&files, "en", &|to| {
+        spoiled(to);
+        gone(MANIFEST)(to);
+    });
+    assert_eq!(status, 1, "{said}");
+    // A list of results that points at other code.
+    let (status, said) = run(&files, "en", &|to| {
+        std::fs::write(to.join("code.R"), &trace).unwrap();
+        std::fs::write(to.join("results.csv"), "result,numbers,sha256\n..,1,\n").unwrap();
+    });
+    assert_eq!(status, 1, "{said}");
+    assert!(said.contains("Changed file: results.csv"), "{said}");
+    assert!(said.contains("Not a file of the pack: code.R"), "{said}");
+    // All the answers were taken out of a pack that had them.
+    let (status, said) = run(&files, "en", &|to| {
+        gone("results/01/data.csv")(to);
+        gone("results/02/data.csv")(to);
+    });
+    assert_eq!(status, 1, "{said}");
+    assert!(!said.contains("without the answers of people"), "{said}");
+    assert!(said.contains("not here: results/02/data.csv"), "{said}");
+
+    // A pack without the answers says exactly which files it needs, in both languages.
+    let bare = [files[0].clone(), files[1].clone(), files[3].clone()];
+    for locale in ["en", "ar"] {
+        let (status, said) = run(&bare, locale, &|_| {});
+        assert_eq!(status, 2, "{said}");
+        for id in ["01", "02"] {
+            assert!(
+                said.contains(&format!("results/{id}/data.csv  {sum}")),
+                "{said}"
+            );
+        }
+    }
+    // The right answers, put where the page says.
+    let (status, said) = run(&bare, "en", &|to| {
+        for id in ["01", "02"] {
+            std::fs::write(to.join(format!("results/{id}/data.csv")), data).unwrap();
+        }
+    });
+    assert_eq!(status, 0, "{said}");
+    assert!(said.contains("Answers added to the pack: results/01/data.csv"));
+    assert!(!said.contains("Not a file of the pack"), "{said}");
+
+    // Where no sum can be made, nothing runs. A newer R makes them itself.
+    let folder = tempfile::tempdir().unwrap();
+    unpack(&pack(&files, "en").unwrap(), folder.path());
+    let script = std::fs::read_to_string(folder.path().join(RUN_ALL)).unwrap();
+    let blind = script.replace(
+        "asked <- commandArgs(TRUE)",
+        "sha256 <- function(files) NULL\nasked <- commandArgs(TRUE)",
+    );
+    assert_ne!(script, blind);
+    std::fs::write(folder.path().join(RUN_ALL), blind).unwrap();
+    let done = (Command::new(&rscript).arg("--vanilla"))
+        .arg(folder.path().join(RUN_ALL))
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&done.stdout);
+    assert_eq!(done.status.code(), Some(2), "{said}");
+    assert!(
+        said.contains("has no tool for SHA-256 sums") && !said.contains("Result 0"),
+        "{said}"
+    );
 }

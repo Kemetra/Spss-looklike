@@ -396,7 +396,7 @@ describe("a pack of evidence", () => {
     expect(files.some((f) => f.name.endsWith("code.R"))).toBe(false);
     expect(file(files, "results.csv").split("\r\n").slice(1, 3).map((l) => l.split(",").slice(0, 3))).toEqual([["01", "0", ""], ["02", "0", ""]]);
     // Without a script there is nothing to run, so the page does not speak of running it.
-    expect(text).not.toContain("Rscript run-all.R");
+    expect(text).not.toContain("Rscript --vanilla run-all.R");
   });
 
   it("ties each hypothesis to its results and says which were added after the first results were seen", () => {
