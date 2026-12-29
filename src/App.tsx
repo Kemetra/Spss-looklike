@@ -173,7 +173,7 @@ const WorkspaceApp: React.FC = () => {
   /** The page that the last question came from. */
   const [askedFrom, setAskedFrom] = useState<"map" | "writing">("map");
   const { t, tx, tb, locale } = useI18n();
-  const claude = useClaudeLink((tool, args, client) => answerCall(tool, args, { client, data: dataAnalysis.data, items: told.items, locale, plan }));
+  const claude = useClaudeLink((tool, args, client) => answerCall(tool, args, { client, data: dataAnalysis.data, items: told.items, locale, names: outputs.words.names, plan }));
   const [activeSection, setActiveSection] = useState<NavSection>("home");
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);

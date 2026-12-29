@@ -35,6 +35,7 @@ const NAMES: Record<MethodId, Pair> = {
   missing: ["The check of who is missing (non-response or dropout)", "فحص الغائبين (عدم الاستجابة أو التسرب)"],
   stepwise: ["Stepwise regression", "الانحدار التدريجي"],
   blocks: ["Hierarchical regression", "الانحدار الهرمي"],
+  pair_model: ["Actor-partner model for pairs", "نموذج الفاعل والشريك للأزواج"],
   vif: ["The check that the factors do not overlap (VIF)", "فحص تداخل العوامل (VIF)"],
   logistic: ["Logistic regression", "الانحدار اللوجستي"],
   mediation: ["Mediation analysis", "تحليل الوساطة"],

@@ -33,6 +33,7 @@ export type AnalysisKind =
   | "steadiness"
   | "mixed_design"
   | "manova"
+  | "pair_links"
   | "blocks"
   | "partial"
   | "known_number"
@@ -818,7 +819,7 @@ export interface DataAnalysisResult {
   /** The rules by which the numbers were calculated. Missing in results from before there was a second set of rules. */
   engine?: number;
   ranAt: string;
-  /** The answers named here that only one person of this run gave, by the key of their column. Missing in results of an older version, where it is not known. */
+  /** The answers named here that only one person of this run gave, by the key of their column. An entry with the key "V1|V2" has no names: one person alone ties the groups of these columns together in the model, and "|" says that such people were looked for. Missing in results of an older version, where it is not known. */
   saidByOne?: ResultLabel[];
 }
 

@@ -20,7 +20,7 @@ const chapterOf = (hypotheses: Hypothesis[], patch: Partial<Chapter> = {}): Chap
 const look = DEFAULT_LOOK;
 const textOf = (r: AnalysisReport) => r.blocks!.flatMap((b) => ("text" in b ? [b.text] : []));
 const tablesOf = (r: AnalysisReport) => r.blocks!.filter((b): b is Extract<ReportBlock, { type: "table" }> => b.type === "table");
-const decisionOf = (h: Hypothesis) => decide(h.kind, resolve(h.results, items, h.text, "en"), h.text);
+const decisionOf = (h: Hypothesis) => decide(h.kind, resolve(h.results, items, h.text, "en", h.kind), h.text);
 
 describe("what a line of a model says about the other factors", () => {
   const labels = (r: DataAnalysisResult, locale: "ar" | "en" = "en") => findingsOf(r, locale).filter((f) => f.key !== "model").map((f) => f.label);
@@ -252,7 +252,7 @@ describe("the decision", () => {
   it("warns of a saved result that says the opposite, from the same file only", () => {
     const other = structuredClone(results.mann_whitney);
     other.tables.find((t) => t.id === "mann_whitney")!.rows[0].cells[2] = 0.01;
-    const linked = resolve([link("welch")], items, "", "en");
+    const linked = resolve([link("welch")], items, "", "en", "question");
     expect(disagreements(linked, items, "en")).toEqual([]);
     expect(disagreements(linked, [...items, item("x", { result: other })], "en").map((i) => i.id)).toEqual(["x"]);
     expect(disagreements(linked, [item("x", { result: { ...other, fileSha256: "other" } })], "en")).toEqual([]);

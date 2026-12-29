@@ -122,7 +122,8 @@ export function useOutputs() {
         const passing = live && live.id !== same.id && how === "update" && !asked.current && live.kind === "analysis" && !live.why && !live.title && !isUsed(live.id) ? live.id : null;
         const moved = movedData(same.made, made);
         // An entry of an older version learns which of its answers only one person gave.
-        const told = !same.result.saidByOne && result.saidByOne;
+        const looked = (r: DataAnalysisResult) => r.saidByOne?.some((l) => l.key === "|") ?? false;
+        const told = looked(result) && !looked(same.result) && result.saidByOne;
         const kept = (i: AnalysisItem): AnalysisItem => ({ ...i, ...(moved && { made }), ...(told && { result: { ...i.result, saidByOne: told } }) });
         if (passing || moved || told) edit((all) => all.flatMap((i) => (i.id === passing ? [] : [i.id === same.id && i.kind === "analysis" ? kept(i) : i])), same.id);
         else if (liveId !== same.id) put({ ...now.current, liveId: same.id });

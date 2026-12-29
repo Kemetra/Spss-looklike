@@ -1112,7 +1112,7 @@ SAID_ALREADY <- c("tiny_groups", "small_groups", "small_sample", "few_rows_per_p
 # Analyses that use distances between values, so that one far value can decide them.
 USES_DISTANCES <- c("descriptives", "compare_groups", "repeated", "correlation", "regression", "reliability", "mediation", "moderation", "pls", "sem", "sem_ordered",
   "theories", "cause_map", "ask", "prediction", "nested", "growth", "missing_answers", "profiles", "fairness", "agreement", "importance",
-  "turning", "logistic", "factorial", "find_factors", "outcomes", "steadiness", "mixed_design", "manova", "blocks", "partial", "known_number",
+  "turning", "logistic", "factorial", "find_factors", "outcomes", "steadiness", "mixed_design", "manova", "pair_links", "blocks", "partial", "known_number",
   "many_answers", "counts", "waiting", "weighted", "who_missing", "clusters", "must_have", "method_bias")
 # The one value that is further from the next one than three times the width of all the others.
 FAR_ALONE <- 3
@@ -1183,6 +1183,7 @@ if (mode %in% c("raters", "steadiness")) source("models.R", encoding = "UTF-8")
 if (mode %in% c("raters", "outcomes")) source(paste0(mode, ".R"), encoding = "UTF-8")
 if (mode == "steadiness") for (part in c("raters.R", "steady.R")) source(part, encoding = "UTF-8")
 if (mode %in% c("mixed_design", "manova")) for (part in c("models.R", "factorial.R", paste0(mode, ".R"))) source(part, encoding = "UTF-8")
+if (mode == "pair_links") for (part in c("models.R", "pair_links.R")) source(part, encoding = "UTF-8")
 if (mode %in% c("blocks", "partial")) for (part in c("models.R", "blocks.R")) source(part, encoding = "UTF-8")
 if (mode %in% c("known_number", "many_choices")) source("counting.R", encoding = "UTF-8")
 later <- c("many_answers", "counts", "waiting")
@@ -1239,6 +1240,7 @@ switch(mode,
   steadiness = steadiness(data),
   mixed_design = mixed_design(data),
   manova = manova(data),
+  pair_links = pair_links(data),
   blocks = blocks(data),
   partial = partial(data),
   known_number = known_number(data),

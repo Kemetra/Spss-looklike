@@ -108,7 +108,32 @@ couple <- function() {
   # merge() sorts; the app keeps the order of the file, and the samples of the ICC are drawn from the rows in that order.
   both <- both[order(match(both$branch, D$branch[D$role %in% c("head", "deputy")])), ]
   two <- function(v) { X <- both[paste0(v, c("a", "b"))]; X <- X[complete.cases(X), ]; names(X) <- paste0(v, c(" (head)", " (deputy)")); X }
-  try1("cpair", two_times("cpair", two("amount"))); try1("cwil", two_times_by_ranks("cwil", two("trust"))); try1("cicc", raters("cicc", two("amount")))
+  try1("cpair", two_times("cpair", two("amount"))); try1("cwil", two_times_by_ranks("cwil", two("trust"))); try1("cicc", raters("cicc", two("amount"))); try1("clinks", links(both))
+}
+# nlme::gls holds both people of a pair in one model: one line for every person, errors that go together inside a pair, a spread
+# for each role, restricted likelihood. The degrees of freedom of a difference (Satterthwaite) come from numDeriv on the same
+# likelihood, written out here. What gls says by itself is 2n - 2q, which counts the two people of a pair as strangers.
+links <- function(both) {
+  asked <- c("trust", if (number > 3) "care"); xs <- c(outer(c("a", "b"), asked, function(s, v) paste0(v, s))); role <- c(a = " (head)", b = " (deputy)"); named <- function(v) paste0(sub("[ab]$", "", v), role[sub(".*(?=[ab]$)", "", v, perl = TRUE)])
+  d <- both[c("amounta", "amountb", xs)]; d <- d[complete.cases(d), ]; n <- nrow(d); q <- length(xs) + 1; X <- cbind(1, as.matrix(d[xs])); L <- data.frame(y = c(d$amounta, d$amountb), pair = rep(seq_len(n), 2), who = rep(c("a", "b"), each = n)); L$X <- unname(kronecker(diag(2), X))
+  g <- gls(y ~ X - 1, L, correlation = corSymm(form = ~1 | pair), weights = varIdent(form = ~1 | who), method = "REML", control = glsControl(tolerance = 1e-12, msTol = 1e-14, maxIter = 500, msMaxIter = 500)); b <- unname(coef(g))
+  # The parameters are the two spreads as logarithms and the correlation.
+  together <- coef(g$modelStruct$corStruct, unconstrained = FALSE)[[1]]; wide <- g$sigma * coef(g$modelStruct$varStruct, unconstrained = FALSE, allCoef = TRUE)[c("a", "b")]; from <- c(log(wide), together)
+  within <- function(v) { s <- exp(v[1:2]); outer(s, s) * matrix(c(1, v[3], v[3], 1), 2) }; Y <- as.matrix(d[1:2]); XX <- crossprod(X)
+  cost <- function(v) { S <- within(v); W <- solve(S); A <- kronecker(W, XX); at <- solve(A, c(crossprod(X, Y %*% W))); E <- Y - X %*% matrix(at, ncol = 2); .5 * (n * log(det(S)) + determinant(A)$modulus[[1]] + sum((E %*% W) * E)) }
+  v <- unname(optim(from, cost, control = list(reltol = 1e-15, maxit = 5000, parscale = c(.1, .1, .1)))$par)
+  # The search stops where the height no longer changes, at eight digits of the parameters. Two steps of Newton settle the rest.
+  for (i in 1:2) v <- v - drop(solve(numDeriv::hessian(cost, v), numDeriv::grad(cost, v)))
+  H <- numDeriv::hessian(cost, v); size <- function(v, K) sum(K * drop(kronecker(within(v), solve(XX)) %*% K)); line <- function(...) { K <- numeric(2 * q); for (e in list(...)) K[e[[1]]] <- e[[2]]; K }
+  test <- function(K, df = NULL) { V <- size(v, K); if (is.null(df)) { s <- numDeriv::grad(size, v, K = K); df <- 2 * V^2 / sum(s * solve(H, s)) }; x <- sum(K * b); h <- qt(.975, df) * sqrt(V); c(b = x, se = sqrt(V), t = x / sqrt(V), df = df, p = 2 * pt(-abs(x / sqrt(V)), df), ci_low = x - h, ci_high = x + h) }
+  ps <- c(); rows <- c()
+  for (whose in c("own", "other")) for (k in seq_along(asked)) {
+    of <- 2 * k - 2 + if (whose == "own") 1:2 else 2:1; at <- c(1 + of[1], q + 1 + of[2]); for (i in 1:2) put("clinks", "pair_links", paste(whose, named(c("amounta", "amountb")[i]), named(xs[of[i]]), sep = "|"), test(line(c(at[i], 1)), n - q))
+    r <- test(line(c(at[1], 1), c(at[2], -1))); row <- paste(whose, named(xs[of[1]]), named(xs[of[2]]), sep = "|"); names(r)[1] <- "diff"; put("clinks", "pair_differences", row, b_first = b[at[1]], b_second = b[at[2]], r[names(r) != "p"]); add("clinks", paste("pair_differences", row, "p", sep = "/"), r[["p"]], 2 * pt(-abs(r[["t"]]), 2 * (n - q))); ps <- c(ps, r[["p"]]); rows <- c(rows, row)
+  }
+  for (i in seq_along(rows)) put("clinks", "pair_differences", rows[i], p_holm = p.adjust(ps, "holm")[i])
+  put("clinks", "pair_rest", paste(named(c("amounta", "amountb")), collapse = "|"), sd_first = exp(v[1]), sd_second = exp(v[2]), r = v[3])
+  for (i in 1:2) { f <- summary(lm(d[[i]] ~ X[, -1])); put("clinks", "model_fit", named(names(d)[i]), r2 = f$r.squared, f = f$fstatistic[[1]], df1 = q - 1, df2 = n - q, p = pf(f$fstatistic[[1]], q - 1, n - q, lower.tail = FALSE)) }
 }
 
 # An axis made of axes in the covariance model. Its parts and their items are what the names of the questions say.

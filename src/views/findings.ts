@@ -10,6 +10,7 @@ import { laterRow } from "./laterReport";
 import { manovaTerms } from "./manovaReport";
 import { mixedRow } from "./moreReport";
 import { isOrdered } from "./orderedAnswers";
+import { pairDifferences, rolesIn, sayPairLink } from "./pairLinksReport";
 import { pairsOf, pairsTable, type PairFound } from "./pairs";
 import { withheldFrom } from "./studyDesign";
 import { hasImpossibleSolution } from "./semReport";
@@ -45,6 +46,8 @@ export interface Finding {
   interval?: string;
   /** For three groups or more: who they are, and every pair of them. */
   groups?: { all: { key: string; name: string }[]; pairs: PairFound[] };
+  /** The difference of a relationship between the two people of a pair. */
+  between?: true;
 }
 
 type Locale = "ar" | "en";
@@ -102,6 +105,7 @@ const TESTS: Record<string, Pair> = {
   manova: ["Multivariate analysis of variance (MANOVA), Pillai's trace", "تحليل التباين المتعدد (MANOVA) بأثر بيلاي"],
   manova_unequal: ["Multivariate comparison of groups with unequal spreads (Johansen's test)", "المقارنة المتعددة المتغيرات لمجموعات غير متساوية الانتشار (اختبار جوهانسن)"],
   mancova: ["Multivariate analysis of covariance (MANCOVA), Pillai's trace", "تحليل التباين المصاحب المتعدد (MANCOVA) بأثر بيلاي"],
+  pair_links: ["Actor-partner model for pairs in different roles, with a t-test of each difference between the two (Satterthwaite) and the Holm correction", "نموذج الفاعل والشريك (Actor-partner) لأزواج بدورين مختلفين، مع اختبار ت لكل فرق بين الطرفين (Satterthwaite) وتصحيح هولم"],
   mixed_design: ["Mixed analysis of variance: groups by repeated measurements", "تحليل التباين المختلط: مجموعات في قياسات متكررة"],
   mixed_design_gg: ["Mixed analysis of variance: groups by repeated measurements (Greenhouse-Geisser)", "تحليل التباين المختلط: مجموعات في قياسات متكررة، بتصحيح جرينهاوس-جيسر"],
   blocks: ["Hierarchical multiple linear regression", "الانحدار الخطي المتعدد الهرمي"],
@@ -668,6 +672,24 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
           part("F", "f", f, [df1, df2]), ...(welch ? [] : [sizePart("ηp²", "partial_eta2", followed, row)]));
       }
     }
+  }
+
+  if (result.analysis === "pair_links") {
+    const [t, links] = [find(result, "pair_differences"), find(result, "pair_links")];
+    const all = pairDifferences(result);
+    for (const d of all) {
+      const { roles } = rolesIn(...d.results);
+      const [en, arabic] = sayPairLink(d, quote);
+      // Which of the two is the stronger one can be said only where both go the same way.
+      const way = { sign: (d.stronger === null ? 0 : d.stronger === 0 ? 1 : -1) as -1 | 0 | 1, directions: [L(`Stronger for ${quote(roles[1])}`, `أقوى عند ${quote(roles[1])}`), L(`Stronger for ${quote(roles[0])}`, `أقوى عند ${quote(roles[0])}`)] as [string, string] };
+      byP(d.p, { key: `difference:${d.key}`, names: [...d.factors, ...d.results], between: true, label: L(`${en}: ${quote(roles[0])} against ${quote(roles[1])}`, `${arabic}: ${quote(roles[0])} مقابل ${quote(roles[1])}`), ...way, ...ci(t, d.row, "diff", gap) }, part("t", "t", d.t, [d.df]));
+    }
+    // Without the differences a link of one person would stand alone as the answer.
+    if (all.length > 0) links?.rows.forEach((row, i) => {
+      const [to = "", from = ""] = row.label.names;
+      const b = cell(links, i, "b");
+      byP(cell(links, i, "p"), { key: `link:${row.label.key}`, names: [from, to], main: false, label: L(`${quote(from)} with ${quote(to)}`, `${quote(from)} مع ${quote(to)}`), sign: signOf(b), directions: together, ...ci(links, i, "b") }, part("B", "b", b), part("t", "t", cell(links, i, "t"), [cell(links, i, "df")]));
+    });
   }
 
   if (result.analysis === "blocks") {

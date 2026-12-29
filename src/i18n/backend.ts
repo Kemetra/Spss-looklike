@@ -3,6 +3,8 @@ import { coreError } from "./unknownError";
 
 /** Arabic for the fixed English sentences written by the Rust core and the bundled sample studies. */
 const EXACT: Record<string, string> = {
+  "Execution blocked by scientific or operational gate: This model runs on the servers of Ollama and not on this computer. Choose a model without 'cloud' in its name.":
+    "هذا النموذج يعمل على خوادم Ollama وليس على جهازك. اختر نموذجًا ليس في اسمه كلمة cloud.",
   // Gate titles
   "Read-only or unavailable method": "للاطلاع فقط، لا يعمل من هنا",
   "Active study job in progress": "يوجد تحليل يعمل الآن",
@@ -228,6 +230,8 @@ const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
 
 /** Plainer English for the sentences a researcher meets most. Anything else shows as the core wrote it. */
 const PLAIN_ENGLISH: Record<string, string> = {
+  "Execution blocked by scientific or operational gate: This model runs on the servers of Ollama and not on this computer. Choose a model without 'cloud' in its name.":
+    "This model runs on the servers of Ollama and not on this computer. Choose a model without “cloud” in its name.",
   "Rscript runtime unavailable": "R was not found",
   "Configured R installation was not found. Non-smoke analyses never fall back to alternative engines.":
     "The app could not find R on this computer. Analyses run with R only.",

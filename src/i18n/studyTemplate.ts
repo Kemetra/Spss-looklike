@@ -33,7 +33,8 @@ const english = {
   outcome: "Does your study want to explain one of them?",
   noOutcome: "No",
   by: "What may go with it?",
-  byHint: "The plan then asks for each of the two roles whether it goes with these answers of both people.",
+  byHint: "The plan then asks for each of the two roles whether it goes with these answers of both people, and whether that differs between the two roles.",
+  tooWide: "With more than ten answers the plan leaves out its last question, whether these relationships differ between the two roles. Choose ten or fewer to keep it.",
   open: {
     nothing: "Choose at least one thing to look at.",
     many: "This is more than one table can hold. Choose fewer.",
@@ -59,6 +60,7 @@ const english = {
     differ: (name: string, [a, b]: Roles) => `Do ${en(a)} and ${en(b)} differ in ${en(name)}?`,
     related: ([a, b]: Roles, only: string | null) => (only ? `Does ${en(only)} of ${en(a)} go with ${en(only)} of ${en(b)}?` : `What goes together, for each person and between ${en(a)} and ${en(b)}?`),
     goesWith: (outcome: string, by: string[], own: string, other: string) => `Does ${en(outcome)} of ${en(own)} go with ${andEn(by.map(en))} of ${en(own)} and of ${en(other)}?`,
+    stronger: (outcome: string, by: string[], [a, b]: Roles) => `Does what goes with ${en(outcome)} differ between ${en(a)} and ${en(b)}, for ${andEn(by.map(en))}?`,
   },
   why: {
     sample: "It says who took part.",
@@ -69,7 +71,8 @@ const english = {
     differSame: "It asks whether one of the two roles gives higher answers about the same thing. The answers are compared inside each pair, and not as two separate groups. The analysis has its name from one person at two times, and it does the same for two people of one pair.",
     related: "It shows what goes together for one person, and whether the answers of the two people of a pair go up and down together. That does not mean that their answers are the same. It does not show what causes what. Among many correlations, some come out by chance.",
     relatedOne: "It shows whether the answers of the two people of a pair go up and down together. That does not mean that their answers are the same.",
-    goesWith: (role: string) => `This answers for ${en(role)} alone, from the answers of both people. It shows what goes together, and not what causes what. If something shows for one role and not for the other, that is no proof that the two roles differ: this plan has no test for it.`,
+    goesWith: (role: string) => `This answers for ${en(role)} alone, from the answers of both people. It shows what goes together, and not what causes what. If something shows for one role and not for the other, that is no proof that the two roles differ. Only a direct comparison of the two can show that.`,
+    stronger: "It puts both people of each pair in one model and compares each relationship of one with the same relationship of the other. The comparison is in the units of the answers. It shows whether the relationships differ, and not what causes what.",
   },
 };
 
@@ -98,7 +101,8 @@ const arabic: typeof english = {
   outcome: "هل تريد دراستك أن تفسر واحدًا منها؟",
   noOutcome: "لا",
   by: "ما الذي قد يرتبط به؟",
-  byHint: "وعندها تسأل الخطة، لكل صفة من الصفتين، هل يرتبط بهذه الإجابات عند الشخصين.",
+  byHint: "وعندها تسأل الخطة، لكل صفة من الصفتين، هل يرتبط بهذه الإجابات عند الشخصين، وهل يختلف ذلك بين الصفتين.",
+  tooWide: "مع أكثر من عشر إجابات تترك الخطة سؤالها الأخير: هل تختلف هذه العلاقات بين الصفتين. اختر عشرًا أو أقل ليبقى السؤال.",
   open: {
     nothing: "اختر شيئًا واحدًا على الأقل لتدرسه.",
     many: "هذا أكثر مما يتسع له جدول واحد. اختر عددًا أقل.",
@@ -124,6 +128,7 @@ const arabic: typeof english = {
     differ: (name, [a, b]) => `هل يوجد فرق بين ${ar(a)} و${ar(b)} في ${ar(name)}؟`,
     related: ([a, b], only) => (only ? `هل توجد علاقة بين ${ar(only)} عند ${ar(a)} و${ar(only)} عند ${ar(b)}؟` : `ما العلاقات بين ما تدرسه الدراسة، عند كل شخص وبين ${ar(a)} و${ar(b)}؟`),
     goesWith: (outcome, by, own, other) => `هل توجد علاقة بين ${ar(outcome)} عند ${ar(own)} وبين ${by.map(ar).join(" و")} عند ${ar(own)} وعند ${ar(other)}؟`,
+    stronger: (outcome, by, [a, b]) => `هل تختلف العلاقة بين ${ar(outcome)} وبين ${by.map(ar).join(" و")} باختلاف الصفة: ${ar(a)} أو ${ar(b)}؟`,
   },
   why: {
     sample: "يوضح من شارك في الدراسة.",
@@ -134,7 +139,8 @@ const arabic: typeof english = {
     differSame: "يسأل هل تعطي إحدى الصفتين إجابات أعلى عن الشيء نفسه. وتُقارن الإجابات داخل كل زوج، وليس كمجموعتين منفصلتين. واسم التحليل مأخوذ من قياس الشخص نفسه مرتين، وهو يصلح بالطريقة نفسها لشخصين مرتبطين.",
     related: "يوضح ما يرتبط ببعضه عند الشخص الواحد، وهل ترتفع إجابات الشخصين المرتبطين وتنخفض معًا. ولا يعني ذلك أن إجاباتهما متماثلة. ولا يوضح ما الذي يسبب الآخر. ومع كثرة معاملات الارتباط يظهر بعضها بالصدفة.",
     relatedOne: "يوضح هل ترتفع إجابات الشخصين المرتبطين وتنخفض معًا. ولا يعني ذلك أن إجاباتهما متماثلة.",
-    goesWith: (role) => `يجيب هذا التحليل عن ${ar(role)} فقط، من إجابات الشخصين. وهو يوضح ما يرتبط ببعضه، ولا يوضح ما الذي يسبب الآخر. وإذا ظهر شيء عند إحدى الصفتين ولم يظهر عند الأخرى، فهذا ليس دليلًا على اختلافهما: لا يوجد في هذه الخطة اختبار لذلك.`,
+    goesWith: (role) => `يجيب هذا التحليل عن ${ar(role)} فقط، من إجابات الشخصين. وهو يوضح ما يرتبط ببعضه، ولا يوضح ما الذي يسبب الآخر. وإذا ظهر شيء عند إحدى الصفتين ولم يظهر عند الأخرى، فهذا ليس دليلًا على اختلافهما. المقارنة المباشرة بينهما هي وحدها التي توضح ذلك.`,
+    stronger: "يضع شخصي كل زوج في نموذج واحد، ويقارن كل علاقة عند أحدهما بالعلاقة نفسها عند الآخر. والمقارنة بوحدات الإجابات نفسها. وهو يوضح هل تختلف العلاقات، ولا يوضح ما الذي يسبب الآخر.",
   },
 };
 

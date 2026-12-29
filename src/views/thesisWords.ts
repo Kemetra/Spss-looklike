@@ -1,6 +1,6 @@
 import type { AnalysisReport, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { isObject } from "./analysisChoices";
-import { needsDirection, resolve, type Chapter, type Hypothesis } from "./chapter";
+import { isOpen, needsDirection, resolve, type Chapter, type Hypothesis } from "./chapter";
 import type { Desk } from "./comments";
 import type { OutputItem } from "./outputs";
 import { namesOf, type Papers } from "./papers";
@@ -104,11 +104,11 @@ export function itemsIn(items: OutputItem[], words: ThesisWords, locale: Locale)
 }
 
 /** The results of a hypothesis with the findings that it rests on, so that other names change nothing in its decision. */
-export const settledLinks = (h: Pick<Hypothesis, "text" | "results">, items: OutputItem[], locale: Locale): Chapter["before"] =>
+export const settledLinks = (h: Pick<Hypothesis, "text" | "results" | "kind">, items: OutputItem[], locale: Locale): Chapter["before"] =>
   h.results.map((l) => {
-    const [found] = resolve([l], items, h.text, locale);
+    const [found] = resolve([l], items, h.text, locale, h.kind);
     // The translated text may not show that the hypothesis names a direction.
-    return { ...l, findings: l.findings ?? found?.chosen.map((f) => f.key) ?? null, ...(found && needsDirection(found, h.text) && { asked: true as const }) };
+    return { ...l, findings: l.findings ?? (found && !isOpen(found) ? found.chosen.map((f) => f.key) : null), ...(found && needsDirection(found, h.text) && { asked: true as const }) };
   });
 
 /** The chapter with the person's texts in the wanted language. What its decisions rest on is settled before, in the words that were written. */
