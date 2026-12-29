@@ -30,7 +30,7 @@ A step names an analysis, an outcome, a group and a list of columns, and nothing
 | **Needs a model** | Axes with their items, arrows, or pairs of columns that belong together | PLS-SEM, CFA and SEM, fair comparison, common-method bias, two theories, cause map, pairs of people |
 | **Not offered yet** | Columns say much of it, but the form takes something for granted that the person should see first, such as equal times or that more of a thing is needed, or it takes pairs of columns | Growth, clusters, hidden groups, must-haves, agreement of two people, when two people disagree, map of answers, signs of careless answers |
 
-Within an analysis of the first table, a step takes the usual form. The person makes the other choices, such as ranks, a third step, omega, or answers without an order. A question whose answers have an order that only the alphabet gives is refused, because the person has to put it right. `e2e/planned_by_hand.py` makes seven of these analyses by hand and by a step, and compares the tables and notes.
+Within an analysis of the first table, a step takes the usual form. The person makes the other choices, such as ranks, a third step, omega, or answers without an order. A question whose answers have an order that only the alphabet gives is refused, because the person has to put it right. So is a step of regression in two steps, partial correlation, counts, a turning point, answers with an order, regression with gaps or the same scale twice that names a column where the analysis has no part for it, or one column twice. `e2e/planned_by_hand.py` makes seven of these analyses by hand and by a step, and compares the tables and notes.
 
 ## Errors
 

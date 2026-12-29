@@ -2,7 +2,7 @@ import { analysisStart } from "../look";
 import type { AiAnalysis, AiColumn, AiOther, AiStep } from "../types/ai";
 import type { AnalysisKind, DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { KINDS, NO_CHOICES, besideName, placeOptions, readChoices, type Choices } from "./analysisChoices";
-import { stepOf } from "./moreChoices";
+import { stepOf, taskOf } from "./moreChoices";
 import { takes, type Limits } from "./register";
 import { NEEDS, fitOf } from "./studyDesign";
 
@@ -97,6 +97,18 @@ const PLACES: Partial<Record<AnalysisKind, { fill: (s: Step) => Partial<Choices>
   steadiness: { fill: (s) => ({ chosen: s.variables, task: "twice" }), read: (c) => ({ outcome: "", group: "", variables: c.chosen }) },
 };
 
+/** What the form of these has beside the parts that a step names, so that no step stands for another analysis of the same columns. */
+const BESIDE: Partial<Record<AnalysisKind, (c: Choices) => unknown>> = {
+  blocks: (c) => c.chosen.map((k) => [k, stepOf(c.steps, k)]).sort(),
+  partial: () => null,
+  counts: (c) => c.others,
+  turning: () => null,
+  many_answers: (c) => taskOf("many_answers", c.task),
+  missing_answers: (c) => [...c.others].sort(),
+  steadiness: (c) => taskOf("steadiness", c.task),
+};
+export const besideStep = (c: Choices): string => JSON.stringify(BESIDE[c.kind]?.(c) ?? null);
+
 function needed(kind: PlannedKind): Needs {
   const { about, ...parts }: Parts = PLANNED[kind];
   const { least, most } = listOf(kind);
@@ -167,7 +179,7 @@ export function stepChoices(data: DatasetSummary, step: Pick<AiStep, "analysis" 
   const parts = { outcome, group, variables: minVariables > 0 ? variables : [] };
   // No analysis takes a column twice.
   const named = [outcome, group, ...parts.variables].filter(Boolean);
-  if (PLACES[kind] && new Set(named).size < named.length) return null;
+  if ((PLACES[kind] || BESIDE[kind]) && new Set(named).size < named.length) return null;
   const choices: Choices = { ...NO_CHOICES, ...analysisStart(), kind, ...(PLACES[kind]?.fill(parts) ?? { outcome, group, chosen: parts.variables }) };
   // The form drops what does not fit it, so a step fits when nothing was dropped.
   const form = readChoices(data, choices);
@@ -181,9 +193,16 @@ export function stepChoices(data: DatasetSummary, step: Pick<AiStep, "analysis" 
   return kept && same(form.more?.others ?? [], choices.others) && (form.more?.order?.known ?? true) && !form.more?.wrongNumber ? choices : null;
 }
 
-/** The same for a step that somebody else proposes: what it takes for the place must be one. */
-export const proposedChoices = (data: DatasetSummary, step: Parameters<typeof stepChoices>[1]): Choices | null =>
-  step.analysis === "nested" && !placesIn(data).includes(step.group ?? "") ? null : stepChoices(data, step);
+/** The same for a step that somebody else proposes: what it takes for the place must be one, and a column that the analysis has no part for is not left out without a word. */
+export function proposedChoices(data: DatasetSummary, step: Parameters<typeof stepChoices>[1]): Choices | null {
+  const { analysis: kind, outcome, group, variables } = step;
+  if (kind === "nested" && !placesIn(data).includes(group ?? "")) return null;
+  if (isPlanned(kind) && BESIDE[kind]) {
+    const { needsOutcome, needsGroup, minVariables } = NEEDED[kind];
+    if ((outcome && !needsOutcome) || (group && !needsGroup) || (variables.length > 0 && minVariables === 0)) return null;
+  }
+  return stepChoices(data, step);
+}
 
 /** The columns of a step by key, each in its place in the form. Places that the analysis does not have can still hold columns of the one before it. */
 export function partsOf(choices: Choices): { outcome: string[]; group: string[]; variables: string[] } {
@@ -195,6 +214,15 @@ export function partsOf(choices: Choices): { outcome: string[]; group: string[];
     group: list(needsGroup, [step.group]),
     variables: list(minVariables > 0, step.variables),
   };
+}
+
+/** Whether the parts of a step tell all of an analysis: with a third step, or omega, it is made in the form alone, and only its result tells it. */
+export function isToldByParts(choices: Choices): boolean {
+  if (!isPlanned(choices.kind)) return false;
+  if (!BESIDE[choices.kind]) return true;
+  const { outcome, group, variables } = partsOf(choices);
+  const parts = { outcome: outcome[0] ?? "", group: group[0] ?? "", variables };
+  return besideStep(choices) === besideStep({ ...NO_CHOICES, kind: choices.kind, ...(PLACES[choices.kind]?.fill(parts) ?? {}) });
 }
 
 /** The columns of a step by name, in the order of the form. */

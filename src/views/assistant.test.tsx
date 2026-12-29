@@ -11,12 +11,13 @@ import { NO_TALK, type ResultsTalk } from "./askStudy";
 import { NEW_CHAPTER, newLink, type Chapter } from "./chapter";
 import { numberPlaces } from "./numberTrace";
 import sample from "./testData/sampleResults.json";
-import { readChoices } from "./analysisChoices";
-import { analysesForAi, columnsForAi, partsOf, proposedChoices, stepChoices } from "./assistantPlan";
+import { readChoices, type Choices } from "./analysisChoices";
+import { analysesForAi, columnsForAi, isToldByParts, partsOf, proposedChoices, stepChoices } from "./assistantPlan";
 import { answerCall, writerOf } from "./claudeTools";
 import { ExaminerPanel } from "./ExaminerPanel";
 import type { AnalysisItem } from "./outputs";
-import { AiPlanForm, PlanCard } from "./PlanPanel";
+import { AiPlanForm, PlanCard, columnsOf } from "./PlanPanel";
+import { takes } from "./register";
 import { resultsForAi } from "./resultsForAi";
 import { ReviewPanel } from "./ReviewPanel";
 import { sameChoices } from "./thesisMap";
@@ -131,6 +132,7 @@ describe("a proposed step", () => {
         ...data.columns,
         column("V5", "Visits", { distinct: 9 }),
         column("V6", "Opinion", { kind: "text", distinct: 3, categorical: true, answers: agreed }),
+        column("V8", "Hours", { distinct: 12, answers: Array.from({ length: 12 }, (_, i) => ({ value: i, text: String(i), count: 3 })) }),
         column("V7", "Work", { kind: "text", distinct: 3, categorical: true, answers: ["Farm", "Office", "Shop"].map((text, i) => ({ value: i + 1, text, count: 12 })) }),
       ],
     };
@@ -167,6 +169,9 @@ describe("a proposed step", () => {
       ["one time", step("steadiness", null, null, ["V2"])],
       ["three times", step("steadiness", null, null, ["V2", "V3", "V4"])],
       ["the same time twice", step("steadiness", null, null, ["V2", "V2"])],
+      ["more answers than the analysis takes", step("many_answers", "V8", null, ["V3"])],
+      ["a factor of counts twice", step("counts", "V5", null, ["V3", "V3"])],
+      ["a factor of a result with gaps twice", step("missing_answers", "V2", null, ["V3", "V3"])],
     ])("is refused with %s", (_, s) => expect(stepChoices(file, s)).toBeNull());
 
     it("is one step whichever of two related columns is named first", () => {
@@ -174,6 +179,49 @@ describe("a proposed step", () => {
       expect([sameChoices(a, b), sameChoices(a, other)]).toEqual([true, false]);
       const [last, before] = [step("blocks", "V2", "V4", ["V3"]), step("blocks", "V2", "V3", ["V4"])].map((s) => stepChoices(file, s)!);
       expect(sameChoices(last, before)).toBe(false);
+    });
+
+    it.each([
+      ["turning", "a list", step("turning", "V2", "V3", ["V4"])],
+      ["counts", "a group", step("counts", "V5", "V1", ["V3"])],
+      ["many answers", "a group", step("many_answers", "V6", "V1", ["V3"])],
+      ["missing answers", "a group", step("missing_answers", "V2", "V1", ["V3"])],
+      ["steadiness", "a result", step("steadiness", "V4", null, ["V2", "V3"])],
+    ])("is not proposed as if it had been asked without the rest: %s with %s", (_, __, s) => {
+      expect(proposedChoices(file, s)).toBeNull();
+      // In the form of the person, a place that the analysis does not have can still hold a column.
+      expect(stepChoices(file, s)).not.toBeNull();
+    });
+
+    it("is not taken for another analysis of the same columns, which only the form can make", () => {
+      const made = (kind: string) => stepChoices(file, STEPS.find(([s]) => s.analysis === kind)![0])!;
+      const [blocks, counts, answers, missing, twice] = ["blocks", "counts", "many_answers", "missing_answers", "steadiness"].map(made);
+      const byHand: [Choices, Choices][] = [
+        [blocks, { ...blocks, steps: { V3: "1", V1: "2", V4: "3" } }],
+        [blocks, { ...blocks, steps: { V3: "1", V1: "2", V4: "2" } }],
+        [counts, { ...counts, others: ["V4"] }],
+        [answers, { ...answers, task: "unordered" }],
+        [missing, { ...missing, others: ["V1"] }],
+        [twice, { ...twice, task: "once" }],
+      ];
+      for (const [step, other] of byHand) expect([sameChoices(step, { ...step }), sameChoices(step, other), isToldByParts(step), isToldByParts(other)], step.kind).toEqual([true, false, true, false]);
+      expect(made("partial") && isToldByParts(made("partial"))).toBe(true);
+    });
+
+    it("takes one factor less than the form where one stands alone", () => {
+      const [most] = analysesForAi(file, dataAnalysisText.en.kinds).filter((a) => a.id === "blocks").map((a) => a.maxVariables!);
+      expect(most).toBe(takes("blocks", "columns").most - 1);
+    });
+
+    it.each([
+      ["partial", [["One of the two", "Score"], ["The other of the two", "Age"], ["Held constant", "Stress"]]],
+      ["blocks", [["Result", "Score"], ["Enters last", "Stress"], ["Enter before it", "Age, Sex"]]],
+      ["many_answers", [["Answers in order", "Opinion"], ["Factors", "Age, Sex"]]],
+      ["steadiness", [["First and second time", "Score, Age"]]],
+      ["turning", [["Result", "Score"], ["Main factor", "Age"]]],
+    ])("says what each column is there: %s", (kind, parts) => {
+      const choices = stepChoices(file, STEPS.find(([s]) => s.analysis === kind)![0])!;
+      expect(columnsOf(file, { choices }, "en")).toEqual(parts);
     });
   });
 

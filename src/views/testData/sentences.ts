@@ -193,8 +193,7 @@ export const FITTING: [number, string, string][] = [
 ];
 /** How many places are marked: the number is in the results, but for another variable, or the test of these variables gives another one. */
 export const MARKED: [number, string, string][] = [
-  // That of the test for equal variances, and the degrees of freedom of the total.
-  [1, "anova", "Commitment differed by study year, F(2, 117) = 1.91, p = .15."],
+  // The degrees of freedom of the total.
   [1, "anova", "The effect of study year on commitment was significant, F(2, 119) = 5.89, p = .004."],
   [1, "two_way", "Study year had an effect on commitment, F(2, 119) = 6.06, p = .003."],
   [1, "regression", "Several variables were entered; the strongest predictor of commitment was trust (B = 0.137)."],
@@ -283,6 +282,7 @@ export const OPEN: [string, string][] = [
   ["correlation", "ارتبطت الثقة بالدافعية، ر = 0.505."],
   ["correlation", "Trust and motivation were studied. The correlation was strong, r = .505."],
   ["correlation", "Workload was related to commitment, r = .505."],
+  ["anova", "Commitment differed by study year, F(2, 117) = 1.91, p = .15."],
   ["anova", "Levene's test showed equal variances, F(2, 117) = 5.89."],
   ["reliability", "Cronbach's alpha for the motivation scale was .754."],
   ["regression", "تفسر الثقة ما نسبته 27.1% من التباين في الالتزام."],

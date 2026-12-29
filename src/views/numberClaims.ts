@@ -93,21 +93,26 @@ export function saidIn(words: Words): Said | null {
   return null;
 }
 
-/** Before a claim, any of these can take it back or leave it open: "none of them was significant", "it would be significant". */
-const UNSURE =
-  /\b(?:not|no|nor|neither|never|none|nothing|nobody|hardly|barely|few|little|only|if|unless|until|whether|when|where|had|would|should|might|may|could|can|cannot|must|expect\w*|assum\w*|suppos\w*|hypothes\w*|null|contrary|previous\w*|prior|earlier|wrong\w*|false\w*|mistak\w*|error|claim\w*|say\w*|said|state\w*|argu\w*|as if)\b|n['’]t\b|(?<!\p{L})[وفأا]?(?:لا|لم|لن|ليس|ليست|ما|غير|عدم|اذا|لو|ان كان|هل|قد|دون|بدون|خطا|زعم|توقع\p{L}*|افترض\p{L}*|فرض\p{L}*|صفري\p{L}*)(?!\p{L})/u;
 /** Between the claim and its p stand only the test and signs. A level, as in "significant at the .15 level", is no p. */
-const TEST_ONLY = /^(?:[^\p{L}]|(?<!\p{L})(?:χ2?|x2|f|t|r|b|β|z|h|u|w|d|v|q|η|ηp|se|df|n|with|an?|ف|ت|ر|ب|ز|و|كا2?|حيث|بلغت?|كانت?|قيمه|بقيمه)(?!\p{L}))*(?:(?<!\p{L})(?:و?(?:مستوي|قيمه) (?:ال)?(?:دلاله|معنويه|احتمال)|p-?value|significance)[^\p{L}]*)?$/u;
-const BEFORE_P = /(?<!\p{L})(?:(?:was|were|is|are) (?:statistically |highly |clearly )?significant|(?<not>(?:was|were|is|are) (?:not (?:statistically )?|(?:statistically )?(?:in|non-?))significant)|(?<notAr>غير )?(?:داله|دالا|دال)(?: احصائيا)?)(?!\p{L})/gu;
-const BEHIND_P = /^[\s)\],،]*(?:(?:which|and this|and) (?:is|was) (?<not>not )?(?:statistically )?significant|(?:و?هي|و?هو)(?: قيمه)? (?<notAr>غير )?(?:داله|دالا|دال)(?: احصائيا)?)(?!\p{L})(?! (?:at|عند|في))/u;
-/** "The model was significant, χ²(2) = 0.155, p = .925": what a sentence says of the p that stands directly beside these words; null where anything else could turn it. */
-export function besideP(read: string, p: Equation): "significant" | "not" | null {
-  if (/[?؟]/.test(read)) return null;
-  const claimed = (found: Record<string, string | undefined>) => (found.not ?? found.notAr ? "not" : "significant");
-  const last = [...read.slice(0, p.from).matchAll(BEFORE_P)].at(-1);
-  if (last && TEST_ONLY.test(read.slice(last.index + last[0].length, p.from))) return UNSURE.test(read.slice(0, last.index)) ? null : claimed(last.groups!);
-  const behind = BEHIND_P.exec(read.slice(p.to));
-  return behind && !UNSURE.test(read.slice(0, p.from)) ? claimed(behind.groups!) : null;
+const TEST_ONLY = "(?:[^\\p{L}]|(?<!\\p{L})(?:χ2?|x2|f|t|r|b|β|z|h|u|w|d|v|q|η|ηp|se|df|n|with|an?|ف|ت|ر|ب|ز|و|كا2?|حيث|بلغت?|كانت?|قيمه|بقيمه)(?!\\p{L}))*(?:(?<!\\p{L})(?:و?(?:(?:مستوي|قيمه) )?(?:ال)?(?:دلاله|معنويه|احتمال)|p-?value|significance)[^\\p{L}]*)?";
+const OF_ONE = "(?:ل|لل|ب)? ?(?:ال)?_+(?: _+)*";
+/** One thing in the singular, and nothing about it but the names of its columns: "the interaction", "the effect of trust on commitment". */
+const ONE_THING = `(?:the |this )?(?:(?:overall|whole|omnibus|logistic|regression|main|interaction|levene['’]s|hosmer[-–]lemeshow|_+) )*(?:model|regression|test|effect|difference|correlation|relationship|association|interaction)(?: between ${X} and ${X}| (?:of|in|on|for|by|with) ${X})*`;
+const ONE_THING_AR = `و?(?:كانت? )?(?:ال)?(?:نموذج|اختبار|اثر|تاثير|فرق|علاقه|ارتباط|تفاعل)(?: (?:اللوجستي|الكلي|الرئيسي|العام|ككل))*(?: بين ${OF_ONE} و ?${OF_ONE}| (?:(?:في|علي) )?${OF_ONE})*`;
+const IS_EN = "(?:was|is) (?:(?<not>not (?:statistically )?|(?:statistically )?(?:in|non-?))|(?:statistically |highly )?)significant";
+const IS_AR = "(?<notAr>غير )?(?:داله|دالا|دال)(?: احصائيا)?";
+const TO_P = [`^\\s*${ONE_THING} ${IS_EN}(?!\\p{L})${TEST_ONLY}$`, `^\\s*${ONE_THING_AR} ${IS_AR}(?!\\p{L})${TEST_ONLY}$`].map((form) => new RegExp(form, "u"));
+const FROM_P = new RegExp(`^[\\s)\\],،]*(?:(?:which|and this|and) ${IS_EN}|(?:و?هي|و?هو)(?: قيمه)? ${IS_AR})[\\s.]*$`, "u");
+const ONLY_TEST = new RegExp(`^${TEST_ONLY}$`, "u");
+/**
+ * "The model was significant, χ²(2) = 0.155, p = .925": what a sentence says of its only p. As above, the whole sentence has to be one plain form: "all but workload were
+ * significant (p = .126)", "trust was significant; p = .126 for workload" and "at the .25 level workload was significant (p = .126)" are right.
+ */
+export function besideP(words: Words, p: Equation): "significant" | "not" | null {
+  const [before, after] = [words.slice(0, p.from), words.slice(p.to)];
+  const found = /^[\s)\].]*$/.test(after) ? TO_P.map((form) => form.exec(before)).find(Boolean) : ONLY_TEST.test(before) ? FROM_P.exec(after) : null;
+  if (!found) return null;
+  return (found.groups!.not ?? found.groups!.notAr) ? "not" : "significant";
 }
 
 /** The words that can stand before a sentence of two averages and turn it round. */

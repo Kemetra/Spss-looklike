@@ -2,7 +2,7 @@ import { api } from "../api/client";
 import type { AiChanges, AiTask } from "../types/ai";
 import type { AnalysisKind, DataColumn, DatasetSummary, Exclusion, Preparation } from "../types/dataAnalysis";
 import { isSameData, orderOfSample, type Choices, type Made, type SavedSession } from "./analysisChoices";
-import { analysesForAi, byHandForAi, columnsForAi, needsOf } from "./assistantPlan";
+import { analysesForAi, byHandForAi, columnsForAi, isToldByParts } from "./assistantPlan";
 import type { Chapter, Hypothesis } from "./chapter";
 import { chosenWords, followWords } from "./followWords";
 import { titleOfResult } from "./outputExport";
@@ -323,7 +323,7 @@ export function studyForAi(chapter: Chapter, items: OutputItem[], data: DatasetS
     const item = items.find((i) => i.id === itemId);
     if (!item || !isStep(item)) return [];
     const { choices } = item.made.work;
-    if (!needsOf(choices.kind)) {
+    if (!isToldByParts(choices)) {
       const { shake } = item.result;
       // Which group or which people it is about would be an answer of the participants, and stays here.
       return [titleOfResult({ ...item.result, only: undefined, leftOut: undefined, ...(shake && { shake: { ...shake, focal: shake.base === "correlation" ? shake.focal : shake.focal.slice(0, 1) } }) }, language)];

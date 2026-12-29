@@ -2,7 +2,7 @@ import type { AiWriter } from "../ai";
 import type { AiAxis, AiPlanSection, AiReply, AiStep } from "../types/ai";
 import type { AnalysisKind, Axis, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { readChoices, type Choices } from "./analysisChoices";
-import { needsOf, partsOf, proposedChoices, stepChoices } from "./assistantPlan";
+import { besideStep, needsOf, partsOf, proposedChoices, stepChoices } from "./assistantPlan";
 import { allOf, axesInText, fitted, freeName, isScale, meaningOf, withoutPart, type FoundAxis, type Unfit } from "./axesInText";
 import { parseHypotheses, type HypothesisKind } from "./chapter";
 import { headingOf, hypothesesIn, type PlanSection } from "./planText";
@@ -327,7 +327,7 @@ const testOf = ({ kind, method, ranks, shape }: Choices) => (kind === "correlati
 export function sameChoices(a: Choices, b: Choices): boolean {
   const [x, y] = [partsOf(a), partsOf(b)];
   if (a.kind === "partial" && b.kind === "partial") return sameKeys([...x.outcome, ...x.group], [...y.outcome, ...y.group]) && sameKeys(x.variables, y.variables);
-  return a.kind === b.kind && testOf(a) === testOf(b) && sameKeys(x.outcome, y.outcome) && sameKeys(x.group, y.group) && sameKeys(x.variables, y.variables);
+  return a.kind === b.kind && testOf(a) === testOf(b) && besideStep(a) === besideStep(b) && sameKeys(x.outcome, y.outcome) && sameKeys(x.group, y.group) && sameKeys(x.variables, y.variables);
 }
 
 export const keysOf = (choices: Choices): string[] => {

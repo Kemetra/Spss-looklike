@@ -1067,10 +1067,15 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
   else if (unsure.length > 1) out.remarks.push({ ...unsure[0], about: { kind: "number", said: unsure.map((u) => u.about.said).join(", "), now: null, ...(unsure.some((u) => u.about.owner) && { owner: [] }) }, itemId: null });
   return out;
 
+  /** The sentence with a row of "_" for each name: "negative affect" is one. */
+  function bareWords(): string {
+    return words.mentions.reduce((text, m) => text.slice(0, m.from) + "_".repeat(m.to - m.from) + text.slice(m.to), said.read.replace(QUOTED, (q) => "#".repeat(q.length)));
+  }
+
   function againstItsP(): { remark: NumberRemark; e: Equation } | undefined {
     for (const e of equations) {
       if (e.statistic !== "p" || ONE_SIDED.test(said.read)) continue;
-      const claim = besideP(said.read, e);
+      const claim = besideP(bareWords(), e);
       const isAgainst = claim === "significant" ? e.value >= LOOSEST && e.bound !== "<" && !isLevel(e) : claim === "not" && (e.bound === "<" ? e.value <= STRICTEST : e.bound === null && e.value < STRICTEST);
       const place = isAgainst && context.now.find((p) => has(e, p));
       if (claim && place) return { remark: remarkOf(e.from, e.text, { ...place, shown: e.text }, claim), e };
@@ -1078,8 +1083,7 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
   }
 
   function saidAgainst(): { remark: NumberRemark; block: Equation[] } | null {
-    // "Negative affect" is a name.
-    const bare = words.mentions.reduce((text, m) => text.slice(0, m.from) + "_".repeat(m.to - m.from) + text.slice(m.to), said.read.replace(QUOTED, (q) => "#".repeat(q.length)));
+    const bare = bareWords();
     /** With another name in the sentence, its words may be said of that one. */
     const isAbout = (p: Owned) => isWithin(own, new Set([...p.ways.flat(), ...p.outcome]));
     const tested = right.map((r) => ({ ...r, tests: r.now.filter((q) => q.statistic === "p" && r.places.some((p) => rowKey(p) === rowKey(q))) })).filter(({ tests }) => tests.length > 0);
@@ -1131,7 +1135,9 @@ function checkSentence(said: Said, equations: Equation[], last: Above | null, co
     const isClose = (p: Owned) => has(e, p) || (e.dashed && isNumber(e, p.value, true));
     const broken = e.df.some((d) => d.includes("."));
     const tests = mine.filter((p) => sameDf(e, p.df) && isSameTest(p));
-    const test = tests.some(isClose) ? undefined : tests.find((p) => (known.includes(p) && isOutcomeSaid(p)) || (broken && isWithin(near.names, p.all)));
+    // Another F of the results, such as that of the test for equal variances, may be the one that is meant, whatever words name it.
+    const isAnother = e.statistic === "f" && cells.some((c) => c.statistic === "f" && isNumber(e, c.value));
+    const test = isAnother || tests.some(isClose) ? undefined : tests.find((p) => (known.includes(p) && isOutcomeSaid(p)) || (broken && isWithin(near.names, p.all)));
     if (test) return { e, state: "differs", now: test };
     const one = known.length > 0 && known.every((p) => sameNames(p, known[0])) ? known[0] : undefined;
     // A name that is written only in part, a limit such as p < .05, and a test of an assumption leave room for another reading.
@@ -1171,7 +1177,8 @@ function otherDf(block: Equation[], fits: ReadonlyMap<Equation, Owned[]>, now: O
   for (const e of block) {
     if (e.df.length === 0) continue;
     const known = fits.get(e)!.filter((p) => p.df.length > 0);
-    const isSame = (p: Owned) => sameDf(e, p.df) || (e.statistic === "r" && sameDf(e, p.df.map((x) => x + 2))) || (p.df.length === e.df.length && e.df.every((x, i) => Math.abs(Number(x) - p.df[i]) < 0.0051 || Number(x) === cutTo(p.df[i], x)));
+    // "F(2) = 5.89" leaves the second one out.
+    const isSame = (p: Owned) => sameDf(e, p.df) || (e.df.length < p.df.length && sameDf(e, p.df.slice(0, e.df.length))) || (e.statistic === "r" && sameDf(e, p.df.map((x) => x + 2))) || (p.df.length === e.df.length && e.df.every((x, i) => Math.abs(Number(x) - p.df[i]) < 0.0051 || Number(x) === cutTo(p.df[i], x)));
     if (known.length > 0 && !known.some(isSame) && !now.some((p) => p.statistic === e.statistic && isNumber(e, p.value) && isSame(p))) return { e, now: known[0] };
   }
   return null;
