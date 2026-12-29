@@ -3,6 +3,8 @@ import type { DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { withoutEmptyIntervals } from "./emptyInterval";
 import { findingsOf } from "./findings";
+import samples from "./testData/sampleResults.json";
+import { vivaQuestions } from "./viva";
 
 const table = (id: string, columns: string[], rows: [string, string[], (number | null)[]][]): ResultTable => ({
   id,
@@ -93,6 +95,31 @@ describe("the intervals of the effect sizes", () => {
     const several = result({ analysis: "outcomes", tables: [table("outcome_tests", ["f", "eta_squared", "effect_low", "effect_high"], [["y", ["Y"], [0.01, 0.0004, 0, 0]], ["z", ["Z"], [4, 0.1, 0.01, 0.2]]])] });
     expect(withoutEmptyIntervals(several).tables[0].rows.map((r) => r.cells.slice(2))).toEqual([[null, null], [0.01, 0.2]]);
     expect(buildReport(several, "en").footnotes.join(" ")).toContain("This does not prove that there is no difference.");
+  });
+
+  it("are not shown for the agreement of raters where they turn round", () => {
+    const at = (single: [number, number], average: [number, number]) => {
+      const of = structuredClone(samples.raters_amounts) as unknown as DataAnalysisResult;
+      const icc = of.tables.find((t) => t.id === "icc")!;
+      [single, average].forEach((ends, i) => ends.forEach((v, e) => (icc.rows[i].cells[icc.columns.findIndex((c) => c.key === (e ? "ci_high" : "ci_low"))] = v)));
+      return of;
+    };
+    const turned = at([-1.09, 0.84], [23.76, 0.91]);
+    const saved = structuredClone(turned);
+    for (const locale of ["en", "ar"] as const) {
+      const report = buildReport(turned, locale);
+      const words = JSON.stringify(report).replace(/\\?u200e|\u200e/g, "");
+      expect(words).not.toMatch(/23\.76|-1\.09/);
+      expect(report.footnotes.join(" ")).toContain(locale === "en" ? "No interval for “the same mark”" : "لا توجد فترة ثقة لـ«نفس الدرجة»");
+      // The agreement on the order keeps its own.
+      expect(words).toContain("0.342");
+      const asked = vivaQuestions([{ id: "i", kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: turned }], null, locale);
+      expect(JSON.stringify(asked)).not.toMatch(/23\.76/);
+    }
+    expect(turned).toEqual(saved);
+    const sound = at([-0.2, 0.84], [-0.9, 0.91]);
+    expect(withoutEmptyIntervals(sound)).toBe(sound);
+    expect(buildReport(sound, "en").footnotes.join(" ")).not.toContain("No interval for");
   });
 
   it("have a name in both languages", () => {

@@ -67,7 +67,9 @@ export function vivaItems(items: OutputItem[], chapter: Chapter | null): Analysi
 }
 
 /** `claims`: sentences of the thesis that say more than the study shows. They are read once, in the language they are written in. */
-export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, locale: Locale, claims: WideClaim[] = []): VivaQuestion[] {
+export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, locale: Locale, claims: WideClaim[] = []): VivaQuestion[] {
+  // As the pages show them: without an interval that its own value lies outside of.
+  const items = given.map((i) => (i.kind === "analysis" && withoutEmptyIntervals(i.result) !== i.result ? { ...i, result: withoutEmptyIntervals(i.result) } : i));
   const ar = locale === "ar";
   const L = (en: string, arabic: string) => (ar ? arabic : en);
   const ltr = (s: string) => (ar && !s.startsWith("\u200e") ? `\u200e${s}\u200e` : s);
@@ -1220,7 +1222,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
 
   // Each hypothesis.
   const effectOf = (i: AnalysisItem) => {
-    const t = find(withoutEmptyIntervals(i.result), "effect_size");
+    const t = find(i.result, "effect_size");
     const shown = buildReport(i.result, locale).tables[tableKeys(i.result).findIndex((k) => k.split("|")[0].endsWith("effect_size"))];
     return t?.rows.map((_, row) => `${shown?.rows[row]?.[0] ?? ""}: ${facts(num("value", cell(t, row, "value")), range(t, row, "value"))}`) ?? [];
   };

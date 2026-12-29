@@ -364,6 +364,13 @@ function describeJudges({ result, say, warn, foot, quote, list, share, find, not
   }
   if (fleiss) foot("The interval of Fleiss' kappa uses the spread between the rows (Gwet, 2008), so it differs from SPSS's.", "فترة الثقة لكابا فليس محسوبة من التباين بين الصفوف (Gwet, 2008)، لذلك تختلف عن فترة SPSS.");
   if (icc) {
+    // Where every mark is the same there is no interval either, and the value of 1 says it all.
+    if (at(icc, 0, "ci_low") === null && (at(icc, 0, "icc") ?? 1) < 0.999) {
+      foot(
+        "No interval for “the same mark”: with so few rows, the rule for it ends outside of everything that an agreement can be. So this file says very little about how far the raters give the same mark. More rows are needed.",
+        "لا توجد فترة ثقة لـ«نفس الدرجة»: مع هذا العدد القليل من الصفوف تنتهي قاعدة حسابها خارج كل قيمة ممكنة للاتفاق. لذلك لا يقول هذا الملف الكثير عن مدى إعطاء المحكمين نفس الدرجة، ويلزم عدد أكبر من الصفوف.",
+      );
+    }
     foot(
       `Two-way model with the same team for every row. “The same mark” is absolute agreement, ${ltr("ICC(A,1)")} and ${ltr("ICC(A,k)")}; “the same order” is consistency, ${ltr("ICC(C,1)")} and ${ltr("ICC(C,k)")} (McGraw and Wong, 1996).`,
       `نموذج ثنائي الاتجاه، ونفس المحكمين لكل الصفوف. «نفس الدرجة» هو الاتفاق المطلق ${ltr("ICC(A,1)")} و${ltr("ICC(A,k)")}، و«نفس الترتيب» هو الاتساق ${ltr("ICC(C,1)")} و${ltr("ICC(C,k)")} (McGraw and Wong, 1996).`,

@@ -252,6 +252,8 @@ The table of the intraclass correlation has two 95% intervals: the one from the 
 - With 100 rows of skewed marks the bootstrap holds better for the order, where the interval from F can miss the truth in 1 of 4 files. That is what it is for.
 - A corrected bootstrap (BCa) was tried on a smaller number of files. It helped with skewed marks but not with few rows of ordinary ones, so the app keeps the percentile interval that it uses everywhere else.
 
+**Where the first interval turns round:** with two to four judges and very few rows, its lower end for one judge can fall below the lowest value that an agreement can have, and the one for the average then lands above 1 (23.76 to .91 in a file of six rows). In made-up files of five rows and two judges this happens in 9 to 19 of 100, in files of ten rows in at most 1.4, and in none of thirty rows. `psych` and SPSS use the same rule. The numbers are saved as they come; the page, the questions of a committee and the saved files show no interval of the same mark there and say why (`emptyInterval.ts`).
+
 ## Limits that are known
 
 - **Hidden groups that lie close together:** a difference in another column is found a little too often, and with fewer than 200 people clearly too often (see above). The page says below 500 people that the file is small for this analysis.
