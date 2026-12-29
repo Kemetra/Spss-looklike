@@ -12,13 +12,15 @@ export const directionOn = (page: "rtl" | "ltr", text: string): "rtl" | "ltr" | 
 /**
  * For a line that is read from the right, with English names in it. A question keeps its question mark at its end, where
  * the line would else show "?How old are you", and a name keeps both of its quotation marks before a bracket: «A» (5%).
+ * After Arabic letters, a line between two numbers turns them round: an age of "18-25" would be shown as "25-18".
  */
 export const signsInPlace = (text: string): string =>
   text
     .replace(/([A-Za-z0-9][)\]]*[?!]+)(?![?!\u200e]|[\s([]*[A-Za-z0-9])/g, "$1\u200e")
     // Only where English or a number comes next, or before: Arabic letters keep the marks in place by themselves.
     .replace(/(?<=[A-Za-z0-9][^\p{L}\p{N}»]*)«(?=[A-Za-z0-9])/gu, "\u200f«")
-    .replace(/(?<=[A-Za-z0-9)\]%?!.\u200e])»(?=[^\p{L}\p{N}\u200f]*[A-Za-z0-9])/gu, "»\u200f");
+    .replace(/(?<=[A-Za-z0-9)\]%?!.\u200e])»(?=[^\p{L}\p{N}\u200f]*[A-Za-z0-9])/gu, "»\u200f")
+    .replace(/(?<![\w.\u200e\u2066-])([-−]?\d[\d.,:/]*(?:\s?[-−–×+]\s?[\d.]*\d)+)/g, "\u200e$1");
 
 const MARK = { ltr: "\u2066", rtl: "\u2067", auto: "\u2068" };
 /** A name inside a sentence of the page, which keeps its own direction. Only for text on the screen. */

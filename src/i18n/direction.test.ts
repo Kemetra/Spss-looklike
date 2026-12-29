@@ -30,3 +30,9 @@ it("keeps the question mark of an English question at its end in an Arabic line"
   expect(signsInPlace(signsInPlace("العمر: How old?"))).toBe("العمر: How old?\u200e");
   expect(isolated("Age?", "ar")).toBe("\u2066Age?\u2069");
 });
+
+it("keeps the two ends of a range, a date and a difference in their order after Arabic letters", () => {
+  expect(signsInPlace("متوسط «18-25» أعلى من «26-35»")).toBe("متوسط «\u200e18-25» أعلى من «\u200e26-35»");
+  expect(signsInPlace("بتاريخ 2026-12-29، من 2–4 و3×2 و5 - 1")).toBe("بتاريخ \u200e2026-12-29، من \u200e2–4 و\u200e3×2 و\u200e5 - 1");
+  for (const text of ["متوسط 3.5 من 5", "الأول - الثاني", "من -0.2 إلى 0.3", "بتاريخ \u200e2026-12-29\u200e", "نموذج Q1-Q5", "إصدار 4.3.3"]) expect(signsInPlace(text)).toBe(text);
+});

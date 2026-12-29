@@ -217,7 +217,10 @@ pub(crate) fn with_marks(text: &str) -> String {
 
 pub(crate) fn closed(part: &str) -> String {
     let ends = |c: Option<char>| c.is_some_and(|c| !c.is_alphanumeric());
-    let apart = part.starts_with(|c: char| c.is_ascii_digit()) && part.contains(' ');
+    // After Arabic letters a line across turns the numbers at its sides round: "2026-12-29" would
+    // be drawn as "29-12-2026", and "1-5" as "5-1".
+    let apart = part.starts_with(|c: char| c.is_ascii_digit())
+        && part.contains(|c: char| !c.is_ascii_digit() && !".,:/".contains(c));
     if apart || ends(part.chars().next()) || ends(part.chars().last()) {
         format!("\u{200e}{part}\u{200e}")
     } else {
@@ -737,6 +740,14 @@ mod tests {
         }
         assert_eq!(with_marks("قيمة (Sig.)"), "قيمة \u{200e}(Sig.)\u{200e}");
         assert_eq!(with_marks("برنامج SPSS"), "برنامج SPSS");
+        for part in ["2026-12-29", "1-5", "2–4", "3×2"] {
+            let text = format!("بتاريخ {part} هنا");
+            assert_eq!(
+                with_marks(&text),
+                format!("بتاريخ \u{200e}{part}\u{200e} هنا")
+            );
+        }
+        assert_eq!(with_marks("إصدار 4.3.3 هنا"), "إصدار 4.3.3 هنا");
         // A name in Arabic quotation marks ends at them, whatever follows.
         assert_eq!(
             left("الأكثر: «Facebook» (78.9%)، «TikTok» (36.8%)."),
