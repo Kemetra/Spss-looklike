@@ -252,6 +252,24 @@ function besideLone(result: DataAnalysisResult): ((t: Table, row: Table["rows"][
   };
 }
 
+/**
+ * Which cells show the same model once with a person and once without, which together with the averages gives what this person scored: where one way of a shaken result has one person less than
+ * another one, its effect stays here, and so do the coefficients of a check that leaves out one person after the other. Null when there are none.
+ */
+function withoutOne(result: DataAnalysisResult): ((t: Table, row: Table["rows"][number], column: string) => boolean) | null {
+  if (result.analysis === "checkup") return (t, _, column) => t.id === "without_one" && /^b_(lowest|highest)$/.test(column);
+  const shaken = result.tables.find((t) => t.id === "shake");
+  if (!shaken) return null;
+  const at = shaken.columns.findIndex((c) => c.key === "n");
+  const kept = new Set<number>();
+  const counts = shaken.rows.flatMap((r) => r.cells[at] ?? []);
+  // The way with the most people comes first and stays.
+  for (const n of [...new Set(counts)].sort((a, b) => b - a)) if (!kept.has(n + 1)) kept.add(n);
+  if (counts.every((n) => kept.has(n))) return null;
+  // p and the number of people give the effect.
+  return (t, { cells }, column) => t.id === "shake" && /^(estimate|ci_low|ci_high|p)$/.test(column) && !kept.has(cells[at] ?? NaN);
+}
+
 /** Another number that also reads as another one, written with about as many digits. */
 const otherThan = (v: number | null) => (v === null ? 1.1 : v + (v < 0 ? -1 : 1) * (Math.abs(v) * 0.07 + 1.1));
 
@@ -262,14 +280,15 @@ const otherThan = (v: number | null) => (v === null ? 1.1 : v + (v < 0 ? -1 : 1)
 export function withOtherNumbers(result: DataAnalysisResult): DataAnalysisResult {
   const lone = loneIn(result);
   const rests = restsOnLone(result, lone);
-  const beside = besideLone(result);
+  const found = [besideLone(result), withoutOne(result)];
+  const beside = (...cell: [Table, Table["rows"][number], string]) => found.some((is) => is?.(...cell));
   // The question has the name of its column and not the key. The notes name every column that one person holds.
   const { question } = result;
   const held = result.notes.filter((n) => n.code === "one_person_holds").flatMap((n) => n.detail.names);
   // The ends hold the start of the model, whose other columns an older result does not name.
   if (question && !isLookedAt(result)) lone.push(["from"], ["to"]);
   if (question && rests?.linked && (held.length === 0 || held.includes(question.factor))) lone.push(["from"], ["to"], ["difference"]);
-  if (lone.length === 0 && !rests && !beside) return result;
+  if (lone.length === 0 && !rests && !found.some(Boolean)) return result;
   const tables = (all: DataAnalysisResult["tables"]) =>
     all.map((t) => {
       // Each cell has the same weight in the average of a group here, so that such an average gives the cell of the one person away.
@@ -282,7 +301,7 @@ export function withOtherNumbers(result: DataAnalysisResult): DataAnalysisResult
       };
       return {
         ...t,
-        rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((v, i) => (beside?.(t, r, t.columns[i].key) ? otherThan(v) : SAFE.test(r.label.key) || SAFE.test(t.columns[i].key) || t.columns[i].key.startsWith("n|") || !isLone(r.label.key, t.columns[i].key) ? v : otherThan(v))) })),
+        rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((v, i) => (beside(t, r, t.columns[i].key) ? otherThan(v) : SAFE.test(r.label.key) || SAFE.test(t.columns[i].key) || t.columns[i].key.startsWith("n|") || !isLone(r.label.key, t.columns[i].key) ? v : otherThan(v))) })),
       };
     });
   return { ...result, tables: tables(result.tables), ...(result.printout && { printout: tables(result.printout) }) };
