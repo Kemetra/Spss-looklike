@@ -27,6 +27,8 @@ export interface NumberSource {
   item: AnalysisItem;
   /** More than one where the result has the same number twice for the same thing. Empty: the app cannot tell which cell is meant. */
   cells: CellNow[];
+  /** The number stands there too, and is no evidence there. Another result that has it is sound. */
+  why?: "rows" | "impossible";
 }
 export interface SourcedNumber {
   text: string;
@@ -42,6 +44,9 @@ export interface SourcedSentence {
 
 /** Averages and the like describe the answers, whatever a test makes of them. */
 const DESCRIBES = new Set<Statistic>(["mean", "sd", "alpha"]);
+
+/** They count the answers. */
+const COUNTS = new Set(["n", "count", "percent", "valid_percent", "cum_percent", "median", "min", "max", "df", "df1", "df2"]);
 
 /** With one equation in the result, its line in "model_fit" has the name of the outcome and is about all factors together. */
 const isWholeFit = (result: DataAnalysisResult, table: string) => table === "model_fit" && result.tables.find((t) => t.id === "model_fit")?.rows.length === 1;
@@ -82,6 +87,20 @@ export function whyWithheld(p: Place): "rows" | "impossible" | null {
   if (withheldFrom(result)({ key: keyOf(p), names })) return "rows";
   return hasImpossibleSolution(result) ? "impossible" : null;
 }
+
+/** The same for a number in a table of the thesis: `row` and `column` are keys of the saved table. */
+export function whyCellWithheld(result: DataAnalysisResult, table: string, row: string, column: string): "rows" | "impossible" | null {
+  const statistic = statisticIn(table, row, column);
+  if (COUNTS.has(column) || (statistic && DESCRIBES.has(statistic))) return null;
+  const at = result.tables.find((t) => t.id === table && t.rows.some((r) => r.label.key === row));
+  const names = [...(at?.rows.find((r) => r.label.key === row)?.label.names ?? []), ...(at?.subject?.names ?? [])];
+  if (withheldFrom(result)({ key: row, names })) return "rows";
+  return hasImpossibleSolution(result) ? "impossible" : null;
+}
+
+/** Whether a whole result, or a part of it, is no evidence. An evidence pack says it of each result. */
+export const evidenceIn = (result: DataAnalysisResult): "" | "impossible" | "rows" | "part" =>
+  withheldFrom(result)({ key: "", names: [] }) ? "rows" : hasImpossibleSolution(result) ? "impossible" : withheldFrom(result)({ key: "model", names: [] }) ? "part" : "";
 
 /**
  * The thesis says it itself, in this sentence or elsewhere under the same heading. In the spelling of `Said.read`. Only
@@ -145,6 +164,12 @@ const DENIAL = /(?<!\p{L})(?:no|not|never|without|none|neither|nor|و?لا|و?ل
 /** "It was checked whether they were not independent" leaves it open. */
 const ASKED = /\b(?:whether|if)\b|(?<!\p{L})(?:هل|ما اذا)(?!\p{L})/u;
 const AFTER = /^[^.;,،؛]{0,20} (?:did not (?:occur|appear)|(?:was|were) not (?:found|violated))/u;
+
+/** Another model, or one that was given up or repaired, is not the one whose numbers stand here; and "would be a problem" says nothing of it. */
+const ELSEWHERE =
+  /\b(?:first|previous|initial|earlier|original|alternative|another|other|rejected|competing|preliminary|pilot) (?:\p{L}+ ){0,2}(?:models?|solutions?|analys[ie]s|versions?|stud(?:y|ies))\b|\b(?:dropped|discarded|abandoned|replaced|fixed|constrained|re-?specified|re-?estimated|removed|solved|resolved)\b|\b(?:would|could|might|may|if|when)\b|(?<!\p{L})(?:ال)?(?:نموذج|حل|تحليل|دراسه) (?:ال)?(?:اول|اولي|سابق|سابقه|بديل|مبدئي|اخر|منافس)(?!\p{L})|(?<!\p{L})[وف]?(?:تم )?(?:استبعاد|استبعد|استبعدنا|حذف|حذفنا|تثبيت|ثبتنا|معالجه|عولج|استبدال)|(?<!\p{L})(?:لو|اذا|قد (?:يكون|تكون|ينتج|تنتج|يظهر|تظهر|يدل|تدل))(?!\p{L})/u;
+/** The same in another sentence under the heading. */
+export const saysSoNearby = (why: "rows" | "impossible", read: string) => !ELSEWHERE.test(read) && saysSo(why, read);
 
 export function saysSo(why: "rows" | "impossible", read: string): boolean {
   for (const m of read.matchAll(WORDS[why])) {
@@ -297,7 +322,9 @@ export function sourcesOf(places: Place[], locale: Locale, number = "", sentence
       const cell = shownCell(item.result, r, locale);
       if (cell && !cells.some((c) => sameCell(c, cell))) cells.push(cell);
     }
-    return { item, cells: cells.length > MOST ? [] : cells };
+    const whys = own.map(whyWithheld);
+    const why = whys.every((w) => w !== null) ? whys[0] : null;
+    return { item, cells: cells.length > MOST ? [] : cells, ...(why && { why }) };
   });
 }
 

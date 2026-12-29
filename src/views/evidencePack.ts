@@ -19,6 +19,7 @@ import { reportsOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { isMany, tellsOne, without, wordsOf, type Known } from "./ownWords";
 import { tablesIn } from "./publication";
+import { evidenceIn } from "./textEvidence";
 import { columnsOf, keysOf, numberOf, sameNumbers } from "./repeat";
 
 type Locale = "ar" | "en";
@@ -404,8 +405,8 @@ export function packFiles(ask: PackAsk): PackFile[] {
     {
       name: "results.csv",
       text: csv([
-        ["result", "numbers", "sha256", "analysis", "title", "people", "codebook", "plan", "old"],
-        ...results.map(({ n, code, item, title, plan, codebook }) => [n, "code" in code ? code.code.numbers : 0, "code" in code ? code.code.pack?.dataSha256 : "", item.result.analysis, title, item.result.joined ? "" : item.result.rowsUsed, codebook, plan?.code, ask.stale?.has(item.id) ? "yes" : ""]),
+        ["result", "numbers", "sha256", "analysis", "title", "people", "codebook", "plan", "evidence", "old"],
+        ...results.map(({ n, code, item, title, plan, codebook }) => [n, "code" in code ? code.code.numbers : 0, "code" in code ? code.code.pack?.dataSha256 : "", item.result.analysis, title, item.result.joined ? "" : item.result.rowsUsed, codebook, plan?.code, evidenceIn(item.result), ask.stale?.has(item.id) ? "yes" : ""]),
       ]),
     },
     ...locked.files,

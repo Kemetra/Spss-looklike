@@ -10,6 +10,7 @@ import { explainThesisError, thesisText } from "../i18n/thesis";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { formatNumber } from "./analysisReport";
 import type { Chapter } from "./chapter";
+import { noEvidence } from "./findings";
 import type { OutputItem } from "./outputs";
 import { titleOf } from "./outputExport";
 import { checkThesis, type CheckedCell, type CheckedNumber, type CheckedTable, type NumberState } from "./thesisCheck";
@@ -110,8 +111,8 @@ export const ThesisView: React.FC<{
   const totals = STATES.map((state) => ({ state, count: tables.reduce((n, table) => n + table.counts[state], 0) }));
   // Tables of words alone have nothing to check.
   const numbered = tables.map((table, index) => ({ table, index })).filter(({ table }) => STATES.some((s) => table.counts[s] > 0));
-  const review = numbered.filter(({ table }) => table.counts.differs + table.counts.old > 0);
-  const fine = numbered.filter(({ table }) => table.counts.differs + table.counts.old === 0 && table.counts.match > 0);
+  const review = numbered.filter(({ table }) => table.counts.differs + table.counts.old + table.withheld.length > 0);
+  const fine = numbered.filter(({ table }) => table.counts.differs + table.counts.old + table.withheld.length === 0 && table.counts.match > 0);
   const noSource = numbered.filter(({ table }) => table.counts.differs + table.counts.old + table.counts.match === 0);
   const nameOf = (table: CheckedTable, index: number) => table.title || t.tableNumber(index + 1);
   const counted = (table: CheckedTable) =>
@@ -263,6 +264,11 @@ export const ThesisView: React.FC<{
                 <p className="sheet-meta">{counted(table)}</p>
               </div>
               {table.allDiffer && <p className="callout callout-warn">{t.allDiffer}</p>}
+              {table.withheld.map((w) => (
+                <p key={`${w.itemId}|${w.why}`} className="callout callout-warn">
+                  {wordingText[locale].tableWithheld(noEvidence(w.why, locale))} {t.source}: {resultLink(w.itemId)}
+                </p>
+              ))}
               <div className="table-scroll">
                 <table className="data-table th-found">
                   <thead>

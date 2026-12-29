@@ -11,6 +11,7 @@ import { reasonOf, wordingText } from "../i18n/thesisWording";
 import { useLook } from "../look";
 import { usePlansNow } from "./plansNow";
 import { saveReports } from "./saveReports";
+import { noEvidence } from "./findings";
 import { evidenceOf } from "./textEvidence";
 import { sayBasis, sayCell, textReport } from "./textReport";
 import { useThesisSave } from "./thesisFiles";
@@ -56,7 +57,7 @@ const Sources: React.FC<{ wording: Wording; resultLink: (itemId: string | null) 
           <tbody>
             {sentences.flatMap((s, i) => {
               const lines = s.numbers.flatMap((n) => n.sources.map((source, k) => ({ n, source, isFirst: k === 0 })));
-              return lines.map(({ n, source: { item, cells }, isFirst }, k) => (
+              return lines.map(({ n, source: { item, cells, why }, isFirst }, k) => (
                 <tr key={`${i}-${k}`}>
                   {k === 0 && (
                     <td rowSpan={lines.length} dir={directionOn(dir, s.text)}>
@@ -71,6 +72,7 @@ const Sources: React.FC<{ wording: Wording; resultLink: (itemId: string | null) 
                   <td>
                     {resultLink(item.id)}
                     <div className="sheet-meta">{sayBasis(item, standing, locale)}</div>
+                    {why && <div>{t.sourceWithheld(noEvidence(why, locale))}</div>}
                   </td>
                   <td>
                     {cells.length === 0 ? t.noCell : cells.map((c) => (

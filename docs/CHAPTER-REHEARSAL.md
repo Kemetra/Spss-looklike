@@ -58,7 +58,7 @@ Arabic digits are read, and a decimal comma after a leading 0, as in `0,37`; `3,
 | CLAIM HAS ANOTHER NUMBER | The app has the expected number, and the words of the thesis say another one |
 | CLAIM NOT IN THESIS | The number is right, and the thesis does not have these words |
 | NOT CALCULATED AGAIN | The number is right, and the pack has no code that gave it again. The app says in the pack why a result has none. For the p in a table of correlations name the row of the pair in the table of details, whose numbers all come out again |
-| NO REFERENCE, NOT COVERED, CLAIM NOT UNDERSTOOD, CLAIM NOT CHECKED, SETTINGS NOT CHECKED | It could not be judged. It is never counted as passed |
+| NO REFERENCE, NOT COVERED, CLAIM NOT UNDERSTOOD, CLAIM NOT CHECKED, RESULT IS NO EVIDENCE, SETTINGS NOT CHECKED | It could not be judged. It is never counted as passed |
 
 It ends with **ACCEPTED** only when every line passed and a clean R gave again every number that the pack has code for. One wrong line, or a pack that is not as its list of files says, is **NOT ACCEPTED**; no code of such a pack runs. It also counts the lines whose result is marked as old or is not as planned: these can pass, so look at them. A line that could not be judged leaves it **INCOMPLETE**.
 

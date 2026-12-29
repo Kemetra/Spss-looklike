@@ -1,6 +1,7 @@
 import { planRecordText } from "../i18n/planRecord";
 import { reasonOf, wordingText } from "../i18n/thesisWording";
 import type { AnalysisReport, ReportBlock } from "../types/dataAnalysis";
+import { noEvidence } from "./findings";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import type { Standing } from "./planRecord";
@@ -45,10 +46,10 @@ export function textReport(wording: Wording, standing: StandingOf, feminine: boo
       headers: Object.values(t.columns),
       rows: sentences.flatMap((s) =>
         s.numbers.flatMap((n, i) =>
-          n.sources.map(({ item, cells }, k) => [
+          n.sources.map(({ item, cells, why }, k) => [
             i + k === 0 ? s.text : "",
             k === 0 ? n.text : "",
-            `${nameOf(item)} (${sayBasis(item, standing, locale)})`,
+            `${nameOf(item)} (${sayBasis(item, standing, locale)})${why ? ` ${t.sourceWithheld(noEvidence(why, locale))}` : ""}`,
             cells.length > 0 ? cells.map(sayCell).join("\n") : t.noCell,
             [...new Set(cells.map((c) => c.shown))].join(" / "),
           ]),

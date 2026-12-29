@@ -8,6 +8,7 @@ import { NO_WORDS, type ThesisWords } from "./thesisWords";
 import type { DataAnalysisResult, ResultLabel, ThesisCell, ThesisFile, ThesisTable } from "../types/dataAnalysis";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { renamed } from "./repeat";
+import { whyCellWithheld } from "./textEvidence";
 import { P_KEYS, rewrite } from "./thesisUpdate";
 import { agrees, hasWords, isPlainHeading, isSerial, namesOrdinaryErrors, namesOtherErrors, namesRobustErrors, plain, readNumbers, statistics, usesDecimalComma, weight, words, type ThesisNumber } from "./thesisNumbers";
 
@@ -32,6 +33,8 @@ export interface CheckedNumber {
   hintItemId: string | null;
   /** The new number, written as the thesis writes the old one, and where it goes in the cell; null when that is not certain. */
   change: { start: number; end: number; text: string } | null;
+  /** A right number of a result that is no evidence. */
+  why?: "rows" | "impossible";
 }
 export interface CheckedCell extends ThesisCell {
   numbers: CheckedNumber[];
@@ -45,6 +48,8 @@ export interface CheckedTable {
   counts: Record<NumberState, number>;
   /** The names fit a saved result, but not one number does. */
   allDiffer: boolean;
+  /** Results whose numbers match and are no evidence. */
+  withheld: { itemId: string; why: "rows" | "impossible" }[];
 }
 
 /** One row of a saved table. */
@@ -569,6 +574,8 @@ function settle(f: Fit, saved: Saved) {
       tableId: line.tableId,
       change: right || (old && from === line) ? null : change(f, slot, from, key),
     };
+    const why = right && !old ? whyCellWithheld(from.result, from.tableId, from.rowKey.replace(/\|[^|]*$/, ""), key) : null;
+    if (why) slot.cell.numbers[slot.index].why = why;
   };
   f.hits.forEach((h) => put(h, true));
   f.misses.forEach((m) => put(m, false));
@@ -827,7 +834,9 @@ function checkTable(table: ThesisTable, saved: Saved): CheckedTable {
   const allDiffer = checkUnits(units, saved);
   const counts = { match: 0, differs: 0, old: 0, unknown: 0 };
   for (const n of rows.flat().flatMap((c) => c.numbers)) counts[n.state]++;
-  return { title, rows, counts, allDiffer };
+  const withheld: CheckedTable["withheld"] = [];
+  for (const { itemId, why } of rows.flat().flatMap((c) => c.numbers)) if (itemId && why && !withheld.some((w) => w.itemId === itemId && w.why === why)) withheld.push({ itemId, why });
+  return { title, rows, counts, allDiffer, withheld };
 }
 
 /** Compares every number in the tables of a thesis with the saved results. */

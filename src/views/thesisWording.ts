@@ -7,7 +7,7 @@ import type { AnalysisItem, OutputItem } from "./outputs";
 import { compareMethods, keysOfResult, methodsIn, type MethodId } from "./plannedMethods";
 import { cutAround, sectionsOf } from "./planText";
 import { isCited, readSentences, type PartKind, type Said } from "./thesisSentences";
-import { saysSo, withheldFit } from "./textEvidence";
+import { saysSo, saysSoNearby, withheldFit } from "./textEvidence";
 import { claimsOf, hypothesisOf, numberingOf, type Claim, type Doubt, type Verdict } from "./thesisVerdicts";
 import { wideClaims, type Link } from "./wideClaims";
 
@@ -197,7 +197,7 @@ function numbersOf(sentences: Said[], lines: PlanLine[], items: AnalysisItem[], 
   for (const fit of fits) {
     const no = withheldFit(fit);
     const { said } = fit;
-    if (!no || sentences.some((s) => s.under === said.under && saysSo(no.why, s.read))) {
+    if (!no || sentences.some((s) => s.under === said.under && (s === said ? saysSo : saysSoNearby)(no.why, s.read))) {
       sound.push(fit);
       continue;
     }

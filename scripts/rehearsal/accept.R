@@ -225,7 +225,7 @@ NAMES <- "(?<![\\p{L}])(?:[\u0394\u03b7](?=[R\u03b7]?p?\u00b2|R))?(R|Q|f|X|\u03c
 FREEDOM <- "(?<!\\p{L})(t|F|r|x|z|H|W|\u062a|\u0641|\u0631) ?\\( ?[1-9][0-9]*(\\.[0-9]+)?( ?, ?(N ?= ?)?[1-9][0-9]*(\\.[0-9]+)?)? ?\\)(?= ?[=<>\u2264\u2265])"
 # One spelling of Arabic letters, without vowel marks.
 letters_of <- function(text) chartr("\u0623\u0625\u0622\u0629", "\u0627\u0627\u0627\u0647", gsub("[\u064b-\u0652\u0640]", "", text))
-says <- function(claim, expected, column) {
+says <- function(claim, expected, column, got) {
   has <- function(pattern, text) grepl(pattern, text, perl = TRUE, ignore.case = TRUE)
   is_p <- has("(^|_)p($|_)|^p[ -]?value|^sig($|[^a-z])", column)
   claim <- letters_of(gsub(FREEDOM, "x", gsub(NAMES, "x", claim, perl = TRUE), perl = TRUE))
@@ -247,7 +247,9 @@ says <- function(claim, expected, column) {
   is_above <- whole("(", p_name, " ?)?", ABOVE, " ?\\(?#\\)?\\*{0,3}") || whole("# ?(<=?|\u2264) ?", p_name, "?")
   if (is_below || is_above) {
     if (!is_p || value < 0) return("unclear")
-    return(if (if (is_above) expected >= value else expected <= value) "same" else "other")
+    # A limit is held against the number of the result itself: .0504 is not below .05, although it is agreed as .050.
+    equal <- grepl("=|\u2264|\u2265", form) && got == value
+    return(if (equal || (if (is_above) got > value else got < value)) "same" else "other")
   }
   percent <- whole("(", letters_of(NAME), " ?[=:]? ?)?\\(?(#\\)?", PERCENT, "|% ?#)")
   if (!percent && !whole("((", letters_of(NAME), "|", p_name, ") ?[=:]? ?)?\\(?#\\)? ?\\*{0,3}")) return("unclear")
@@ -290,8 +292,9 @@ cells_of <- function(line) {
   again <- sure[[mine]]
   value <- number(d$number)
   known <- nrow(d) == 1 && !is.na(value) && !is.null(again) && any((again$column == d$column_key | grepl("^[0-9]+$", again$column)) & abs(number(again$value) - value) <= 1e-9 * max(1e-300, abs(value)))
-  list(values = d$number, known = known, name = d$column_key[1])
+  list(values = d$number, known = known, name = d$column_key[1], evidence = if (is.null(results$evidence)) "" else results$evidence[mine])
 }
+DESCRIBES <- "^(n|count|percent|mean|sd|median|min|max|alpha)$"
 judge <- function(line) {
   said <- function(state, got = NA_real_) list(state = state, got = got)
   if (line$cover == "none") return(said("NOT COVERED"))
@@ -308,13 +311,15 @@ judge <- function(line) {
   if (abs(got - expected) > tolerance * (1 + 1e-9) + 1e-14) return(said("DIFFERS", got))
   if (line$claim != "") {
     claim <- plain(line$claim)
-    told <- says(claim, expected, found$name)
+    told <- says(claim, expected, found$name, got)
     if (told == "other") return(said("CLAIM HAS ANOTHER NUMBER", got))
     if (told == "unclear") return(said("CLAIM NOT UNDERSTOOD", got))
     if (is.null(thesis)) return(said("CLAIM NOT CHECKED", got))
     if (!in_thesis(claim)) return(said("CLAIM NOT IN THESIS", got))
   }
   if (identical(found$known, FALSE)) return(said("NOT CALCULATED AGAIN", got))
+  # What decides on a hypothesis cannot rest on such a result. Averages describe the answers, whatever a test makes of them.
+  if (line$label == "confirmatory" && line$cover == "app" && found$evidence %in% c("impossible", "rows") && !grepl(DESCRIBES, found$name)) return(said("RESULT IS NO EVIDENCE", got))
   said("PASS", got)
 }
 came <- lapply(seq_len(nrow(lines)), function(i) judge(lines[i, ]))
@@ -328,7 +333,7 @@ if (length(details) > 0) {
 
 # 4. What can be shown to others: counts, and the fingerprints that say what was compared.
 WRONG <- c("DIFFERS", "OTHER SETTINGS", "AMBIGUOUS", "NOT FOUND", "CLAIM HAS ANOTHER NUMBER", "CLAIM NOT IN THESIS")
-OPEN <- c("NO REFERENCE", "NOT COVERED", "CLAIM NOT UNDERSTOOD", "CLAIM NOT CHECKED", "SETTINGS NOT CHECKED", "NOT CALCULATED AGAIN")
+OPEN <- c("NO REFERENCE", "NOT COVERED", "CLAIM NOT UNDERSTOOD", "CLAIM NOT CHECKED", "SETTINGS NOT CHECKED", "NOT CALCULATED AGAIN", "RESULT IS NO EVIDENCE")
 cat("Expected numbers: ", nrow(lines), " lines, sha256 ", print_of, if (length(agreed) == 0) " (not held against an agreed one)" else " (as agreed)", "\n", sep = "")
 cat("Pack: ", nrow(results), " results, sha256 of its list of files ", pack_print, if (length(kept) == 0) " (not held against an agreed one)" else " (as agreed)", "\n", sep = "")
 if (length(files) == 3) cat("Thesis: sha256 ", sha256(files[3]), "\n", sep = "")
@@ -347,6 +352,9 @@ used <- vapply(seq_len(nrow(lines)), function(i) {
 }, 0L)
 notice <- function(count, text) if (count > 0) cat("To look at: ", count, " ", text, "\n", sep = "")
 notice(sum(results$old[used] != "", na.rm = TRUE), "lines rest on a result that the app marks as old")
+notice(sum(results$evidence[used] %in% c("impossible", "rows"), na.rm = TRUE), "lines rest on a result that is no evidence, as the app says: the text has to say so")
+notice(sum(results$evidence[used] %in% "part", na.rm = TRUE), "lines rest on a result of which a part is no evidence")
+if (is.null(results$evidence) && nrow(results) > 0) cat("To look at: this older pack does not say which results are no evidence\n")
 notice(sum(results$plan[used] %in% c("changed", "late", "before", "broken")), "lines rest on a result that is not as planned")
 notice(sum(number(lines$tolerance) > abs(number(lines$expected)) / 10, na.rm = TRUE), "lines have a tolerance of more than a tenth of their number")
 notice(sum(lines$claim == "" & lines$cover != "none"), "lines name no words of the thesis")
