@@ -24,6 +24,8 @@ const en = {
         return `The sheet has a column “${c.name}” ${{ pair: "for the pair", place: "for the place", role: "for who of the two answered" }[c.holds]}, and this file has none with that name.`;
       case "alone":
         return `The sheet says that people go together by “${c.name}”, but no two rows of this file have the same one.`;
+      case "one":
+        return `The sheet says that people go together by “${c.name}”, but this file has only one answer there, or none.`;
       case "more":
         return `A pair has two people, but “${c.name}” has ${c.rows} rows for ${c.codes} pairs. Some pairs have more than two rows.`;
       case "roles":
@@ -38,6 +40,10 @@ const en = {
   coverage: "The sheet for the answers of this study already says how people answer:",
   coverageTake: "Use what the sheet says",
   coverageOther: (names: string[]) => `The sheet for the answers names another column than you chose here: ${quoted(names)}.`,
+  coveragePeople: (name: string, said: string[], found: string[], chosen: boolean) =>
+    chosen
+      ? `In “${name}” the sheet for the answers knows ${quoted(said)}, and you wrote ${quoted(found)}.`
+      : `In “${name}” the sheet for the answers knows ${quoted(said)}, and this file has ${quoted(found)}. So the app does not fill in the two people for you.`,
 };
 
 const quotedAr = (all: string[]) => all.map((x) => `«${x}»`).join("، ");
@@ -59,6 +65,8 @@ const ar: typeof en = {
         return `في الورقة عمود «${c.name}» ${{ pair: "للزوج", place: "للمكان", role: "لمن أجاب من الاثنين" }[c.holds]}، ولا يوجد في هذا الملف عمود بهذا الاسم.`;
       case "alone":
         return `تقول الورقة إن الناس مرتبطون حسب «${c.name}»، لكن لا يوجد في هذا الملف صفان لهما القيمة نفسها فيه.`;
+      case "one":
+        return `تقول الورقة إن الناس مرتبطون حسب «${c.name}»، لكن ليس في هذا الملف هناك إلا إجابة واحدة، أو لا شيء.`;
       case "more":
         return `الزوج شخصان، لكن عدد الصفوف في «${c.name}» هو ${c.rows} وعدد الأزواج ${c.codes}. فلبعض الأزواج أكثر من صفين.`;
       case "roles":
@@ -73,6 +81,10 @@ const ar: typeof en = {
   coverage: "ورقة الإجابات لهذه الدراسة تبين كيف يجيب الناس:",
   coverageTake: "استخدم ما في الورقة",
   coverageOther: (names) => `في ورقة الإجابات عمود غير الذي اخترته هنا: ${quotedAr(names)}.`,
+  coveragePeople: (name, said, found, chosen) =>
+    chosen
+      ? `في «${name}» تعرف ورقة الإجابات ${quotedAr(said)}، وأنت كتبت ${quotedAr(found)}.`
+      : `في «${name}» تعرف ورقة الإجابات ${quotedAr(said)}، وفي هذا الملف ${quotedAr(found)}. لذلك لن يكتب البرنامج الشخصين بدلًا منك.`,
 };
 
 export const sheetDesignText = { en, ar };

@@ -372,7 +372,7 @@ const JoinSection: React.FC<{ data: DatasetSummary; design: Preparation["design"
               {pick(label, people[i], roles.map((r) => [r, r]), (v) => setPeople(people.map((p, n) => (n === i ? v : v !== "" && p === v ? people[i] : p))))}
             </React.Fragment>
           ))}
-        {told && keys.unit === first.unit && keys.role === told.key && people[0] === told.people[0] && <p className="sheet-meta">{sheetDesignText[locale].join(...told.people)}</p>}
+        {told && keys.unit === first.unit && keys.role === told.key && people.every((p, i) => p === told.people[i]) && <p className="sheet-meta">{sheetDesignText[locale].join(...told.people)}</p>}
         <p className="sheet-meta">{t.gives}</p>
         <ErrorText error={error} />
         <div>
@@ -703,7 +703,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
       </section>
       <OpenAnswersPanel session={session} />
       <OrderAnswers key={`order ${data.fileName}`} data={data} preparation={preparation} busy={working} onSave={({ orders }) => apply({ orders })} />
-      <JoinSection key={`join ${JSON.stringify(preparation.design)}`} data={data} design={preparation.design} busy={working} apply={apply} says={says} />
+      <JoinSection key={`join ${preparation.design?.rows} ${preparation.design?.unit}`} data={data} design={preparation.design} busy={working} apply={apply} says={says} />
     </div>
   );
 };

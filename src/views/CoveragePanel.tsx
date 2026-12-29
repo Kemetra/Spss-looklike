@@ -88,9 +88,10 @@ export const CoveragePanel: React.FC<{ following: Following; sha256: string; /**
         </p>
       )}
       {fromSheet && (
-        <div className={`callout ${fromSheet.otherwise.length > 0 ? "callout-warn" : "callout-info"}`} data-from="sheet">
+        <div className={`callout ${fromSheet.otherwise.length > 0 || fromSheet.people ? "callout-warn" : "callout-info"}`} data-from="sheet">
           <div className="callout-lines">
             {fromSheet.otherwise.length > 0 && <p>{s.coverageOther(fromSheet.otherwise)}</p>}
+            {fromSheet.people && <p>{s.coveragePeople(fromSheet.people.name, fromSheet.people.said, fromSheet.people.found, fromSheet.people.chosen)}</p>}
             {Object.keys(fromSheet.patch).length > 0 && (
               <>
                 <p>
@@ -98,7 +99,13 @@ export const CoveragePanel: React.FC<{ following: Following; sha256: string; /**
                   {fromSheet.patch.group && s.says.places(fromSheet.patch.group)}
                 </p>
                 <div>
-                  <button type="button" className="btn btn-sm btn-primary" onClick={() => change(fromSheet.patch)}>
+                  <button type="button" className="btn btn-sm btn-primary"
+                    onClick={() => {
+                      change(fromSheet.patch);
+                      // The button goes away with the offer, so the keyboard goes on where its answers now stand.
+                      document.getElementById(fromSheet.patch.group && !fromSheet.patch.pair ? "cv-group" : "cv-pair")?.focus();
+                    }}
+                  >
                     {s.coverageTake}
                   </button>
                 </div>

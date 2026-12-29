@@ -1,8 +1,8 @@
 import type { Dictionary, Meaning } from "../types/answerSheet";
-import type { CoverageForm } from "../types/coverage";
+import type { Coverage, CoverageForm } from "../types/coverage";
 import type { DataColumn, DatasetSummary, Design } from "../types/dataAnalysis";
 import type { Scale } from "../types/planning";
-import { sheetOf, type SheetForm } from "./answerSheet";
+import { goneScales, sheetOf, type SheetForm } from "./answerSheet";
 import { fileColumns, ownName } from "./analysisChoices";
 
 /**
@@ -24,7 +24,9 @@ export type SheetConflict =
   | { code: "gone"; holds: "pair" | "place" | "role"; name: string }
   /** No two rows have the same code, so nothing goes together by it. */
   | { code: "alone"; name: string }
-  /** More rows than two for each code. */
+  /** The same code in every row, or none at all. */
+  | { code: "one"; name: string }
+  /** More rows than two for each code, taken all together. */
   | { code: "more"; name: string; rows: number; codes: number }
   /** The answers of the column for the role are not the two of the sheet. */
   | { code: "roles"; name: string; said: string[]; found: string[] }
@@ -36,10 +38,17 @@ export type SheetConflict =
 const plain = (s: string) => s.split(/\s+/).filter(Boolean).join(" ").toLowerCase();
 
 const sheetColumns = (form: SheetForm | null, library: Scale[] | null): Dictionary["columns"] | null => {
-  if (!form || !library) return null;
+  // With a scale gone from the library nobody can tell whose file it is: some questions of the sheet are not known any more.
+  if (!form || !library || goneScales(form, library).length > 0) return null;
   const made = sheetOf(form, library, "en");
   return "sheet" in made ? made.sheet.dictionary.columns : null;
 };
+
+/** Another study can have a column for pairs with the same name too, so at least half of the questions of the sheet have to be there. */
+function ofThisStudy(columns: Dictionary["columns"], has: (c: Meaning) => unknown): boolean {
+  const questions = columns.filter((c) => c.holds === "item" || c.holds === "group");
+  return questions.filter(has).length * 2 >= questions.length;
+}
 
 /** The answers of the file that are the two people of the sheet, or null when it holds others, or only one of them. */
 function peopleIn(column: DataColumn, said: string[]): [string, string] | null {
@@ -52,10 +61,12 @@ export function sheetSays(form: SheetForm | null, library: Scale[] | null, data:
   const columns = sheetColumns(form, library);
   if (!columns || data.joined) return null;
   const file = fileColumns(data);
-  const inFile = (c: Meaning) => file.find((x) => plain(ownName(x)) === plain(c.name));
-  // Another study can have a column with such a name too, so the questions of the sheet have to be there.
-  const questions = columns.filter((c) => c.holds === "item" || c.holds === "group");
-  if (questions.filter(inFile).length * 2 < questions.length) return null;
+  const inFile = (c: Meaning) => {
+    // An SPSS file has short names, and the question or the name of the sheet stands beside them.
+    const shown = file.filter((x) => plain(x.name) === plain(c.name));
+    return file.find((x) => plain(ownName(x)) === plain(c.name)) ?? (shown.length === 1 ? shown[0] : undefined);
+  };
+  if (!ofThisStudy(columns, inFile)) return null;
   const said = (holds: Meaning["holds"]) => columns.find((c) => c.holds === holds);
   const [pair, role, place, person] = [said("pair"), said("role"), said("place"), said("person")];
 
@@ -63,6 +74,7 @@ export function sheetSays(form: SheetForm | null, library: Scale[] | null, data:
   const goesTogether = (c: Meaning, rows: "pairs" | "places") => {
     const column = inFile(c);
     if (!column) says.conflicts.push({ code: "gone", holds: rows === "pairs" ? "pair" : "place", name: c.name });
+    else if (column.distinct < 2) says.conflicts.push({ code: "one", name: c.name });
     else if (column.distinct >= column.valid) says.conflicts.push({ code: "alone", name: c.name });
     else {
       says.offers.push({ rows, unit: column.key, name: column.name });
@@ -82,7 +94,7 @@ export function sheetSays(form: SheetForm | null, library: Scale[] | null, data:
   if (!pair && !place) {
     // A code for each person is all that the sheet says. Without one it says nothing.
     const column = person && inFile(person);
-    if (!column) return null;
+    if (!column || column.valid === 0) return null;
     const sign = data.designSign && file.find((c) => c.key === data.designSign!.unit);
     if (column.distinct < column.valid) says.conflicts.push({ code: "repeated", name: column.name });
     else if (sign) says.conflicts.push({ code: "sign", name: sign.name });
@@ -96,32 +108,47 @@ export const saysOtherwise = (says: SheetSays | null, design: Design | undefined
   Boolean(says && design && says.offers.some((o) => o.rows !== "apart") && !says.offers.some((o) => o.rows === design.rows && o.unit === design.unit));
 
 type FromSheet = Partial<Pick<CoverageForm, "pair" | "role" | "roles" | "group">>;
+export interface CoverageSays {
+  /** What is still open and can be taken over. */
+  patch: FromSheet;
+  /** Columns of the sheet where another one was chosen. */
+  otherwise: string[];
+  /** The two people of the sheet, where the file (`chosen` is false) or the person has named others. */
+  people: { name: string; said: [string, string]; found: string[]; chosen: boolean } | null;
+}
 
-/** What the count of whole pairs can take from the sheet. Only what is still open is offered; `otherwise` names a choice there that is not the one of the sheet. */
-export function sheetForCoverage(form: SheetForm | null, library: Scale[] | null, f: CoverageForm, now: { pairColumns: string[]; roleColumns: string[]; groupColumns: string[] }): { patch: FromSheet; otherwise: string[] } | null {
+/** What the count of whole pairs can take from the sheet. null: nothing to say, or the file is not the sheet of this study. */
+export function sheetForCoverage(form: SheetForm | null, library: Scale[] | null, f: CoverageForm, now: Pick<Coverage, "columns" | "pairColumns" | "roleColumns" | "roleTexts" | "groupColumns">): CoverageSays | null {
   const columns = sheetColumns(form, library);
-  if (!columns) return null;
+  if (!columns || !ofThisStudy(columns, (c) => now.columns.some((name) => plain(name) === plain(c.name)))) return null;
   const named = (holds: Meaning["holds"], all: string[]) => {
     const c = columns.find((x) => x.holds === holds);
     return c && all.find((name) => plain(name) === plain(c.name));
   };
   const pair = named("pair", now.pairColumns);
   const role = named("role", now.roleColumns);
-  const group = named("place", now.groupColumns);
-  const patch: FromSheet = {};
-  const otherwise: string[] = [];
+  const says: CoverageSays = { patch: {}, otherwise: [], people: null };
   const take = (what: "pair" | "role" | "group", name: string | undefined) => {
     if (!name || f[what] === name) return;
-    if (f[what] === "") patch[what] = name;
-    else otherwise.push(name);
+    if (f[what] === "") says.patch[what] = name;
+    else says.otherwise.push(name);
   };
   take("pair", pair);
   // Who of the two answered belongs to these pairs, and to no others.
   if (pair && (f.pair === "" || f.pair === pair)) {
     take("role", role);
-    const [first = "", second = ""] = columns.find((c) => c.holds === "role")?.answers.map((a) => a.text) ?? [];
-    if (role && (f.role === "" || f.role === role) && f.roles.every((r) => r.trim() === "")) patch.roles = [first, second];
+    if (role && (f.role === "" || f.role === role)) {
+      const [first = "", second = ""] = columns.find((c) => c.holds === "role")!.answers.map((a) => a.text);
+      const said: [string, string] = [first, second];
+      const found = now.roleTexts[now.roleColumns.indexOf(role)] ?? [];
+      const known = (all: string[]) => all.every((a) => said.some((s) => plain(s) === plain(a)));
+      if (f.roles.every((r) => r.trim() === "")) {
+        // One of the two may not have answered yet. Somebody else in the file is no person of the sheet.
+        if (known(found)) says.patch.roles = [found.find((a) => plain(a) === plain(first)) ?? first, found.find((a) => plain(a) === plain(second)) ?? second];
+        else says.people = { name: role, said, found, chosen: false };
+      } else if (f.roles.every((r) => r.trim() !== "") && !known(f.roles)) says.people = { name: role, said, found: f.roles, chosen: true };
+    }
   }
-  take("group", group);
-  return Object.keys(patch).length + otherwise.length > 0 ? { patch, otherwise } : null;
+  take("group", named("place", now.groupColumns));
+  return Object.keys(says.patch).length + says.otherwise.length > 0 || says.people ? says : null;
 }

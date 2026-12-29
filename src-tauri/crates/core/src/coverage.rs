@@ -65,8 +65,12 @@ pub struct Coverage {
     /// Rows with an answer to at least one question.
     pub rows: usize,
     pub only_codes: usize,
+    /// The names of all columns, which tell whether this is the file of a given questionnaire.
+    pub columns: Vec<String>,
     pub pair_columns: Vec<String>,
     pub role_columns: Vec<String>,
+    /// What stands in each of the role columns, in their order.
+    pub role_texts: Vec<Vec<String>>,
     pub group_columns: Vec<String>,
     /// Choices that cannot be followed: the column is gone, or what stands in it could name people.
     pub refused: Vec<String>,
@@ -89,6 +93,11 @@ impl Table {
             && distinct * 3 <= filled
             && !self.rows.iter().any(|r| r[column].contains('@'))
     }
+}
+
+fn texts_of(table: &Table, column: usize) -> Vec<String> {
+    let all: BTreeSet<&String> = table.rows.iter().map(|r| &r[column]).collect();
+    all.into_iter().filter(|t| !t.is_empty()).cloned().collect()
 }
 
 /// The answers of one pair: their role (0 or 1, when it is known) and their place.
@@ -146,6 +155,10 @@ pub fn coverage(path: &Path, frame: &Frame) -> CoreResult<Coverage> {
         !form.contains(&c) && table.filled(c) > 0 && table.distinct(c) * 3 >= table.filled(c)
     });
     let role_columns = names(&|c| shown(c, MOST_ROLES));
+    let role_texts = (0..table.names.len())
+        .filter(|c| shown(*c, MOST_ROLES))
+        .map(|c| texts_of(&table, c))
+        .collect();
     let group_columns = names(&|c| shown(c, MOST_GROUPS));
     let refused = [
         ("pair", &frame.pair, pair),
@@ -170,10 +183,7 @@ pub fn coverage(path: &Path, frame: &Frame) -> CoreResult<Coverage> {
         (table.rows).retain(|r| questions.iter().any(|c| !r[*c].is_empty()));
     }
 
-    let role_answers: BTreeSet<String> = (showing.iter())
-        .flat_map(|c| table.rows.iter().map(|r| r[*c].clone()))
-        .filter(|t| !t.is_empty())
-        .collect();
+    let role_answers = showing.map(|c| texts_of(&table, c)).unwrap_or_default();
     let roles = frame.roles.each_ref().map(|r| person_text(r));
     let role = role.filter(|_| roles.iter().all(|r| !r.is_empty()) && roles[0] != roles[1]);
 
@@ -218,11 +228,13 @@ pub fn coverage(path: &Path, frame: &Frame) -> CoreResult<Coverage> {
     Ok(Coverage {
         rows: table.rows.len(),
         only_codes: before - table.rows.len(),
+        columns: table.names,
         pair_columns,
         role_columns,
+        role_texts,
         group_columns,
         refused,
-        role_answers: role_answers.into_iter().collect(),
+        role_answers,
         pairs: pair.map(|_| pairs),
         groups,
     })

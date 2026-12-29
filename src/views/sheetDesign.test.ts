@@ -45,6 +45,27 @@ describe("what the sheet for the answers said, beside a file", () => {
     expect(say(form(), file(undefined, { designSign: { unit: "V2" } }))).toMatchObject({ offers: [], conflicts: [{ code: "sign", name: "Pair code" }] });
   });
 
+  it("offers no column that tells nobody apart", () => {
+    for (const patch of [{ distinct: 1 }, { distinct: 0, valid: 0 }]) {
+      expect(say(form({ place: "School" }), file([PERSON, { ...PLACE, ...patch }, ...QUESTIONS]))).toMatchObject({ offers: [], conflicts: [{ code: "one", name: "School" }] });
+      expect(say(pairs(), file([{ ...PAIR, ...patch }, ROLE, ...QUESTIONS]))).toMatchObject({ offers: [], conflicts: [{ code: "one", name: "Pair code" }] });
+    }
+    expect(say(form(), file([{ ...PERSON, distinct: 0, valid: 0 }, ...QUESTIONS]))).toBeNull();
+  });
+
+  it("knows the columns of an SPSS file by the name beside the short one", () => {
+    const spss = [{ ...PAIR, code: "pair" }, { ...ROLE, code: "role" }, { ...QUESTIONS[0], code: "a1" }, { ...QUESTIONS[1], code: "a2" }];
+    expect(say(pairs(), file(spss))).toMatchObject({ offers: [{ rows: "pairs", unit: "V2" }], role: { people: ["mother", "Father"] }, conflicts: [] });
+    // Two columns with this name beside them: nobody can tell which one is meant.
+    expect(say(pairs(), file([...spss, { ...PAIR, key: "V8", code: "other" }]))).toMatchObject({ offers: [], conflicts: [{ code: "gone", holds: "pair" }] });
+  });
+
+  it("says nothing once a scale of the sheet is gone from the library, because its questions are not known then", () => {
+    const sheet = pairs({ scales: [{ id: "a", letter: 0 }], groups: [{ name: "Mood", answers: "" }] });
+    expect(say(sheet)).toBeNull();
+    expect(sheetForCoverage(sheet, [], NO_COVERAGE, now)).toBeNull();
+  });
+
   it("does not choose the two people when the file holds others, a third one, or only one of them", () => {
     for (const found of [answers("mother", "son"), answers("mother", "father", "son"), answers("mother"), []])
       expect(say(pairs(), file([PAIR, { ...ROLE, answers: found }, ...QUESTIONS]))).toMatchObject({ offers: [{ rows: "pairs" }], role: null, conflicts: [{ code: "roles", said: ["mother", "father"], found: found.map((a) => a.text) }] });
@@ -64,18 +85,39 @@ describe("what the sheet for the answers said, beside a file", () => {
   });
 });
 
+const now = {
+  columns: ["Participant code", "Pair code", "Role", "Sex", "School", "Mood", "Sleep"],
+  pairColumns: ["Participant code", "Pair code"],
+  roleColumns: ["Role", "Sex"],
+  roleTexts: [["father", "mother"], ["f", "m"]],
+  groupColumns: ["School"],
+};
 describe("the count of whole pairs", () => {
-  const now = { pairColumns: ["Participant code", "Pair code"], roleColumns: ["Role", "Sex"], groupColumns: ["School"] };
   it("takes what is open from the sheet, and leaves what the person chose", () => {
-    expect(sheetForCoverage(pairs({ place: "School" }), [], NO_COVERAGE, now)).toEqual({ patch: { pair: "Pair code", role: "Role", roles: ["mother", "father"], group: "School" }, otherwise: [] });
+    expect(sheetForCoverage(pairs({ place: "School" }), [], NO_COVERAGE, now)).toEqual({ patch: { pair: "Pair code", role: "Role", roles: ["mother", "father"], group: "School" }, otherwise: [], people: null });
     expect(sheetForCoverage(pairs(), [], { ...NO_COVERAGE, pair: "Pair code", role: "Role", roles: ["mum", ""] }, now)).toBeNull();
     // Another column was chosen for the pair, so the role is not that of its two people.
-    expect(sheetForCoverage(pairs(), [], { ...NO_COVERAGE, pair: "Participant code" }, now)).toEqual({ patch: {}, otherwise: ["Pair code"] });
-    expect(sheetForCoverage(pairs(), [], { ...NO_COVERAGE, pair: "Pair code", role: "Sex" }, now)).toEqual({ patch: {}, otherwise: ["Role"] });
+    expect(sheetForCoverage(pairs(), [], { ...NO_COVERAGE, pair: "Participant code" }, now)).toEqual({ patch: {}, otherwise: ["Pair code"], people: null });
+    expect(sheetForCoverage(pairs(), [], { ...NO_COVERAGE, pair: "Pair code", role: "Sex" }, now)).toEqual({ patch: {}, otherwise: ["Role"], people: null });
   });
   it("offers nothing that the file does not have", () => {
-    expect(sheetForCoverage(pairs(), [], NO_COVERAGE, { pairColumns: [], roleColumns: ["Role"], groupColumns: [] })).toBeNull();
+    expect(sheetForCoverage(pairs(), [], NO_COVERAGE, { ...now, pairColumns: [], groupColumns: [] })).toBeNull();
     expect(sheetForCoverage(form(), [], NO_COVERAGE, now)).toBeNull();
     expect(sheetForCoverage(null, [], NO_COVERAGE, now)).toBeNull();
+  });
+  it("says nothing for the file of another study with the same names", () => {
+    expect(sheetForCoverage(pairs({ place: "School" }), [], NO_COVERAGE, { ...now, columns: ["Pair code", "Role", "School", "Income"] })).toBeNull();
+  });
+  it("shows other people than the two of the sheet, and never writes them over", () => {
+    const said = ["mother", "father"];
+    const found = (...texts: string[]) => ({ ...now, roleTexts: [texts, []] });
+    expect(sheetForCoverage(pairs(), [], NO_COVERAGE, found("pupil", "teacher"))).toEqual({ patch: { pair: "Pair code", role: "Role" }, otherwise: [], people: { name: "Role", said, found: ["pupil", "teacher"], chosen: false } });
+    expect(sheetForCoverage(pairs(), [], NO_COVERAGE, found("father", "mother", "son"))?.patch.roles).toBeUndefined();
+    // Only one of the two has answered so far. The file writes it in its own way.
+    expect(sheetForCoverage(pairs(), [], NO_COVERAGE, found("MOTHER"))?.patch.roles).toEqual(["MOTHER", "father"]);
+    const chose = (roles: [string, string]) => sheetForCoverage(pairs(), [], { ...NO_COVERAGE, pair: "Pair code", role: "Role", roles }, now);
+    expect(chose(["son", "aunt"])).toEqual({ patch: {}, otherwise: [], people: { name: "Role", said, found: ["son", "aunt"], chosen: true } });
+    // The order of the two changes no count.
+    expect(chose(["father", " Mother"])).toBeNull();
   });
 });

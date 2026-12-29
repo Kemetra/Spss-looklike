@@ -131,6 +131,8 @@ export const DesignQuestion: React.FC<{ data: DatasetSummary; preparation: Prepa
     }
   };
   const chance: Chance | null = decided === null ? null : { decided, groups: decided && groups[0] !== NONE ? groups : null };
+  /** Groups of chance without their column are half an answer. */
+  const halfSaid = chance?.groups?.length === 0;
   const record = data.design;
   /** Two people in one row settle how the rows go together, until they are taken apart again. */
   const locked = Boolean(saved && data.joined);
@@ -169,7 +171,7 @@ export const DesignQuestion: React.FC<{ data: DatasetSummary; preparation: Prepa
       {!locked && (
         <>
           <p className="sheet-meta">{t.hint}</p>
-          {says && !saved && says.offers.length + says.conflicts.length > 0 && <FromSheet says={says} busy={busy} onTake={save} />}
+          {says && !saved && says.offers.length + says.conflicts.length > 0 && <FromSheet says={says} busy={busy || halfSaid} onTake={(design) => save({ ...design, ...(chance && { chance }) })} />}
           {sign && !says?.offers.some((o) => o.unit === sign) && <p className="callout callout-info">{t.sign(nameOf(sign))}</p>}
           <div role="radiogroup" aria-label={t.title}>
             {ALL.map((r) => (
@@ -224,7 +226,7 @@ export const DesignQuestion: React.FC<{ data: DatasetSummary; preparation: Prepa
         <button
           type="button"
           className="btn"
-          disabled={busy || !rows || (rows !== "apart" && unit === "") || chance?.groups?.length === 0 || (locked && !chance)}
+          disabled={busy || !rows || (rows !== "apart" && unit === "") || halfSaid || (locked && !chance)}
           onClick={() => rows && save({ rows, unit: rows === "apart" || unit === NONE ? null : unit, ...(chance && { chance }) })}
         >
           {t.save}

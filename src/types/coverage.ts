@@ -26,8 +26,12 @@ export interface Pairs {
 export interface Coverage {
   rows: number;
   onlyCodes: number;
+  /** The names of all columns of the file. */
+  columns: string[];
   pairColumns: string[];
   roleColumns: string[];
+  /** What stands in each of the role columns, in their order. */
+  roleTexts: string[][];
   groupColumns: string[];
   refused: ("pair" | "role" | "group")[];
   roleAnswers: string[];

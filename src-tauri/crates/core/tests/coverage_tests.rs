@@ -165,6 +165,9 @@ fn without_roles_two_answers_are_a_pair_and_the_side_of_a_half_is_not_known() {
     let now = study(&PLAIN).look(&not_yet).unwrap();
     assert_eq!(now.pairs.unwrap().halves, [0, 0, 2]);
     assert_eq!(now.role_answers, ["Father", "Mother"]);
+    let at = now.role_columns.iter().position(|c| c == "Role").unwrap();
+    assert_eq!(now.role_texts[at], now.role_answers);
+    assert_eq!(now.role_texts.len(), now.role_columns.len());
 }
 
 #[test]
@@ -224,6 +227,12 @@ fn a_column_that_could_name_people_is_neither_offered_nor_shown() {
         // Its answers are only compared with the two names that the person wrote.
         assert_eq!(now.refused.is_empty(), name != "gone", "{name}");
         assert!(now.role_answers.is_empty());
+        assert!(now.columns.iter().any(|c| c == "phone"));
+        assert!(!now
+            .role_texts
+            .iter()
+            .flatten()
+            .any(|t| t.contains('@') || t.starts_with("01")));
     }
     // The code of the pair is no place either.
     let same = study

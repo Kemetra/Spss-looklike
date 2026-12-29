@@ -201,6 +201,14 @@ it("offers what the sheet for the answers said, and takes it only when it is pre
   await waitFor(() => expect(save).toHaveBeenCalledWith({ rows: "pairs", unit: "V1" }));
 });
 
+it("takes along what was already said of chance", async () => {
+  const save = withSheet(told());
+  fireEvent.click(screen.getByRole("radio", { name: /^Some rows are pairs/ }));
+  fireEvent.click(within(screen.getByRole("radiogroup", { name: /chance/i })).getAllByRole("radio")[1]);
+  press("Yes, some rows are pairs");
+  await waitFor(() => expect(save).toHaveBeenCalledWith({ rows: "pairs", unit: "V1", chance: { decided: false, groups: null } }));
+});
+
 it("shows what does not fit the sheet, before and after the answer", () => {
   withSheet(told({ offers: [], role: null, conflicts: [{ code: "alone", name: "Number" }] }));
   expect(screen.getByText(/no two rows of this file have the same one/)).toBeTruthy();
