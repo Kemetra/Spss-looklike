@@ -149,6 +149,7 @@ These notes change no number and choose no other test. A small p alone never rai
 |---|---|---|---|
 | `profiles` | With 51 people and six questions of five answers each, hardly any two starts end at the same split. The app finds a split whose log-likelihood is .2 below the best one known. | 1 of the 76 fits that were compared | It stays. No groups fit best in this file, and the app says so. |
 | `sem`, the model with only its measures | With 15 people for 29 unknowns the discrepancy has several low points, and the app ends in one where chi-square is 1.3 above the lowest known. | 1 of 71 fits | It stays. The lowest point is no answer either: three correlations between axes lie above 1 there, and a variance is negative. The page says that a variance is negative, that the axes are not apart, and that the people are few. |
+| `shake`, one indirect relationship | Where 8 or 10 people are left in one way of trying again, a few bootstrap samples are regressions with no single answer. The app tells most of them from the others, and counts the rest. | The percentile ends of one way in 2 of the files; one end moves by 2.7% of the width of its interval | It stays. The repair would move saved intervals of the mediation page, which draws its samples in the same way. No conclusion changes, here or in 1,320 made-up files of 8 to 50 people, and none of those with 20 people or more had such a sample. |
 
 How often the search of `sem` misses was counted apart from these files (`later_trials.R`, `search`): 3,200 made-up files of 28, 55, 100 and 200 people, three axes of two or three items with loadings of .5 or .75, with and without arrows. Each was also searched from 12 other places. The app gave no answer to 535, and for 3 of these another start found one. It ended above the lowest known point in 13, of which 7 had a lowest point that is a possible answer (no negative variance, no correlation above 1). Of the 1,600 files with 100 or 200 people these were 95, 2 and 2. Before the slower search it gave no answer to 583, and 12 of them had one.
 
@@ -175,7 +176,8 @@ The comparison counts these numbers by themselves and never as agreement, and it
 | `pls`, prediction against the average | The spread is taken over the errors of all ten divisions | a paired test on the average error of each person says a little less or more | SmartPLS |
 | `theories` | What stays unexplained is divided by the degrees of freedom; volumes are worked out | `bain` divides by the number of people and draws at random | As in every regression of the app; compared with exact volumes from `mvtnorm` |
 | `test_items` | A question that everybody has right stays one of the questions | `psych` and SPSS take it out | The reliability belongs to the test that was given |
-| `shake` | When nobody stays of the group that the others are compared with, this way is not calculated | `lm` takes the next group instead | The number would answer another question for the groups |
+| `shake`, a regression | When nobody stays of the group that the others are compared with, this way is not calculated | `lm` takes the next group instead | The number would answer another question for the groups. In a mediation the groups are only held equal, so there the next group is taken as in `lm` |
+| `shake`, a mediation | The Monte Carlo interval comes from 100,000 draws | a million draws by `mvtnorm` | The two may differ by five times what chance gives, worked out for every end |
 
 `CONVENTIONS` in `gate.py` names the numbers that each rule applies to, and every run counts them.
 

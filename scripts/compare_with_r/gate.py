@@ -126,6 +126,8 @@ MEASURES = ("sem_measurement/*", "fornell_larcker/*")
 OPEN = {
     ("lca", "31"): (ANY, "51 people answer six questions with five answers each: hardly any two starts end at the same split, and the app finds one that is .2 below the best known. It stays: no groups fit best in this file, and the app says so."),
     ("cfaw", "1"): (7, "15 people and a model with 25 unknowns. With only its measures it has several low points, and the app ends in one where chi-square is 1.3 above the lowest known. The correlations of the axes hang on that: B and C go together by 1.62 and not by .21. It stays: the lowest is no answer either, with a negative variance and three correlations above 1, and the page says that a variance is negative, that B and C are not apart and that the people are few.", *MEASURES),
+    ("shm", "14"): (.1, "8 people are left in one way of trying again. A few of its bootstrap samples are regressions with no single answer. The app tells most of them from the others and counts the rest, the comparison counts none. Without them the app gives the same ends as the comparison. It stays: a repair would move saved intervals, and it needs a file this small. No conclusion changes.", "shake/percentile|no_pull|without|g3/ci_*"),
+    ("shn", "14"): (.01, "10 people are left in one way of trying again. A few of its bootstrap samples are regressions with no single answer. The app tells most of them from the others and counts the rest, the comparison counts none. Without them the app gives the same ends as the comparison. It stays: a repair would move saved intervals, and it needs a file this small. No conclusion changes.", "shake/percentile|no_pull/ci_*"),
 }
 
 
