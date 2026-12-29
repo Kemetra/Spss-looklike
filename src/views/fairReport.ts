@@ -1,5 +1,7 @@
 import type { DataAnalysisResult, ResultLabel, ResultTable } from "../types/dataAnalysis";
 
+import { hasImpossibleSolution } from "./semReport";
+
 /** Words and sentences for "is the comparison fair?": does a questionnaire measure the same in every group (measurement invariance)? */
 type Pair = readonly [en: string, ar: string];
 
@@ -75,7 +77,7 @@ export function fairSteps(result: DataAnalysisResult) {
     return near === rmsea <= MOST_RMSEA_RISE ? near : "open";
   };
   const [loadings, intercepts, errors] = [holds("loadings"), holds("intercepts"), holds("errors")];
-  const doubtful = result.notes.some((n) => n.code === "negative_variance");
+  const doubtful = hasImpossibleSolution(result);
   const pattern = outside.length === 0 && !doubtful;
   return { outside, pattern, loadings, intercepts, errors, relationships: pattern && loadings === true, averages: pattern && loadings === true && intercepts === true };
 }
@@ -130,12 +132,20 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
     else say("No single item stands out; the difference is spread over them.", "لا توجد فقرة بعينها تظهر وحدها، فالاختلاف موزع على الفقرات.");
   };
 
+  // The first step that came to such a solution; a result from before the app looked at every step has the note for the first alone.
+  const failed = result.notes.filter((n) => n.code === "impossible_step").map((n) => n.detail.key);
+  const [at, atAr] = failed[0] === "loadings" ? [" when the loadings are held equal", " عند تثبيت تساوي التشبعات"] : failed[0] === "intercepts" ? [" when the starting points of the items are held equal", " عند تثبيت تساوي نقاط بداية الفقرات"] : ["", ""];
   const negative = noted("negative_variance");
   if (negative) {
     const name = quote(negative.names.join(" "));
     say(
-      `Do not rely on this result yet: the variance of ${name} came out below zero in one of the groups, which cannot be. It often comes from a small group, or an axis with only two items.`,
-      `لا تعتمد على هذه النتيجة بعد: تباين ${name} خرج أقل من الصفر في إحدى المجموعات، وهذا غير ممكن. السبب في العادة مجموعة صغيرة، أو محور له فقرتان فقط.`,
+      `Do not rely on this result yet: the variance of ${name} came out below zero in one of the groups${at}, which cannot be. It often comes from a small group, or an axis with only two items.`,
+      `لا تعتمد على هذه النتيجة بعد: تباين ${name} خرج أقل من الصفر في إحدى المجموعات${atAr}، وهذا غير ممكن. السبب في العادة مجموعة صغيرة، أو محور له فقرتان فقط.`,
+    );
+  } else if (hasImpossibleSolution(result)) {
+    say(
+      `Do not rely on this result yet: the relationships between the axes or the errors of the items came out in one of the groups${at} so that they cannot all be true at once. It often comes from a small group, or from axes that say nearly the same.`,
+      `لا تعتمد على هذه النتيجة بعد: خرجت ارتباطات المحاور أو أخطاء الفقرات في إحدى المجموعات${atAr} بحيث لا يمكن أن تكون كلها صحيحة معًا. السبب في العادة مجموعة صغيرة، أو محاور تقول الشيء نفسه تقريبًا.`,
     );
   }
 
@@ -195,7 +205,8 @@ export function describeFair(result: DataAnalysisResult, { locale, pText, ltr, f
     }
   }
   if (state.errors !== null) {
-    if (state.errors === "open") unclear("errors", "Equal errors", "تساوي الأخطاء");
+    if (failed.includes("errors")) say("Equal errors: this step came to numbers that cannot be right together, so it says nothing. Comparing the averages of the axes does not need it.", "تساوي الأخطاء: انتهت هذه الخطوة إلى أرقام لا يمكن أن تكون صحيحة معًا، فلا تدل على شيء. ومقارنة متوسطات المحاور لا تحتاج إليها.");
+    else if (state.errors === "open") unclear("errors", "Equal errors", "تساوي الأخطاء");
     else if (state.errors && state.intercepts !== true) {
       say(
         `Equal errors: making them equal costs little more (${cost("errors")}), but this step stands on one that has no clear support, so it says nothing by itself.`,

@@ -508,7 +508,8 @@ export function findingsOf(result: DataAnalysisResult, locale: Locale): Finding[
   }
 
   // Averages of the axes count only when the usual guides support comparing them.
-  if (result.analysis === "fairness" && fairSteps(result).averages) {
+  // From an impossible solution they are no evidence, which is said below.
+  if (result.analysis === "fairness" && (fairSteps(result).averages || hasImpossibleSolution(result))) {
     for (const t of result.tables.filter((x) => x.id === "fair_means")) {
       const group = t.subject ? groupName(t.subject) : "";
       t.rows.forEach((row, i) => {
