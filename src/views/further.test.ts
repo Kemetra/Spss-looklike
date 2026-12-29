@@ -112,7 +112,7 @@ describe("the sentences", () => {
     expect(text([share, model])).toContain("Each extra unit of “hours” goes with “score” higher");
     expect(text([share, model, place])).toContain("no sufficient evidence of a relationship for: “hours”");
     expect(text([share, model, place])).toContain("With the errors of the model alone, the conclusion would be another one about: “hours”.");
-    expect(text([share, model, place], "ar")).toContain("لاختلف الاستنتاج عن: «hours»");
+    expect(text([share, model, place], "ar")).toContain("يختلف الاستنتاج عن: «hours»");
     expect(text([share, model, { ...model, id: "nested_by_place" }])).toContain("lead to the same conclusions");
     const result = (tables: ResultTable[]) => ({ analysis: "nested", method: "pearson", outcome: "score", group: "class", robust: true, notes: [{ code: "changes_by_place", detail: { key: "V2", names: ["hours"] } }], preparation: { codings: [], reversed: [], scores: [] }, tables }) as unknown as DataAnalysisResult;
     const found = (tables: ResultTable[]) => findingsOf(result(tables), "en").find((f) => f.key === "factor:V2")!.clear;

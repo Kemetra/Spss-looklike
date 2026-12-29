@@ -6,15 +6,33 @@ than in others, the errors of the model count people as if they had one line, an
 
 ## What was asked first: does it answer something that "People inside places" does not?
 
-How often is a relationship reported (p < .05) that is not there on average? Five in 100 is right. TRIALS made-up samples for each
-line, so the chance of the trial itself is about CHANCE. `scripts/place_errors_trials.R` repeats them with the calculation of the app.
+How often is a relationship reported (p < .05) that is not there on average? Five in 100 is right. 2,000 made-up samples for each
+line, so the chance of the trial itself is about one in 100 either way. `scripts/place_errors_trials.R` repeats them with the calculation of the app.
 
 | The factor | Places | Errors of the model | Errors by place |
 | --- | --- | --- | --- |
-ROWS
+| differs between people, the same line everywhere | 6 | 5.0% | 5.2% |
+| differs between people, matters more in some places (spread .2) | 6 | 14.0% | 6.2% |
+| differs between people, matters more in some places (spread .4), places of unequal size | 6 | 37.5% | 5.4% |
+| belongs to whole places | 6 | 5.0% | 3.1% |
+| belongs to whole places, places of unequal size | 6 | 6.7% | 3.7% |
+| a category of whole places, places of unequal size | 6 | 7.4% | 5.8% |
+| differs between people, the same line everywhere | 12 | 5.8% | 5.0% |
+| differs between people, matters more in some places (spread .2) | 12 | 13.9% | 5.4% |
+| differs between people, matters more in some places (spread .4), places of unequal size | 12 | 35.9% | 6.8% |
+| belongs to whole places | 12 | 4.9% | 4.0% |
+| belongs to whole places, places of unequal size | 12 | 5.0% | 3.4% |
+| a category of whole places, places of unequal size | 12 | 4.7% | 4.4% |
+| differs between people, the same line everywhere | 30 | 5.4% | 5.5% |
+| differs between people, matters more in some places (spread .2) | 30 | 12.8% | 5.5% |
+| differs between people, matters more in some places (spread .4), places of unequal size | 30 | 38.6% | 5.3% |
+| belongs to whole places | 30 | 5.7% | 5.3% |
+| belongs to whole places, places of unequal size | 30 | 5.7% | 5.3% |
+| a category of whole places, places of unequal size | 30 | 5.1% | 5.3% |
 
 So the model is right where its picture is right, also when the factor belongs to whole places, and only errors by place stay right
-where relationships differ. With 6 places errors by place find less than they could for a factor that belongs to whole places.
+where relationships differ. With 6 places of unequal size the errors of the model are a little too small for what belongs to whole
+places (6.7 and 7.4%). With 6 places errors by place find less than they could for a factor that belongs to whole places.
 
 For ordinary regression and comparisons of groups the answer is another one: with people from the same places, "People inside places" is
 the analysis to use, and the app already says so. Errors by place are therefore not offered there. That would be a second way to the
