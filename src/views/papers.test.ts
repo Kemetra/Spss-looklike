@@ -45,7 +45,7 @@ describe("references", () => {
     for (const [id, text] of Object.entries(SOURCES)) {
       expect(text.split("*").length % 2, id).toBe(1);
       expect(text, id).toMatch(/\((18|19|20)\d\d\)/);
-      expect(text, id).toMatch(/https:\/\/(doi\.org\/10\.|www\.jstor\.org\/|[a-z.]+\/)|Erlbaum|Sage|Guilford|Wiley|Press|Springer|Academic/);
+      expect(text, id).toMatch(/https:\/\/(doi\.org\/10\.|www\.jstor\.org\/|[a-z0-9.]+\/)|Erlbaum|Sage|Guilford|Wiley|Press|Springer|Academic/);
       expect(inText(text), id).toMatch(/, (18|19|20)\d\d$/);
     }
     // One paper under two names would stand twice in the list of a thesis.
