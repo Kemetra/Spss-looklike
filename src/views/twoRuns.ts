@@ -3,7 +3,7 @@ import { NO_PREPARATION, contentsOf, inOrder, sameContents, type Made, type Save
 import type { Chapter, Decision } from "./chapter";
 import { entriesOf } from "./chapterEntries";
 import type { Changed } from "./decisions";
-import { canDiffer, rulesOf } from "./engineRules";
+import { numbersCanDiffer, rulesOf } from "./engineRules";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { columnsToday, differencesOf, labelIn, withAxesOf, withoutToken, type Difference, type LockedPlan } from "./planRecord";
 import { followUpBy, isStep, keysOf, numberOf, renamed, type Renames, type Step } from "./repeat";
@@ -578,7 +578,7 @@ function pairAnalyses(before: AnalysisItem, after: AnalysisItem, all: VersionCha
   const isUnseen = !isSameFile && !(changes && isKnown);
   if (numbers === "other") {
     const [older, newer] = [a, b].sort((x, y) => rulesOf(x) - rulesOf(y));
-    if (canDiffer(older, rulesOf(newer))) causes.push({ what: "rules", was: rulesOf(a), is: rulesOf(b) });
+    if (numbersCanDiffer(older, rulesOf(newer))) causes.push({ what: "rules", was: rulesOf(a), is: rulesOf(b) });
     if (isUnseen) causes.push({ what: "files", was: a.rowsTotal, is: b.rowsTotal });
     if (causes.length === 0) causes.push(...choices.steps);
     // An order explains only the numbers that go by it. One other number, and nothing is explained.

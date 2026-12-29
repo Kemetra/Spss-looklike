@@ -404,6 +404,40 @@ sem_fit_of <- function(fit, R, n, free) {
     rmsea = sem_rmsea(chi, df, n), srmr = sqrt(mean(gap^2))))
 }
 
+# Can the numbers of a solution be right together? lavaan asks the same of the axes and of the errors, and takes a smallest
+# eigenvalue below -1.8e-12 for impossible, however close its search came. Here the search stops within 3e-8 standard errors of
+# the best point (`close` in sem_fit), and within 1e-5 where no step goes further, so the sign of a smaller number means nothing. The matrix is turned into
+# correlations first, so that the units of the items do not count.
+NO_SIGN <- 1e-7
+sem_impossible_together <- function(C) {
+  has <- diag(C) > 0
+  sum(has) > 1L && min(eigen(cov2cor(C[has, has, drop = FALSE]), symmetric = TRUE, only.values = TRUE)$values) < -NO_SIGN
+}
+# The two that go together most, for the text.
+closest_pair <- function(C) {
+  diag(C) <- 0
+  sort(which(abs(C) == max(abs(C)), arr.ind = TRUE)[1L, ])
+}
+# What is impossible in the matrices of one solution: a list of codes with what each is about, empty for a sound one. A variance
+# below zero comes first. With one, the matrix that it stands in cannot be right either, so that says nothing new.
+# `worst`: the variance to name, where the caller knows which one is the clearest.
+sem_impossible <- function(M, keys, lv, worst = NULL) {
+  out <- list()
+  errors <- diag(M$E)
+  axes <- diag(M$P)
+  if (min(errors, axes) < 0) out$negative_variance <- if (is.null(worst)) c(keys, lv)[[which.min(c(errors, axes))]] else worst
+  if (all(diag(M$C) > 0)) {
+    C <- cov2cor(M$C)
+    apart <- C
+    diag(apart) <- 0
+    if (max(abs(apart)) >= 1) out$constructs_not_apart <- paste(lv[closest_pair(C)], collapse = "|")
+    else if (all(axes >= 0) && sem_impossible_together(C)) out$axes_impossible_together <- ""
+  }
+  if (all(errors >= 0) && sem_impossible_together(M$E)) out$errors_impossible_together <- paste(keys[closest_pair(suppressWarnings(M$E / sqrt(tcrossprod(pmax(errors, .Machine$double.xmin)))))], collapse = "|")
+  out
+}
+note_impossible <- function(found) for (code in names(found)) note(code, found[[code]])
+
 sem <- function(data) {
   m <- read_pls_model()
   m$parts <- Filter(length, lapply(setNames(m$lv, m$lv), function(l) opts[[paste0("parts_", l)]]))
@@ -454,18 +488,9 @@ sem <- function(data) {
   # Things that make the rest doubtful come first.
   variances <- which(u$i == u$j & u$kind %in% c("P", "T"))
   below <- variances[fit$x[variances] < 0]
-  if (length(below) > 0L) {
-    worst <- below[[which.min((fit$x / se * units)[below])]]
-    note("negative_variance", if (u$kind[[worst]] == "T") keys[[u$i[[worst]]]] else m$lv[[u$i[[worst]]]])
-  }
-  apart <- z$C
-  diag(apart) <- 0
-  if (anyNA(apart) || max(abs(apart)) >= 1) {
-    if (!anyNA(apart)) {
-      at <- which(abs(apart) == max(abs(apart)), arr.ind = TRUE)[1L, ]
-      note("constructs_not_apart", paste(m$lv[sort(at)], collapse = "|"))
-    }
-  }
+  worst <- if (length(below) > 0L) below[[which.min((fit$x / se * units)[below])]]
+  impossible <- sem_impossible(M, keys, m$lv, if (!is.null(worst)) if (u$kind[[worst]] == "T") keys[[u$i[[worst]]]] else m$lv[[u$i[[worst]]]])
+  note_impossible(impossible)
 
   fits <- sem_fit_of(fit, R, n, free)
   chi <- fits$chi
@@ -490,6 +515,8 @@ sem <- function(data) {
     measures <- NULL
     if (!is.null(alone)) {
       measures <- list(z = sem_standard(alone$M))
+      # The arrows do not rest on this solution, but the table of the axes does.
+      if (length(impossible) == 0L && length(sem_impossible(alone$M, keys, loose$lv)) > 0L) note("measures_impossible")
       by <- sem_fit_of(alone, R, n, nrow(free_u))
       if (nrow(made) > 0L && by$df == df) note("parts_not_tested")
       # With an arrow or a curve between every two axes it is the same model.

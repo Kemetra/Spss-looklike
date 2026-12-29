@@ -10,12 +10,14 @@ import { explainThesisError, thesisText } from "../i18n/thesis";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { formatNumber } from "./analysisReport";
 import type { Chapter } from "./chapter";
+import { noEvidence } from "./findings";
 import type { OutputItem } from "./outputs";
 import { titleOf } from "./outputExport";
-import { checkThesis, type CheckedCell, type CheckedNumber, type CheckedTable, type NumberState } from "./thesisCheck";
+import { checkThesis, doubtsIn, type CheckedCell, type CheckedNumber, type CheckedTable, type NumberState } from "./thesisCheck";
 import { changesOf, mentionsOf } from "./thesisUpdate";
 import { checkWording } from "./thesisWording";
 import { TextRemarks } from "./TextRemarks";
+import { placeColumns } from "./studyDesign";
 import { wordingText } from "../i18n/thesisWording";
 import type { useThesis } from "./useThesis";
 import "../styles/thesis.css";
@@ -250,6 +252,20 @@ export const ThesisView: React.FC<{
         <TextRemarks wording={wording} feminine={chapter?.feminine ?? true} hasHypotheses={chapter?.hypotheses.some((h) => h.kind !== "question") ?? false} resultLink={resultLink} />
       )}
 
+      {doubtsIn(tables).map((d) => {
+        const item = items.find((i) => i.id === d.itemId);
+        const about = item?.kind === "analysis" && d.doubt === "part" ? placeColumns(item.result) : [];
+        return (
+          <div key={d.itemId} className="callout callout-warn"><div className="stack">
+            <p>
+              <Mixed>{wordingText[locale].tablesWithheld([...new Set(d.tables.map((i) => nameOf(tables[i], i)))], noEvidence(d.doubt === "impossible" ? "impossible" : "rows", locale), about)}</Mixed>
+            </p>
+            <p>
+              {t.source}: {resultLink(d.itemId)}
+            </p>
+          </div></div>
+        );
+      })}
       {numbered.length > 0 && hasResults && (
         <section className="stack">
           <h2 className="sheet-title">

@@ -1,5 +1,6 @@
 import React from "react";
 import { useI18n } from "../i18n";
+import { withNumbers } from "../i18n/direction";
 import { shade, shadeInk, twoSided, twoSidedInk } from "../shades";
 import type { ReportFigure } from "../types/dataAnalysis";
 import { Chart, type ChartKey } from "./Chart";
@@ -198,7 +199,7 @@ export const BoxesFigure: React.FC<{ figure: Boxes }> = ({ figure: { caption, x:
               <text className="chart-word" x={beside} y={y + 4.5} textAnchor="middle" direction="ltr">
                 {r.text}
               </text>
-              <title>{`${r.name}: ${r.text}`}</title>
+              <title>{withNumbers(r.name, r.text)}</title>
             </g>
           );
         })}

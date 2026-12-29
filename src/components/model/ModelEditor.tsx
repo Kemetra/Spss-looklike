@@ -97,7 +97,7 @@ export const ModelEditor: React.FC<{
 
   const say = (no: NoArrow, from: number, to: number): Said => {
     if (no.why === "itself") return { no: true, text: t.no.itself };
-    if (no.why === "circle") return { no: true, text: t.no.circle([...no.way, no.way[0]].map(nameOf).join(rtl ? " ← " : " → ")) };
+    if (no.why === "circle") return { no: true, text: t.no.circle([...no.way, no.way[0]].map(nameOf).join(rtl ? " \u200f←\u200f " : " \u200e→\u200e ")) };
     if (no.why === "there") return { no: true, text: t.no.there(nameOf(from), nameOf(to)) };
     const canTurn = whyNoTurn(paths, to, from) === null;
     return { no: true, text: [t.no.back(nameOf(from), nameOf(to)), canTurn && t.no.orTurn].filter(Boolean).join(" "), ...(canTurn ? { turn: [to, from] as [number, number] } : {}) };

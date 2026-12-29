@@ -500,7 +500,13 @@ describe("an approved plan when the app was closed in the middle of it", () => {
   it("belongs to the made-up answers of its own language", () => {
     const of = { work: { source: { type: "sample", locale: "ar" } }, entry: null } as unknown as PlanRest;
     const shelf = { open: null, all: [] };
-    expect([isOpenData(of, { type: "sample", locale: "ar" }, shelf), isOpenData(of, { type: "sample", locale: "en" }, shelf), isOpenData(of, { type: "file", path: "/f.csv" }, shelf)]).toEqual([true, false, false]);
+    expect([isOpenData(of, { source: { type: "sample", locale: "ar" } }, shelf), isOpenData(of, { source: { type: "sample", locale: "en" } }, shelf), isOpenData(of, { source: { type: "file", path: "/f.csv" } }, shelf)]).toEqual([true, false, false]);
+    // Those that were opened since their years stand in order are other data than those of an older plan.
+    const reading = { header: null, decimalComma: false, answerOrder: 1 };
+    const [older, newer] = [of.work, { ...of.work, reading }];
+    const open = [null, reading].map((r) => ({ source: { type: "sample" as const, locale: "ar" as const }, reading: r }));
+    expect([older, newer].map((work) => open.map((o) => isOpenData({ ...of, work }, o, shelf)))).toEqual([[true, false], [false, true]]);
+    expect([workFor({ ...of, work: older }, newer) === older, workFor({ ...of, work: newer }, older) === newer]).toEqual([true, true]);
   });
 
   it("keeps what was decided about the made-up answers since, which are in no list of data files", async () => {

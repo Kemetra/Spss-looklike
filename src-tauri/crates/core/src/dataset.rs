@@ -509,8 +509,18 @@ fn read_table_file(
 
 /// Opens a CSV file that ships inside the app.
 pub fn load_built_in_csv(name: &str, bytes: &[u8]) -> CoreResult<Dataset> {
+    load_built_in_as(name, bytes, 0)
+}
+
+/// The same, with its answers in words in the order `answer_order` (`order.rs`). Work saved before the
+/// sample had an order goes on with 0, the alphabet, and keeps its numbers.
+pub fn load_built_in_as(name: &str, bytes: &[u8], answer_order: u8) -> CoreResult<Dataset> {
     let (grid, semicolons, _) = read_delimited(bytes, None)?;
-    build_dataset(
+    let mut reading = Reading {
+        answer_order,
+        ..Reading::default()
+    };
+    let mut dataset = build_dataset(
         split(grid, None, false)?,
         name.to_string(),
         crate::security::sha256_bytes(bytes),
@@ -519,8 +529,11 @@ pub fn load_built_in_csv(name: &str, bytes: &[u8]) -> CoreResult<Dataset> {
             agreed: false,
         },
         SpssLabels::default(),
-        Reading::default(),
-    )
+        reading,
+    )?;
+    reading.answer_order = order_kept(&dataset, answer_order);
+    dataset.summary.reading = Some(reading).filter(|r| *r != Reading::default());
+    Ok(dataset)
 }
 
 pub fn file_name(path: &Path) -> String {
