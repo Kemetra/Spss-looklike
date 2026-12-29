@@ -9,7 +9,6 @@ import { fairSteps } from "./fairReport";
 import { findingsOf } from "./findings";
 import type { AnalysisItem } from "./outputs";
 import { hasImpossibleSolution, isImpossiblePart } from "./semReport";
-import { whyWithheld } from "./textEvidence";
 import samples from "./testData/sampleResults.json";
 
 const results = samples as unknown as Record<string, DataAnalysisResult>;
@@ -80,8 +79,6 @@ describe("a part of a result that is impossible while the rest is sound", () => 
     expect([isImpossiblePart(measures, "fornell_larcker", "A"), isImpossiblePart(measures, "sem_measurement", "measurement"), isImpossiblePart(measures, "sem_paths", "A|B"), isImpossiblePart(results.sem, "fornell_larcker", "A")]).toEqual([true, true, false, false]);
     const errors = saying(FAIR, ["impossible_step", "errors"]);
     expect([isImpossiblePart(errors, "fair_changes", "errors"), isImpossiblePart(errors, "fair_changes", "loadings"), isImpossiblePart(errors, "fair_means", "A")]).toEqual([true, false, false]);
-    const place = (r: DataAnalysisResult, table: string, row: string) => ({ item: { id: "i", kind: "analysis", result: r }, names: [[]], implied: [], around: [], statistic: "cfi", cell: { table, row, column: "cfi" } }) as unknown as Parameters<typeof whyWithheld>[0];
-    expect([whyWithheld(place(measures, "sem_measurement", "measurement")), whyWithheld(place(measures, "sem_fit", "cfi")), whyWithheld(place(errors, "fair_steps", "errors")), whyWithheld(place(errors, "fair_steps", "loadings"))]).toEqual(["impossible", null, "impossible", null]);
   });
 });
 

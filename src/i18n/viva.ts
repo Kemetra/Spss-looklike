@@ -1,3 +1,4 @@
+import type { Withheld } from "../views/studyDesign";
 import { KINDS, type Topic, type VivaEye, type VivaKind, type VivaQuestion } from "../views/viva";
 
 /** Texts of the page that prepares the person for a committee. */
@@ -21,6 +22,7 @@ const en = {
   doubts: {
     rows: "These numbers are no evidence for or against a hypothesis, because the test does not suit the way the answers were collected.",
     impossible: "These numbers are no evidence for or against a hypothesis, because the model came to an impossible solution.",
+    both: "These numbers are no evidence for or against a hypothesis, because the test does not suit the way the answers were collected, and because the model came to an impossible solution.",
     part: "Some of what this result says is no evidence: it compares places, and the test counts people. The result marks which.",
   },
   asks: "Asked about",
@@ -77,6 +79,7 @@ const ar: typeof en = {
   doubts: {
     rows: "هذه الأرقام ليست دليلًا مع فرض أو ضده، لأن الاختبار لا يناسب طريقة جمع الإجابات.",
     impossible: "هذه الأرقام ليست دليلًا مع فرض أو ضده، لأن النموذج انتهى إلى حل مستحيل.",
+    both: "هذه الأرقام ليست دليلًا مع فرض أو ضده، لأن الاختبار لا يناسب طريقة جمع الإجابات، ولأن النموذج انتهى إلى حل مستحيل.",
     part: "بعض ما تقوله هذه النتيجة ليس دليلًا، لأنه يقارن أماكن بينما يحسب الاختبار الأشخاص. والنتيجة توضح أي جزء.",
   },
   asks: "السؤال عن",
@@ -125,4 +128,4 @@ export const kindsIn = (questions: VivaQuestion[], locale: "ar" | "en"): string 
     .join(locale === "ar" ? "، " : ", ");
 
 /** Said above numbers that are no evidence. */
-export const doubtText = (doubt: "rows" | "impossible" | "part", locale: "ar" | "en"): string => vivaText[locale].doubts[doubt];
+export const doubtText = (doubt: Withheld | "part", locale: "ar" | "en"): string => vivaText[locale].doubts[doubt];

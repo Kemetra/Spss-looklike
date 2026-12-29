@@ -19,7 +19,7 @@ fn unpack(zip: &[u8], to: &Path) {
     let mut archive = zip::ZipArchive::new(Cursor::new(zip)).unwrap();
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).unwrap();
-        let path = to.join(entry.name());
+        let path = to.join(&*entry.name().unwrap());
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         let mut bytes = vec![];
         entry.read_to_end(&mut bytes).unwrap();

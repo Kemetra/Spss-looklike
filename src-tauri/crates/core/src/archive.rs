@@ -303,7 +303,7 @@ pub fn import_archive(zip_path: &Path, target_dir: &Path) -> CoreResult<ArchiveI
     let mut has_manifest = false;
     for i in 0..archive.len() {
         let entry = archive.by_index(i)?;
-        let raw_name = entry.name().to_string();
+        let raw_name = entry.name()?.to_string();
         if raw_name == "archive_manifest.json" {
             has_manifest = true;
         }

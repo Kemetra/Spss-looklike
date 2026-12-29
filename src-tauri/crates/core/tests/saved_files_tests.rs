@@ -121,6 +121,46 @@ fn a_drawing_and_shared_headings_go_to_excel() {
 }
 
 #[test]
+fn excel_reads_an_english_line_with_arabic_names_from_the_left() {
+    let (joined, name) = ("إناث: القياس البعدي minus القياس القبلي", "المنصة سهلة");
+    let doc = |locale: &str| -> SimpleDoc {
+        serde_json::from_value(serde_json::json!({
+            "locale": locale, "title": "Result", "paragraphs": [], "footnotes": [],
+            "tables": [{"title": "", "headers": ["", "x"], "rows": [[joined, "a"], [name, "b"]]}],
+        }))
+        .unwrap()
+    };
+    for look in looks() {
+        // The direction of the cell that holds a text: 1 is from the left, 2 from the right.
+        let order = |locale: &str, text: &str| {
+            let bytes = workbook(&[doc(locale)], &look).unwrap();
+            let after = |xml: &str, from: &str| xml.split_once(from).unwrap().1.to_string();
+            let strings = part(&bytes, "xl/sharedStrings.xml");
+            let at = strings
+                .split("<si>")
+                .position(|s| s.contains(text))
+                .unwrap()
+                - 1;
+            let sheet = part(&bytes, "xl/worksheets/sheet1.xml");
+            let cell = (sheet.split("<c ").skip(1))
+                .find(|c| c.contains(&format!("t=\"s\"><v>{at}</v>")))
+                .unwrap();
+            let style: usize = (after(cell, "s=\"").split('"').next().unwrap())
+                .parse()
+                .unwrap();
+            let formats = after(&part(&bytes, "xl/styles.xml"), "<cellXfs");
+            let format = formats.split("<xf ").nth(style + 1).unwrap().to_string();
+            (format.split_once("readingOrder=\"")).map_or(0, |(_, n)| n[..1].parse::<u8>().unwrap())
+        };
+        assert_eq!([order("en", joined), order("en", name)], [1, 0]);
+        assert_eq!(
+            [order("ar", "المنصة"), order("ar", "القياس البعدي")],
+            [2, 2]
+        );
+    }
+}
+
+#[test]
 fn every_look_and_both_languages_go_to_pdf() {
     for look in looks() {
         for locale in ["ar", "en"] {
@@ -228,6 +268,7 @@ fn a_drawing_goes_to_word_as_lines_with_dots_for_older_programs() {
     let bytes = simple_docx(&[drawn("ar")], &Look::default()).unwrap();
     let names: Vec<String> = (zip::ZipArchive::new(Cursor::new(&bytes)).unwrap())
         .file_names()
+        .flatten()
         .filter_map(|n| n.strip_prefix("word/media/").map(String::from))
         .collect();
     assert_eq!(names, ["image1.png", "image1.svg", "image2.png"]);

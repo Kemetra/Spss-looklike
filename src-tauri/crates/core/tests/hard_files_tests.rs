@@ -334,11 +334,11 @@ fn with_half_a_sheet(book: &[u8]) -> Vec<u8> {
         let mut part = old.by_index(i).unwrap();
         let mut bytes = vec![];
         part.read_to_end(&mut bytes).unwrap();
-        if part.name() == "xl/worksheets/sheet1.xml" {
+        if part.name().unwrap() == "xl/worksheets/sheet1.xml" {
             bytes.truncate(bytes.len() / 2);
         }
         let plain = zip::write::SimpleFileOptions::default();
-        new.start_file(part.name(), plain).unwrap();
+        new.start_file(part.name().unwrap(), plain).unwrap();
         new.write_all(&bytes).unwrap();
     }
     new.finish().unwrap().into_inner()

@@ -5,6 +5,7 @@ import { findingsFor, findingsOf, fitting, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { readNamed, type Named } from "./plannedMethods";
 import { hasImpossibleSolution } from "./semReport";
+import { isWithheld, type Withheld } from "./studyDesign";
 import { inSpssOrder } from "./spssOrder";
 import { statesDirection } from "./statedDirection";
 
@@ -260,8 +261,8 @@ export interface Decision {
   open?: true;
   /** Of "undecided": what is missing is for whom of the two people of a pair the relationship should be stronger. */
   stronger?: true;
-  /** Of "withheld": why the results behind it are no evidence. "mixed": some for the one reason, some for the other. */
-  why?: "rows" | "impossible" | "mixed";
+  /** Of "withheld": why the results behind it are no evidence. "both": each for both reasons. "mixed": not all for the same. */
+  why?: Withheld | "mixed";
 }
 
 /** What one test says about a hypothesis; "asked": its direction must be known first. */
@@ -318,7 +319,8 @@ export function decide(kind: HypothesisKind, all: Linked[], text: string): Decis
     return { kind: "withheld", good: 0, total: had, why: reasons.size > 1 ? "mixed" : [...reasons][0] };
   }
   // From an impossible solution there may be no averages to test at all: the steps then stop before them.
-  if (kind !== "question" && had === 0 && all.some((l) => l.all.length === 0 && hasImpossibleSolution(l.item.result))) return { kind: "withheld", good: 0, total: 0, why: "impossible" };
+  const empty = kind !== "question" && had === 0 ? all.filter((l) => l.all.length === 0 && hasImpossibleSolution(l.item.result)) : [];
+  if (empty.length > 0) return { kind: "withheld", good: 0, total: 0, why: empty.every((l) => isWithheld(l.item.result)) ? "both" : "impossible" };
   if (kind !== "research") {
     const all = linked.flatMap((l) => l.chosen);
     const [good, total] = [all.filter((f) => f.clear).length, all.length];
