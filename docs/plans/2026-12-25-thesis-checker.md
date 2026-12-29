@@ -60,3 +60,12 @@ Each remark names the heading, the sentence, the result it rests on and the reas
 Not included: the meaning of a sentence without a hypothesis or a number, p-values in sentences, alpha and means in sentences, footnotes, and changing the words of the thesis.
 
 Which sentences about causes and about everybody are found, and which are not, is in `2026-12-28-claims-wider-than-the-study.md`.
+
+## 2026-12-29: from a sentence back to its cell
+
+Until now a number in a sentence that fitted a saved result was only counted. Now the page lists it with the result, the table, the row and the column that hold it, and the number as it stands there. "Save this check in Word" writes the remarks and this list into one file.
+
+- **No guessing.** The list uses the same places that made the number count as fitting. A result that has the number in up to three cells names them all, and with more it names only the result. Two results with the same number are both listed.
+- **A right number that is no evidence.** The number of a model that came to an impossible solution, or of a test that does not suit rows that go together, no longer counts as fitting. It is listed as "Right number, but no evidence", unless the thesis says so under the same heading. Averages, standard deviations and alpha describe the answers and stay as they were. A sound result with the same number makes it count.
+- **One more Arabic form** is read against the direction and the significance of the result: "أثرت الثقة تأثيرًا سالبًا في الالتزام".
+- **Limits.** Tables put together from several results stay out, as before. Numbers in the tables of the thesis have their own list above. The words by which a thesis says that a number is no evidence are a fixed list, so another wording can still get the remark.

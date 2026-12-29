@@ -2,11 +2,12 @@ import type { Chance, DataAnalysisResult, PlanLine } from "../types/dataAnalysis
 import { decide, resolve, type Chapter, type Decision } from "./chapter";
 import { entriesOf, type ChapterEntry } from "./chapterEntries";
 import { findingsOf, pairCounts } from "./findings";
-import { checkNumbers, type NumberRemark } from "./numbersInText";
+import { checkNumbers, type NumberFit, type NumberRemark } from "./numbersInText";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { compareMethods, keysOfResult, methodsIn, type MethodId } from "./plannedMethods";
 import { cutAround, sectionsOf } from "./planText";
 import { isCited, readSentences, type PartKind, type Said } from "./thesisSentences";
+import { saysSo, withheldFit } from "./textEvidence";
 import { claimsOf, hypothesisOf, numberingOf, type Claim, type Doubt, type Verdict } from "./thesisVerdicts";
 import { wideClaims, type Link } from "./wideClaims";
 
@@ -16,8 +17,8 @@ import { wideClaims, type Link } from "./wideClaims";
  * A sentence that can be read in two ways is listed as one that could not be checked.
  */
 
-/** "wide": the result is there, and the sentence says more than a study like this can show. */
-export type RemarkState = "differs" | "old" | "wide" | "missing" | "unknown";
+/** "wide": the result is there, and the sentence says more than a study like this can show. "withheld": the number is right, and its result is no evidence. */
+export type RemarkState = "differs" | "old" | "wide" | "withheld" | "missing" | "unknown";
 export type About =
   | { kind: "decision"; names: string[]; all: boolean; said: Verdict; now: Decision[] }
   | { kind: "people"; said: number; now: number[] }
@@ -27,6 +28,7 @@ export type About =
   /** `people`: how many the result comes from; null when its rows are not people. */
   | { kind: "everyone"; people: number | null }
   | NumberRemark["about"]
+  | { kind: "withheld"; said: string; why: "rows" | "impossible" }
   | { kind: "unread"; why: Doubt };
 export interface Remark {
   id: string;
@@ -42,6 +44,8 @@ export interface Wording {
   remarks: Remark[];
   /** Statements that fit a saved result. */
   fits: number;
+  /** Those of them that are numbers in a sentence, with the places of the results that have them. */
+  numbers: NumberFit[];
   /** The parts that were found and read. */
   parts: PartKind[];
 }
@@ -185,13 +189,27 @@ const checkWide = (sentences: Said[], lines: PlanLine[], chapter: Chapter | null
 
 /* Numbers in sentences */
 
-function numbersOf(sentences: Said[], lines: PlanLine[], items: AnalysisItem[], stale: ReadonlySet<string>, texts: string[]): Part {
+function numbersOf(sentences: Said[], lines: PlanLine[], items: AnalysisItem[], stale: ReadonlySet<string>, texts: string[]): Part & { numbers: NumberFit[] } {
   const numbering = numberingOf(lines, texts);
   const { remarks, fits } = checkNumbers(sentences, items, stale, (heading) => texts[hypothesisOf(heading, numbering) ?? -1] ?? null);
-  return { remarks: remarks.map(({ said, ...r }) => ({ heading: said.heading, ...r })), fits };
+  const sound: NumberFit[] = [];
+  const withheld = new Map<Said, Found>();
+  for (const fit of fits) {
+    const no = withheldFit(fit);
+    const { said } = fit;
+    if (!no || sentences.some((s) => s.under === said.under && saysSo(no.why, s.read))) {
+      sound.push(fit);
+      continue;
+    }
+    // Several numbers of one sentence are one remark.
+    const before = withheld.get(said)?.about;
+    const text = [...(before?.kind === "withheld" ? [before.said] : []), ...fit.numbers.map((n) => n.text)].join(", ");
+    withheld.set(said, { ...at(said), state: "withheld", about: { kind: "withheld", said: text, why: no.why }, itemId: no.item.id });
+  }
+  return { remarks: [...remarks.map(({ said, ...r }) => ({ heading: said.heading, ...r })), ...withheld.values()], fits: sound.length, numbers: sound };
 }
 
-const ORDER: RemarkState[] = ["differs", "old", "wide", "missing", "unknown"];
+const ORDER: RemarkState[] = ["differs", "old", "wide", "withheld", "missing", "unknown"];
 
 /** `stale`: results whose data have changed since. */
 export function checkWording(lines: PlanLine[], chapter: Chapter | null, items: OutputItem[], stale: ReadonlySet<string>, locale: "ar" | "en"): Wording {
@@ -199,17 +217,19 @@ export function checkWording(lines: PlanLine[], chapter: Chapter | null, items: 
   const analyses = items.filter(isAnalysis).filter((i) => !i.result.joined);
   const names = [...new Set(analyses.flatMap((i) => findingsOf(i.result, locale).flatMap((f) => f.names)))];
   const texts = chapter?.hypotheses.map((h) => h.text) ?? [];
+  const inText = numbersOf(sentences, lines, analyses, stale, texts);
   const checked = [
     checkDecisions(sentences, lines, chapter, items, names, locale),
     checkPeople(sentences, analyses),
     checkTests(lines, analyses),
     checkWide(sentences, lines, chapter, analyses),
-    numbersOf(sentences, lines, analyses, stale, texts),
+    inText,
   ];
   const found = checked.flatMap((c) => c.remarks).sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
   return {
     remarks: found.map((r, i) => ({ id: `w${i}`, ...r })),
     fits: checked.reduce((n, c) => n + c.fits, 0),
+    numbers: inText.numbers,
     parts: PARTS.filter((p) => sentences.some((s) => s.role === p)),
   };
 }

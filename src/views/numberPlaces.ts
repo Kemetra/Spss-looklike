@@ -14,6 +14,8 @@ export interface Place {
   item: AnalysisItem;
   /** The same for this place in another version of the result. */
   key: string;
+  /** The cell of the result that holds it. Without one, the number was read from a sentence of the result. */
+  cell?: { table: string; subject: string; row: string; column: string };
   /** Numbers of one test or of one line of a table. */
   row: string;
   statistic: Statistic;
@@ -62,6 +64,12 @@ const OF_THE_GROUPS = new Set(["t_test", "welch_anova", "anova", "effect_size", 
 const OF_THE_MODEL = new Set(["model", "anova", "robust_test", "factorial_fit", "block_steps", "block_models"]);
 /** In PLS-SEM every path is standardised. */
 const isStandard = (table: string) => table.startsWith("pls_");
+
+/** What a cell of a table holds; undefined for numbers that no sentence is compared with. */
+export function statisticIn(table: string, row: string, column: string): Statistic | undefined {
+  const statistic = table === "effect_size" ? (column === "value" ? SIZES[row] : undefined) : COLUMNS[column];
+  return statistic === "b" && isStandard(table) ? "beta" : statistic;
+}
 
 const DF: Partial<Record<Statistic, string[][]>> = { t: [["df"]], f: [["df1", "df2"]] };
 
@@ -116,11 +124,10 @@ function fromTables(item: AnalysisItem, r: DataAnalysisResult): Place[] {
       const cell = (column: string) => row.cells[t.columns.findIndex((c) => c.key === column)] ?? null;
       return t.columns.flatMap((column, i): Place[] => {
         const value = row.cells[i];
-        const statistic = t.id === "effect_size" ? (column.key === "value" ? SIZES[key] : undefined) : COLUMNS[column.key];
-        if (typeof value !== "number" || !statistic) return [];
-        const own = statistic === "b" && isStandard(t.id) ? "beta" : statistic;
+        const own = statisticIn(t.id, key, column.key);
+        if (typeof value !== "number" || !own) return [];
         const df = (DF[own] ?? []).map((keys) => keys.map(cell)).find((d) => d.every((x) => typeof x === "number")) as number[] | undefined;
-        return [{ item, key: `${at}|${column.key}`, row: at, statistic: own, value, df: df ?? [], ...about, to: endOf(at, about), shown: `${SIGNS[own]} ${withSign(formatNumber(column.key, value))}`, ranks: isOfRanks(r), kind: kindOf(at) }];
+        return [{ item, key: `${at}|${column.key}`, cell: { table: t.id, subject: t.subject?.key ?? "", row: key, column: column.key }, row: at, statistic: own, value, df: df ?? [], ...about, to: endOf(at, about), shown: `${SIGNS[own]} ${withSign(formatNumber(column.key, value))}`, ranks: isOfRanks(r), kind: kindOf(at) }];
       });
     }),
   );

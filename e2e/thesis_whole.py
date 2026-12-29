@@ -150,6 +150,27 @@ def main():
             assert fits == 12, fits
             shot("1-right")
 
+            # Each number that fits names its table, row and column, and the list goes into Word with the check.
+            part.get_by_role("button", name="من أين جاءت الأرقام الموافقة").click()
+            sources = part.locator(".th-sources tbody tr")
+            expect(sources).to_have_count(3)
+            bare = {k: now[k].split("= ")[1] for k in ("r", "t", "f")}
+            for number in bare.values():
+                row = sources.filter(has_text=number)
+                expect(row).to_have_count(1)
+                expect(row).to_contain_text(f"ن = {now['people']}")
+                assert row.locator("td").nth(3).inner_text().count(" / ") == 2, row.inner_text()
+                assert abs(float(row.locator("td").last.inner_text()) - float(number)) <= 0.0051, row.inner_text()
+            shot("1-sources")
+            sheet = work / "الفحص.docx"
+            page.evaluate(DIALOGS, [f"http://127.0.0.1:{BRIDGE}", str(sheet), str(thesis)])
+            button("احفظ هذا الفحص في Word").click()
+            expect(part.locator(".saved-files")).to_be_visible(timeout=60000)
+            table = Document(sheet).tables[-1]
+            told = [[c.text for c in r.cells] for r in table.rows]
+            assert len(told) == 4 and all(number in row[1] and row[3].count(" / ") == 2 and row[4] for number, row in zip(bare.values(), told[1:])), told
+            page.evaluate(DIALOGS, [f"http://127.0.0.1:{BRIDGE}", "", str(thesis)])
+
             # 3. The same thesis with faults: each is found at its place, and nothing else is.
             faults = [
                 (f"وتكونت عينة الدراسة من ({now['people']})", f"وتكونت عينة الدراسة من ({old['people']})", "محسوب قبل تغيير لاحق", "ملخص الدراسة", str(now["people"])),
