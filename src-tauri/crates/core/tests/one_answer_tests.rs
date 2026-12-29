@@ -232,6 +232,7 @@ fn a_person_who_alone_ties_the_groups_of_a_model_together_is_found() {
                 // Somebody without any measurement, and people with a gap.
                 text += &match i {
                     _ if answers.ends_with("none") => format!("{answers},,,\n"),
+                    _ if answers.ends_with("twice") => format!("{answers},{score},{amount},\n"),
                     3 => format!("{answers},{score},{amount},\n"),
                     _ => format!("{answers},{score},{amount},{third}\n"),
                 };
@@ -309,6 +310,11 @@ fn a_person_who_alone_ties_the_groups_of_a_model_together_is_found() {
     // The only one with a value is said by the column, without the value.
     let zeros = [("a,0,e", 20), ("b,1,e", 1), ("b,0,e", 20)];
     assert_eq!(found(&zeros, model(&["V1", "V2"])), ["|", "V2|"]);
+    // The two people of a pair: what either of them scored is a result, also one with two values.
+    let pairs = |factors: [&str; 2], partner: &str| json!({"analysis": "pair_links", "outcome": "V4", "variables": factors, "further": {"others": [partner]}});
+    let both = [("0,0,p", 20), ("0,1,p", 1), ("1,1,q", 20)];
+    assert_eq!(found(&both, pairs(["V1", "V2"], "V5")), ["|", "V1|V2"]);
+    assert_eq!(found(&both, pairs(["V1", "V6"], "V2")), ["|"]);
     // In a model of change whoever was measured once takes part, and nobody else.
     let growth = json!({"analysis": "growth", "variables": ["V4", "V5", "V6"], "further": {"times": [0, 1, 2], "others": ["V1", "V2"]}});
     assert_eq!(found(&two, growth.clone()), ["|", "V1|V2"]);
@@ -319,7 +325,15 @@ fn a_person_who_alone_ties_the_groups_of_a_model_together_is_found() {
         ("b,c,none", 1),
         ("a,d,some", 0),
     ];
-    assert_eq!(found(&unmeasured, growth), ["|", "V1|V2"]);
+    assert_eq!(found(&unmeasured, growth.clone()), ["|", "V1|V2"]);
+    // The one who ties the groups was not measured each time, and another one like this never.
+    let twice = [
+        ("a,c,p", 20),
+        ("a,d,twice", 1),
+        ("a,d,none", 1),
+        ("b,d,p", 20),
+    ];
+    assert_eq!(found(&twice, growth), ["|", "V1|V2"]);
     // Where the only pilot is known by the job, the other of the same shift is the only one on it who is left.
     let after = [("a,c,e", 20), ("b,c,e", 20), ("Pilot,d,e", 1), ("a,d,e", 1)];
     assert_eq!(found(&after, model(&["V1", "V2"])), ["|", "V1|V2"]);
@@ -338,7 +352,7 @@ fn alone() -> Dataset {
         f64::from(seed >> 8) / f64::from(1u32 << 24)
     };
     let mut text =
-        "Job,Sex,Ward,Score,Again,Days,Happened,Far,Farther,Item one,Item two,Item three,Rare,Post,Only,Visits,Place,Last,With a gap,Unit,Shift,Few,Among zeros\n"
+        "Job,Sex,Ward,Score,Again,Days,Happened,Far,Farther,Item one,Item two,Item three,Rare,Post,Only,Visits,Place,Last,With a gap,Unit,Shift,Few,Among zeros,In office,By night,Boy,Steps,Gappy\n"
             .to_string();
     for i in 0..81 {
         let imam = i == 40;
@@ -378,7 +392,7 @@ fn alone() -> Dataset {
         let mut item = || 3 + (next() * 3.0) as u32;
         let (one, two) = (item(), item());
         text += &format!(
-            "{job},{},{ward},{score},{again},{days},{happened},{far},{farther},{one},{two},{},{},{},{},{},P{},{},{},{},{},{},{}\n",
+            "{job},{},{ward},{score},{again},{days},{happened},{far},{farther},{one},{two},{},{},{},{},{},P{},{},{},{},{},{},{},{},{},{},{},{}\n",
             if man { "Man" } else { "Woman" },
             if imam { "2" } else { "" },
             if imam { "63.21" } else { "" },
@@ -403,6 +417,15 @@ fn alone() -> Dataset {
             // The only boy in the laboratory.
             if imam || i % 4 == 1 { "Boys" } else { "Girls" },
             usize::from(imam),
+            i % 2,
+            usize::from(i % 2 == 1 || imam),
+            usize::from(imam || i % 4 == 1),
+            if imam { 4 } else { 3 + i * i % 7 % 3 },
+            if i % 13 == 5 {
+                String::new()
+            } else {
+                again.to_string()
+            },
         );
     }
     let data = load_built_in_csv("alone.csv", text.as_bytes()).unwrap();
@@ -591,6 +614,77 @@ fn the_number_of_one_person_stands_in_these_results() {
         (
             "growth_among_zeros",
             json!({"analysis": "growth", "variables": ["V5", "V8", "V9"], "further": {"times": [0, 1, 3], "others": ["V23"]}}),
+        ),
+        // Two columns of numbers that say the same as the laboratory and the night.
+        (
+            "linked_numbers",
+            json!({"analysis": "nested", "outcome": "V5", "group": "V17", "variables": ["V24", "V25"]}),
+        ),
+        (
+            "linked_moderation_numbers",
+            json!({"analysis": "moderation", "outcome": "V5", "variables": [], "model": {"focal": "V24", "mediators": [], "moderator": "V26"}}),
+        ),
+        (
+            "linked_ask_numbers",
+            json!({"analysis": "ask", "outcome": "V5", "variables": ["V24", "V25"], "question": {"factor": "V24", "from": 0, "to": 1}}),
+        ),
+        (
+            "linked_agreement",
+            json!({"analysis": "agreement", "outcome": "V5", "variables": ["V24", "V25"], "model": {"focal": "V4", "mediators": [], "moderator": "V6"}}),
+        ),
+        (
+            "linked_pairs",
+            json!({"analysis": "pair_links", "outcome": "V5", "variables": ["V24", "V25", "V4", "V19"], "further": {"others": ["V8"]}}),
+        ),
+        (
+            "pairs_among_zeros",
+            json!({"analysis": "pair_links", "outcome": "V5", "variables": ["V23", "V4"], "further": {"others": ["V8"]}}),
+        ),
+        (
+            "linked_steps",
+            json!({"analysis": "blocks", "outcome": "V5", "variables": ["V24", "V25"], "more": {"task": "", "steps": [1, 2]}}),
+        ),
+        (
+            "linked_split",
+            json!({"analysis": "nested", "outcome": "V5", "group": "V17", "variables": ["V24", "V25"], "further": {"split": true}}),
+        ),
+        (
+            "limits_among_zeros",
+            json!({"analysis": "many_answers", "outcome": "V27", "variables": ["V23", "V4"], "more": {"task": "ordered", "order": [3, 4, 5]}}),
+        ),
+        (
+            "limits_first",
+            json!({"analysis": "many_answers", "outcome": "V27", "variables": ["V14"], "more": {"task": "ordered", "order": [3, 4, 5]}}),
+        ),
+        (
+            "limits",
+            json!({"analysis": "many_answers", "outcome": "V27", "variables": ["V22", "V4"], "more": {"task": "ordered", "order": [3, 4, 5]}}),
+        ),
+        // The result has gaps, so its coefficients stand in a second table: what if those people had scored lower or higher.
+        (
+            "missing_among_zeros",
+            json!({"analysis": "missing_answers", "outcome": "V28", "variables": ["V23", "V4"]}),
+        ),
+        (
+            "linked_gaps",
+            json!({"analysis": "missing_answers", "outcome": "V28", "variables": ["V24", "V25", "V4"]}),
+        ),
+        (
+            "cause_map_among_zeros",
+            json!({"analysis": "cause_map", "outcome": "V5", "variables": ["V4"], "map": {"nodes": [{"name": "V23"}, {"name": "V5"}, {"name": "V4"}], "arrows": [[0, 1]], "focal": 0, "outcome": 1, "held": [2], "lacking": [], "claims": []}}),
+        ),
+        (
+            "linked_map",
+            json!({"analysis": "cause_map", "outcome": "V5", "variables": ["V25"], "map": {"nodes": [{"name": "V24"}, {"name": "V5"}, {"name": "V25"}], "arrows": [[0, 1]], "focal": 0, "outcome": 1, "held": [2], "lacking": [], "claims": []}}),
+        ),
+        (
+            "map_beside_zeros",
+            json!({"analysis": "cause_map", "outcome": "V5", "variables": ["V23"], "map": {"nodes": [{"name": "V4"}, {"name": "V5"}, {"name": "V23"}], "arrows": [[0, 1]], "focal": 0, "outcome": 1, "held": [2], "lacking": [], "claims": []}}),
+        ),
+        // The second column is an amount, so nobody holds a group of it.
+        (
+            "moderation_amount",
+            json!({"analysis": "moderation", "outcome": "V5", "variables": [], "model": {"focal": "V24", "mediators": [], "moderator": "V4"}}),
         ),
         (
             "ask_two",

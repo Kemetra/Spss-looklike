@@ -151,12 +151,16 @@ function loneIn(result: DataAnalysisResult): string[][] {
   return lone;
 }
 
+/** Whether the engine looked for people who tie the columns of a model together: it says so with "|". */
+const isLookedAt = (result: DataAnalysisResult) => result.saidByOne?.some((l) => l.key === "|") ?? false;
+
 /** The columns of a model whose groups only one person ties together. Their numbers add up to what this person scored, though many people gave each of the answers. */
 function linkedIn(result: DataAnalysisResult, groups: Set<string | undefined>): string[] {
-  const noted = result.notes.filter((n) => n.code === "one_person_holds").flatMap((n) => (result.analysis === "mediation" ? n.detail.key.split("|").slice(-1) : n.detail.key.split("|")));
-  // The engine says with "|" that it looked for them.
-  if (!result.saidByOne?.some((l) => l.key === "|")) return groups.size > 1 ? [...noted, ...[...groups].flatMap((g) => g ?? [])] : noted;
-  return [...noted, ...result.saidByOne.flatMap((l) => (l.key.includes("|") ? l.key.split("|").filter(Boolean) : []))];
+  // The result stands before the factor where an analysis has more models than one.
+  const afterResult = result.analysis === "mediation" || result.analysis === "pair_links";
+  const noted = result.notes.filter((n) => n.code === "one_person_holds").flatMap((n) => (afterResult ? n.detail.key.split("|").slice(-1) : n.detail.key.split("|")));
+  if (!isLookedAt(result)) return groups.size > 1 ? [...noted, ...[...groups].flatMap((g) => g ?? [])] : noted;
+  return [...noted, ...(result.saidByOne ?? []).flatMap((l) => (l.key.includes("|") ? l.key.split("|").filter(Boolean) : []))];
 }
 
 /** Which rows of the models rest on a person who stands alone, though they do not name this person. Null when none does. */
@@ -165,29 +169,53 @@ function restsOnLone(result: DataAnalysisResult, lone: string[][]): { row: (t: T
   if (models.length === 0 && !result.question) return null;
   const compared = result.notes.filter((n) => COMPARED.includes(n.code)).flatMap((n) => answersIn(n.detail.key).map((part) => ({ part, code: n.code })));
   const own = new Set(models.flatMap((t) => t.rows.flatMap((r) => answersIn(r.label.key).map(columnOf))));
+  /** A column of numbers has its row under its own key. */
+  const numbers = new Set(models.flatMap((t) => t.rows.map((r) => columnOf(r.label.key))));
   const groups = new Set([...own, ...compared.map((c) => columnOf(c.part))]);
   /** The groupings in which somebody stands alone, and those in which everybody else is compared with this one person. */
   const people = new Set(lone.filter((one) => one.length === 1).flat().filter((p) => groups.has(columnOf(p))));
   const linked = linkedIn(result, groups);
   const columns = new Set([...[...people].map(columnOf), ...linked]);
-  if (columns.size === 0) return null;
+  // An older result does not say which numbers are only 0 and 1. Without the start of a model its numbers do not add up to anybody by themselves; T11 of the threat model says what is left.
+  /** A column that enters with one coefficient, also within and between places, in a step, or for one of several answers. */
+  const isNumber = (key: string) => {
+    const last = PART.exec(key.replace(/\|(within|between|time)$/, "").split("|").at(-1) ?? "");
+    return last !== null && last[2] === undefined;
+  };
+  const unsure = !isLookedAt(result) && models.some((t) => {
+    const b = t.columns.findIndex((c) => /^(b(_plain)?|estimate)$/.test(c.key));
+    // A factor with groups has a row without a coefficient.
+    return t.rows.some((r) => r.cells[b] !== null && isNumber(r.label.key));
+  });
+  if (columns.size === 0 && !unsure) return null;
   const against = new Set([...compared.filter((c) => c.code === "reference_group" && people.has(c.part)).map((c) => columnOf(c.part)), ...linked]);
   /** The columns that a model is about. Where nothing names them, a grouping without a row of its own is one. */
   const about = result.tables.filter((t) => /^(indirect|interaction|turning_point)\b/.test(t.id)).flatMap((t) => t.rows.flatMap((r) => r.label.key.split("|").map(columnOf)));
-  const ofMap = compared.filter((c) => c.code === "two_groups").map((c) => columnOf(c.part));
-  const main = [...columns].some((c) => (result.analysis === "cause_map" ? ofMap.includes(c) : result.analysis === "shake" && compared.length > 0 ? compared.some(({ part }) => columnOf(part) === c) : about.length > 0 ? about.includes(c) : !own.has(c)));
-  const row = (t: Table, key: string) => {
+  /** The factor of a map has this table to itself, also where it is a column of numbers. */
+  const ofMap = result.tables.filter((t) => t.id === "overturn").flatMap((t) => t.rows.map((r) => columnOf(r.label.key)));
+  const start = against.size > 0 || unsure;
+  const main = [...columns].some((c) => (result.analysis === "cause_map" ? ofMap.includes(c) : result.analysis === "shake" && compared.length > 0 ? compared.some(({ part }) => columnOf(part) === c) : about.length > 0 ? about.includes(c) : !own.has(c) && !numbers.has(c)));
+  const row = (t: Table, key: string): boolean => {
     // The ends of the lines are what the model expects of each group.
-    if (t.id === "lines") return main;
-    // With the number of people in each group, the expected counts give the coefficients back.
-    if (t.id === "count_scenes") return key.split("|").some((p) => linked.includes(columnOf(p) ?? ""));
+    if (t.id === "growth_lines" || t.id === "surface") return unsure;
+    if (t.id === "lines") return main || (unsure && result.analysis === "moderation");
+    // With the number of people in each group, the expected counts give the coefficients back. So do the chances of each answer.
+    if (t.id === "count_scenes" || t.id === "answer_chances") return unsure || key.split("|").some((p) => linked.includes(columnOf(p) ?? ""));
+    if (t.id === "pair_differences") return key.split("|").some((p) => columns.has(columnOf(p)));
     if (!isModel(t)) return false;
+    // A model for an answer in steps has a start between each two of them, which is where the people of the first group stand.
+    if (t.id === "answer_limits") return start;
+    if (START.test(key.split("|").at(-1) ?? "")) return start;
+    // The answer that the odds are about, or the person whose factor it is, stands before the factor.
+    if (t.id === "unordered_coefficients") return row({ ...t, id: "" }, key.split("|").slice(1).join("|"));
+    if (t.id === "pair_links") return columns.has(columnOf(key.split("|").at(-1) ?? ""));
     const answers = answersIn(key);
     if (answers.length > 0) return answers.some((p) => against.has(columnOf(p)));
-    const parts = key.split("|").filter((p) => !/^(step\d+|time)$/.test(p));
-    if (START.test(parts.at(-1) ?? "")) return against.size > 0;
+    const parts = key.split("|").filter((p) => !/^(step\d+|time|within|between)$/.test(p));
+    // Whatever else the key says, such as "V4|as_filled", it is a number of this column.
+    if (parts.some((p) => columns.has(columnOf(p)))) return true;
     // "V4|x1" is the effect again, beside a hidden cause as strong as this column.
-    return parts.every(columnOf) ? parts.some((p) => columns.has(columnOf(p))) : main;
+    return !parts.every(columnOf) && main;
   };
   return { row, linked: linked.length > 0 };
 }
@@ -205,6 +233,8 @@ export function withOtherNumbers(result: DataAnalysisResult): DataAnalysisResult
   // The question has the name of its column and not the key. The notes name every column that one person holds.
   const { question } = result;
   const held = result.notes.filter((n) => n.code === "one_person_holds").flatMap((n) => n.detail.names);
+  // The ends hold the start of the model, whose other columns an older result does not name.
+  if (question && !isLookedAt(result)) lone.push(["from"], ["to"]);
   if (question && rests?.linked && (held.length === 0 || held.includes(question.factor))) lone.push(["from"], ["to"], ["difference"]);
   if (lone.length === 0 && !rests) return result;
   const tables = (all: DataAnalysisResult["tables"]) =>

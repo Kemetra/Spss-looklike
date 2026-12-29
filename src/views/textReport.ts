@@ -1,6 +1,7 @@
 import { planRecordText } from "../i18n/planRecord";
 import { reasonOf, wordingText } from "../i18n/thesisWording";
 import type { AnalysisReport, ReportBlock } from "../types/dataAnalysis";
+import { noEvidence } from "./findings";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import type { Standing } from "./planRecord";
@@ -27,6 +28,7 @@ export function textReport(wording: Wording, standing: StandingOf, feminine: boo
   const review = wording.remarks.filter((r) => r.state !== "unknown");
   if (review.length === 0) blocks.push({ type: "text", text: t.nothing });
   remarks(t.toReview, review);
+  for (const a of wording.admitted) blocks.push({ type: "text", text: t.admitted(a.text, noEvidence(a.why, locale)) });
   remarks(t.unread(wording.remarks.length - review.length), wording.remarks.filter((r) => r.state === "unknown"));
   const sentences = evidenceOf(wording.numbers, locale);
   const items = [...new Set(sentences.flatMap((x) => x.numbers.flatMap((n) => n.sources.map((q) => q.item))))];
@@ -45,10 +47,10 @@ export function textReport(wording: Wording, standing: StandingOf, feminine: boo
       headers: Object.values(t.columns),
       rows: sentences.flatMap((s) =>
         s.numbers.flatMap((n, i) =>
-          n.sources.map(({ item, cells }, k) => [
+          n.sources.map(({ item, cells, why }, k) => [
             i + k === 0 ? s.text : "",
             k === 0 ? n.text : "",
-            `${nameOf(item)} (${sayBasis(item, standing, locale)})`,
+            `${nameOf(item)} (${sayBasis(item, standing, locale)})${why ? ` ${t.sourceWithheld(noEvidence(why, locale))}` : ""}`,
             cells.length > 0 ? cells.map(sayCell).join("\n") : t.noCell,
             [...new Set(cells.map((c) => c.shown))].join(" / "),
           ]),

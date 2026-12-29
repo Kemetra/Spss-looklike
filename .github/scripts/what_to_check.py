@@ -82,7 +82,7 @@ def choose(files):
 
 def scripts(files):
     """The browser scripts that a change is about, beside the few that always run. Those that others import do nothing alone."""
-    names = {match[1] for file in files if (match := re.fullmatch(r"e2e/(\w+)\.py", file))} - {"run_all", "sav", "shell"}
+    names = {match[1] for file in files if (match := re.fullmatch(r"e2e/(\w+)\.py", file))} - {"pdf_rows", "run_all", "sav", "shell"}
     if "docs/TRY-IT-YOURSELF.md" in files:
         names.add("try_it_yourself")
     return sorted(name for name in names if (ROOT / f"e2e/{name}.py").exists())
