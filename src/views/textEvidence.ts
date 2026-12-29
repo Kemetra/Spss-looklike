@@ -167,9 +167,11 @@ const AFTER = /^[^.;,،؛]{0,20} (?:did not (?:occur|appear)|(?:was|were) not (?
 
 /** Another model, or one that was given up or repaired, is not the one whose numbers stand here; and "would be a problem" says nothing of it. */
 const ELSEWHERE =
-  /\b(?:first|previous|initial|earlier|original|alternative|another|other|rejected|competing|preliminary|pilot) (?:\p{L}+ ){0,2}(?:models?|solutions?|analys[ie]s|versions?|stud(?:y|ies))\b|\b(?:dropped|discarded|abandoned|replaced|fixed|constrained|re-?specified|re-?estimated|removed|solved|resolved)\b|\b(?:would|could|might|may|if|when)\b|(?<!\p{L})(?:ال)?(?:نموذج|حل|تحليل|دراسه) (?:ال)?(?:اول|اولي|سابق|سابقه|بديل|مبدئي|اخر|منافس)(?!\p{L})|(?<!\p{L})[وف]?(?:تم )?(?:استبعاد|استبعد|استبعدنا|حذف|حذفنا|تثبيت|ثبتنا|معالجه|عولج|استبدال)|(?<!\p{L})(?:لو|اذا|قد (?:يكون|تكون|ينتج|تنتج|يظهر|تظهر|يدل|تدل))(?!\p{L})/u;
+  /\b(?:first|previous|initial|earlier|original|alternative|another|other|rejected|competing|preliminary|pilot) (?:\p{L}+ ){0,2}(?:models?|solutions?|analys[ie]s|versions?|stud(?:y|ies))\b|\b(?:dropped|discarded|abandoned|replaced|fixed|constrained|re-?specified|re-?estimated|removed|solved|resolved)\b|(?<!\p{L})[وف]?(?:ال)?(?:نموذج|حل|تحليل|دراسه) (?:ال)?(?:اول|اولي|سابق|سابقه|بديل|مبدئي|اخر|منافس)(?!\p{L})|(?<!\p{L})[وف]?(?:تم )?(?:استبعاد|استبعد|استبعدنا|حذف|حذفنا|تثبيت|ثبتنا|معالجه|عولج|استبدال)/u;
+/** "A negative variance would be a problem." What follows a comma only says where it came from: "appeared, which may be due to the small sample". */
+const SUPPOSED = /^(?:(?!,|،|\b(?:which|because|and|perhaps)\b|(?<!\p{L})(?:لان|بسبب|مما)(?!\p{L})).)*(?:\b(?:would|might|may|could(?! not)|if|when)\b|(?<!\p{L})[وف]?(?:لو|اذا|قد (?:يكون|تكون|ينتج|تنتج|يظهر|تظهر|يدل|تدل))(?!\p{L}| (?:سببه|بسبب|نتيجه)))/u;
 /** The same in another sentence under the heading. */
-export const saysSoNearby = (why: "rows" | "impossible", read: string) => !ELSEWHERE.test(read) && saysSo(why, read);
+export const saysSoNearby = (why: "rows" | "impossible", read: string) => !ELSEWHERE.test(read) && !SUPPOSED.test(read) && saysSo(why, read);
 
 export function saysSo(why: "rows" | "impossible", read: string): boolean {
   for (const m of read.matchAll(WORDS[why])) {

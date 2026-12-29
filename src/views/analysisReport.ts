@@ -9,7 +9,7 @@ import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigur
 import { joinedReport } from "./joinedReport";
 import { asItIs, detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
 import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests, notProof, pairedTitle } from "./testsReport";
-import { SEM_ARROWS, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, madeSentences, measurementFigure, semAdvice, semFootnotes, semHeading, semLimits, semOpening, semTitle } from "./semReport";
+import { SEM_ARROWS, hasImpossibleSolution, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, madeSentences, measurementFigure, semAdvice, semFootnotes, semHeading, semLimits, semOpening, semTitle } from "./semReport";
 
 import { axesNamed, columnsNamed } from "./resultNames";
 import { SIX_TABLES, SIX_TITLES, SIX_WORDS, describeLimits, describeSix, shapeSix } from "./sixReport";
@@ -186,6 +186,12 @@ const LEVELS: Record<number, Pair[]> = {
   6: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["somewhat low", "منخفض إلى حد ما"], ["somewhat high", "مرتفع إلى حد ما"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
   7: [["very low", "منخفض جدًا"], ["low", "منخفض"], ["somewhat low", "منخفض إلى حد ما"], ["medium", "متوسط"], ["somewhat high", "مرتفع إلى حد ما"], ["high", "مرتفع"], ["very high", "مرتفع جدًا"]],
 };
+/** In place of the relationships of a model that came to an impossible solution. */
+const NO_FINDING = [
+  "So nothing is said here about the relationships: neither the large numbers in the tables nor the small ones are evidence.",
+  "لذلك لا يُقال هنا شيء عن العلاقات: فلا الأرقام الكبيرة في الجداول دليل ولا الصغيرة.",
+] as const;
+
 /** Where each level of agreement ends, one line for each scale of answers. */
 export function levelLimits(result: DataAnalysisResult, locale: Locale): string[] {
   const at = locale === "ar" ? 1 : 0;
@@ -998,8 +1004,12 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
     const shares = (r2?.rows ?? []).map((row, i) => ({ value: at(r2, i, "r2") ?? 0, name: quote(label(row.label)), share: ltr(`${(100 * (at(r2, i, "r2") ?? 0)).toFixed(1)}%`, locale) }));
     // A variance below zero leaves an axis with more than all of its differences explained. That is no finding.
     const [explained, impossible] = [shares.filter((x) => x.value <= 1), shares.filter((x) => x.value > 1)];
+    // Numbers that cannot be right together answer nothing, so the tables keep them and no sentence draws on them.
+    const noFinding = hasImpossibleSolution(result);
     // A large model says the same in fewer sentences, and leaves nothing out.
-    if (explained.length > 5) {
+    if (noFinding) {
+      // Said below for every arrow.
+    } else if (explained.length > 5) {
       say(
         `The share of the differences that the model accounts for: ${explained.map((x) => `${x.name} ${x.share}`).join(", ")}.`,
         `نسبة التباين التي يفسّرها النموذج: ${explained.map((x) => `${x.name} ${x.share}`).join("، ")}.`,
@@ -1019,7 +1029,8 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
     const bySamples = (a: (typeof arrows)[number]) => sem && intervalDecides(result) && a.low !== null && a.high !== null;
     const clear = arrows.filter((a) => (bySamples(a) ? a.low! > 0 || a.high! < 0 : a.p !== null && a.p < 0.05));
     const route = (names: string[]) => (locale === "ar" ? "\u200f" : "\u200e") + names.join(arrow);
-    const many = clear.length > 8;
+    if (noFinding && arrows.length > 0) say(...NO_FINDING);
+    const many = !noFinding && clear.length > 8;
     if (many) {
       for (const [word, wordAr, all] of [
         ["positive", "موجبة", clear.filter((a) => a.b > 0)],
@@ -1029,7 +1040,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
         if (each.length > 0) say(`There is evidence of a ${word} relationship here: ${each.join("; ")}.`, `توجد أدلة على علاقة ${wordAr} هنا: ${each.join("؛ ")}.`);
       }
     }
-    (many ? [] : clear).forEach((x) => {
+    (many || noFinding ? [] : clear).forEach((x) => {
       const [[a, b], value] = [x.names, x.b];
       const sure = bySamples(x) ? L([`95% interval ${num("b", x.low)} to ${num("b", x.high)}`, `فترة الثقة 95% من ${num("b", x.low)} إلى ${num("b", x.high)}`]) : pText(x.p!);
       say(
@@ -1038,7 +1049,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       );
     });
     const unclear = arrows.filter((a) => !clear.includes(a)).map((a) => route(a.names));
-    if (unclear.length > 0) {
+    if (unclear.length > 0 && !noFinding) {
       const [e, r] = notEnough(`a relationship here: ${unclear.join("; ")}`, `علاقة هنا: ${unclear.join("؛ ")}`);
       say(e, r);
     }
@@ -1049,7 +1060,9 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
     const chance = (i: number, key: string) => (ordered ? at(indirect, i, "p") : sem ? null : chanceIn(result, "pls_indirect_boot", key));
     const byChance = !intervalDecides(result) && indirect?.rows.some((r, i) => chance(i, r.label.key) !== null);
     const found = indirect?.rows.filter((r, i) => isClear(result, at(indirect, i, "boot_low") ?? 0, at(indirect, i, "boot_high") ?? 0, chance(i, r.label.key))) ?? [];
-    if (indirect && found.length > 0) {
+    if (noFinding) {
+      // Said above for every arrow.
+    } else if (indirect && found.length > 0) {
       const routes = found.slice(0, 6).map((r) => rowLabel(indirect, r.label));
       say(
         `${byChance ? "Indirect routes with p below .05" : "Indirect routes whose 95% interval does not include zero"}: ${routes.join("; ")}${found.length > 6 ? "; the rest are in the table" : ""}.`,
@@ -1072,7 +1085,10 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
     const share = (name: string) => r2?.rows.findIndex((r) => label(r.label) === name) ?? -1;
     if (structure.paths.length > 0) figures.push({
       type: "structure",
-      caption: L([
+      caption: L(noFinding ? [
+        "Numbers on the arrows are path coefficients, and R² is the share explained. They come from a solution that cannot be, so neither a solid nor a dashed arrow says anything.",
+        "الأرقام على الأسهم هي معاملات المسار، و‎R²‎ هو معامل التحديد. وهي من حل غير ممكن، فلا يدل السهم المتصل ولا المتقطع على شيء.",
+      ] : [
         "Numbers on the arrows are path coefficients, and R² is the share explained. A dashed arrow: not enough evidence of a relationship.",
         "الأرقام على الأسهم هي معاملات المسار، و‎R²‎ هو معامل التحديد. السهم المتقطع: لا توجد أدلة كافية على العلاقة.",
       ]),

@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { equationsIn, isNumber } from "./equations";
-import type { DataAnalysisResult, PlanLine } from "../types/dataAnalysis";
+import type { DataAnalysisResult, PlanLine, ThesisFile } from "../types/dataAnalysis";
 import type { AnalysisItem } from "./outputs";
 import type { Standing } from "./planRecord";
 import { FITTING, RESULTS, itemOf, resultOf, savedOf, type Locale } from "./testData/sentences";
-import { evidenceOf, saysSo, whyWithheld } from "./textEvidence";
+import { evidenceIn, evidenceOf, saysSo, whyWithheld } from "./textEvidence";
 import { buildReport } from "./analysisReport";
 import { findingsOf, noEvidence } from "./findings";
 import { placesOf } from "./numberPlaces";
 import { textReport } from "./textReport";
+import { checkThesis } from "./thesisCheck";
 import { spelled } from "./thesisSentences";
 import { checkWording } from "./thesisWording";
 
@@ -151,6 +152,49 @@ describe("a right number that is no evidence", () => {
   ])("needs no word where the thesis says it in other words, %s, %s: %s", (id, note, text, others) => {
     const items = [itemOf(id, noted(id, [note], localeOf(text)))];
     for (const more of others) expect(states(items, `${text} ${more}`).states, more).toEqual([]);
+  });
+  it.each([
+    [SEM.en, ["The first model gave an improper solution and was dropped.", "A negative variance would be a problem.", "The negative variance was fixed to zero before the model was estimated.", "If a variance is negative, the solution is improper.", "An alternative model came to an impossible solution."]],
+    [SEM.ar, ["وانتهى النموذج الأول إلى حل مستحيل.", "وقد يكون تباين الخطأ سالبًا.", "وتم حذف الفقرة لأن تباينها سالب.", "وانتهى النموذج البديل إلى حل غير ممكن."]],
+  ])("is still told where another model is spoken of, or one that was mended: %s", (text, others) => {
+    const items = [itemOf("sem", noted("sem", ["negative_variance"], localeOf(text)))];
+    for (const more of others) expect(states(items, `${text} ${more}`).states, more).toEqual(["withheld"]);
+  });
+  it("needs no word where the thesis only guesses why it came so", () => {
+    const items = [itemOf("sem", noted("sem", ["negative_variance"]))];
+    for (const more of ["A negative variance appeared, which may be due to the small sample.", "The solution was improper, perhaps because the sample is small.", "The results could not be trusted because of a negative variance."]) expect(states(items, `${SEM.en} ${more}`).states, more).toEqual([]);
+  });
+  it("marks the place of the same number that is no evidence", () => {
+    const [sound, failed] = [itemOf("good", resultOf("sem", "en")), itemOf("broken", noted("sem", ["negative_variance"]))];
+    const { numbers, remarks } = read([sound, failed], SEM.en);
+    expect(remarks).toEqual([]);
+    for (const n of evidenceOf(numbers, "en").flatMap((s) => s.numbers)) expect(n.sources.map((s) => [s.item.id, s.why])).toEqual([["good", undefined], ["broken", "impossible"]]);
+  });
+  it.each([
+    ["sem", "negative_variance", "impossible"],
+    ["welch", "rows_not_apart", "rows"],
+  ] as const)("is told beside a table of the thesis, %s", (id, note, why) => {
+    for (const locale of ["en", "ar"] as const) {
+      const check = (result: DataAnalysisResult) =>
+        checkThesis({ fileName: "t.docx", tables: buildReport(result, locale).tables.map((t, index) => ({ index, before: ["", t.title], after: null, rows: [t.headers, ...t.rows].map((row) => row.map((text, column) => ({ text, column, span: 1, merged: false }))) })), lines: [] } as unknown as ThesisFile, [itemOf(id, result)], new Set());
+      const [told, sound] = [check(noted(id, [note], locale)), check(resultOf(id, locale))];
+      expect(told.some((t) => t.withheld.some((w) => w.itemId === id && w.why === why)), locale).toBe(true);
+      expect(sound.flatMap((t) => t.withheld)).toEqual([]);
+      // The numbers stay right, and an average describes the answers whatever the test makes of them.
+      expect(told.map((t) => t.counts)).toEqual(sound.map((t) => t.counts));
+      if (id === "welch") expect(told.some((t) => t.rows.flat().some((c) => c.numbers.some((n) => n.state === "match" && !n.why)))).toBe(true);
+    }
+  });
+  it("is told of a result as a whole", () => {
+    expect([evidenceIn(resultOf("sem", "en")), evidenceIn(noted("sem", ["negative_variance"])), evidenceIn(noted("welch", ["rows_not_apart"])), evidenceIn(noted("regression", ["same_for_place"], "en", { names: ["Workload"] }))]).toEqual(["", "impossible", "rows", "part"]);
+  });
+  it.each(["en", "ar"] as const)("draws no sentence in the chapter from an impossible solution, in %s", (locale) => {
+    const said = (r: DataAnalysisResult) => { const { paragraphs, figures } = buildReport(r, locale); return [...paragraphs, ...(figures ?? []).map((f) => ("caption" in f ? f.caption : ""))].join("\n"); };
+    const [sound, failed] = [said(resultOf("sem", locale)), said(noted("sem", ["negative_variance"], locale))];
+    const finding = locale === "en" ? /positive relationship with|accounts for|not enough evidence of a relationship/ : /موجبة|يفسّر النموذج|لا توجد أدلة كافية على العلاقة/;
+    expect(sound).toMatch(finding);
+    expect(failed).not.toMatch(finding);
+    expect(failed).toContain(locale === "en" ? "So nothing is said here about the relationships" : "لذلك لا يُقال هنا شيء عن العلاقات");
   });
   it.each(["en", "ar"] as const)("knows the app's own words for it, in %s", (locale) => {
     const said = (id: string, code: string) => buildReport(noted(id, [code], locale), locale).paragraphs.map(spelled);
