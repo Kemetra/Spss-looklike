@@ -226,8 +226,12 @@ impl Page {
 
     fn table(&mut self, table: &SlideTable, area: Area) {
         let columns = table.headers.len().max(1);
-        // The question needs the most room, and "yes" or "no" the least.
+        // The question needs the most room, and "yes" or "no" the least. A decision with its reason is a sentence
+        // (`LONG_ANSWER` in slides.ts).
+        let sentences =
+            (table.rows.iter()).any(|r| r.get(2).is_some_and(|t| t.chars().count() > 40));
         let widths: Vec<i64> = match columns {
+            3 if sentences => vec![area.w * 36 / 100, area.w * 28 / 100, area.w * 36 / 100],
             3 => vec![area.w * 46 / 100, area.w * 40 / 100, area.w * 14 / 100],
             n => vec![area.w / n as i64; n],
         };
