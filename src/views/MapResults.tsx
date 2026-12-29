@@ -78,7 +78,7 @@ export const MapResults: React.FC<{
     const answers = new Map<string, string>();
     for (const h of was?.chapter.hypotheses ?? []) {
       const now = entries.find((e) => e.h.id === h.id);
-      const linked = resolve(h.results, was!.items, h.text, locale);
+      const linked = resolve(h.results, was!.items, h.text, locale, h.kind);
       if (!now || now.linked.length === 0 || linked.length === 0) continue;
       const before = verdictOf({ ...now, linked, decision: decide(h.kind, linked, h.text) }, chapter.feminine, locale).text;
       if (before && before !== verdictOf(now, chapter.feminine, locale).text) answers.set(h.id, before);

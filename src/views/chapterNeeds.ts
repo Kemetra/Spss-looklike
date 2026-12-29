@@ -217,7 +217,7 @@ export interface Yours {
   methods: Compared[];
 }
 export function yoursIn(chapter: Chapter, items: OutputItem[], locale: "ar" | "en"): Yours {
-  const all = chapter.hypotheses.map((h) => ({ h, linked: resolve(h.results, items, h.text, locale) }));
+  const all = chapter.hypotheses.map((h) => ({ h, linked: resolve(h.results, items, h.text, locale, h.kind) }));
   const tested = all.filter((x) => x.linked.length > 0);
   const withheld = tested.map((x) => ({ ...x, decision: decide(x.h.kind, x.linked, x.h.text) })).filter((x) => x.decision.kind === "withheld");
   return {

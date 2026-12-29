@@ -53,7 +53,7 @@ describe("words that name a direction", () => {
 
 describe("the decision on a hypothesis that names a direction", () => {
   const items = Object.keys(results).map((id): AnalysisItem => ({ id, kind: "analysis", title: null, addedAt: "x", aiDraft: null, made: null, result: results[id] }));
-  const of = (text: string, id: string, patch: Partial<LinkedResult> = {}, from = items) => decide("research", resolve([{ itemId: id, findings: null, expected: null, skip: [], ...patch }], from, text, "en"), text);
+  const of = (text: string, id: string, patch: Partial<LinkedResult> = {}, from = items) => decide("research", resolve([{ itemId: id, findings: null, expected: null, skip: [], ...patch }], from, text, "en", "research"), text);
   const positive = "Ease has a positive effect on satisfaction";
 
   it("waits until the person says which one it is", () => {

@@ -1231,7 +1231,7 @@ export function vivaQuestions(items: OutputItem[], chapter: Chapter | null, loca
   const against = (f: Finding, i: AnalysisItem) => findingsOf(i.result, locale).filter((g) => g.about === f.about && !g.withheld && !f.withheld && g.clear !== f.clear);
   let tests = 0;
   for (const h of chapter?.hypotheses ?? []) {
-    const linked = resolve(h.results, items, h.text, locale);
+    const linked = resolve(h.results, items, h.text, locale, h.kind);
     const { kind: decision, why, open } = decide(h.kind, linked, h.text);
     const text = quote(h.text.trim());
     const id = `hypothesis:${h.id}`;

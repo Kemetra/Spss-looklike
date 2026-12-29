@@ -53,7 +53,7 @@ const en = {
   direction: "Direction in the hypothesis",
   noDirection: "Not stated",
   chooseTest: "This result has tests for each person of the pair and for the difference between the two. Tick above the one that this hypothesis is about. That a relationship is clear for one person is no proof that it is stronger there: only the difference tests that.",
-  chooseStronger: "Say here for whom the hypothesis expects the stronger relationship, or that it does not say, so that the decision can be written.",
+  chooseStronger: "Say here for whom the hypothesis expects the stronger relationship, or that it does not say. Where the difference is clear, there is no decision without it.",
   chooseDirection: "This hypothesis names a direction. Say which one it is here, so that the decision can be written.",
   pickDirection: "Choose…",
   sameWay: "The numbers go the way the hypothesis says",
@@ -139,7 +139,7 @@ const ar: typeof en = {
   direction: "الاتجاه المذكور في الفرض",
   noDirection: "غير مذكور",
   chooseTest: "في هذه النتيجة اختبارات لكل طرف من طرفي الزوج، واختبار للفرق بينهما. حدد أعلاه الاختبار الذي يخص هذا الفرض. ووضوح العلاقة عند أحد الطرفين لا يثبت أنها أقوى عنده، فالفرق وحده يختبر ذلك.",
-  chooseStronger: "حدد هنا عند من يتوقع الفرض أن تكون العلاقة أقوى، أو أنه لا يذكر ذلك، حتى يُكتب القرار.",
+  chooseStronger: "حدد هنا عند من يتوقع الفرض أن تكون العلاقة أقوى، أو أنه لا يذكر ذلك. وإذا كان الفرق واضحًا، فلا قرار بدون هذا التحديد.",
   chooseDirection: "هذا الفرض يذكر اتجاهًا. حدده هنا حتى يُكتب القرار.",
   pickDirection: "اختر…",
   sameWay: "الأرقام في الاتجاه الذي يذكره الفرض",
@@ -278,8 +278,8 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     leftOut: (tests: string, more: number) =>
       L(`The decision below does not count every test that the hypothesis names. These were left out of it: ${tests}${more > 0 ? `; and ${more} more` : ""}.`, `القرار التالي لا يشمل كل الاختبارات التي ${f ? "تذكرها الفرضية" : "يذكرها الفرض"}. والمستبعد منه: ${tests}${more > 0 ? `؛ وغيرها، وعددها ${more}` : ""}.`),
     leftOutPair: (tests: string, more: number) =>
-      L(`The decision below rests on the relationship as it is for one person of the pair, and says nothing about whether it is stronger there. The difference between the two people is a test of its own: ${tests}${more > 0 ? `; and ${more} more` : ""}.`, `القرار التالي يستند إلى العلاقة عند أحد طرفي الزوج، ولا يقول هل هي أقوى عنده. والفرق بين الطرفين له اختبار خاص به: ${tests}${more > 0 ? `؛ وغيره، وعدده ${more}` : ""}.`),
-    onePerson: L("for one person; the difference between the two is another test", "عند أحد الطرفين، والفرق بينهما اختبار آخر"),
+      L(`The decision below takes a relationship as it is for each person alone. That does not say whether it is stronger for one of the two. The difference between them is a test of its own: ${tests}${more > 0 ? `; and ${more} more` : ""}.`, `يأخذ القرار التالي العلاقة عند كل شخص وحده، وهذا لا يوضح هل هي أقوى عند أحد الطرفين. والفرق بينهما له اختبار خاص به: ${tests}${more > 0 ? `؛ وغيره، وعدده ${more}` : ""}.`),
+    eachAlone: L("the difference between the two people is another test, not counted here", "الفرق بين الطرفين اختبار آخر لم يُحتسب هنا"),
     chosenOnly: (n: number, all: number) => L(`counting ${n} of the ${all} ${all === 1 ? "test" : "tests"} it names`, `باحتساب ${n} من ${all} من اختبارات${f ? "ها" : "ه"}`),
     planned: (names: string) => L(`The research plan names this method: ${names}. Another one was used here.`, `تذكر خطة البحث هذا الأسلوب: ${names}. واستُخدم هنا أسلوب آخر.`),
     many: (n: number) =>

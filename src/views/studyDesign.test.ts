@@ -200,7 +200,7 @@ describe("a result whose rows go together", () => {
 
   it("leaves the decision to a result that suits the rows", () => {
     const sound = item("sound", told("anova", undefined));
-    const linked = (items: AnalysisItem[]) => resolve(hypothesis(DIFFER, ...items.map((i) => i.id)).results, items, DIFFER, "en");
+    const linked = (items: AnalysisItem[]) => resolve(hypothesis(DIFFER, ...items.map((i) => i.id)).results, items, DIFFER, "en", "research");
     const alone = decide("research", linked([sound]), DIFFER);
     expect(alone.kind).not.toBe("withheld");
     expect(decide("research", linked([item("t", pairs), sound]), DIFFER)).toEqual(alone);

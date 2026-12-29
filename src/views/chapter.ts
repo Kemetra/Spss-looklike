@@ -238,13 +238,13 @@ export interface Linked {
   chosen: Finding[];
 }
 
-/** The linked results that are still in the list. */
-export function resolve(links: LinkedResult[], items: OutputItem[], text: string, locale: "ar" | "en"): Linked[] {
+/** The linked results that are still in the list. `kind`: a question gets no decision, so the likely tests of a pair may stand beside it. */
+export function resolve(links: LinkedResult[], items: OutputItem[], text: string, locale: "ar" | "en", kind: HypothesisKind): Linked[] {
   return links.flatMap((link) => {
     const item = items.find((i): i is AnalysisItem => i.id === link.itemId && i.kind === "analysis");
     if (!item) return [];
     const all = findingsOf(item.result, locale);
-    return [{ link, item, all, chosen: link.findings ? all.filter((f) => link.findings!.includes(f.key)) : ofPair(all) && kindOf(text) !== "question" && text.trim() !== "" ? [] : findingsFor(all, text) }];
+    return [{ link, item, all, chosen: link.findings ? all.filter((f) => link.findings!.includes(f.key)) : ofPair(all) && kind !== "question" ? [] : findingsFor(all, text) }];
   });
 }
 
@@ -275,6 +275,8 @@ export const orderIn = (f: Finding, order: LinkedResult["order"]) =>
  * clear for one person is no proof that it is stronger there, and words tell the one from the other too seldom to go by them.
  */
 export const isOpen = ({ link, all, chosen }: Linked) => ofPair(all) && (link.findings === null || chosen.length === 0);
+/** The link with other tests ticked. A direction that was said of one test of a pair means something else for another: "stronger for the deputy" is no "they move in opposite directions". */
+export const withTests = (link: LinkedResult, all: Finding[], findings: string[]): LinkedResult => ({ ...link, findings, ...(ofPair(all) && { expected: null, order: null }) });
 const ofPair = (all: Finding[]) => all.some((f) => f.between);
 /** Whether a difference between the two people of a pair decides: the person then says for whom the hypothesis expects the stronger relationship, if it does. */
 const isBetween = (chosen: Finding[]) => chosen.some((f) => f.between);
@@ -343,7 +345,7 @@ export function reconsidered(chapter: Chapter, items: OutputItem[], before: Map<
   return chapter.hypotheses.flatMap((h) => {
     const n = ++count[h.kind === "question" ? "question" : "hypothesis"];
     if (!h.results.some((l) => before.has(l.itemId))) return [];
-    const decisionOn = (all: OutputItem[]) => decide(h.kind, resolve(h.results, all, h.text, locale), h.text);
+    const decisionOn = (all: OutputItem[]) => decide(h.kind, resolve(h.results, all, h.text, locale, h.kind), h.text);
     return [{ hypothesis: h, n, before: decisionOn(old), now: decisionOn(items) }];
   });
 }

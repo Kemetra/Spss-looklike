@@ -107,7 +107,7 @@ export function decisionRow(name: string, h: Hypothesis, linked: Linked[], local
   const out = left.length;
   // The person can have chosen a test that the hypothesis does not name.
   const named = linked.flatMap(({ all, chosen }) => findingsNamed(all, h.text).filter((f) => chosen.includes(f))).length;
-  const only = left.some((f) => f.between) ? ` (${d.onePerson})` : out > 0 ? ` (${d.chosenOnly(named, named + out)})` : "";
+  const only = left.some((f) => f.between) ? ` (${d.eachAlone})` : out > 0 ? ` (${d.chosenOnly(named, named + out)})` : "";
   return [`${name}: ${h.text.trim()}`, tests, stats.join("\n"), `${d.short(decide(h.kind, linked, h.text))}${only}${isLimited(linked, locale) ? " *" : ""}`];
 }
 
@@ -152,8 +152,8 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
     if (text) blocks.push({ type: "text", text, ...(tone ? { tone } : {}) });
   };
 
-  const before = resolve(chapter.before, items, "", locale);
-  const parts = chapter.hypotheses.map((h) => ({ h, linked: resolve(h.results, items, h.text, locale) }));
+  const before = resolve(chapter.before, items, "", locale, "question");
+  const parts = chapter.hypotheses.map((h) => ({ h, linked: resolve(h.results, items, h.text, locale, h.kind) }));
   const everything = [...before, ...parts.flatMap((p) => p.linked)];
   const results = [...new Map(everything.map((l) => [l.item.id, l.item.result])).values()];
 

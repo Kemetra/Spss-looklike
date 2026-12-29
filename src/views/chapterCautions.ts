@@ -148,7 +148,7 @@ export function rereadOf(h: Hypothesis, chapter: Pick<Chapter, "changes">, items
     return { ...i, result };
   });
   if (!changed) return replaced && words ? { words, decision: false } : null;
-  const [before, now] = [then, items].map((all) => resolve(h.results, all, h.text, locale));
+  const [before, now] = [then, items].map((all) => resolve(h.results, all, h.text, locale, h.kind));
   const [was, is] = [before, now].map((linked) => decide(h.kind, linked, h.text));
   const decision = was.kind !== is.kind || was.good !== is.good || was.total !== is.total || was.against !== is.against;
   const old = words && (replaced || numbersOf(before) !== numbersOf(now));
