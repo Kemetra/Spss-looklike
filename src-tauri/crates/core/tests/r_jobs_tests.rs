@@ -342,7 +342,7 @@ fn installs_uses_and_updates_libraries() {
         }
     };
     app.service
-        .set_library_source(write_source(source.path(), "1.0"));
+        .set_library_sources(vec![write_source(source.path(), "1.0")]);
 
     let result = changed(app.libraries(LibraryAction::Install, &["tsdemo", "noSuchLibrary"]));
     assert_eq!(result.unknown, ["noSuchLibrary"]);
@@ -362,17 +362,60 @@ fn installs_uses_and_updates_libraries() {
     let result = changed(app.libraries(LibraryAction::Update, &["tsdemo"]));
     assert!(result.installed.is_empty() && result.failed.is_empty());
     app.service
-        .set_library_source(write_source(source.path(), "2.0"));
+        .set_library_sources(vec![write_source(source.path(), "2.0")]);
     let result = changed(app.libraries(LibraryAction::Update, &["tsdemo"]));
     assert_eq!(result.installed.len(), 2, "{result:?}");
     assert_eq!(own(&app), ["tsbase 2.0", "tsdemo 2.0"]);
 }
 
+/// CRAN refuses a whole network for a while when many computers there ask at once: at first, or after it gave its list.
+#[test]
+fn a_copy_of_cran_gives_what_the_first_site_refuses() {
+    let Some(mut app) = app() else { return };
+    let folder = tempdir().unwrap();
+    let whole = write_source(folder.path(), "1.0");
+    let only_the_list = folder.path().join("only-the-list");
+    let copied = |from: &Path, to: &Path| {
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::copy(from, to).unwrap();
+    };
+    let cran = folder.path().join("cran");
+    for file in files_below(&cran) {
+        if (file.file_name().unwrap().to_string_lossy()).starts_with("PACKAGES") {
+            copied(
+                &file,
+                &only_the_list.join(file.strip_prefix(&cran).unwrap()),
+            );
+        }
+    }
+    let only_the_list = whole.replace("/cran", "/only-the-list");
+    for first in ["http://127.0.0.1:9".to_string(), only_the_list] {
+        app.service
+            .set_library_root(folder.path().join(format!("library-{}", first.len())));
+        app.service
+            .set_library_sources(vec![first.clone(), whole.clone()]);
+        let Outcome::Libraries(result) = app.libraries(LibraryAction::Install, &["tsdemo"]) else {
+            panic!("no libraries from the copy after {first}");
+        };
+        assert_eq!(result.failed, [""; 0], "{first}: {}", result.log);
+        assert_eq!(result.installed[0].name, "tsdemo", "{first}");
+    }
+}
+
+fn files_below(folder: &Path) -> Vec<std::path::PathBuf> {
+    let paths = fs::read_dir(folder).unwrap().map(|e| e.unwrap().path());
+    paths
+        .flat_map(|p| if p.is_dir() { files_below(&p) } else { vec![p] })
+        .collect()
+}
+
 #[test]
 fn says_when_there_is_no_connection_and_refuses_odd_names() {
     let Some(mut app) = app() else { return };
-    app.service
-        .set_library_source("http://127.0.0.1:9".to_string());
+    app.service.set_library_sources(vec![
+        "http://127.0.0.1:9".into(),
+        "http://127.0.0.1:10".into(),
+    ]);
     let outcome = app.libraries(LibraryAction::Install, &["psych"]);
     assert!(matches!(outcome, Outcome::Failed(ref e) if e.contains("no_connection")));
     for name in ["", "../x", "a b", "x');system('y", "-l"] {

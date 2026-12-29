@@ -2,7 +2,8 @@
 #
 # Contract with src-tauri/crates/core/src/r_jobs.rs:
 #   - Runs as: Rscript --vanilla manage_libraries.R <install|update>, inside a temporary folder.
-#   - Reads library.txt (the only folder it writes to), source.txt (the address of CRAN) and packages.txt.
+#   - Reads library.txt (the only folder it writes to), source.txt (CRAN and its
+#     copies, the one to ask first on top) and packages.txt.
 #   - Writes result.csv: status,name,version. Status is installed, failed, unknown, or no_connection.
 
 mode <- commandArgs(trailingOnly = TRUE)[[1L]]
@@ -10,10 +11,7 @@ library_dir <- readLines("library.txt", encoding = "UTF-8")
 wanted <- readLines("packages.txt", encoding = "UTF-8")
 own_r <- .libPaths()
 .libPaths(c(library_dir, own_r))
-options(
-  repos = c(CRAN = readLines("source.txt")), timeout = 600, warn = 1,
-  install.packages.compile.from.source = "never"
-)
+options(timeout = 600, warn = 1, install.packages.compile.from.source = "never")
 # Ready-made copies only: building a library from source needs tools that people do not have.
 if (.Platform$OS.type == "windows") options(pkgType = "binary")
 
@@ -30,7 +28,14 @@ finish <- function() {
 # A stopped install leaves its lock behind, which would block the next one.
 unlink(Sys.glob(file.path(library_dir, "00LOCK*")), recursive = TRUE)
 
-available <- tryCatch(utils::available.packages(), error = function(e) NULL)
+# CRAN refuses a network for a while when many computers there ask at once, so its copies are asked too.
+sources <- readLines("source.txt")
+repeat {
+  options(repos = c(CRAN = sources[[1L]]))
+  available <- tryCatch(utils::available.packages(), error = function(e) NULL)
+  if (NROW(available) > 0L || length(sources) == 1L) break
+  sources <- sources[-1L]
+}
 if (is.null(available) || nrow(available) == 0L) {
   report("no_connection")
   finish()
@@ -57,13 +62,19 @@ if (mode == "update") {
 }
 
 if (length(todo) > 0L) {
-  utils::install.packages(todo, lib = library_dir)
-  after <- installed(library_dir)
+  # Asking again for a library that is already the newest is not a failure.
+  is_current <- function(name) name %in% names(after) && utils::compareVersion(after[[name]], available[name, "Version"]) >= 0
+  left <- todo
+  for (source in sources) {
+    options(repos = c(CRAN = source))
+    utils::install.packages(left, lib = library_dir)
+    after <- installed(library_dir)
+    left <- left[!vapply(left, is_current, NA)]
+    if (length(left) == 0L) break
+  }
   changed <- names(after)[!(names(after) %in% names(before)) | after != before[names(after)]]
   for (name in todo) {
-    # Asking again for a library that is already the newest is not a failure.
-    current <- name %in% names(after) && utils::compareVersion(after[[name]], available[name, "Version"]) >= 0
-    if (name %in% changed || current) report("installed", name, after[[name]]) else report("failed", name)
+    if (name %in% changed || is_current(name)) report("installed", name, after[[name]]) else report("failed", name)
   }
 }
 finish()
