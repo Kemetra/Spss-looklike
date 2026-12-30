@@ -1,47 +1,18 @@
 import type { ChapterWords } from "../i18n/chapter";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { isLimited, limitsOf } from "./chapterCautions";
-import type { Decision, Linked } from "./chapter";
+import { DECIDED, type Decision, type Linked } from "./chapter";
 import type { Finding } from "./findings";
+import { all, bothOf, columnsIn, exactly, leavesOpen, ofCurves, sameSet, severalNumbers, type Note } from "./unsettled";
 
 /** Why a decision deserves less weight than its words, said where the decision stands. It changes no decision. The whole sentence about a limit stands beside its result. */
 
 type Locale = "ar" | "en";
 type Pair = readonly [en: string, ar: string];
-type Note = DataAnalysisResult["notes"][number];
 type Reaches = (note: Note, f: Finding, result: DataAnalysisResult) => boolean;
 
-/** The columns, scores and axes in a key: "factor:V2|V2=3" is about V2, and "V1|S1" about a column and a score. */
-const columnsIn = (key: string | null) => [...new Set((key ?? "").replace(/=[^|]*/g, "").match(/\b[A-Z]\d+(?:x\d+)?[a-z]?\b/g) ?? [])];
-const sideOf = (key: string | null) => /\b(within|between)\b/.exec(key ?? "")?.[0];
-const sameSet = (a: string[], b: string[]) => a.length > 0 && new Set(a).size === new Set(b).size && a.every((x) => b.includes(x));
-
-/** The whole result, and with it all that it found. */
-const all: Reaches = () => true;
-/** The comparison of the curves in an analysis of waiting has no model, and the notes there are about the model. */
-const ofCurves = (f: Finding, { analysis }: DataAnalysisResult) => analysis === "waiting" && (f.key === "groups" || f.key.startsWith("pair:"));
-/** Here the notes name an arrow, with the result that it leads to first, and not only a factor. */
-const hasArrows = ({ analysis }: DataAnalysisResult) => analysis === "mediation" || analysis === "pair_links";
-/**
- * Exactly what the finding relates. A note about one factor says nothing about another one, nor about all of them
- * together, and a note about one arrow nothing about a route through it.
- */
-const exactly: Reaches = ({ detail }, f, result) => {
-  // The same factor can stand in a model twice: between the places and inside them.
-  if (sideOf(detail.key) !== sideOf(f.key) || ofCurves(f, result)) return false;
-  // What differs between two groups in an arrow is another number than the arrow.
-  if (f.key.startsWith("group:")) return false;
-  const [noted, found] = [columnsIn(detail.key), columnsIn(f.key)];
-  if (sameSet(noted, found)) return true;
-  if (found.length > 0 && (hasArrows(result) || !noted.every((c) => found.includes(c)))) return false;
-  // Some findings have no column in their key ("model", "direct_effect"), and some have the outcome beside the factor.
-  const names = (all: string[]) => (hasArrows(result) ? all : all.filter((n) => n !== result.outcome));
-  return sameSet(names(detail.names), names(f.names));
-};
 /** An arrow that was looked at in the equation with the mediators only. */
 const notTotal: Reaches = (note, f, result) => f.key !== "total_effect" && exactly(note, f, result);
-/** The same two columns, one of which can be the outcome. */
-const bothOf: Reaches = ({ detail }, f) => sameSet(columnsIn(detail.key), columnsIn(f.key)) || sameSet(detail.names, f.names);
 const inTheModel: Reaches = (_, f, result) => !ofCurves(f, result);
 /** One column among those of the finding. A far value has its number as a second name. */
 const oneOf: Reaches = ({ detail }, f) => f.names.includes(detail.names[0]) || columnsIn(f.key).includes(columnsIn(detail.key)[0]);
@@ -57,17 +28,6 @@ const only = (start: string, and: Reaches = all): Reaches => (note, f, result) =
 
 const withOutcome: Reaches = ({ detail }, _, { outcome }) => outcome !== null && detail.names.includes(outcome);
 
-/**
- * A factor with more than two groups has a number for each of them, and so has every factor where one answer of several
- * is explained. The notes name the factor and never the group, which would be an answer of one person, so the words
- * cannot say more of a number than that.
- */
-const severalNumbers = ({ detail }: Note, { notes, tables }: DataAnalysisResult) => {
-  const references = notes.filter((n) => n.code === "reference_group").map((n) => n.detail.key);
-  const keys = tables.flatMap((t) => t.rows.flatMap((r) => r.label.key.split("|"))).filter((k) => !references.includes(k));
-  const isGroups = (v: string) => references.some((k) => k.startsWith(`${v}=`)) && new Set(keys.filter((k) => k.startsWith(`${v}=`))).size > 1;
-  return tables.some((t) => t.id === "unordered_coefficients") || columnsIn(detail.key).some(isGroups);
-};
 type Words = (r: DataAnalysisResult, note: Note, f: Finding) => Pair;
 /** The way from the factor to the result stands in a mediation twice, with the mediators and without them. The notes do not say which one they are about. */
 const oneOrSeveral =
@@ -98,16 +58,20 @@ const NOT_SAFE = oneOrSeveral(
 const AGAINST_ITS_AXIS: Pair = ["an item of the model does not go along with the rest of its axis", "توجد في النموذج فقرة لا تسير مع باقي محورها"];
 const FEW_PLACES: Pair = ["too few places stand behind the errors by place of this factor", "عدد الأماكن التي تقوم عليها الأخطاء المعيارية حسب المكان لهذا العامل قليل جدًا"];
 
+/** The test of all factors together, where the note is about one of several. */
+const amongOthers: Reaches = (note, f, result) => only("model", withOutcome)(note, f, result) && !bothOf(note, f, result);
+
 /** The gravest first: what leaves no answer, then what makes the model the wrong one, then what makes it unsure. No words name a person, a value or a group. */
 const REASONS: readonly (readonly [code: string, reaches: Reaches, words: Pair | Words])[] = [
   ["part_of_whole", bothOf, ["one of the two is a part of the other, so this relationship describes the scale and not the people", "أحد الاثنين جزء من الآخر، فهذه العلاقة تصف المقياس وليس الأشخاص"]],
   ["nearly_exact", oneOf, ["the factors give the result almost exactly, as when it is calculated from them", "العوامل تعطي النتيجة كلها تقريبًا، كما لو كانت محسوبة منها"]],
   ["same_answers", bothOf, ["some of the same answers stand in both, and part of the relationship comes from that alone", "بعض الإجابات نفسها داخلة في الاثنين، وجزء من العلاقة يأتي من ذلك وحده"]],
   // The test of all factors together, where one of them shares answers with the result.
-  ["part_of_whole", only("model", withOutcome), SHARED],
-  ["same_answers", only("model", withOutcome), SHARED],
+  ["part_of_whole", amongOthers, SHARED],
+  ["same_answers", amongOthers, SHARED],
   ["one_person_holds", exactly, oneOrSeveral(["one person alone makes this number possible", "وجود هذا الرقم يعتمد على شخص واحد وحده"], ["one person alone makes a number of this factor possible", "وجود أحد أرقام هذا العامل يعتمد على شخص واحد وحده"], ["one person alone makes the total or the direct relationship possible to calculate", "حساب العلاقة الكلية أو المباشرة يعتمد على شخص واحد وحده"])],
   ["one_person_turns", exactly, oneOrSeveral(["one person alone decides this answer", "يحسم هذه الإجابة شخص واحد وحده"], ["one person alone decides one of the answers about this factor", "يحسم إحدى الإجابات عن هذا العامل شخص واحد وحده"], ["one person alone decides the answer about the total or the direct relationship", "يحسم الإجابة عن العلاقة الكلية أو المباشرة شخص واحد وحده"])],
+  ["doubt_kept_here", exactly, ["this number has a limit that the app names beside the result", "لهذا الرقم حدّ يذكره البرنامج بجانب النتيجة"]],
   ["curve_or_interaction", exactly, ["this interaction may be only a curve", "قد يكون هذا التفاعل مجرد انحناء"]],
   ["end_of_scale", exactly, ["this interaction may come only from the end of the scale", "قد يكون سبب هذا التفاعل طرف المقياس وحده"]],
   ["arrow_from_weights", exactly, ["this arrow may be only chance: it is not significant when every item counts the same", "قد يكون هذا السهم مجرد صدفة: فهو غير دال عندما يكون لكل الفقرات الوزن نفسه"]],
@@ -203,10 +167,14 @@ interface Reason {
 /** The fit and the checks come after what leaves no answer, and before what makes it unsure. */
 const AFTER_THE_GRAVE = REASONS.findIndex(([code]) => code === "groups_apart") - 0.5;
 
-function against(result: DataAnalysisResult, f: Finding, limits: string[]): Reason[] {
-  const byNote = REASONS.flatMap(([code, reaches, words], rank) =>
-    result.notes.filter((n) => n.code === code && reaches(n, f, result)).map((n) => ({ rank, words: typeof words === "function" ? words(result, n, f) : words })),
+const byNotes = (result: DataAnalysisResult, f: Finding, counts: (note: Note) => boolean = () => true): Reason[] =>
+  REASONS.flatMap(([code, reaches, words], rank) =>
+    result.notes.filter((n) => n.code === code && counts(n) && reaches(n, f, result)).map((n) => ({ rank, words: typeof words === "function" ? words(result, n, f) : words })),
   );
+const leavingOpen = (result: DataAnalysisResult, f: Finding) => byNotes(result, f, (n) => leavesOpen(n, f, result));
+
+function against(result: DataAnalysisResult, f: Finding, limits: string[]): Reason[] {
+  const byNote = byNotes(result, f);
   const byCheck = result.tables.flatMap((t) => {
     const check = CHECKS[t.id];
     const at = t.columns.findIndex((c) => c.key === "p");
@@ -224,17 +192,20 @@ export interface Reasons {
   more: boolean;
 }
 const NONE: Reasons = { said: [], more: false };
-/** Where there is no decision, there is nothing to take weight from. */
-const DECIDED: Decision["kind"][] = ["supported", "partly", "unsupported", "opposite", "rejected", "partly_rejected", "not_rejected"];
-
-/** Why the decision deserves less weight, in a few words each. A reason that holds for some of the results only says for how many. */
+/**
+ * Why the decision deserves less weight, in a few words each, or why nothing is settled. A reason that holds for some of the results only
+ * says for how many. Where there is no decision, there is nothing to take weight from.
+ */
 export function reasonsOf(decision: Decision, linked: Linked[], locale: Locale, d: ChapterWords): Reasons {
-  if (!DECIDED.includes(decision.kind)) return NONE;
+  const isOpen = decision.kind === "unsettled";
+  if (!isOpen && !DECIDED.includes(decision.kind)) return NONE;
+  const counts = (f: Finding) => (isOpen ? f.withheld === "unsettled" : !f.withheld);
   const found = linked.flatMap(({ item, chosen }) => {
-    const counted = chosen.filter((f) => !f.withheld);
+    const counted = chosen.filter(counts);
     // The whole report is written to find them, so once for each result.
-    const limits = counted.length > 0 ? limitsOf(item.result, locale) : [];
-    return counted.map((f) => (limits.length > 0 ? against(item.result, f, limits) : []));
+    const limits = counted.length > 0 && !isOpen ? limitsOf(item.result, locale) : [];
+    // What leaves a question open is named alone, before all that only takes weight.
+    return counted.map((f) => (isOpen ? leavingOpen(item.result, f) : limits.length > 0 ? against(item.result, f, limits) : []));
   });
   // Two notes can have the same words, and so can two results.
   const words = [...new Map(found.flat().sort((a, b) => b.rank - a.rank).map((r) => [r.words[0], r.words])).values()].reverse();
@@ -242,15 +213,15 @@ export function reasonsOf(decision: Decision, linked: Linked[], locale: Locale, 
     const n = found.filter((of) => of.some((r) => r.words[0] === w[0])).length;
     return `${w[locale === "ar" ? 1 : 0]}${n < found.length ? ` (${d.inSome(n, found.length)})` : ""}`;
   });
-  return { said: said.slice(0, MOST), more: said.length > MOST || (said.length === 0 && isLimited(linked.filter((l) => l.chosen.some((f) => !f.withheld)), locale)) };
+  return { said: said.slice(0, MOST), more: said.length > MOST || (said.length === 0 && isLimited(linked.filter((l) => l.chosen.some(counts)), locale)) };
 }
 
 /** The decision as the chapter writes it, with its reasons. `above`: the limits themselves stand above it. */
 export function decisionWithReasons(decision: Decision, reasons: Reasons, d: ChapterWords, above = true): string {
-  const text = d.decision(decision);
+  const text = d.decided(decision);
   const { said, more } = reasons;
-  const whole = said.length === 0 ? text : ["supported", "rejected"].includes(decision.kind) ? d.butLong(text, said) : `${text} ${d.limitedBy(said)}`;
-  return more && above ? `${whole} ${said.length > 0 ? d.otherLimits : d.limitsAbove}` : whole;
+  const whole = said.length === 0 ? text : decision.kind === "unsettled" ? `${text} ${d.openBecause(said)}` : ["supported", "rejected"].includes(decision.kind) ? d.butLong(text, said) : `${text} ${d.limitedBy(said)}`;
+  return [whole, d.beside(decision), more && above && (said.length > 0 ? d.otherLimits : d.limitsAbove)].filter(Boolean).join(" ");
 }
 /** The same for a table, where a star tells of the limits beside the result. */
-export const shortWithReasons = (short: string, { said }: Reasons, d: ChapterWords) => (said.length > 0 ? d.butShort(short, said) : short);
+export const shortWithReasons = (short: string, { said }: Reasons, d: ChapterWords, isOpen = false) => (said.length > 0 ? (isOpen ? d.openShort : d.butShort)(short, said) : short);

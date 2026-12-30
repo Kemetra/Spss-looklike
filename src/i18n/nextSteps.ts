@@ -10,6 +10,7 @@ const en = {
     // Instead of all the others, where the tests do not suit the rows.
     rows: ["Answer the question with an analysis that suits these data.", "This one takes rows that go together for people who have nothing to do with each other, so its result is no evidence. Under “Keep in mind” the result says what to use instead."],
     // For any analysis that tests something.
+    unsettled: ["Read first why this is not settled.", "The warning under “Keep in mind” names the reason and what you can do. Until then this result is no evidence for a hypothesis and none against it."],
     doubt: ["Start with the warning under “Keep in mind”.", "These data do not fully suit the model. The warning says what that means for this result, and what you can do. Decide it before you read on, and keep to it whatever comes out."],
     limit: ["Write the smallest difference or relationship that matters to you in “More choices”, and run it again.", "The app then says whether what is there is too small to matter, or whether the information is not enough to tell. Take the number from your field or from earlier studies, not from this result."],
     unclear: ["Keep this result, and write it as it is.", "There is not enough evidence here. That does not prove that nothing is there. The interval shows how large it could still be. Trying other tests until one works makes the result worthless."],
@@ -79,6 +80,7 @@ const ar: Omit<typeof en, "steps"> & { steps: Record<StepId, Step> } = {
   open: "افتحها",
   steps: {
     rows: ["أجب عن السؤال بتحليل يناسب هذه البيانات.", "هذا التحليل يعتبر الصفوف المرتبطة ببعضها أشخاصًا لا علاقة بينهم، فنتيجته ليست دليلًا. وتحت «انتبه» في النتيجة ما تستخدمه بدلًا منه."],
+    unsettled: ["اقرأ أولًا لماذا لم يُحسم الأمر.", "التنبيه المكتوب تحت «انتبه» يذكر السبب وما يمكنك فعله. وحتى ذلك فهذه النتيجة ليست دليلًا مع فرض ولا ضده."],
     doubt: ["ابدأ بالتنبيه المكتوب تحت «انتبه».", "هذه البيانات لا تناسب النموذج تمامًا. والتنبيه يبيّن ما يعنيه ذلك لهذه النتيجة، وما يمكنك فعله. قرر ذلك قبل أن تكمل القراءة، والتزم به مهما كانت النتيجة."],
     limit: ["اكتب أصغر فرق أو علاقة تهمك في «اختيارات إضافية»، ثم شغّل التحليل من جديد.", "عندها يقول البرنامج هل الموجود أصغر من أن يهم، أم أن المعلومات لا تكفي للحكم. خذ الرقم من مجالك أو من الدراسات السابقة، لا من هذه النتيجة."],
     unclear: ["احتفظ بهذه النتيجة واكتبها كما هي.", "لا يوجد دليل كافٍ هنا، وهذا لا يثبت أنه لا يوجد شيء. والمدى يبيّن كم يمكن أن يكون. أما تجربة اختبارات أخرى حتى ينجح أحدها فتُفقد النتيجة قيمتها."],

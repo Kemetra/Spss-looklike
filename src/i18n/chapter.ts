@@ -202,6 +202,83 @@ export function documentText(locale: "ar" | "en", f: boolean) {
   const outOf = (n: number, total: number) => L(`${n} of ${total}`, `${n} من ${total}`).replaceAll(" ", "\u00a0");
   const share = ({ good, total }: Decision) => outOf(good, total);
   const opposed = ({ against = 0, total }: Decision) => outOf(against, total);
+  const open = L("Not settled", f ? "لم تُحسم" : "لم يُحسم");
+  const decided = (d: Decision): string => {
+    switch (d.kind) {
+      case "supported":
+        return L(`The results support the hypothesis ${level}.`, `تدعم النتائج ${it} ${level}.`);
+      case "partly":
+        if (d.against) return L(`The results do not agree with one another ${level}: ${share(d)} support the hypothesis, and ${opposed(d)} are statistically significant in the opposite direction.`, `نتائج ${it} غير متفقة ${level}: النتائج التي تدعم${f ? "ها" : "ه"} ${share(d)}، والنتائج الدالة في عكس الاتجاه المتوقع ${opposed(d)}.`);
+        return L(`The results support the hypothesis in part ${level}: ${share(d)} results agree with it.`, `تدعم النتائج ${it} جزئيًا ${level}: النتائج التي تتفق ${f ? "معها" : "معه"} ${share(d)}.`);
+      case "unsupported":
+        return L(`There is no sufficient evidence for the hypothesis ${level}. This does not prove that it is false.`, `لا توجد أدلة كافية تدعم ${it} ${level}. وهذا لا يثبت عدم ${f ? "صحتها" : "صحته"}.`);
+      case "opposite":
+        if (d.against) return L(`No result supports the hypothesis ${level}, and ${opposed(d)} are statistically significant in the opposite direction.`, `لا توجد نتيجة تدعم ${it} ${level}، والنتائج الدالة في عكس الاتجاه المتوقع ${opposed(d)}.`);
+        return L(`The result is statistically significant ${level}, but in the direction opposite to the hypothesis, so it does not support it.`, `النتيجة دالة إحصائيًا ${level}، لكن في عكس الاتجاه المتوقع، فلا تدعم ${it}.`);
+      case "undecided":
+        if (d.stronger) return L("[Say beside the result for whom the hypothesis expects the stronger relationship, or that it does not say, and the decision is written here]", `[حدد بجانب النتيجة عند من ${f ? "تتوقع الفرضية" : "يتوقع الفرض"} أن تكون العلاقة أقوى، أو أن النص لا يذكر ذلك، ليُكتب القرار هنا]`);
+        return L("[The hypothesis names a direction. Choose it beside the result, and the decision is written here]", `[${f ? "تذكر الفرضية" : "يذكر الفرض"} اتجاهًا. حدده بجانب النتيجة ليُكتب القرار هنا]`);
+      case "rejected":
+        return L(`The null hypothesis is rejected ${level}.`, `${f ? "تُرفض الفرضية الصفرية" : "يُرفض الفرض الصفري"} ${level}.`);
+      case "partly_rejected":
+        return L(`The null hypothesis is rejected ${level} in ${share(d)} results.`, `${f ? "تُرفض الفرضية الصفرية" : "يُرفض الفرض الصفري"} ${level} في ${share(d)} من النتائج.`);
+      case "not_rejected":
+        return L(`The null hypothesis cannot be rejected ${level}. This does not prove that it is true.`, `لا يمكن رفض ${f ? "الفرضية الصفرية" : "الفرض الصفري"} ${level}. وهذا لا يثبت ${f ? "صحتها" : "صحته"}.`);
+      case "untested":
+        if (d.open) return L("[Choose beside the result which of its tests decides, and the decision is written here]", "[حدد بجانب النتيجة أي اختبار فيها يحسم ليُكتب القرار هنا]");
+        return L("No decision yet: no test is linked.", "لا يوجد قرار بعد، لأنه لم يُربط باختبار.");
+      case "withheld":
+        if (d.why === "mixed")
+          return L(
+            "No decision: none of these results is evidence for or against the hypothesis. Some take rows that go together for people who have nothing to do with each other, and some come from a model that came to an impossible solution.",
+            `لا يوجد قرار: لا نتيجة من هذه النتائج دليل مع ${it} أو ${f ? "ضدها" : "ضده"}. فبعضها يعتبر الصفوف المرتبطة ببعضها أشخاصًا لا علاقة بينهم، وبعضها من نموذج انتهى إلى حل مستحيل.`,
+          );
+        if (d.why === "both")
+          return L(
+            `No decision: the test takes rows that go together for people who have nothing to do with each other, and the model came to an impossible solution. For both reasons, ${d.total > 1 ? "these results are" : "its result is"} no evidence for or against the hypothesis.`,
+            `لا يوجد قرار: الاختبار يعتبر الصفوف المرتبطة ببعضها أشخاصًا لا علاقة بينهم، والنموذج انتهى إلى حل مستحيل. ولهذين السببين ${d.total > 1 ? "ليست هذه النتائج" : "ليست نتيجته"} دليلًا مع ${it} أو ${f ? "ضدها" : "ضده"}.`,
+          );
+        if (d.why === "impossible")
+          return L(
+            "No decision: the model came to an impossible solution, so its result is no evidence for or against the hypothesis.",
+            `لا يوجد قرار: انتهى النموذج إلى حل مستحيل، لذلك فنتيجته ليست دليلًا مع ${it} أو ${f ? "ضدها" : "ضده"}.`,
+          );
+        return L(
+          "No decision: the test takes rows that go together for people who have nothing to do with each other, so its result is no evidence for or against the hypothesis.",
+          `لا يوجد قرار: الاختبار يعتبر الصفوف المرتبطة ببعضها أشخاصًا لا علاقة بينهم، لذلك فنتيجته ليست دليلًا مع ${it} أو ${f ? "ضدها" : "ضده"}.`,
+        );
+      case "unsettled": {
+        const none = d.total > 1 ? L("these results are", "هذه النتائج") : L("this result is", "هذه النتيجة");
+        return L(`Not settled: ${none} no evidence for the hypothesis and none against it, so it is neither supported nor not supported.`, `${it} ${open}: ${none} ليست دليلًا ${f ? "معها ولا ضدها، فلا يصح القول إنها مدعومة ولا إنها غير مدعومة" : "معه ولا ضده، فلا يصح القول إنه مدعوم ولا إنه غير مدعوم"}.`);
+      }
+      case "question":
+        return "";
+    }
+  };
+  const inShort = (d: Decision): string =>
+    ({
+      supported: L("Supported", f ? "مدعومة" : "مدعوم"),
+      partly: d.against ? L(`Results disagree (for: ${share(d)}, against: ${opposed(d)})`, `النتائج غير متفقة (تدعم: ${share(d)}، بعكس الاتجاه: ${opposed(d)})`) : L(`Supported in part (${share(d)})`, `${f ? "مدعومة" : "مدعوم"} جزئيًا (${share(d)})`),
+      unsupported: L("No sufficient evidence", "لا توجد أدلة كافية"),
+      opposite: L("Opposite direction", "عكس الاتجاه المتوقع"),
+      undecided: L("Choose the direction first", "حدد الاتجاه أولًا"),
+      rejected: L("Null hypothesis rejected", f ? "رُفضت الفرضية الصفرية" : "رُفض الفرض الصفري"),
+      partly_rejected: L(`Null hypothesis rejected in part (${share(d)})`, `${f ? "رُفضت الفرضية الصفرية" : "رُفض الفرض الصفري"} جزئيًا (${share(d)})`),
+      not_rejected: L("Null hypothesis not rejected", f ? "لم تُرفض الفرضية الصفرية" : "لم يُرفض الفرض الصفري"),
+      untested: d.open ? L("Choose the test first", "حدد الاختبار أولًا") : L("Not tested yet", f ? "لم تُختبر بعد" : "لم يُختبر بعد"),
+      withheld: d.why === "mixed" ? L("Cannot be judged from these results", "لا يمكن الحكم من هذه النتائج") : d.why === "impossible" || d.why === "both" ? L("Cannot be judged from this result", "لا يمكن الحكم من هذه النتيجة") : L("No decision: the test does not suit the data", "لا قرار: الاختبار لا يناسب البيانات"),
+      unsettled: open,
+      question: "",
+    })[d.kind];
+  const counted = (text: string, d: Decision): string => `${text}${d.unsettled ? L(` (${d.unsettled} not settled)`, ` (نتائج لم تُحسم: ${d.unsettled})`) : ""}`;
+  const short = (d: Decision): string => counted(inShort(d), d);
+  /** Other words for the decision, with what stands beside it. */
+  const withBeside = (text: string, d: Decision): string => `${counted(text, d)}${d.today ? L(` [by the newer rules: ${short(d.today)}]`, ` [حسب القواعد الأحدث: ${short(d.today)}]`) : ""}`;
+  const besideOpen = (n: number) => L(n === 1 ? "One more result behind it is not settled and does not count here." : `${n} more results behind it are not settled and do not count here.`, `وهناك نتائج أخرى لم تُحسم ولا تدخل في هذا القرار، وعددها ${n}.`);
+  const byToday = (now: string) => L(`[An older version of the app calculated a result behind this. By the newer rules the decision would be: ${now}. Calculate it again]`, `[حسبت نسخة أقدم من البرنامج نتيجة يستند إليها هذا القرار. وحسب القواعد الأحدث يكون القرار: ${now}. أعد حسابها]`);
+  /** Results that do not count in the decision because they are not settled, and what the rules of today would say. */
+  const beside = (d: Decision): string => [d.unsettled ? besideOpen(d.unsettled) : "", d.today ? byToday(short(d.today)) : ""].filter(Boolean).join(" ");
+
   return {
     title: L("Results", "نتائج الدراسة"),
     methods: L("Statistical methods", "الأساليب الإحصائية"),
@@ -315,71 +392,19 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     /** Reasons beside a decision, in one sentence with it. */
     butLong: (decision: string, reasons: string[]) => L(`${decision.replace(/\.$/, "")}, but ${reasons.join("; ")}.`, `${decision.replace(/\.$/, "")}، لكن ${reasons.join("؛ ")}.`),
     butShort: (decision: string, reasons: string[]) => L(`${decision}, but ${reasons.join("; ")}`, `${decision}، لكن ${reasons.join("؛ ")}`),
+    /** Why nothing is settled. */
+    openBecause: (reasons: string[]) => L(`The reason: ${reasons.join("; ")}.`, `السبب: ${reasons.join("؛ ")}.`),
+    openShort: (decision: string, reasons: string[]) => L(`${decision}: ${reasons.join("; ")}`, `${decision}: ${reasons.join("؛ ")}`),
     limitedBy: (reasons: string[]) => L(`What limits this answer: ${reasons.join("; ")}.`, `ما يحد من هذه الإجابة: ${reasons.join("؛ ")}.`),
     otherLimits: L("Its other limits are named above.", "وحدودها الأخرى مذكورة أعلاه."),
     limitsAbove: L("The limits of the result behind it are named above.", "وحدود النتيجة التي يستند إليها مذكورة أعلاه."),
     notes: L("Notes on the calculations", "ملاحظات على الحسابات"),
-    decision: (d: Decision): string => {
-      switch (d.kind) {
-        case "supported":
-          return L(`The results support the hypothesis ${level}.`, `تدعم النتائج ${it} ${level}.`);
-        case "partly":
-          if (d.against) return L(`The results do not agree with one another ${level}: ${share(d)} support the hypothesis, and ${opposed(d)} are statistically significant in the opposite direction.`, `نتائج ${it} غير متفقة ${level}: النتائج التي تدعم${f ? "ها" : "ه"} ${share(d)}، والنتائج الدالة في عكس الاتجاه المتوقع ${opposed(d)}.`);
-          return L(`The results support the hypothesis in part ${level}: ${share(d)} results agree with it.`, `تدعم النتائج ${it} جزئيًا ${level}: النتائج التي تتفق ${f ? "معها" : "معه"} ${share(d)}.`);
-        case "unsupported":
-          return L(`There is no sufficient evidence for the hypothesis ${level}. This does not prove that it is false.`, `لا توجد أدلة كافية تدعم ${it} ${level}. وهذا لا يثبت عدم ${f ? "صحتها" : "صحته"}.`);
-        case "opposite":
-          if (d.against) return L(`No result supports the hypothesis ${level}, and ${opposed(d)} are statistically significant in the opposite direction.`, `لا توجد نتيجة تدعم ${it} ${level}، والنتائج الدالة في عكس الاتجاه المتوقع ${opposed(d)}.`);
-          return L(`The result is statistically significant ${level}, but in the direction opposite to the hypothesis, so it does not support it.`, `النتيجة دالة إحصائيًا ${level}، لكن في عكس الاتجاه المتوقع، فلا تدعم ${it}.`);
-        case "undecided":
-          if (d.stronger) return L("[Say beside the result for whom the hypothesis expects the stronger relationship, or that it does not say, and the decision is written here]", `[حدد بجانب النتيجة عند من ${f ? "تتوقع الفرضية" : "يتوقع الفرض"} أن تكون العلاقة أقوى، أو أن النص لا يذكر ذلك، ليُكتب القرار هنا]`);
-          return L("[The hypothesis names a direction. Choose it beside the result, and the decision is written here]", `[${f ? "تذكر الفرضية" : "يذكر الفرض"} اتجاهًا. حدده بجانب النتيجة ليُكتب القرار هنا]`);
-        case "rejected":
-          return L(`The null hypothesis is rejected ${level}.`, `${f ? "تُرفض الفرضية الصفرية" : "يُرفض الفرض الصفري"} ${level}.`);
-        case "partly_rejected":
-          return L(`The null hypothesis is rejected ${level} in ${share(d)} results.`, `${f ? "تُرفض الفرضية الصفرية" : "يُرفض الفرض الصفري"} ${level} في ${share(d)} من النتائج.`);
-        case "not_rejected":
-          return L(`The null hypothesis cannot be rejected ${level}. This does not prove that it is true.`, `لا يمكن رفض ${f ? "الفرضية الصفرية" : "الفرض الصفري"} ${level}. وهذا لا يثبت ${f ? "صحتها" : "صحته"}.`);
-        case "untested":
-          if (d.open) return L("[Choose beside the result which of its tests decides, and the decision is written here]", "[حدد بجانب النتيجة أي اختبار فيها يحسم ليُكتب القرار هنا]");
-          return L("No decision yet: no test is linked.", "لا يوجد قرار بعد، لأنه لم يُربط باختبار.");
-        case "withheld":
-          if (d.why === "mixed")
-            return L(
-              "No decision: none of these results is evidence for or against the hypothesis. Some take rows that go together for people who have nothing to do with each other, and some come from a model that came to an impossible solution.",
-              `لا يوجد قرار: لا نتيجة من هذه النتائج دليل مع ${it} أو ${f ? "ضدها" : "ضده"}. فبعضها يعتبر الصفوف المرتبطة ببعضها أشخاصًا لا علاقة بينهم، وبعضها من نموذج انتهى إلى حل مستحيل.`,
-            );
-          if (d.why === "both")
-            return L(
-              `No decision: the test takes rows that go together for people who have nothing to do with each other, and the model came to an impossible solution. For both reasons, ${d.total > 1 ? "these results are" : "its result is"} no evidence for or against the hypothesis.`,
-              `لا يوجد قرار: الاختبار يعتبر الصفوف المرتبطة ببعضها أشخاصًا لا علاقة بينهم، والنموذج انتهى إلى حل مستحيل. ولهذين السببين ${d.total > 1 ? "ليست هذه النتائج" : "ليست نتيجته"} دليلًا مع ${it} أو ${f ? "ضدها" : "ضده"}.`,
-            );
-          if (d.why === "impossible")
-            return L(
-              "No decision: the model came to an impossible solution, so its result is no evidence for or against the hypothesis.",
-              `لا يوجد قرار: انتهى النموذج إلى حل مستحيل، لذلك فنتيجته ليست دليلًا مع ${it} أو ${f ? "ضدها" : "ضده"}.`,
-            );
-          return L(
-            "No decision: the test takes rows that go together for people who have nothing to do with each other, so its result is no evidence for or against the hypothesis.",
-            `لا يوجد قرار: الاختبار يعتبر الصفوف المرتبطة ببعضها أشخاصًا لا علاقة بينهم، لذلك فنتيجته ليست دليلًا مع ${it} أو ${f ? "ضدها" : "ضده"}.`,
-          );
-        case "question":
-          return "";
-      }
-    },
-    short: (d: Decision): string =>
-      ({
-        supported: L("Supported", f ? "مدعومة" : "مدعوم"),
-        partly: d.against ? L(`Results disagree (for: ${share(d)}, against: ${opposed(d)})`, `النتائج غير متفقة (تدعم: ${share(d)}، بعكس الاتجاه: ${opposed(d)})`) : L(`Supported in part (${share(d)})`, `${f ? "مدعومة" : "مدعوم"} جزئيًا (${share(d)})`),
-        unsupported: L("No sufficient evidence", "لا توجد أدلة كافية"),
-        opposite: L("Opposite direction", "عكس الاتجاه المتوقع"),
-        undecided: L("Choose the direction first", "حدد الاتجاه أولًا"),
-        rejected: L("Null hypothesis rejected", f ? "رُفضت الفرضية الصفرية" : "رُفض الفرض الصفري"),
-        partly_rejected: L(`Null hypothesis rejected in part (${share(d)})`, `${f ? "رُفضت الفرضية الصفرية" : "رُفض الفرض الصفري"} جزئيًا (${share(d)})`),
-        not_rejected: L("Null hypothesis not rejected", f ? "لم تُرفض الفرضية الصفرية" : "لم يُرفض الفرض الصفري"),
-        untested: d.open ? L("Choose the test first", "حدد الاختبار أولًا") : L("Not tested yet", f ? "لم تُختبر بعد" : "لم يُختبر بعد"),
-        withheld: d.why === "mixed" ? L("Cannot be judged from these results", "لا يمكن الحكم من هذه النتائج") : d.why === "impossible" || d.why === "both" ? L("Cannot be judged from this result", "لا يمكن الحكم من هذه النتيجة") : L("No decision: the test does not suit the data", "لا قرار: الاختبار لا يناسب البيانات"),
-        question: "",
-      })[d.kind],
+    /** Without what stands beside it, so that reasons can follow the decision itself. */
+    decided,
+    beside,
+    withBeside,
+    decision: (d: Decision): string => [decided(d), beside(d)].filter(Boolean).join(" "),
+    /** With what the newer rules would say behind the decision that an older result keeps. */
+    short: (d: Decision): string => withBeside(inShort(d), d),
   };
 }

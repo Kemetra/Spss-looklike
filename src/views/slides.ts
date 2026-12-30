@@ -142,7 +142,7 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
     // Numbers that cannot be right together answer nothing, however clear one of them looks.
     const impossible = hasImpossibleSolution(result);
     // One number stands in the note; several need a table.
-    const lines = findings.map((f) => [f.label, f.stat, f.withheld ? L("No evidence", "ليست دليلًا") : f.clear ? L("Yes", "نعم") : L("No", "لا")]);
+    const lines = findings.map((f) => [f.label, f.stat, f.withheld === "unsettled" ? L("Not settled", "لم تُحسم") : f.withheld ? L("No evidence", "ليست دليلًا") : f.clear ? L("Yes", "نعم") : L("No", "لا")]);
     // Bars can be changed in PowerPoint, so a result that has them needs no picture.
     const drawing = bars ? null : drawingOf(result, locale);
     const doubts = [...doubtsOf(result, locale), ...(impossible ? [NOTHING_FROM_IT[locale]] : [])];

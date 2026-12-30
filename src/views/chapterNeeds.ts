@@ -204,6 +204,8 @@ export interface Yours {
   unfit: Hypothesis[];
   /** Their model came to an impossible solution. */
   impossible: Hypothesis[];
+  /** Their results name themselves why they leave the question open. */
+  unsettled: Hypothesis[];
   /** Their words name a direction that nobody has pointed out beside the result, so there is no decision. */
   direction: Hypothesis[];
   /** Nobody has said which test of a pair decides on them. */
@@ -224,13 +226,15 @@ export interface Yours {
 export function yoursIn(chapter: Chapter, items: OutputItem[], locale: "ar" | "en"): Yours {
   const all = chapter.hypotheses.map((h) => ({ h, linked: resolve(h.results, items, h.text, locale, h.kind) }));
   const tested = all.filter((x) => x.linked.length > 0);
-  const withheld = tested.map((x) => ({ ...x, decision: decide(x.h.kind, x.linked, x.h.text) })).filter((x) => x.decision.kind === "withheld");
+  const judged = tested.map((x) => ({ ...x, decision: decide(x.h.kind, x.linked, x.h.text) }));
+  const withheld = judged.filter((x) => x.decision.kind === "withheld");
   return {
     untested: all.filter((x) => x.linked.length === 0).map((x) => x.h),
     unfit: withheld.filter((x) => x.decision.why !== "impossible").map((x) => x.h),
     impossible: withheld.filter((x) => x.decision.why !== "rows").map((x) => x.h),
-    direction: tested.filter(({ h, linked }) => decide(h.kind, linked, h.text).kind === "undecided").map((x) => x.h),
-    open: tested.filter(({ h, linked }) => decide(h.kind, linked, h.text).open === true).map((x) => x.h),
+    unsettled: judged.filter((x) => x.decision.kind === "unsettled").map((x) => x.h),
+    direction: judged.filter((x) => x.decision.kind === "undecided").map((x) => x.h),
+    open: judged.filter((x) => x.decision.open === true).map((x) => x.h),
     nothing: chapter.hypotheses.filter((h) => asksForNull(h.kind, h.text)),
     which: tested.filter(({ h, linked }) => linked.some((l) => l.chosen.some((f) => f.clear) && asksWhichWay(h.kind, l, h.text))).map((x) => x.h),
     reread: tested.filter(({ h }) => rereadOf(h, chapter, items, locale) !== null).map((x) => x.h),

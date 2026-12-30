@@ -196,10 +196,10 @@ export function withChanges(items: OutputItem[]): OutputItem[] {
     const { joined } = i.result;
     const moved = movedIn(joined, items);
     const changed = joined.sources.filter((s) => ["new", "other"].includes(moved.get(s.id) ?? "")).map((s) => s.id);
-    // A result that gave the same numbers again has them by the rules of today, and so has the table.
+    // A result that gave the same numbers again has them by the rules of today, and so has the table, with what the app warns of by those rules.
     const sources = joined.sources.map((s) => {
       const now = moved.has(s.id) ? undefined : items.find((x) => x.id === s.id);
-      return now?.kind === "analysis" && now.result.engine !== s.result.engine ? { ...s, result: { ...s.result, engine: now.result.engine } } : s;
+      return now?.kind === "analysis" && now.result.engine !== s.result.engine ? { ...s, result: { ...s.result, engine: now.result.engine, notes: now.result.notes } } : s;
     });
     if (changed.join("|") === (joined.changed ?? []).join("|") && sources.every((s, n) => s === joined.sources[n])) return i;
     return { ...i, result: { ...i.result, joined: { ...joined, sources, changed: changed.length > 0 ? changed : undefined } } };

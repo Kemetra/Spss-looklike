@@ -1,4 +1,4 @@
-import type { Withheld } from "../views/studyDesign";
+import type { Doubt } from "../views/textEvidence";
 import { KINDS, type Topic, type VivaEye, type VivaKind, type VivaQuestion } from "../views/viva";
 
 /** Texts of the page that prepares the person for a committee. */
@@ -24,6 +24,8 @@ const en = {
     impossible: "These numbers are no evidence for or against a hypothesis, because the model came to an impossible solution.",
     both: "These numbers are no evidence for or against a hypothesis, because the test does not suit the way the answers were collected, and because the model came to an impossible solution.",
     part: "Some of what this result says is no evidence: it compares places, and the test counts people. The result marks which.",
+    unsettled: "These numbers settle nothing: they are no evidence for a hypothesis and none against it. The result itself names the reason.",
+    unsettled_part: "Some of what this result says is not settled: it is no evidence for a hypothesis and none against it. The result itself names which part, and the reason.",
   },
   asks: "Asked about",
   eyes: { statistics: "the statistics", method: "the method", reviewer: "the claims, as a reviewer reads them", repeat: "whether the work can be repeated" } satisfies Record<VivaEye, string>,
@@ -81,6 +83,8 @@ const ar: typeof en = {
     impossible: "هذه الأرقام ليست دليلًا مع فرض أو ضده، لأن النموذج انتهى إلى حل مستحيل.",
     both: "هذه الأرقام ليست دليلًا مع فرض أو ضده، لأن الاختبار لا يناسب طريقة جمع الإجابات، ولأن النموذج انتهى إلى حل مستحيل.",
     part: "بعض ما تقوله هذه النتيجة ليس دليلًا، لأنه يقارن أماكن بينما يحسب الاختبار الأشخاص. والنتيجة توضح أي جزء.",
+    unsettled: "هذه الأرقام لا تحسم شيئًا، فهي ليست دليلًا مع فرض ولا ضده. والنتيجة نفسها تذكر السبب.",
+    unsettled_part: "بعض ما تقوله هذه النتيجة لم يُحسم، فهو ليس دليلًا مع فرض ولا ضده. والنتيجة نفسها تذكر أي جزء، والسبب.",
   },
   asks: "السؤال عن",
   eyes: { statistics: "الإحصاء", method: "المنهج", reviewer: "ما تقوله الرسالة، كما يقرؤه المحكّم", repeat: "إمكانية تكرار العمل" },
@@ -128,4 +132,4 @@ export const kindsIn = (questions: VivaQuestion[], locale: "ar" | "en"): string 
     .join(locale === "ar" ? "، " : ", ");
 
 /** Said above numbers that are no evidence. */
-export const doubtText = (doubt: Withheld | "part", locale: "ar" | "en"): string => vivaText[locale].doubts[doubt];
+export const doubtText = (doubt: Doubt, locale: "ar" | "en"): string => vivaText[locale].doubts[doubt];

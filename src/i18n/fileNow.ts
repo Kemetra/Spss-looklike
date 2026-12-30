@@ -21,11 +21,14 @@ const en = {
   mark: "Its numbers are old. Calculate it again.",
   /** The numbers stay as they are. */
   markCheck: "The check of its model is old, and its numbers are not. Calculate it again.",
+  markRule: "The rule for what may be concluded from it is newer than this result, and its numbers stay. Calculate it again.",
   /** `had`, `now`: the number of the rules in the app. */
   otherRules: (had: number, now: number) => `An older version of the app calculated this by other rules (rules ${had}, today ${now}). Calculated again, its numbers can come out a little different.`,
   /** The numbers stay, and only the check of them is a new one. */
   sameNumbers: (had: number, now: number) => `An older version of the app calculated this by other rules (rules ${had}, today ${now}). Calculated again, its numbers stay the same.`,
   halfChecked: "But that version did not always notice when the numbers of such a model cannot be right together. If that is so here, a new calculation says it, and a hypothesis that was called supported can then not be judged from this result.",
+  canBeOpen: "But by the rules of today a relationship is “not settled” where the result itself names a reason why its number is no evidence for it, for example that one person alone decides it. That is neither “supported” nor “not supported”. Until you calculate this again, a hypothesis that rests on it keeps its decision.",
+  sharedUnsaid: "But a score that came with your file is held here against answers that are part of it, and this result does not say so. By the rules of today such a relationship is “not settled”, which is neither “supported” nor “not supported”. Until you calculate this again, a hypothesis that rests on it keeps its decision.",
   sameRules: (had: number, now: number) => `An older version of the app calculated this (rules ${had}, today ${now}). What changed in the rules since then changes none of these numbers.`,
   unsure: {
     /** `as`: what the model calls the part that has the questions; null in a check of an axis. */
@@ -89,9 +92,12 @@ const ar: Texts = {
   sinceHint: "أرقامها من قبل هذا التغيير.",
   mark: "أرقامها قديمة. أعد حسابها.",
   markCheck: "فحص نموذجها قديم، أما أرقامها فلا تتغيّر. أعد حسابها.",
+  markRule: "القاعدة التي تحدد ما يمكن استنتاجه منها أحدث من هذه النتيجة، أما أرقامها فلا تتغيّر. أعد حسابها.",
   otherRules: (had, now) => `حسبت هذه النتيجة نسخة أقدم من البرنامج بقواعد حساب أخرى (قواعد رقم ${had}، واليوم رقم ${now}). إعادة الحساب قد تعطي أرقامًا مختلفة قليلًا.`,
   sameNumbers: (had, now) => `حسبت هذه النتيجة نسخة أقدم من البرنامج بقواعد حساب أخرى (قواعد رقم ${had}، واليوم رقم ${now}). وإذا أُعيد الحساب تبقى الأرقام كما هي.`,
   halfChecked: "لكن تلك النسخة لم تكن تنتبه دائمًا إلى أن أرقام نموذج كهذا لا يمكن أن تكون صحيحة معًا. فإن كان ذلك هو الحال هنا، يذكره الحساب الجديد، وعندها لا يمكن الحكم من هذه النتيجة على فرض كان يوصف بأنه مدعوم.",
+  canBeOpen: "لكن حسب قواعد اليوم توصف العلاقة بأنها «لم تُحسم» إذا ذكرت النتيجة نفسها سببًا يجعل رقمها لا يصلح دليلًا عليها، مثل أن يحسمها شخص واحد وحده. وهذا ليس «مدعومًا» ولا «غير مدعوم». وحتى تعيد الحساب يبقى قرار الفرض الذي يستند إليها كما هو.",
+  sharedUnsaid: "لكن فيها درجة جاءت مع ملفك تُقارن بإجابات هي جزء منها، والنتيجة لا تذكر ذلك. وحسب قواعد اليوم توصف علاقة كهذه بأنها «لم تُحسم»، وهذا ليس «مدعومًا» ولا «غير مدعوم». وحتى تعيد الحساب يبقى قرار الفرض الذي يستند إليها كما هو.",
   sameRules: (had, now) => `حسبت هذه النتيجة نسخة أقدم من البرنامج (قواعد رقم ${had}، واليوم رقم ${now}). وما تغيّر في القواعد بعدها لا يغيّر أي رقم هنا.`,
   unsure: {
     one: (axis, as) => `تغيّر محور ${axis} أو حُذف بعد هذه النتيجة. ${as === null ? "هذا الفحص فيه" : `${as} في هذا النموذج فيه`} أسئلة منه، لكن قائمة أسئلته خاصة به، فلا يعرف البرنامج هل يخصه هذا التغيير أم لا.`,

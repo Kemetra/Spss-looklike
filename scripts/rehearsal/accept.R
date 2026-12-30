@@ -322,7 +322,7 @@ judge <- function(line) {
   }
   if (identical(found$known, FALSE)) return(said("NOT CALCULATED AGAIN", got))
   # What decides on a hypothesis cannot rest on such a result. Averages describe the answers, whatever a test makes of them.
-  if (line$label == "confirmatory" && line$cover == "app" && found$evidence %in% c("impossible", "rows") && !grepl(DESCRIBES, found$name)) return(said("RESULT IS NO EVIDENCE", got))
+  if (line$label == "confirmatory" && line$cover == "app" && found$evidence %in% c("impossible", "rows", "unsettled") && !grepl(DESCRIBES, found$name)) return(said("RESULT IS NO EVIDENCE", got))
   said("PASS", got)
 }
 came <- lapply(seq_len(nrow(lines)), function(i) judge(lines[i, ]))
@@ -355,8 +355,9 @@ used <- vapply(seq_len(nrow(lines)), function(i) {
 }, 0L)
 notice <- function(count, text) if (count > 0) cat("To look at: ", count, " ", text, "\n", sep = "")
 notice(sum(results$old[used] != "", na.rm = TRUE), "lines rest on a result that the app marks as old")
-notice(sum(results$evidence[used] %in% c("impossible", "rows"), na.rm = TRUE), "lines rest on a result that is no evidence, as the app says: the text has to say so")
+notice(sum(results$evidence[used] %in% c("impossible", "rows", "unsettled"), na.rm = TRUE), "lines rest on a result that is no evidence, as the app says: the text has to say so")
 notice(sum(results$evidence[used] %in% "part", na.rm = TRUE), "lines rest on a result of which a part is no evidence")
+notice(sum(results$evidence[used] %in% "unsettled_part", na.rm = TRUE), "lines rest on a result that leaves some of its relationships not settled")
 if (is.null(results$evidence) && nrow(results) > 0) cat("To look at: this older pack does not say which results are no evidence\n")
 notice(sum(results$plan[used] %in% c("changed", "late", "before", "broken")), "lines rest on a result that is not as planned")
 notice(sum(number(lines$tolerance) > abs(number(lines$expected)) / 10, na.rm = TRUE), "lines have a tolerance of more than a tenth of their number")
