@@ -46,6 +46,21 @@ it("looks again when the person comes back to the app and from time to time, and
   expect(filesNow).toHaveBeenCalledTimes(3);
 });
 
+it("looks at once at a file that came while it was still looking at the ones before", async () => {
+  let answer: (now: FileOnDisk[]) => void = () => {};
+  filesNow.mockReset().mockReturnValueOnce(new Promise((done) => (answer = done))).mockResolvedValue([{ sha256: "b", table: null }]);
+  const [old, newer] = [work("/a.csv", "a"), work("/a (1).csv", "a")];
+  const { result: r, rerender, unmount } = renderHook(({ works }) => useFilesNow(works, () => false), { initialProps: { works: [old] } });
+  rerender({ works: [newer] });
+  expect(filesNow).toHaveBeenCalledTimes(1);
+  answer([{ sha256: "a", table: null }]);
+  await settle();
+  // Not only after the seconds between two looks.
+  expect(filesNow).toHaveBeenCalledTimes(2);
+  expect(r.current.files(newer)?.sha256).toBe("b");
+  unmount();
+});
+
 it("never looks at a place that the person did not open", async () => {
   filesNow.mockReset().mockResolvedValue([]);
   renderHook(() => useFilesNow([work("//other/share/a.csv", "a")], () => true));

@@ -56,6 +56,8 @@ export function useFilesNow(works: Known[], skips: (work: Read) => boolean) {
   const latest = useRef({ works, skips });
   latest.current = { works, skips };
   const looking = useRef(false);
+  /** The files became others while the app was looking, so that look says nothing about them. */
+  const missed = useRef(false);
 
   const look = useCallback(async () => {
     if (looking.current) return;
@@ -84,11 +86,18 @@ export function useFilesNow(works: Known[], skips: (work: Read) => boolean) {
       // Without an answer every page goes by the open data, as before.
     } finally {
       looking.current = false;
+      if (missed.current) {
+        missed.current = false;
+        void look();
+      }
     }
   }, []);
 
   const about = works.map((w) => `${keyOf(w)} ${w.sha256}`).join("|");
-  useEffect(() => void look(), [about, look]);
+  useEffect(() => {
+    missed.current = looking.current;
+    void look();
+  }, [about, look]);
   useEffect(() => {
     const seen = () => {
       if (document.visibilityState === "visible") void look();
