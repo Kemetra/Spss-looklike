@@ -91,6 +91,26 @@ describe("the panel", () => {
     vi.mocked(api.lookAtColumns).mockReset();
   });
 
+  it("opens a look from the rows of the data, and closes it again", async () => {
+    vi.mocked(api.lookAtColumns).mockResolvedValue(look([age]));
+    render(
+      <I18nProvider initialLocale="en">
+        <ColumnLookPanel data={data} table={(chosen, onLook) => <button onClick={() => onLook("V1")}>heading {chosen.join()}</button>} />
+      </I18nProvider>,
+    );
+    expect(screen.queryByRole("button", { name: "Close the look" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^heading/ }));
+    await screen.findByText(/People in it: 42\./);
+    expect(screen.getByRole("button", { name: "heading V1" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Column")).toHaveValue("V1");
+    // What needs a look stands in the look too, and not only in the list of columns.
+    expect(screen.getByRole("region", { name: "Look at a column" })).toHaveTextContent("2 empty");
+    fireEvent.click(screen.getByRole("button", { name: "Close the look" }));
+    expect(screen.getByLabelText("Column")).toHaveValue("");
+    expect(screen.getByLabelText("Column")).toHaveFocus();
+    expect(screen.queryByText(/People in it/)).toBeNull();
+  });
+
   it("asks again when the data are prepared in another way, and saves no picture of single people", async () => {
     vi.mocked(api.lookAtColumns).mockImplementation(async (token, keys) =>
       keys.length === 1 ? { ...look([age]), token } : { ...look([age, hours], { type: "cloud", people: 35, cells: [{ x: 18, y: 1, n: 1 }, { x: 31, y: 2, n: 4 }], gathered: false, along: age.steps!.bars.map((people) => ({ text: null, people, numbers: null })) }), token },
