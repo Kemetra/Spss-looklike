@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import { I18nProvider } from "../i18n";
@@ -6,6 +6,7 @@ import type { ColumnPair, ColumnsLook, LookNumbers, OneColumn } from "../types/c
 import type { DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { shownLook } from "./columnLook";
 import { ColumnLookPanel } from "./ColumnLookPanel";
+import { DataTable } from "./DataTable";
 
 vi.mock("../api/client", async (real) => {
   const { api: known, ...rest } = await real<typeof import("../api/client")>();
@@ -81,7 +82,7 @@ describe("one look at a column", () => {
 });
 
 describe("the panel", () => {
-  const data = { token: "one", columns: about, weightedBy: "w" } as DatasetSummary;
+  const data = { token: "one", columns: about, weightedBy: "w", preview: [["18", "1", "Tanta", "A long answer in one person's own words"]] } as DatasetSummary;
   const page = (d: DatasetSummary) => (
     <I18nProvider initialLocale="en">
       <ColumnLookPanel data={d} />
@@ -91,24 +92,54 @@ describe("the panel", () => {
     vi.mocked(api.lookAtColumns).mockReset();
   });
 
-  it("opens a look from the rows of the data, and closes it again", async () => {
-    vi.mocked(api.lookAtColumns).mockResolvedValue(look([age]));
+  const withRows = (locale: "en" | "ar" = "en") =>
     render(
-      <I18nProvider initialLocale="en">
-        <ColumnLookPanel data={data} table={(chosen, onLook) => <button onClick={() => onLook("V1")}>heading {chosen.join()}</button>} />
+      <I18nProvider initialLocale={locale}>
+        <ColumnLookPanel data={data} table={(chosen, onLook) => <DataTable data={data} rows={1} chosen={chosen} onLook={onLook} />} />
       </I18nProvider>,
     );
+  const heading = (name: string) => within(screen.getByRole("table")).getByRole("button", { name });
+
+  it("opens a look from the heading of a column, and goes back to it on closing", async () => {
+    vi.mocked(api.lookAtColumns).mockResolvedValue(look([age]));
+    withRows();
     expect(screen.queryByRole("button", { name: "Close the look" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^heading/ }));
+    const pressed = heading("Age");
+    expect(pressed).toHaveAttribute("aria-pressed", "false");
+    act(() => pressed.focus());
+    fireEvent.click(pressed);
     await screen.findByText(/People in it: 42\./);
-    expect(screen.getByRole("button", { name: "heading V1" })).toBeInTheDocument();
+    expect(pressed).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByLabelText("Column")).toHaveValue("V1");
     // What needs a look stands in the look too, and not only in the list of columns.
     expect(screen.getByRole("region", { name: "Look at a column" })).toHaveTextContent("2 empty");
     fireEvent.click(screen.getByRole("button", { name: "Close the look" }));
     expect(screen.getByLabelText("Column")).toHaveValue("");
-    expect(screen.getByLabelText("Column")).toHaveFocus();
+    expect(pressed).toHaveFocus();
     expect(screen.queryByText(/People in it/)).toBeNull();
+  });
+
+  it("goes back to the list on closing when the column was chosen there", async () => {
+    vi.mocked(api.lookAtColumns).mockResolvedValue(look([age]));
+    withRows();
+    fireEvent.change(screen.getByLabelText("Column"), { target: { value: "V1" } });
+    await screen.findByText(/People in it: 42\./);
+    fireEvent.click(screen.getByRole("button", { name: "Close the look" }));
+    expect(screen.getByLabelText("Column")).toHaveFocus();
+  });
+
+  it.each([["en", "ArrowRight", "ArrowLeft"], ["ar", "ArrowLeft", "ArrowRight"]] as const)("is one stop of the Tab key, with the arrows from name to name (%s)", (locale, next, before) => {
+    withRows(locale);
+    const stops = () => within(screen.getByRole("table")).getAllByRole("button").filter((b) => b.tabIndex === 0).map((b) => b.textContent);
+    expect(stops()).toEqual(["Age"]);
+    act(() => heading("Age").focus());
+    fireEvent.keyDown(heading("Age"), { key: next });
+    expect(heading("Hours")).toHaveFocus();
+    expect(stops()).toEqual(["Hours"]);
+    fireEvent.keyDown(heading("Hours"), { key: "End" });
+    expect(heading("Own words")).toHaveFocus();
+    fireEvent.keyDown(heading("Own words"), { key: before });
+    expect(heading("Town")).toHaveFocus();
   });
 
   it("asks again when the data are prepared in another way, and saves no picture of single people", async () => {

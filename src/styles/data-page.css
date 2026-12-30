@@ -36,16 +36,15 @@
 .data-page .da-preview { margin: 0; }
 .data-page .da-preview .table-scroll { max-height: 25rem; border-radius: var(--r-md); }
 .data-page .da-preview > .sheet-meta { margin-top: 6px; }
-.data-page .da-preview .data-table :is(th, td) { white-space: nowrap; }
-.data-page .da-preview .data-table td { max-width: 22rem; overflow: hidden; text-overflow: ellipsis; }
+/* A long answer or name goes on in the next line, and nothing of it is cut. */
+.data-page .da-preview .data-table :is(td > bdi, th > bdi, .data-head, .da-beside) { display: block; width: max-content; max-width: 22rem; overflow-wrap: anywhere; }
+.data-page .da-preview .data-table th > .sheet-meta:not(.da-beside) { white-space: nowrap; }
 .data-page .da-preview .data-table th { vertical-align: top; }
 .data-page .da-preview .data-table th .sheet-meta { font-weight: 400; }
 .data-page .da-preview .data-table td[data-chosen] { background: var(--accent-soft); }
 .data-page .da-preview .data-table th[data-chosen] { background: var(--accent-tint); }
 .data-page .da-preview .data-table th[data-chosen] .sheet-meta { color: inherit; }
 .data-head {
-  max-width: 18rem;
-  overflow: hidden;
   padding: 2px 0;
   border: 0;
   background: none;
@@ -53,8 +52,6 @@
   font: inherit;
   font-size: var(--text-sm);
   text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   cursor: pointer;
 }
 .data-head:hover { text-decoration: underline; text-underline-offset: 4px; }

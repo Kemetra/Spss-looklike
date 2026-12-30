@@ -25,6 +25,7 @@ export const ColumnLookPanel: React.FC<{ data: DatasetSummary; /** The rows of t
   const [chosen, setChosen] = useState<[string, string]>(["", ""]);
   const [found, setFound] = useState<ColumnsLook | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [arrived, setArrived] = useState(0);
   const known = (key: string) => (data.columns.some((c) => c.key === key) ? key : "");
   const first = known(chosen[0]);
   const second = first && known(chosen[1]) !== first ? known(chosen[1]) : "";
@@ -34,8 +35,16 @@ export const ColumnLookPanel: React.FC<{ data: DatasetSummary; /** The rows of t
     let current = true;
     setError(null);
     api.lookAtColumns(data.token, second ? [first, second] : [first]).then(
-      (look) => current && setFound(look),
-      (e) => current && setError(e),
+      (look) => {
+        if (!current) return;
+        setFound(look);
+        setArrived((n) => n + 1);
+      },
+      (e) => {
+        if (!current) return;
+        setError(e);
+        setArrived((n) => n + 1);
+      },
     );
     return () => {
       current = false;
@@ -51,7 +60,10 @@ export const ColumnLookPanel: React.FC<{ data: DatasetSummary; /** The rows of t
       <label className="field-label" htmlFor={`${id}${place}`}>
         {label}
       </label>
-      <select id={`${id}${place}`} className="select" value={place === 0 ? first : second} onChange={(e) => setChosen(place === 0 ? [e.target.value, chosen[1]] : [chosen[0], e.target.value])}>
+      <select id={`${id}${place}`} className="select" value={place === 0 ? first : second} onChange={(e) => {
+        if (place === 0) pressed.current = null;
+        setChosen(place === 0 ? [e.target.value, chosen[1]] : [chosen[0], e.target.value]);
+      }}>
         <option value="">{empty}</option>
         <ColumnOptions columns={place === 0 ? data.columns : data.columns.filter((c) => c.key !== first)} />
       </select>
@@ -63,19 +75,34 @@ export const ColumnLookPanel: React.FC<{ data: DatasetSummary; /** The rows of t
   const attention = column ? needsText(column) : "";
   const shownColumns = [first, second].filter(Boolean);
   const place = useRef<HTMLElement | null>(null);
-  const [asked, setAsked] = useState(0);
+  const title = useRef<HTMLHeadingElement | null>(null);
+  /** The name that was pressed, and whether its look still has to be brought into sight. */
+  const pressed = useRef<HTMLElement | null>(null);
+  const waiting = useRef(false);
   const lookAt = (key: string) => {
-    setChosen([key, ""]);
-    setAsked((n) => n + 1);
+    pressed.current = document.activeElement as HTMLElement | null;
+    waiting.current = true;
+    if (key === first && !second) setArrived((n) => n + 1);
+    else setChosen([key, ""]);
   };
-  // Where the look has no room beside the rows, it can open out of sight of the name that was pressed.
+  // Only now is the look as high as it stays. Its beginning comes into sight, and where that moves the pressed name
+  // out of the window, the keyboard goes on from the look.
   useEffect(() => {
-    if (asked > 0) place.current?.scrollIntoView?.({ block: "nearest" });
-  }, [asked]);
+    if (!waiting.current || !place.current) return;
+    waiting.current = false;
+    const high = place.current.getBoundingClientRect().height > window.innerHeight * 0.8;
+    place.current.scrollIntoView?.({ block: high ? "start" : "nearest" });
+    const name = pressed.current?.getBoundingClientRect();
+    if (name && pressed.current === document.activeElement && (name.bottom <= 0 || name.top >= window.innerHeight)) title.current?.focus({ preventScroll: true });
+  }, [arrived]);
   const close = () => {
     setChosen(["", ""]);
-    // The button is gone, and the list of columns is where the next look begins.
-    document.getElementById(`${id}0`)?.focus({ preventScroll: true });
+    // The button is gone: back to the name that opened the look, or to the list of columns.
+    const list = document.getElementById(`${id}0`);
+    const name = pressed.current;
+    pressed.current = null;
+    if (name?.isConnected && name !== document.body) name.focus();
+    if (!name || document.activeElement !== name || name === document.body) list?.focus({ preventScroll: true });
   };
 
   return (
@@ -83,7 +110,7 @@ export const ColumnLookPanel: React.FC<{ data: DatasetSummary; /** The rows of t
       {table && <div className="data-desk-table">{table(shownColumns, lookAt)}</div>}
       <section ref={place} className="column-look" aria-label={tx("Look at a column", "نظرة على عمود")}>
         <div className="column-look-head">
-          <h2 className="sheet-title">{tx("Look at a column", "نظرة على عمود")}</h2>
+          <h2 ref={title} tabIndex={-1} className="sheet-title">{tx("Look at a column", "نظرة على عمود")}</h2>
           {first && (
             <button type="button" className="column-look-close" onClick={close} title={tx("Close the look", "أغلق النظرة")} aria-label={tx("Close the look", "أغلق النظرة")}>
               <X size={17} aria-hidden="true" />

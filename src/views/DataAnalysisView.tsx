@@ -82,7 +82,7 @@ import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
 import { numberTables, useLook } from "../look";
 import type { CorrelationMethod, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, NO_PREPARATION, asksWhatMatters, besideName, fileColumnNames, halvesOf, madeFirst, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
+import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, NO_PREPARATION, asksWhatMatters, fileColumnNames, halvesOf, madeFirst, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { HistoryPanel } from "./HistoryPanel";
 import { useDataToday } from "./filesNow";
@@ -90,6 +90,7 @@ import type { useHistory } from "./useHistory";
 import { historyText } from "../i18n/history";
 import { DataCheckPanel } from "./DataCheckPanel";
 import { ColumnLookPanel } from "./ColumnLookPanel";
+import { DataTable } from "./DataTable";
 import { PairsTemplate } from "./PairsTemplate";
 import { PreparePanel } from "./PreparePanel";
 import { suggestAxes, suggestCodings } from "./questionnaire";
@@ -123,53 +124,6 @@ type ResultTab = ResultView | ToolTab;
 /** Some begin with the answer, others with the tables, and each finds the next result the same way. */
 const READ_KEY = "thesis-studio-result-view";
 const wayToRead = (): ResultTab => (read(READ_KEY) === "details" ? "details" : "result");
-
-const DataTable: React.FC<{ data: DatasetSummary; rows: number; /** The columns that are being looked at, and the way to look at another one by its heading. */ chosen?: string[]; onLook?: (key: string) => void }> = ({ data, rows, chosen = [], onLook }) => {
-  const { locale, tx } = useI18n();
-  const t = dataAnalysisText[locale];
-  return (
-    <div className="table-scroll">
-      <table className="data-table">
-        <thead>
-          <tr>
-            {data.columns.map((c) => (
-              <th key={c.key} data-chosen={chosen.includes(c.key) || undefined}>
-                {onLook ? (
-                  <button type="button" className="data-head" aria-pressed={chosen.includes(c.key)} aria-label={tx(`Look at the column: ${c.name}`, `نظرة على العمود: ${c.name}`)} onClick={() => onLook(c.key)}>
-                    <Mixed>{c.name}</Mixed>
-                  </button>
-                ) : (
-                  <Mixed>{c.name}</Mixed>
-                )}
-                {besideName(c) && (
-                  <div className="sheet-meta da-beside">
-                    <Mixed>{besideName(c)}</Mixed>
-                  </div>
-                )}
-                <div className="sheet-meta">
-                  {c.kind === "numeric" ? t.number : t.text}
-                  {c.missing > 0 && `${locale === "ar" ? "،" : ","} ${t.missingCount(c.missing)}`}
-                  {c.origin && `${locale === "ar" ? "،" : ","} ${questionnaireText[locale].added}`}
-                </div>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {data.preview.slice(0, rows).map((row, i) => (
-            <tr key={i}>
-              {row.map((cell, j) => (
-                <td key={j} data-chosen={chosen.includes(data.columns[j]?.key) || undefined}>
-                  <Mixed>{cell}</Mixed>
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-};
 
 /** More columns with words among their numbers than this are named in one line. */
 const MANY_STRAYS = 3;
