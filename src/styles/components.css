@@ -26,7 +26,7 @@
   color: var(--accent);
 }
 
-.top-file span {
+.top-file > span {
   font-weight: 400;
   color: var(--shell-soft);
   font-size: var(--text-xs);
@@ -2090,7 +2090,7 @@ ul.prose {
 
 /* The name of the thesis and the File menu need the room more than the counts and the name of the app do. */
 @media (max-width: 1500px) {
-  .top-file span {
+  .top-file > span {
     display: none;
   }
 
@@ -2196,6 +2196,11 @@ ul.prose {
   [data-large-text] .study-pages .study-page {
     width: auto;
   }
+}
+
+/* Numbers behind an Arabic word stay at its left side on an English page. The mark is no part of the text, so nobody copies it. */
+.from-right::after {
+  content: "\200f";
 }
 
 /* In the high contrast of Windows every colour above is gone, so what is chosen takes the colour that Windows has for it. */

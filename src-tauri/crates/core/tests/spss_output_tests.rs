@@ -43,13 +43,13 @@ fn changed(name: &str, member: &str, to: Option<&[u8]>) -> Vec<u8> {
         let mut part = from.by_index(i).unwrap();
         let mut held = Vec::new();
         std::io::copy(&mut part, &mut held).unwrap();
-        if part.name() == member {
+        if part.name().unwrap() == member {
             match to {
                 Some(to) => held = to.to_vec(),
                 None => continue,
             }
         }
-        out.start_file(part.name(), plain).unwrap();
+        out.start_file(part.name().unwrap(), plain).unwrap();
         out.write_all(&held).unwrap();
     }
     out.finish().unwrap().into_inner()

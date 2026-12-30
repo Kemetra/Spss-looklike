@@ -113,6 +113,8 @@ const IMPOSSIBLE = ["negative_variance", "constructs_not_apart", "axes_impossibl
 /** The calculation came to an end, but at numbers that cannot be, or that make two axes one. */
 export const hasImpossibleSolution = ({ analysis, notes }: Pick<DataAnalysisResult, "analysis" | "notes">) =>
   (analysis === "sem" || analysis === "fairness") && notes.some((n) => IMPOSSIBLE.includes(n.code));
+/** The notes of a result as they would be with what the check of another one found, and nothing else of that one. */
+export const withCheckOf = (own: DataAnalysisResult["notes"], other: DataAnalysisResult["notes"]) => [...own.filter((n) => !IMPOSSIBLE.includes(n.code)), ...other.filter((n) => IMPOSSIBLE.includes(n.code))];
 /** The steps of a comparison of groups that came to such numbers. A result from before the app looked at every step knows it of the first alone. */
 export const impossibleSteps = (result: Pick<DataAnalysisResult, "analysis" | "notes">): string[] => {
   const steps = result.notes.filter((n) => n.code === "impossible_step").map((n) => n.detail.key);
@@ -122,8 +124,9 @@ export const impossibleSteps = (result: Pick<DataAnalysisResult, "analysis" | "n
 export const isImpossiblePart = (result: DataAnalysisResult, table: string, row: string) =>
   (["sem_measurement", "fornell_larcker"].includes(table) && result.notes.some((n) => n.code === "measures_impossible")) || (["fair_steps", "fair_changes"].includes(table) && impossibleSteps(result).includes(row));
 
-/** Whether the measures alone, or a step of a comparison, came to such numbers. */
-export const isImpossibleInPart = (result: DataAnalysisResult) => result.notes.some((n) => n.code === "measures_impossible") || impossibleSteps(result).length > 0;
+/** The part of a result that came to such numbers while the rest is sound: the measures alone, or the last step of a comparison. */
+export const impossiblePart = (result: DataAnalysisResult): "measures" | "errors" | null =>
+  hasImpossibleSolution(result) ? null : result.notes.some((n) => n.code === "measures_impossible") ? "measures" : impossibleSteps(result).length > 0 ? "errors" : null;
 /** The sentences of a report that name an impossible solution: of the whole, of the measures alone, or of one step. */
 export const impossibleIn = (paragraphs: string[]) =>
   paragraphs.filter((p) => /^(Do not rely on this (solution|result) yet|لا تعتمد على هذه النتيجة بعد)|cannot be right together|لا يمكن أن تكون صحيحة معًا/.test(p));

@@ -155,6 +155,7 @@ export function sayCause(c: Cause, locale: Locale, called: (name: string) => str
     case "inside": return L("this table holds other results", "هذا الجدول يضم نتائج أخرى");
     case "read": return L("the data file that the script read", "ملف البيانات الذي قرأه السكربت");
     case "typed": return L("the numbers that were typed from the studies", "الأرقام المكتوبة من الدراسات");
+    case "check": return L("the check of the model: only the newer version of the app noticed that these numbers cannot be right together, so they are no evidence", "فحص النموذج: النسخة الأحدث من البرنامج وحدها انتبهت إلى أن هذه الأرقام لا يمكن أن تكون صحيحة معًا، لذلك فهي ليست دليلًا");
     case "code": return L("the code of the script", "كود السكربت");
     case "names": return L(`another name for the same numbers: ${shortList(c.pairs.map(([a, b]) => `${quoted(called(a), locale)} is ${quoted(called(b), locale)} now`), locale)}`, `اسم آخر للأرقام نفسها: ${shortList(c.pairs.map(([a, b]) => `${quoted(called(a), locale)} صار ${quoted(called(b), locale)}`), locale)}`);
     case "decided": return sayDifference({ what: "prepared", changed: [c.changed] }, locale, called, true);
@@ -163,12 +164,20 @@ export function sayCause(c: Cause, locale: Locale, called: (name: string) => str
 }
 
 /** What became of a hypothesis. `feminine`: how the thesis calls one in Arabic. */
-export function sayHypothesis({ what, was, is }: HypothesisPair, locale: Locale, feminine: boolean): string {
+export function sayHypothesis({ what, was, is, byCheck }: HypothesisPair, locale: Locale, feminine: boolean): string {
   const L = (inEnglish: string, inArabic: string) => (locale === "ar" ? inArabic : inEnglish);
   const { short } = documentText(locale, feminine);
   const f = <T,>(yes: T, no: T) => (feminine ? yes : no);
   switch (what) {
-    case "decision": return was && is ? L(`Decision before: ${short(was)}. Now: ${short(is)}.`, `القرار من قبل: ${short(was)}. والآن: ${short(is)}.`) : "";
+    case "decision": {
+      if (!was || !is) return "";
+      const isDigits = byCheck === "digits";
+      const why = L(
+        ` The numbers of the model are the same in both runs${isDigits ? ", apart from their last digits" : ""}. Only the newer version of the app noticed that they cannot be right together.`,
+        ` أرقام النموذج واحدة في التشغيلين${isDigits ? "، ما عدا خاناتها الأخيرة" : ""}. والنسخة الأحدث من البرنامج وحدها انتبهت إلى أنها لا يمكن أن تكون صحيحة معًا.`,
+      );
+      return `${L(`Decision before: ${short(was)}. Now: ${short(is)}.`, `القرار من قبل: ${short(was)}. والآن: ${short(is)}.`)}${byCheck && short(was) !== short(is) ? why : ""}`;
+    }
     case "words": return L("Its words are not the same.", f("كلماتها مختلفة.", "كلماته مختلفة."));
     case "added": return L("Only in the open thesis.", "في الرسالة المفتوحة فقط.");
     case "gone": return L("Only in the earlier run.", "في التشغيل السابق فقط.");

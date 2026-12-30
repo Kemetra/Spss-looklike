@@ -6,7 +6,7 @@ import { ChapterNeeds, countNeeds } from "../components/ChapterNeeds";
 import { Disclosure } from "../components/Disclosure";
 import { LookFrame } from "../components/LookFrame";
 import { MiniResult } from "../components/MiniResult";
-import { Mixed } from "../components/Mixed";
+import { InOrder, Mixed, PiecesInOrder } from "../components/Mixed";
 import { NumberRoad, PressNumber } from "../components/NumberRoad";
 import { PageHeader } from "../components/PageHeader";
 import { RequestBar } from "../components/RequestBar";
@@ -130,7 +130,7 @@ export const MapResults: React.FC<{
 
   const rowOf = (h: Hypothesis) => map?.rows.find((r) => sameHypothesis(r.text, h.text));
   const failedOf = (h: Hypothesis) => rowOf(h)?.steps.find((s) => s.state === "failed");
-  const whyNot = (h: Hypothesis): React.ReactNode => {
+  const whyNot = (h: Hypothesis): string => {
     const [row, failed] = [rowOf(h), failedOf(h)];
     if (failed) return `${t.notTestedFailed} ${explainError(failed.error, locale)}`;
     const lacks = row?.lacks || h.lacks;
@@ -204,7 +204,7 @@ export const MapResults: React.FC<{
                   <span className="tm-hypothesis">
                     <Mixed>{e.h.text}</Mixed>
                     {e.linked.map((l) => (
-                      <OldMark key={l.item.id} item={l.item} />
+                      <OldMark key={l.item.id} item={l.item} data={data} />
                     ))}
                     {later.has(e.h.id) && <small>{c.last.later}</small>}
                     {first && <small>{dataAnalysisText[locale].kinds[first.item.result.analysis as keyof (typeof dataAnalysisText)["ar"]["kinds"]]?.[0]}</small>}
@@ -225,7 +225,9 @@ export const MapResults: React.FC<{
                   ) : (
                     <span className="tm-state tm-muted tm-untested">
                       <CircleX size={15} aria-hidden="true" />
-                      <span>{whyNot(e.h)}</span>
+                      <span>
+                        <InOrder>{whyNot(e.h)}</InOrder>
+                      </span>
                     </span>
                   )}
                 </button>
@@ -242,13 +244,15 @@ export const MapResults: React.FC<{
                 // The sentence is ours: it goes the way of the page, also where it begins with a name that does not.
                 const content = (
                   <bdi dir={locale === "ar" ? "rtl" : "ltr"}>
-                    {block.pieces.map((piece, p) =>
-                      piece.place ? (
-                        <PressNumber key={p} text={piece.text} label={t.source(piece.text)} pressed={piece === now} onPress={() => press(b, p)} />
-                      ) : (
-                        <React.Fragment key={p}>{piece.text}</React.Fragment>
-                      ),
-                    )}
+                    <PiecesInOrder of={block.pieces} whole={(p) => !!p.place}>
+                      {(piece, text, p) =>
+                        piece.place ? (
+                          <PressNumber text={text} label={t.source(piece.text)} pressed={piece === now} onPress={() => press(b, p)} />
+                        ) : (
+                          text
+                        )
+                      }
+                    </PiecesInOrder>
                   </bdi>
                 );
                 return (
@@ -257,7 +261,11 @@ export const MapResults: React.FC<{
                   </p>
                 );
               })}
-              {entry.linked.length === 0 && <p>{whyNot(entry.h)}</p>}
+              {entry.linked.length === 0 && (
+                <p>
+                  <InOrder>{whyNot(entry.h)}</InOrder>
+                </p>
+              )}
             </div>
             <div ref={road}>{now?.place && source && <NumberRoad number={now.text} place={now.place} about={entry} item={source} onTable={() => onShowResult(source.id)} onCode={() => onCode(source.id)} />}</div>
             {pictures > 0 && (

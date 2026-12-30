@@ -36,7 +36,7 @@ fn every_part_that_is_named_is_in_the_file_and_can_be_read() {
     for locale in ["ar", "en"] {
         let bytes = presentation(&deck(locale)).unwrap();
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
-        let names: Vec<String> = zip.file_names().map(String::from).collect();
+        let names: Vec<String> = zip.file_names().flatten().map(String::from).collect();
         let mut read = |name: &str| {
             let mut text = String::new();
             zip.by_name(name)

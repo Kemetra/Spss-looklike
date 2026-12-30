@@ -3,10 +3,11 @@ import { NO_PREPARATION, contentsOf, inOrder, sameContents, type Made, type Save
 import type { Chapter, Decision } from "./chapter";
 import { entriesOf } from "./chapterEntries";
 import type { Changed } from "./decisions";
-import { numbersCanDiffer, rulesOf } from "./engineRules";
+import { canProveImpossible, numbersCanDiffer, rulesOf } from "./engineRules";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { columnsToday, differencesOf, labelIn, withAxesOf, withoutToken, type Difference, type LockedPlan } from "./planRecord";
 import { followUpBy, isStep, keysOf, numberOf, renamed, type Renames, type Step } from "./repeat";
+import { hasImpossibleSolution, withCheckOf } from "./semReport";
 import { touchedBy } from "./versions";
 
 /*
@@ -47,6 +48,8 @@ export type Cause =
   /** Numbers that a person typed from a study. */
   | { what: "typed" }
   | { what: "code" }
+  /** The numbers are the same, and only the version that calculated one of them noticed that they cannot be right together. */
+  | { what: "check" }
   /** What only the words of a result say, such as the name of a group. */
   | { what: "names"; pairs: [string, string][] };
 
@@ -77,6 +80,8 @@ export interface HypothesisPair {
   what: "decision" | "words" | "added" | "gone";
   was?: Decision;
   is?: Decision;
+  /** Without that new check the decision would be the same in both runs: how far the numbers of the model are the same. */
+  byCheck?: "same" | "digits";
 }
 export interface TwoRuns {
   pairs: Pair[];
@@ -477,6 +482,11 @@ const changesFor = (before: AnalysisItem, after: AnalysisItem, all: VersionChang
   all.find((c) => c.old.sha256 === before.result.fileSha256 && c.old.sheet === before.result.sheet && c.new.sha256 === after.result.fileSha256 && c.new.sheet === after.result.sheet);
 const renamesIn = (changes: VersionChanges | undefined): Renames => Object.fromEntries((changes?.columnsRenamed ?? []).map((r) => [r.from, r.to]));
 
+/** Whether the older rules let a solution pass that the newer ones call impossible. */
+function isNewlyImpossible(a: DataAnalysisResult, b: DataAnalysisResult): boolean {
+  const [older, newer] = [a, b].sort((x, y) => rulesOf(x) - rulesOf(y));
+  return rulesOf(newer) >= 14 && canProveImpossible(older) && !hasImpossibleSolution(older) && hasImpossibleSolution(newer);
+}
 /** What a result says of itself, also where nothing was kept of the choices behind it. */
 function recorded(a: DataAnalysisResult, b: DataAnalysisResult): Cause[] {
   const kept = [
@@ -594,6 +604,7 @@ function pairAnalyses(before: AnalysisItem, after: AnalysisItem, all: VersionCha
   }
   // Another word for the same people is no other number, and still not the same result.
   if (causes.length === 0 && names.length > 0) causes.push({ what: "names", pairs: names });
+  if (numbers !== "other" && isNewlyImpossible(a, b)) causes.push({ what: "check" });
   const isUnexplained = numbers === "other" && causes.every((c) => c.what === "names");
   const isLeft = choices.isFlipped && [a, b].some((x) => x.tables.some((t) => t.id === "share_difference"));
   return { ...base, causes, numbers, isMore: isMore || isLeft, names: choices.renames, isUnknown: !isKnown, isUnseen: isUnseen && numbers !== "other", isUnexplained };
@@ -619,22 +630,26 @@ function pairItems(before: OutputItem, after: OutputItem, changes: VersionChange
 
 /** How far two results are from each other. Another analysis of the same columns is the last thing to take. */
 const farness = ({ causes, numbers, before, after }: Pair) =>
-  causes.reduce((n, c) => n + (c.what === "analysis" ? 100 : c.what === "columns" ? 10 : 1), 0) + (before.id === after.id ? 0 : 0.5) + (numbers === "other" ? 0.25 : 0);
+  causes.reduce((n, c) => n + (c.what === "analysis" ? 100 : c.what === "columns" ? 10 : c.what === "check" ? 0 : 1), 0) + (before.id === after.id ? 0 : 0.5) + (numbers === "other" ? 0.25 : 0);
 
 /* ---- the two runs ---- */
 
 const plain = (words: string) => words.normalize("NFKC").replace(/\s+/g, " ").trim();
-function hypothesesOf(before: Run, after: Run, locale: "ar" | "en"): HypothesisPair[] {
+function hypothesesOf(before: Run, after: Run, pairs: Pair[], locale: "ar" | "en"): HypothesisPair[] {
   const [was, is] = [before, after].map(({ chapter, items }) => (chapter ? entriesOf(chapter, items, locale) : []));
+  // What the open thesis would decide if the check had found in its models what it found in those of the earlier run.
+  const checked = new Map(pairs.flatMap(({ before: b, after: a, causes }) => (isAnalysis(b) && causes.some((c) => c.what === "check") ? [[a.id, b.result.notes] as const] : [])));
+  const farOf = (h: Chapter["hypotheses"][number]) => (pairs.some(({ after: a, numbers }) => checked.has(a.id) && numbers === "digits" && h.results.some((l) => l.itemId === a.id)) ? "digits" : "same");
+  const unchecked = after.chapter && checked.size > 0 ? entriesOf(after.chapter, after.items.map((i) => (isAnalysis(i) && checked.has(i.id) ? { ...i, result: { ...i.result, notes: withCheckOf(i.result.notes, checked.get(i.id)!) } } : i)), locale) : null;
   const left = [...was];
-  const all = is.flatMap((e): HypothesisPair[] => {
+  const all = is.flatMap((e, i): HypothesisPair[] => {
     const own = left.findIndex((o) => plain(o.h.text) === plain(e.h.text));
     const at = own >= 0 ? own : left.findIndex((o) => o.h.id === e.h.id);
     if (at < 0) return [{ text: e.h.text, what: "added" }];
     const [old] = left.splice(at, 1);
     const found: HypothesisPair[] = [];
     if (own < 0) found.push({ text: e.h.text, what: "words" });
-    if (!same(old.decision, e.decision)) found.push({ text: e.h.text, what: "decision", was: old.decision, is: e.decision });
+    if (!same(old.decision, e.decision)) found.push({ text: e.h.text, what: "decision", was: old.decision, is: e.decision, ...(unchecked && same(old.decision, unchecked[i].decision) && { byCheck: farOf(e.h) }) });
     return found;
   });
   return [...all, ...left.map((o): HypothesisPair => ({ text: o.h.text, what: "gone" }))];
@@ -669,7 +684,7 @@ export function compareRuns(before: Run, after: Run, changes: VersionChanges[], 
     if (!same([b.aiDraft, b.why], [a.aiDraft, a.why])) form.add("drafts");
     if (numbers === "digits") form.add("digits");
     if (numbers !== "other" && a.result.rVersion !== b.result.rVersion) form.add("r");
-    if (numbers !== "other" && rulesOf(a.result) !== rulesOf(b.result)) form.add("rules");
+    if (numbers !== "other" && rulesOf(a.result) !== rulesOf(b.result) && !causes.some((c) => c.what === "check")) form.add("rules");
     const [x, y] = [b.made?.work, a.made?.work];
     if (!x || !y) continue;
     const seen = changesFor(b, a, changes);
@@ -686,7 +701,7 @@ export function compareRuns(before: Run, after: Run, changes: VersionChanges[], 
     pairs,
     gone: was.filter((_, i) => !taken.has(i)),
     added: is.filter((_, k) => !given.has(k)),
-    hypotheses: hypothesesOf(before, after, locale),
+    hypotheses: hypothesesOf(before, after, pairs, locale),
     form: [...form],
   };
 }

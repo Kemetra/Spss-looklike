@@ -17,7 +17,7 @@ use std::collections::HashSet;
 use std::io::{BufReader, Cursor, Read, Seek, SeekFrom};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use zip_of_calamine::{read::ZipFile, ZipArchive};
+use zip::{read::ZipFile, ZipArchive};
 
 /// All parts of a file together, unpacked.
 const MAX_UNPACKED: u64 = 2 << 30;

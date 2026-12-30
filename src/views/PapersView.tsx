@@ -45,7 +45,7 @@ const SlidePreview: React.FC<{ slide: Slide; label: string }> = ({ slide, label 
           <tr>
             {slide.table.headers.map((h) => (
               <th key={h} scope="col">
-                {h}
+                <Mixed>{h}</Mixed>
               </th>
             ))}
           </tr>

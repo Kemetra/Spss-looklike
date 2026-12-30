@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
-import { directionOn, isolated, signsInPlace, withNumbers } from "./direction";
+import directions from "./directions.json";
+import ranges from "./ranges.json";
+import { directionOn, isolated, numbersApart, numbersInPlace, signsInPlace, withNumbers } from "./direction";
 
 const code = import.meta.glob(["../**/*.{ts,tsx}", "!../**/*.test.*", "!./direction.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
@@ -7,10 +9,14 @@ it("takes the direction of a name from the page, and not from its first word", (
   expect(directionOn("rtl", "BIC لمجموعة واحدة")).toBe("rtl");
   // Statistics and names in English stay as they are: in an Arabic page t(38) would turn into (38)t.
   expect(directionOn("rtl", "t(38)")).toBe("ltr");
-  // An English page can show a sentence with one Arabic word, which decides for itself.
-  expect(directionOn("ltr", "Differences in الرضا")).toBe("auto");
   expect(isolated("QU1: المكان هادئ", "ar")).toBe("\u2067QU1: المكان هادئ\u2069");
   expect(isolated("a3", "ar")).toBe("\u2066a3\u2069");
+});
+
+it("gives each text of the list its direction, as the page for a browser does", () => {
+  for (const { page, text, way } of directions) expect([text, directionOn(page === "ar" ? "rtl" : "ltr", text)]).toEqual([text, way]);
+  // An address and a file are no words of a sentence.
+  for (const text of ["البريد name@site.org", "الملف answers.csv", "رابط site.org/page"]) expect([text, directionOn("ltr", text)]).toEqual([text, "auto"]);
 });
 
 it("leaves no name to the guess of the browser", () => {
@@ -50,6 +56,17 @@ it("keeps the two ends of a range, a date and a difference in their order after 
   // Before the first Arabic letter a plain range is not turned round.
   for (const text of ["18-25، 26-35، 36-45 سنة", "2-3 (30%) سنة", "18-25", "متوسط 3.5 من 5", "الأول - الثاني", "من -0.2 إلى 0.3", "بتاريخ \u200e2026-12-29\u200e", "نموذج Q1-Q5", "إصدار 4.3.3"]) expect(signsInPlace(text)).toBe(text);
   for (const text of ["من −2 - 3 - 4 هنا", "العمر 18-25"]) expect(signsInPlace(signsInPlace(text))).toBe(signsInPlace(text));
+});
+
+it("keeps ranges, intervals and signs in their order on a page of either language, as the page for a browser does", () => {
+  for (const [text, shown] of ranges) {
+    const parts = numbersApart(text);
+    expect(parts.map((p) => (p.turned ? `{${p.text}}${p.behind ? ">" : ""}` : p.text)).join("")).toBe(shown);
+    // What a person copies is what stands in the file.
+    expect(parts.map((p) => p.text).join("")).toBe(text);
+    expect(numbersInPlace(numbersInPlace(text))).toBe(numbersInPlace(text));
+  }
+  expect(isolated("العمر 18-25", "en")).toBe("\u2068العمر \u206618-25\u2069\u200f\u2069");
 });
 
 it("keeps the numbers of a drawing in their order after an Arabic name", () => {

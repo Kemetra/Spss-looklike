@@ -3,7 +3,7 @@ import { shade, shadeInk } from "../shades";
 import React, { useCallback, useContext, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useI18n } from "../i18n";
-import { withNumbers } from "../i18n/direction";
+import { numbersInPlace, withNumbers } from "../i18n/direction";
 import { Chart, type ChartKey } from "./Chart";
 import { DiagramCanvas } from "./DiagramCanvas";
 import "../styles/diagram.css";
@@ -11,6 +11,7 @@ import type { PathModel, ReportFigure } from "../types/dataAnalysis";
 import { figureWords, howToRead } from "../views/figureWords";
 import { useTerms } from "../views/thesisFiles";
 import { withTerms } from "../views/thesisWords";
+import { InOrder } from "./Mixed";
 import { MeasurementDiagram } from "./MeasurementDiagram";
 import { StructureDiagram } from "./StructureDiagram";
 import { ForestFigure, dotsOf } from "./ForestFigure";
@@ -193,7 +194,7 @@ const PlacesFigure: React.FC<{ figure: Places }> = ({ figure: { caption, x: acro
         <g key={i}>
           {mark(p.second, p.clear, x(p.x), y(p.y))}
           <text className="priority-name" x={p.at.x} y={p.at.y} textAnchor={p.at.end ? "end" : "start"} direction="ltr">
-            {p.name.length > 26 ? `${p.name.slice(0, 25)}…` : p.name}
+            {numbersInPlace(p.name.length > 26 ? `${p.name.slice(0, 25)}…` : p.name)}
             <title>{withNumbers(p.name, `${p.x.toFixed(2)}, ${p.y.toFixed(2)}`)}</title>
           </text>
         </g>
@@ -371,7 +372,7 @@ const ProfileFigure: React.FC<{ figure: Profiles }> = ({ figure: { lines, column
           <polyline points={l.values.map((v, j) => `${x(j)},${y(v)}`).join(" ")} fill="none" stroke={SEPARATE[i]} strokeWidth={2.5} strokeDasharray={DASHES[i]} />
           {l.values.map((v, j) => (
             <circle key={j} cx={x(j)} cy={y(v)} r={5} fill={SEPARATE[i]}>
-              <title>{`${l.name}, ${columns[j]}: ${v.toFixed(2)}`}</title>
+              <title>{withNumbers(`${l.name}, ${columns[j]}`, v.toFixed(2))}</title>
             </circle>
           ))}
         </g>
@@ -399,7 +400,7 @@ const ShareBars: React.FC<{ figure: Extract<ReportFigure, { type: "shares" }> }>
         return (
           <g key={i}>
             <text className="chart-name" x={side(0)} y={top + 16} textAnchor="start" direction={ar ? "rtl" : "ltr"}>
-              {b.name}
+              {numbersInPlace(b.name)}
             </text>
             <rect x={side(names, long)} y={top} width={long} height={22} fill="var(--surface-subtle)" />
             <rect x={side(names, length)} y={top} width={length} height={22} fill={b.other ? "var(--border-strong)" : "var(--mark)"} />
@@ -440,7 +441,7 @@ const ChangeFigure: React.FC<{ figure: Change }> = ({ figure: { points, caption,
             {p.value.toFixed(2)}
           </text>
           <text x={x(i)} y={area.bottom + 22} stroke="none" textAnchor="middle">
-            {p.name}
+            {numbersInPlace(p.name)}
           </text>
         </g>
       ))}
@@ -485,7 +486,7 @@ const GuessFigure: React.FC<{ figure: Guesses }> = ({ figure: { groups, caption,
           {g.low !== null && g.high !== null && <line x1={x(g.guess)} x2={x(g.guess)} y1={y(g.low)} y2={y(g.high)} stroke="var(--mark)" strokeWidth={2} opacity={0.45} />}
           <circle cx={x(g.guess)} cy={y(g.real)} r={6} fill="var(--mark)" />
           <circle cx={x(g.guess)} cy={y(g.real)} r={14} fill="transparent">
-            <title>{g.text}</title>
+            <title>{numbersInPlace(g.text)}</title>
           </circle>
         </g>
       ))}
@@ -574,7 +575,7 @@ const PriorityFigure: React.FC<{ figure: Priorities }> = ({ figure: { points, mi
           <circle cx={x(p.importance)} cy={y(p.performance)} r={6} fill={p.clear ? "var(--mark)" : "var(--surface-paper)"} stroke="var(--mark)" strokeWidth={2} />
           {/* The page may read from the right; the side of a name must not turn with it. */}
           <text className="priority-name" x={places[i].x} y={places[i].y} textAnchor={places[i].anchor} direction="ltr">
-            {p.cut}
+            {numbersInPlace(p.cut)}
             <title>{withNumbers(p.name, `${p.importance.toFixed(3)} / ${p.performance.toFixed(1)}`)}</title>
           </text>
         </g>
@@ -695,7 +696,7 @@ const WaitingFigure: React.FC<{ figure: Extract<ReportFigure, { type: "waiting" 
       ))}
       {lines.map((l, i) => (
         <path key={l.name} d={`M${x(0)} ${y(100)}${l.points.map(([t, p]) => `H${x(t)}V${y(p)}`).join("")}`} fill="none" stroke={SEPARATE[i]} strokeWidth={2.5} strokeDasharray={DASHES[i]}>
-          <title>{l.name}</title>
+          <title>{numbersInPlace(l.name)}</title>
         </path>
       ))}
     </Chart>
@@ -738,12 +739,12 @@ const WaysFigure: React.FC<{ figure: Extract<ReportFigure, { type: "ways" }> }> 
           <g key={i}>
             {v.heading !== null && (
               <text {...line} y={v.heading} className="ways-group">
-                {short(v.group ?? "", 52)}
-                <title>{v.group}</title>
+                {numbersInPlace(short(v.group ?? "", 52))}
+                <title>{numbersInPlace(v.group ?? "")}</title>
               </text>
             )}
             <text {...line} y={v.middle + 4} className={i === 0 ? "ways-main" : undefined}>
-              {i === 0 ? `${main}: ${v.name}` : v.name}
+              {numbersInPlace(i === 0 ? `${main}: ${v.name}` : v.name)}
             </text>
             {v.estimate === null ? (
               <text x={(area.left + area.right) / 2} y={v.middle + 4} textAnchor="middle" direction={line.direction}>
@@ -831,7 +832,9 @@ const Titled: React.FC<{ title: string; figure: ReportFigure; atFull: <T>(read: 
   const plain = title.replace(/[\u200e\u200f\u2066-\u2069]/g, "");
   return (
     <div className="da-figure-top">
-      <h3 className="da-figure-title">{title}</h3>
+      <h3 className="da-figure-title">
+        <InOrder>{title}</InOrder>
+      </h3>
       <div className="fig-tools">
         <LargeDrawing name={title}>{() => <Drawing figure={figure} />}</LargeDrawing>
         {!figure.people && <SaveDrawing brief name={plain} letters={() => atFull((svg) => smallestLetters(svg))} take={() => atFull((svg) => svgFile(svg, plain))} />}
@@ -899,14 +902,16 @@ export const ReportFigures: React.FC<{ figures?: ReportFigure[]; name?: string; 
               <OnScreen title={heading} figure={figure} />
             ) : (
               <>
-                <h3 className="da-figure-title">{heading}</h3>
+                <h3 className="da-figure-title">
+                  <InOrder>{heading}</InOrder>
+                </h3>
                 <Drawing figure={figure} />
               </>
             )}
             {reading.length > 0 && (
               <figcaption>
                 {!name && <strong>{howToRead(locale)} </strong>}
-                {reading.join(" ")}
+                <InOrder>{reading.join(" ")}</InOrder>
               </figcaption>
             )}
           </figure>

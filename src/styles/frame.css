@@ -295,7 +295,7 @@
 }
 
 @media (max-width: 1500px) {
-  .topbar .top-file span {
+  .topbar .top-file > span {
     display: none;
   }
 }

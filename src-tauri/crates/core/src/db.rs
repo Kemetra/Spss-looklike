@@ -617,7 +617,7 @@ fn check(conn: &Connection) -> rusqlite::Result<()> {
         let mut stmt = conn.prepare(&format!("SELECT payload_json FROM \"{table}\""))?;
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
-            if !is_json(&row.get_ref(0)?.into()) {
+            if !row.get(0).is_ok_and(|text| is_json(&text)) {
                 return damaged(format!("a text of {table}"));
             }
         }
@@ -654,7 +654,7 @@ fn readable(db_path: &Path) -> rusqlite::Result<Vec<Row>> {
         let ids: Vec<i64> = ids.map_while(Result::ok).collect();
         for id in ids {
             let mut stmt = conn.prepare(&format!("SELECT * FROM \"{table}\" WHERE rowid = ?1"))?;
-            let columns: Vec<String> = stmt.column_names().iter().map(|c| c.to_string()).collect();
+            let columns: Vec<String> = stmt.column_names().map(String::from).collect();
             let values = stmt.query_row([id], |row| {
                 (0..columns.len())
                     .map(|i| row.get(i))

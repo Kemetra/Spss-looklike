@@ -252,7 +252,7 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
     say.push(L("This part has no short answer that keeps its meaning. Its details are in the thesis.", "ليس لهذا الجزء إجابة قصيرة تحفظ معناه، وتفاصيله في الرسالة."));
   }
   // Where rows go together as well, a mended model would not answer the question either.
-  if (hasImpossibleSolution(result) && !all.some((f) => f.withheld === "rows")) {
+  if (hasImpossibleSolution(result) && !all.some((f) => f.withheld === "both")) {
     say.splice(0, say.length, NOTHING_FROM_IT[locale]);
     return { ask, bars: null, say, clear: null, silent: false };
   }

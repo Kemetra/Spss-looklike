@@ -205,7 +205,9 @@ fn the_top_says_what_the_report_is_about() {
     };
     let one = page(&[result(serde_json::json!({}))], "");
     let top = between(&one, "<header class=\"top\">", "</header>");
-    assert!(top.contains("<h1>Model</h1><p class=\"about\">Report on <bdi>A, B</bdi></p>"));
+    assert!(
+        top.contains("<h1>Model</h1><p class=\"about\">Report on <bdi dir=\"ltr\">A, B</bdi></p>")
+    );
     // The way to the sources leads to the card that holds them.
     let card = between(top, "<a href=\"#", "\"");
     let cited = between(&one, &format!("id=\"{card}\"><h3>"), "</section>");
@@ -354,5 +356,90 @@ fn a_drawing_of_lines_brings_no_script_into_the_page() {
     assert!(lines.contains("<path"));
     for bad in ["alert", "script", "example.org", "<image", "<text"] {
         assert!(!lines.contains(bad), "{bad}");
+    }
+}
+
+#[test]
+fn names_in_the_other_language_stand_in_the_order_in_which_they_are_said() {
+    let shown = |locale: &str, name: &str| {
+        let html = page(
+            &[doc(serde_json::json!({
+                "locale": locale,
+                "heading": {"name": "Result", "about": name},
+                "paragraphs": ["الفرق واضح (r = 0.384، p = .002)."],
+                "tables": [{"title": "Table", "about": name, "headers": ["", "x"], "rows": [[name, name]]}, {"title": "Table", "about": "B", "headers": ["", "x"], "rows": [["b", "1"]]}],
+            }))],
+            "",
+        );
+        assert!(body(&html).contains("p\u{a0}=\u{a0}.002"));
+        body(&html).to_string()
+    };
+    // From the right, "after minus before" would be read as "before minus after".
+    let name = "إناث: القياس البعدي minus القياس القبلي";
+    assert!(
+        shown("en", name)
+            .matches(&format!("<bdi dir=\"ltr\">{name}</bdi>"))
+            .count()
+            >= 3
+    );
+    // The code of a question stands before it, and a range keeps its order after Arabic letters.
+    let name = "QU1: المكان هادئ";
+    assert!(
+        shown("ar", name)
+            .matches(&format!("<bdi dir=\"rtl\">{name}</bdi>"))
+            .count()
+            >= 3
+    );
+    assert!(
+        shown("ar", "العمر 18-25").contains("<bdi dir=\"rtl\">العمر \u{200e}18-25\u{200e}</bdi>")
+    );
+    assert!(!shown("ar", name).contains("<bdi>") && !shown("en", name).contains("<bdi>"));
+}
+
+#[test]
+fn numbers_beside_arabic_names_keep_their_order_in_every_line_of_the_page() {
+    for locale in ["en", "ar"] {
+        let name = "العمر [0.066, 0.934]";
+        let html = page(
+            &[doc(serde_json::json!({
+                "locale": locale,
+                "title": name,
+                "heading": {"name": name, "about": ""},
+                "paragraphs": [format!("{name}، 18-25")],
+                "tables": [{"title": name, "headers": ["", name], "rows": [["b", "1"]]}],
+                "blocks": [{"type": "bars", "caption": name, "max": 100.0, "bars": [{"name": name, "value": 50.0, "text": "50%"}]}],
+            }))],
+            "",
+        );
+        let kept =
+            "العمر <span dir=\"ltr\">[0.066, 0.934]</span><span class=\"from-right\"></span>";
+        for (open, close) in [
+            ("<h1>", "</h1>"),
+            ("<h3>", "</h3>"),
+            ("<p class=\"lead\">", "، "),
+            ("<th scope=\"col\" class=\"n\">", "</th>"),
+        ] {
+            let line = format!("{open}{kept}{close}");
+            assert!(
+                body(&html).contains(&line)
+                    || body(&html).contains(
+                        &line
+                            .replace(" class=\"lead\"", "")
+                            .replace(" class=\"n\"", "")
+                    ),
+                "{line}"
+            );
+        }
+        assert!(body(&html).contains("<span dir=\"ltr\">18-25</span>"));
+        // Every "i" beside a bar is drawn as a bar: its name must bring none.
+        let bar = body(&html).split("class=\"bars\"").nth(1).unwrap();
+        // On an Arabic page a name has marks instead, as before.
+        let shown = if locale == "en" { kept } else { "]\u{200e}" };
+        assert!(
+            bar.contains(&format!("{shown}</bdi><span><i style")),
+            "{bar}"
+        );
+        let bars = body(&html).matches("<i ").count();
+        assert_eq!(bars, 1);
     }
 }

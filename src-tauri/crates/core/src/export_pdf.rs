@@ -7,7 +7,7 @@ use crate::export_docs::{
 };
 use crate::look::{head_rows, Down, Line, Look, LookStyle, Place};
 use crate::table_shape::{
-    has_two_rows, one_letter, plain, sentences, shape, term_of, unbroken, with_marks, SIDE,
+    has_two_rows, line_of, one_letter, plain, sentences, shape, term_of, unbroken, SIDE,
 };
 use std::fmt::Write as _;
 use std::sync::OnceLock;
@@ -95,10 +95,7 @@ fn quoted(text: &str) -> String {
 
 /// A text in the direction of its line.
 fn words(text: &str, rtl: bool) -> String {
-    match rtl {
-        true => quoted(&with_marks(text)),
-        false => quoted(text),
-    }
+    quoted(&line_of(rtl, text))
 }
 
 struct Writer<'a> {
@@ -401,8 +398,8 @@ impl Writer<'_> {
                 SimpleBlock::Source { text } => {
                     let parts: Vec<_> = (text.split('*').enumerate())
                         .map(|(i, part)| match i % 2 {
-                            1 => format!("text(style: \"italic\", {})", quoted(part)),
-                            _ => format!("text({})", quoted(part)),
+                            1 => format!("text(style: \"italic\", {})", words(part, false)),
+                            _ => format!("text({})", words(part, false)),
                         })
                         .collect();
                     let _ = writeln!(
@@ -535,6 +532,71 @@ mod tests {
                     out.push(' ');
                 }
                 _ => {}
+            }
+        }
+    }
+
+    /// The letters of each line in the order in which they are drawn, from left to right.
+    fn drawn(frame: &Frame, x: f64, y: f64, out: &mut Vec<(i64, i64, String)>) {
+        for (at, item) in frame.items() {
+            let (x, y) = (x + at.x.to_pt(), y + at.y.to_pt());
+            match item {
+                FrameItem::Group(g) => {
+                    let (tx, ty) = (g.transform.tx.to_pt(), g.transform.ty.to_pt());
+                    drawn(&g.frame, x + tx, y + ty, out);
+                }
+                FrameItem::Text(t) => {
+                    let letters = t.glyphs.iter().map(|g| &t.text[g.range()]);
+                    out.push(((y * 10.0) as i64, (x * 10.0) as i64, letters.collect()));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    #[test]
+    fn numbers_beside_arabic_names_are_drawn_in_their_order() {
+        for locale in ["en", "ar"] {
+            let names = [
+                "العمر 18-25",
+                "العمر 26–35",
+                "الفترة [0.066, 0.934]",
+                "التغير -0.5",
+            ];
+            let doc: SimpleDoc = serde_json::from_value(serde_json::json!({
+                "locale": locale, "title": names[2], "footnotes": [],
+                "paragraphs": [format!("“{}” / “{}”", names[0], names[2])],
+                "tables": [{"title": names[1], "headers": ["", names[2]],
+                    "rows": names.map(|n| [n, "1"])}],
+            }))
+            .unwrap();
+            let look = serde_json::from_value(serde_json::json!({
+                "style": "app", "font": "Arial", "textSize": 12, "tableSize": 10,
+            }))
+            .unwrap();
+            let document = set(&[doc], &look).unwrap();
+            let mut lines = Vec::new();
+            for page in document.pages() {
+                drawn(&page.frame, 0.0, 0.0, &mut lines);
+            }
+            lines.sort();
+            let mut text = String::new();
+            for (_, _, letters) in lines {
+                text.extend(letters.chars().filter(|c| c.is_ascii() || *c == '–'));
+            }
+            for (number, times) in [
+                ("18-25", 2),
+                ("26–35", 2),
+                ("[0.066, 0.934]", 4),
+                ("-0.5", 1),
+            ] {
+                assert!(
+                    text.matches(number).count() >= times,
+                    "{locale} {number}: {text}"
+                );
+            }
+            for turned in ["25-18", "35–26", "0.5-", "]0.934"] {
+                assert!(!text.contains(turned), "{locale} {turned}: {text}");
             }
         }
     }
