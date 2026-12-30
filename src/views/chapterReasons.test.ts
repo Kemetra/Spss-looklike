@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { documentText } from "../i18n/chapter";
 import { DEFAULT_LOOK } from "../look";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
+import { buildReport } from "./analysisReport";
 import { NEW_CHAPTER, decide, resolve, type Chapter, type Hypothesis, type LinkedResult } from "./chapter";
 import { WEAKENING, limitsOf } from "./chapterCautions";
-import { NAMED_REASONS, decisionWithReasons, reasonsOf } from "./chapterReasons";
+import { NAMED_REASONS, decisionWithReasons, reasonsOf, shortWithReasons } from "./chapterReasons";
 import { buildChapter } from "./chapterReport";
 import { findingsOf } from "./findings";
 import type { AnalysisItem } from "./outputs";
@@ -90,6 +91,66 @@ describe("the reason beside a decision", () => {
     table.rows.push({ ...structuredClone(row), label: { key: `${v}=3`, names: ["C"] } });
     const group = findingsOf(r, "en").find((f) => f.key === `factor:${v}=3`)!;
     expect(told(r, [group.key]).reasons.said[0]).toBe("one person alone decides one of the answers about this factor");
+  });
+
+  it("says of a column held constant that it shares answers, for the pair that it is about", () => {
+    const [f] = findingsOf(results.partial, "en");
+    const [one] = f.key.replace(/^pair:/, "").split("|");
+    const words = ["what was held constant shares answers with one of the two", "ما تم تثبيته يشترك في بعض الإجابات مع أحد الاثنين"];
+    for (const [i, locale] of LOCALES.entries()) {
+      expect(told(withNotes("partial", note("held_shares", `${one}|V99`, f.names[0], "Total")), [f.key], locale).reasons.said[0]).toContain(words[i]);
+      // It is held constant for a column of another pair.
+      expect(told(withNotes("partial", note("held_shares", `V98|${one}`, "Other", f.names[0])), [f.key], locale).reasons).toEqual({ said: [], more: true });
+      // The report says it first of all, with both names, and the slide says it too.
+      const r = withNotes("partial", note("held_shares", `${one}|V99`, f.names[0], "Total"));
+      const [first] = buildReport(r, locale).paragraphs;
+      expect(first).toContain(["What was held constant shares answers", "ما تم تثبيته يشترك"][i]);
+      expect(first).toContain("Total");
+      expect(first).toContain(f.names[0]);
+      // Under a table of several answers too, where no other line of the report stands.
+      const many = withNotes("partial_many", note("held_shares", `${one}|V99`, f.names[0], "Total"));
+      for (const x of [r, many]) expect(buildDeck([item(x)], NO_PAPERS, locale, { chapter: NEW_CHAPTER, items: [] }).slides.flatMap((s) => s.lines).filter((l) => l.startsWith(["What was held constant shares answers", "ما تم تثبيته يشترك"][i]))).toHaveLength(1);
+    }
+  });
+
+  it("says last that what was found is small, and never in place of a limit", () => {
+    const [f] = findingsOf(results.correlations, "en");
+    const weak = (...notes: Note[]) => {
+      const r = withNotes("correlations", ...notes);
+      const t = r.tables.find((x) => x.id === "correlation_pairs")!;
+      const row = t.rows.find((x) => x.label.key === f.key)!;
+      for (const [key, v] of [["r", 0.05], ["p", 0.0001], ["p_holm", 0.0002]] as const) row.cells[t.columns.findIndex((c) => c.key === key)] = v;
+      return r;
+    };
+    const { decision, reasons, d } = told(weak(), [f.key]);
+    expect(reasons).toEqual({ said: [], small: ["the relationship is very weak"], more: false });
+    expect(decisionWithReasons(decision, reasons, d)).toMatch(/^The results support the hypothesis.*, but the relationship is very weak\.$/);
+    expect(told(weak(), [f.key], "ar").reasons.small).toEqual(["العلاقة ضعيفة جدًا"]);
+    const both = told(weak(note("one_person_turns", f.key, ...f.names)), [f.key]).reasons;
+    expect(both).toEqual({ said: ["one person alone decides this answer"], small: ["the relationship is very weak"], more: false });
+    // The table of the decisions says it too.
+    expect(shortWithReasons("Yes", { said: [], small: ["the relationship is very weak"], more: false }, d)).toContain("the relationship is very weak");
+    // The viva room asks for the size apart from the limits.
+    const small = item(weak());
+    const chapter: Chapter = { ...NEW_CHAPTER, hypotheses: [{ id: "h", kind: "research", text: "x", results: [link([f.key])], comment: "" }] };
+    for (const [i, locale] of LOCALES.entries()) {
+      const cover = vivaQuestions([small], chapter, locale).flatMap((q) => q.cover);
+      expect(cover.filter((c) => c.includes(["the relationship is very weak", "العلاقة ضعيفة جدًا"][i]))).toEqual([["Say yourself how large it is: the relationship is very weak.", "اذكر بنفسك مقدار ما وجدته: العلاقة ضعيفة جدًا."][i]]);
+    }
+    // Three limits have no room for it, and the third is still pointed to.
+    const full = told(weak(note("one_person_turns", f.key, ...f.names), note("scales_look_different", "x", "x"), note("tiny_groups", "x", "x")), [f.key]).reasons;
+    expect(full.said).toHaveLength(2);
+    expect(full).toEqual({ said: full.said, more: true });
+    // Beside two limits that are all named, nothing more is pointed to.
+    const two = told(weak(note("one_person_turns", f.key, ...f.names), note("tiny_groups", "x", "x")), [f.key]).reasons;
+    expect(two).toEqual({ said: two.said, more: false });
+    // Where the decision is no plain yes, it is not called a limit.
+    const partly = decisionWithReasons({ ...decision, kind: "partly" }, reasons, d);
+    expect(partly).toMatch(/ Beside this, the relationship is very weak\.$/);
+    expect(partly).not.toContain("limits");
+    // A limit that is about another pair has no words here, and is still pointed to.
+    const other = findingsOf(results.correlations, "en")[1];
+    expect(told(weak(note("one_person_turns", other.key, ...other.names)), [f.key]).reasons).toEqual({ said: [], small: ["the relationship is very weak"], more: true });
   });
 
   it("puts the gravest first and stops at two", () => {

@@ -2,6 +2,7 @@ import type { ChapterWords } from "../i18n/chapter";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { isLimited, limitsOf } from "./chapterCautions";
 import { DECIDED, type Decision, type Linked } from "./chapter";
+import { smallness } from "./effectWords";
 import type { Finding } from "./findings";
 import { all, bothOf, columnsIn, exactly, leavesOpen, ofCurves, sameSet, severalNumbers, type Note } from "./unsettled";
 
@@ -69,6 +70,8 @@ const REASONS: readonly (readonly [code: string, reaches: Reaches, words: Pair |
   // The test of all factors together, where one of them shares answers with the result.
   ["part_of_whole", amongOthers, SHARED],
   ["same_answers", amongOthers, SHARED],
+  // A column that was asked about comes first in the note, and what was held constant after it.
+  ["held_shares", ({ detail }, f) => columnsIn(f.key).includes(columnsIn(detail.key)[0]), ["what was held constant shares answers with one of the two, so a part of that one is held constant too", "ما تم تثبيته يشترك في بعض الإجابات مع أحد الاثنين، فقد ثُبت معه جزء من هذا العمود نفسه"]],
   ["one_person_holds", exactly, oneOrSeveral(["one person alone makes this number possible", "وجود هذا الرقم يعتمد على شخص واحد وحده"], ["one person alone makes a number of this factor possible", "وجود أحد أرقام هذا العامل يعتمد على شخص واحد وحده"], ["one person alone makes the total or the direct relationship possible to calculate", "حساب العلاقة الكلية أو المباشرة يعتمد على شخص واحد وحده"])],
   ["one_person_turns", exactly, oneOrSeveral(["one person alone decides this answer", "يحسم هذه الإجابة شخص واحد وحده"], ["one person alone decides one of the answers about this factor", "يحسم إحدى الإجابات عن هذا العامل شخص واحد وحده"], ["one person alone decides the answer about the total or the direct relationship", "يحسم الإجابة عن العلاقة الكلية أو المباشرة شخص واحد وحده"])],
   ["doubt_kept_here", exactly, ["this number has a limit that the app names beside the result", "لهذا الرقم حدّ يذكره البرنامج بجانب النتيجة"]],
@@ -188,6 +191,8 @@ function against(result: DataAnalysisResult, f: Finding, limits: string[]): Reas
 const MOST = 2;
 export interface Reasons {
   said: string[];
+  /** That what was found is small, where there is room. It is no limit of the result, and is never called one. */
+  small?: string[];
   /** The result has other limits, which are named beside it. */
   more: boolean;
 }
@@ -205,23 +210,29 @@ export function reasonsOf(decision: Decision, linked: Linked[], locale: Locale, 
     // The whole report is written to find them, so once for each result.
     const limits = counted.length > 0 && !isOpen ? limitsOf(item.result, locale) : [];
     // What leaves a question open is named alone, before all that only takes weight.
-    return counted.map((f) => (isOpen ? leavingOpen(item.result, f) : limits.length > 0 ? against(item.result, f, limits) : []));
+    return counted.map((f) => ({ reasons: isOpen ? leavingOpen(item.result, f) : limits.length > 0 ? against(item.result, f, limits) : [], small: isOpen ? null : smallness(item.result, f) }));
   });
-  // Two notes can have the same words, and so can two results.
-  const words = [...new Map(found.flat().sort((a, b) => b.rank - a.rank).map((r) => [r.words[0], r.words])).values()].reverse();
-  const said = words.map((w) => {
-    const n = found.filter((of) => of.some((r) => r.words[0] === w[0])).length;
+  const inWords = (of: Pair[][]) => (w: Pair) => {
+    const n = of.filter((all) => all.some((x) => x[0] === w[0])).length;
     return `${w[locale === "ar" ? 1 : 0]}${n < found.length ? ` (${d.inSome(n, found.length)})` : ""}`;
-  });
-  return { said: said.slice(0, MOST), more: said.length > MOST || (said.length === 0 && isLimited(linked.filter((l) => l.chosen.some(counts)), locale)) };
+  };
+  // Two notes can have the same words, and so can two results.
+  const words = [...new Map(found.flatMap((f) => f.reasons).sort((x, y) => y.rank - x.rank).map((r) => [r.words[0], r.words])).values()].reverse();
+  const said = words.map(inWords(found.map((f) => f.reasons.map((r) => r.words)))).slice(0, MOST);
+  const sizes = found.map((f) => (f.small ? [f.small] : []));
+  const small = [...new Map(sizes.flat().map((w) => [w[0], w])).values()].map(inWords(sizes)).slice(0, MOST - said.length);
+  return { said, more: words.length > MOST || (words.length === 0 && isLimited(linked.filter((l) => l.chosen.some(counts)), locale)), ...(small.length > 0 && { small }) };
 }
 
 /** The decision as the chapter writes it, with its reasons. `above`: the limits themselves stand above it. */
 export function decisionWithReasons(decision: Decision, reasons: Reasons, d: ChapterWords, above = true): string {
   const text = d.decided(decision);
-  const { said, more } = reasons;
-  const whole = said.length === 0 ? text : decision.kind === "unsettled" ? `${text} ${d.openBecause(said)}` : ["supported", "rejected"].includes(decision.kind) ? d.butLong(text, said) : `${text} ${d.limitedBy(said)}`;
-  return [whole, d.beside(decision), more && above && (said.length > 0 ? d.otherLimits : d.limitsAbove)].filter(Boolean).join(" ");
+  const { said, more, small = [] } = reasons;
+  const inOne = ["supported", "rejected"].includes(decision.kind) && said.length + small.length > 0;
+  const limits = said.length > 0 && (decision.kind === "unsettled" ? d.openBecause(said) : d.limitedBy(said));
+  const whole = inOne ? [d.butLong(text, [...said, ...small])] : [text, limits, small.length > 0 && d.besideIt(small)];
+  return [...whole, d.beside(decision), more && above && (said.length > 0 ? d.otherLimits : d.limitsAbove)].filter(Boolean).join(" ");
 }
 /** The same for a table, where a star tells of the limits beside the result. */
-export const shortWithReasons = (short: string, { said }: Reasons, d: ChapterWords, isOpen = false) => (said.length > 0 ? (isOpen ? d.openShort : d.butShort)(short, said) : short);
+export const shortWithReasons = (short: string, { said, small = [] }: Reasons, d: ChapterWords, isOpen = false) =>
+  said.length + small.length > 0 ? (isOpen ? d.openShort : d.butShort)(short, [...said, ...small]) : short;

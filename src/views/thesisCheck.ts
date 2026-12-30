@@ -80,6 +80,8 @@ interface Slot {
   sure: boolean;
   /** The method that the heading, or else the table, names for the errors. */
   errors: "ordinary" | "robust" | "other";
+  /** Whether it can only be of the errors that are named: no other column has the same number with the errors of the model. */
+  promised: boolean;
   /** The most stars that this table puts after a number under the same heading. */
   stars: number;
   done: boolean;
@@ -234,7 +236,14 @@ function carries(text: string[], name: string[]): boolean {
 
 const holds = (texts: string[][], name: string[]) => texts.some((t) => carries(t, name));
 
+/** The same factors stand in such a result twice: with the errors of the model, and with errors that take each place as one piece. */
+const BY_PLACE = ["nested_by_place", "nested_place_tests"];
+/** Under a heading that names errors by place, a number of the model's own errors is not the number that the heading promises. */
+const isOfOtherErrors = (slot: Slot, line: Line, key: string) =>
+  slot.errors === "robust" && slot.promised && ERROR_KEYS.has(key) && line.result.analysis === "nested" && !BY_PLACE.includes(line.tableId) && line.result.tables.some((t) => BY_PLACE.includes(t.id));
+
 function agreesAt(slot: Slot, line: Line, key: string): boolean {
+  if (isOfOtherErrors(slot, line, key)) return false;
   const saved = line.cells.get(key)!;
   if (agrees(slot.number, saved)) return true;
   if (slot.number.percent && ["r2", "adj_r2", "r2_change"].includes(key)) return agrees(slot.number, saved * 100);
@@ -415,6 +424,15 @@ function toUnits(grid: Grid, near: string[], numbersOf: Map<CheckedCell, ThesisN
     const around = [...new Set(head.flatMap((h) => text[h])), ...rowTexts, ...near.slice(0, 1)];
     const methodOf = (texts: string[]): Slot["errors"] => (texts.some(namesRobustErrors) ? "robust" : texts.some(namesOtherErrors) ? "other" : "ordinary");
     const methodOfTable = methodOf(around);
+    // "SE" beside "CR2 SE" is of the model, and then a plain "p" can be of either.
+    const kinds = (robust: boolean) => text[r].flatMap((_, column) => {
+      const own = headings(column);
+      if (own.some(namesRobustErrors) !== robust) return [];
+      // "B (SE)" and "95% CI" stand over two numbers each.
+      const keys = own.flatMap((t) => [t, ...headingParts(t)]).flatMap((t) => statistics(t) ?? []);
+      return keys.map((k) => (k.startsWith("ci") ? "ci" : k)).filter((k) => k === "ci" || ERROR_KEYS.has(k));
+    });
+    const hasBoth = kinds(true).some((k) => kinds(false).includes(k));
     const byGroup = new Map<string, Unit>();
 
     for (const cell of found) {
@@ -442,7 +460,7 @@ function toUnits(grid: Grid, near: string[], numbersOf: Map<CheckedCell, ThesisN
       // Ordinary and robust errors can stand side by side, and each comes from its own result.
       const errors = titles.some(namesOrdinaryErrors) ? "ordinary" : titles.some(namesOtherErrors) ? methodOf(titles) : methodOfTable;
       if (errors !== methodOfTable) group += `|${errors}`;
-      const slots = numbers.map((number, index) => ({ cell, index, number, keys: keys[index] ?? null, sure: isPlain(ownHeading ?? rowStatistic ?? ""), errors, stars: 0, done: false }));
+      const slots = numbers.map((number, index) => ({ cell, index, number, keys: keys[index] ?? null, sure: isPlain(ownHeading ?? rowStatistic ?? ""), errors, promised: !hasBoth || titles.some(namesRobustErrors), stars: 0, done: false }));
       // A variable against itself.
       const itself = titles.length > 0 && names.some((n) => titles.some((t) => words(t).join(" ") === words(n).join(" ")));
       if (itself && slots.every((s) => Math.abs(s.number.value) === 1)) {

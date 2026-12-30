@@ -2,20 +2,28 @@ import React from "react";
 import { useI18n } from "../i18n";
 import { directionOn, numbersApart, numbersInPlace, signsInPlace } from "../i18n/direction";
 
+/** The number of a table or a drawing in a chapter, "(4-14)", "Table 4-14" or both of "Tables 4-14 to 4-16". `chapter_numbers` in table_shape.rs has the same rule for files. */
+const CHAPTER_NUMBER = /(\(\d{1,3}-\d{1,3}\)|(?<=(?:Table|Figure)s? (?:\d{1,3}-\d{1,3}(?: to | and |, ))*)\d{1,3}-\d{1,3}(?![\d-]))/;
+/** A line that ends after "(4-" sends its reader to another table. */
+const words = (text: string) => (CHAPTER_NUMBER.test(text) ? text.split(CHAPTER_NUMBER).map((part, i) => (i % 2 === 1 ? <span key={i} className="table-number">{part}</span> : part)) : text);
+
+/** The same number after an Arabic word, where its brackets stand apart. */
+const isInBrackets = (parts: { text: string }[], i: number) => /^\d{1,3}-\d{1,3}$/.test(parts[i].text) && (parts[i - 1]?.text.endsWith("(") ?? false) && (parts[i + 1]?.text.startsWith(")") ?? false);
+
 /** A line with its numbers in their order: "العمر 18-25" would be drawn as 25-18. What a person copies has no marks from here. */
 export const InOrder: React.FC<{ children: string }> = ({ children }) => {
   const parts = numbersApart(children);
-  if (parts.length === 1 && !parts[0].turned) return <>{children}</>;
+  if (parts.length === 1 && !parts[0].turned) return <>{words(children)}</>;
   return (
     <>
       {parts.map((p, i) =>
         p.turned ? (
           <React.Fragment key={i}>
-            <span dir="ltr">{p.text}</span>
+            <span dir="ltr" className={isInBrackets(parts, i) ? "table-number" : undefined}>{p.text}</span>
             {p.behind && <span className="from-right" />}
           </React.Fragment>
         ) : (
-          p.text
+          <React.Fragment key={i}>{words(p.text)}</React.Fragment>
         ),
       )}
     </>

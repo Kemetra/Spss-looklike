@@ -104,6 +104,8 @@ export function withoutOneAnswers(result: DataAnalysisResult, leave: (column: st
 
 /** What may be read beside a person who stands alone: how many people there are, what share of all that is, and whether a difference is significant. */
 const SAFE = /^(n|missing|valid|total|percent|valid_percent|cum_percent|p|p_holm|p_exact|p_bonferroni)$/;
+/** With the number of people, the p of a correlation gives the coefficient back. */
+const givesCoefficient = (result: DataAnalysisResult, t: Table, column: string) => result.shake?.base === "correlation" && t.id === "shake" && column === "p";
 const ANSWER = /^~?[VCRU]\d+(?:x\d+)?[abdg]?=/;
 type Table = DataAnalysisResult["tables"][number];
 const columnOf = (part: string) => PART.exec(part)?.[1];
@@ -304,7 +306,7 @@ export function withOtherNumbers(result: DataAnalysisResult): DataAnalysisResult
       };
       return {
         ...t,
-        rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((v, i) => (beside(t, r, t.columns[i].key) ? otherThan(v) : SAFE.test(r.label.key) || SAFE.test(t.columns[i].key) || t.columns[i].key.startsWith("n|") || !isLone(r.label.key, t.columns[i].key) ? v : otherThan(v))) })),
+        rows: t.rows.map((r) => ({ ...r, cells: r.cells.map((v, i) => (beside(t, r, t.columns[i].key) ? otherThan(v) : SAFE.test(r.label.key) || (SAFE.test(t.columns[i].key) && !givesCoefficient(result, t, t.columns[i].key)) || t.columns[i].key.startsWith("n|") || !isLone(r.label.key, t.columns[i].key) ? v : otherThan(v))) })),
       };
     });
   return { ...result, tables: tables(result.tables), ...(result.printout && { printout: tables(result.printout) }) };

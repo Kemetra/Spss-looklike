@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { PiecesInOrder } from "./Mixed";
+import { InOrder, PiecesInOrder } from "./Mixed";
 import { Segments } from "./Segments";
+import report from "../../src-tauri/resources/web_report/report.css?raw";
+import screen from "../styles/components.css?raw";
 
 const BEHIND = '<span class="from-right"></span>';
 
@@ -27,4 +29,17 @@ it("does not cut a number that can be pressed", () => {
 it("leaves a line without Arabic, and one without numbers, as it is", () => {
   expect(renderToStaticMarkup(<Segments of={[{ text: "CI [0.1, 0.2]", unverified: false }]} />)).toBe("CI [0.1, 0.2]");
   expect(renderToStaticMarkup(<Segments of={[{ text: "لا فرق", unverified: false }]} />)).toBe("لا فرق");
+});
+
+it("keeps the number of a table in one piece, and touches no other number with a hyphen", () => {
+  const drawn = (text: string) => renderToStaticMarkup(<InOrder>{text}</InOrder>);
+  expect(drawn("See Table 4-14 and (4-1).")).toBe('See Table <span class="table-number">4-14</span> and <span class="table-number">(4-1)</span>.');
+  expect(drawn("جدول \u200e(4-14)\u200e: العمر")).toContain('<span class="table-number">(4-14)</span>');
+  expect(drawn("Tables 4-1 to 4-3.")).toBe('Tables <span class="table-number">4-1</span> to <span class="table-number">4-3</span>.');
+  // Without marks the brackets stand apart, and the number is still not cut.
+  expect(drawn("جدول (4-14): العمر")).toContain('<span dir="ltr" class="table-number">4-14</span>');
+  expect(drawn("العمر 18-25")).toContain('<span dir="ltr">18-25</span>');
+  for (const other of ["Aged 18-25", "Aged 18-25 to 30-35", "2026-12-29", "Table 4-", "(1-2-3)", "Table 4-1-2"]) expect(drawn(other)).toBe(other);
+  // On the screen and in the web report the name means something.
+  for (const style of [screen, report]) expect(style).toMatch(/\.table-number \{\s*white-space: nowrap;\s*\}/);
 });

@@ -6,7 +6,7 @@ use crate::export_docs::{
     html_escape, Mark, Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable, Spot, Tone,
 };
 use crate::table_shape::{
-    has_two_rows, numbers_apart, plain, term_of, unbroken, way, with_marks, Head,
+    chapter_numbers, has_two_rows, numbers_apart, plain, term_of, unbroken, way, with_marks, Head,
 };
 use base64::Engine;
 use sha2::{Digest, Sha256};
@@ -76,12 +76,33 @@ fn sentence(raw: &str) -> String {
 /// A line of either language with its numbers in their order: after Arabic letters, "18-25" would be
 /// drawn as "25-18". The text itself has no marks, so a copy of it is what the file has.
 fn placed(raw: &str) -> String {
-    (numbers_apart(raw).iter())
-        .map(|part| match (part.turned, part.behind) {
-            (false, _) => text(&part.text),
-            (_, false) => format!("<span dir=\"ltr\">{}</span>", text(&part.text)),
+    let parts = numbers_apart(raw);
+    // After an Arabic word the brackets of "(4-14)" stand apart from its number.
+    let bracketed = |i: usize| {
+        let near = |i: Option<usize>| i.and_then(|i| parts.get(i)).map_or("", |p| &p.text);
+        near(i.checked_sub(1)).ends_with('(')
+            && near(Some(i + 1)).starts_with(')')
+            && matches!(
+                chapter_numbers(&format!("({})", parts[i].text))[..],
+                [(_, true)]
+            )
+    };
+    let left = |i: usize| match bracketed(i) {
+        true => "<span dir=\"ltr\" class=\"table-number\">",
+        false => "<span dir=\"ltr\">",
+    };
+    (parts.iter().enumerate())
+        .map(|(i, part)| match (part.turned, part.behind) {
+            (false, _) => (chapter_numbers(&part.text).into_iter())
+                .map(|(piece, number)| match number {
+                    true => format!("<span class=\"table-number\">{}</span>", text(piece)),
+                    false => text(piece),
+                })
+                .collect(),
+            (_, false) => format!("{}{}</span>", left(i), text(&part.text)),
             _ => format!(
-                "<span dir=\"ltr\">{}</span><span class=\"from-right\"></span>",
+                "{}{}</span><span class=\"from-right\"></span>",
+                left(i),
                 text(&part.text)
             ),
         })

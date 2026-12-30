@@ -2410,6 +2410,17 @@ fn overlapping_columns(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultN
             found.push(about);
         }
     }
+    // What is held constant can take a part of a column itself away, and not only what stands behind it.
+    if req.analysis == A::Partial {
+        for (a, held) in (req.variables.iter())
+            .flat_map(|a| req.further.others.iter().map(move |held| (a, held)))
+        {
+            let [one, other] = [a, held].map(|key| answers_in(data, constructs, key));
+            if a != held && !one.is_disjoint(&other) {
+                found.push(("held_shares", format!("{a}|{held}")));
+            }
+        }
+    }
     (found.into_iter())
         .map(|(code, reference)| ResultNote {
             code: code.into(),

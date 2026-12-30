@@ -369,6 +369,39 @@ describe("numbers that only look like saved ones are not called different", () =
     expect(t("HC3 SE", ".041").counts.differs).toBe(1);
     expect(t("SE", ".041").counts.differs).toBe(0);
   });
+  it("errors by place are not compared with the errors of the model beside them", () => {
+    const columns = ["b", "se", "p", "ci_low", "ci_high"];
+    const both = (robust: boolean) =>
+      saved({
+        analysis: "nested", outcome: "الرضا", robust,
+        tables: [
+          table("nested_coefficients", columns, [["V2", ["السهولة"], [0.3916, 0.0817, 0.0021, 0.2301, 0.5531]], ["V3", ["التفاعل"], [0.2203, 0.0633, 0.0174, 0.0953, 0.3453]]]),
+          ...(robust ? [table("nested_by_place", columns, [["V2", ["السهولة"], [0.3916, 0.1244, 0.0312, 0.1414, 0.6418]], ["V3", ["التفاعل"], [0.2203, 0.0951, 0.0826, 0.0302, 0.4104]]])] : []),
+        ],
+      });
+    const t = (heading: string, [one, two]: [string, string], item = both(true)) => picture(check(word([["المتغير", "B", heading], ["السهولة", ".392", one], ["التفاعل", ".220", two]], "الأماكن والرضا"), [item])).slice(1);
+    // Its own errors, under each of the two headings.
+    expect(t("CR2 SE", [".1244", ".0951"])).toEqual([". = =", ". = ="]);
+    expect(t("CR2 p", [".0312", ".0826"])).toEqual([". = =", ". = ="]);
+    expect(t("SE", [".0817", ".0633"])).toEqual([". = =", ". = ="]);
+    // The errors of the model under a heading that promises the others are not found, and not called wrong either.
+    expect(t("CR2 SE", [".0817", ".0633"])).toEqual([". ? ?", ". ? ?"]);
+    expect(t("CR2 p", [".0021", ".0174"])).toEqual([". ? ?", ". ? ?"]);
+    // Both beside each other: the plain headings are those of the model, and each has its own numbers.
+    const beside = (se: string, p: string) =>
+      picture(check(word([["المتغير", "B", "SE", "p", "CR2 SE", "CR2 p"], ["السهولة", ".3916", ".0817", ".0021", se, p], ["التفاعل", ".2203", ".0633", ".0174", ".0951", ".0826"]], "الأماكن والرضا"), [both(true)])).slice(1);
+    expect(beside(".1244", ".0312")).toEqual([". = = = = =", ". = = = = ="]);
+    expect(beside(".0817", ".0021")[0]).toBe(". = = = ? ?");
+    // Also where a row has none by place.
+    expect(beside("-", "-")).toEqual([". = = = . .", ". = = = = ="]);
+    const two = (heading: string, cell: string, other: string, its: string) => picture(check(word([["المتغير", ...heading.split("|"), other], ["السهولة", ...cell.split("|"), its]], "الأماكن والرضا"), [both(true)]))[1];
+    expect(two("B (SE)", ".3916 (.0817)", "CR2 SE", ".1244")).toBe(". == =");
+    expect(two("B|95% CI", ".3916|[.2301, .5531]", "95% CI CR2", "[.1414, .6418]")).toBe(". = == ==");
+    expect(two("B|95% CI", ".3916|[.2301, .5531]", "95% CI CR2", "[.2301, .5531]")).toBe(". = == ??");
+    // A plain p beside the errors by place alone has to be theirs.
+    const alone = (p: string) => picture(check(word([["المتغير", "B", "CR2 SE", "p"], ["السهولة", ".3916", ".1244", p]], "الأماكن والرضا"), [both(true)]))[1];
+    expect([alone(".0312"), alone(".0021")]).toEqual([". = = =", ". = = ?"]);
+  });
   it("ordinary and robust errors beside each other come from two results", () => {
     const robust = structuredClone(model);
     Object.assign(robust, { id: "robust" });

@@ -601,6 +601,55 @@ mod tests {
         }
     }
 
+    /// Word and browsers end a line at the hyphen of "(4-14)" and need to be told. Typst does not, so the
+    /// number has no sign of its own here, which a search in the file would stumble over.
+    #[test]
+    fn no_line_ends_inside_the_number_of_a_table() {
+        let look: Look = serde_json::from_value(serde_json::json!({
+            "style": "app", "font": "Arial", "textSize": 12, "tableSize": 10,
+        }))
+        .unwrap();
+        for (locale, filler, before, number) in [
+            ("en", "a", "Table ", "4-14"),
+            ("en", "a", "see ", "(4-14)"),
+            ("ar", "س", "جدول ", "\u{200e}(4-14)\u{200e}"),
+        ] {
+            // Somewhere among these the room ends at the hyphen.
+            let paragraphs: Vec<_> = (40..110)
+                .map(|n| {
+                    format!(
+                        "{} {before}{number} {filler}",
+                        format!("{filler} ").repeat(n)
+                    )
+                })
+                .collect();
+            let doc: SimpleDoc = serde_json::from_value(serde_json::json!({
+                "locale": locale, "title": "t", "paragraphs": paragraphs, "tables": [], "footnotes": [],
+            }))
+            .unwrap();
+            let mut whole = 0;
+            for page in set(&[doc], &look).unwrap().pages() {
+                let mut pieces = Vec::new();
+                drawn(&page.frame, 0.0, 0.0, &mut pieces);
+                let mut lines = std::collections::BTreeMap::<i64, String>::new();
+                pieces.sort();
+                for (y, _, letters) in pieces {
+                    lines.entry(y).or_default().push_str(&letters);
+                }
+                for line in lines.values() {
+                    let ascii: String = line.chars().filter(char::is_ascii).collect();
+                    assert_eq!(
+                        ascii.contains("4-"),
+                        ascii.contains("4-14"),
+                        "{locale}: {line}"
+                    );
+                    whole += usize::from(ascii.contains("4-14"));
+                }
+            }
+            assert_eq!(whole, 70, "{locale} {number}");
+        }
+    }
+
     /// The words of each page.
     fn read(rows: serde_json::Value, style: &str) -> Vec<String> {
         let doc = serde_json::from_value(serde_json::json!({

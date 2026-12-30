@@ -5,7 +5,7 @@ use crate::models::{
     ParsedTable, ProcessStatus, ReproducibilityPassport, ResearchHypothesis, ResearchPlanRevision,
     RunRecord, ScientificStatus, Workspace, WorkspaceHealth,
 };
-use crate::table_shape::{marked, unbroken, with_numbers_kept, Head};
+use crate::table_shape::{chapter_numbers, marked, unbroken, with_numbers_kept, Head};
 use std::fmt::Write as _;
 use std::io::{Cursor, Write};
 use std::path::Path;
@@ -244,6 +244,22 @@ pub(crate) fn w_p(text: &str, style: &str, rtl: bool, italic: bool, bold: bool) 
     w_line(text, style, rtl, "", &letters)
 }
 
+/// Words of a run. The hyphen in the number of a table is one at which Word ends no line.
+fn w_words(line: &str) -> String {
+    let words = |text: &str| format!(r#"<w:t xml:space="preserve">{}</w:t>"#, xml_escape(text));
+    if line.is_empty() {
+        return words(line);
+    }
+    (chapter_numbers(line).into_iter())
+        .map(|(part, number)| match part.split_once('-') {
+            Some((chapter, table)) if number => {
+                format!("{}<w:noBreakHyphen/>{}", words(chapter), words(table))
+            }
+            _ => words(part),
+        })
+        .collect()
+}
+
 /// A paragraph with its own place and letters. In a line from the right, each English part is a run
 /// of its own: Word turns the brackets of "(Sig.)" round when they stand in an Arabic run.
 pub(crate) fn w_line(text: &str, style: &str, rtl: bool, place: &str, letters: &str) -> String {
@@ -259,10 +275,7 @@ pub(crate) fn w_line(text: &str, style: &str, rtl: bool, place: &str, letters: &
             0 => String::new(),
             _ => format!("<w:rPr>{letters}{mark}</w:rPr>"),
         };
-        let lines: Vec<_> = text
-            .split('\n')
-            .map(|line| format!(r#"<w:t xml:space="preserve">{}</w:t>"#, xml_escape(line)))
-            .collect();
+        let lines: Vec<_> = text.split('\n').map(w_words).collect();
         format!("<w:r>{rpr}{}</w:r>", lines.join("<w:br/>"))
     };
     let runs: String = if rtl {

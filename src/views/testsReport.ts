@@ -1,11 +1,9 @@
 import type { DataAnalysisResult, ResultLabel } from "../types/dataAnalysis";
+import { SMALL_D, SMALL_R } from "./effectWords";
 import { describePairs } from "./pairs";
 
 /** Words and sentences for the rank tests, the tests for the same people, and the tests for categories. */
 type Pair = readonly [en: string, ar: string];
-
-const SMALL_R = 0.1;
-const SMALL_D = 0.2;
 
 /** Who stands in one row: the same person, or the two people of one unit such as a branch. */
 export const inOneRow = ({ preparation }: DataAnalysisResult): Pair => {
