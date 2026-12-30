@@ -40,6 +40,7 @@ const en = {
   open: "What the app could not see",
   unknown: "An older version of the app kept nothing of the choices behind these results, so only their numbers were compared:",
   more: "Only one of the two runs has some of the tables or columns of these results. Those were not compared:",
+  reordered: "The answers in words of the same file were put in order by another way. That can change the numbers of results that use such columns, and the app cannot tell whether it did here:",
   unseen: "The data files of these results differ, and the app could not open both to see how. The numbers are the same:",
   limits: "Numbers count as the same when they agree to about six digits. A change in a column that no result uses, or in a result that was deleted, is not named here. When a result has several differences, the app names all of them and does not say how much each one moved the numbers. Where random samples or an order explain a number, the app does not check how far it may move.",
   forms: {
@@ -55,7 +56,7 @@ const en = {
     rules: "The app has newer rules for calculating, which moved no number here.",
     r: "R had another version, which moved no number here.",
     drafts: "The reasons or the drafts written beside the results are not the same.",
-    wordOrder: "Answers in words were put in another order, which moved no number here.",
+    wordOrder: "Answers in words were put in order by another way, which moved no number here.",
   } satisfies Record<Form, string>,
 };
 
@@ -93,6 +94,7 @@ const ar: typeof en = {
   open: "ما لم يستطع البرنامج رؤيته",
   unknown: "لم تحفظ نسخة أقدم من البرنامج الاختيارات وراء هذه النتائج، لذلك قورنت أرقامها فقط:",
   more: "بعض جداول هذه النتائج أو أعمدتها موجود في أحد التشغيلين فقط، فلم يُقارن:",
+  reordered: "الملف واحد، لكن طريقة ترتيب الإجابات المكتوبة بالكلمات مختلفة. قد يغيّر ذلك أرقام النتائج التي تستخدم هذه الأعمدة، ولا يستطيع البرنامج أن يعرف هل حدث هذا هنا:",
   unseen: "ملفا البيانات لهذه النتائج مختلفان، ولم يستطع البرنامج فتحهما معًا ليعرف الاختلاف. لكن الأرقام واحدة:",
   limits: "تُعد الأرقام واحدة إذا اتفقت في ستة أرقام تقريبًا. ولا يُذكر هنا تغيير في عمود لا تستخدمه أي نتيجة، ولا في نتيجة حُذفت. وإذا كان في النتيجة أكثر من اختلاف، يذكرها البرنامج كلها ولا يحدد كم غيّر كل واحد منها الأرقام. وإذا كان السبب عينات عشوائية أو ترتيبًا، فلا يفحص البرنامج إلى أي حد يمكن أن يتحرك الرقم.",
   forms: {
@@ -108,7 +110,7 @@ const ar: typeof en = {
     rules: "في البرنامج قواعد حساب أحدث، ولم تغيّر أي رقم هنا.",
     r: "نسخة R مختلفة، ولم تغيّر أي رقم هنا.",
     drafts: "الأسباب أو المسودات المكتوبة بجانب النتائج مختلفة.",
-    wordOrder: "رُتبت الإجابات المكتوبة بالكلمات بترتيب آخر، ولم يغيّر ذلك أي رقم هنا.",
+    wordOrder: "استُخدمت طريقة أخرى في ترتيب الإجابات المكتوبة بالكلمات، ولم يغيّر ذلك أي رقم هنا.",
   },
 };
 export const twoRunsText = { en, ar };
@@ -149,7 +151,6 @@ export function sayCause(c: Cause, locale: Locale, called: (name: string) => str
         c.isOrder && L("the rows of the data file stand in another order, and this result goes by it", "ترتيب الصفوف في ملف البيانات مختلف، وهذه النتيجة تعتمد عليه"),
       ].filter(Boolean).join(semi);
     case "order": return L("the order of the rows in the data file, which decides whom random samples take, and who is listed among equals", "ترتيب الصفوف في ملف البيانات، وهو يحدد من يدخل العينات العشوائية ومن يُذكر بين المتساوين");
-    case "wordOrder": return L("the order of the answers in words, by which the app gives each answer its number", "ترتيب الإجابات المكتوبة بالكلمات، والبرنامج يعطي كل إجابة رقمها حسب هذا الترتيب");
     case "places": return L("the order of the columns in the question, and some numbers of this analysis go by it", "ترتيب الأعمدة في السؤال، وبعض أرقام هذا التحليل تعتمد عليه");
     case "files": return L(`the data files are not the same, and the app could not open both to see what differs (rows before: ${c.was}, now: ${c.is})`, `ملفا البيانات ليسا واحدًا، ولم يستطع البرنامج فتحهما معًا ليعرف الاختلاف (عدد الصفوف من قبل: ${c.was}، والآن: ${c.is})`);
     case "rules": return L("the app's own rules for this analysis, which a newer version changed", "قواعد البرنامج نفسه في هذا التحليل، وقد غيّرتها نسخة أحدث");

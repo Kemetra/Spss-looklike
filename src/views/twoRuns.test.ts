@@ -175,13 +175,17 @@ describe("the data file", () => {
 
 describe("the order of answers in words", () => {
   const read = (answerOrder?: number, sha256 = work().sha256) => ({ sha256, reading: { header: null, decimalComma: false, ...(answerOrder !== undefined && { answerOrder }) } });
-  it("is named where it can have moved the numbers, and is only form where it did not", () => {
-    for (const [a, b] of [[undefined, 2], [2, 0], [1, 2]]) expect(said(run(GROUPS, {}, {}, read(a)), run(GROUPS, {}, other, read(b)))).toEqual(["the order of the answers in words, by which the app gives each answer its number"]);
-    expect(compare([run(GROUPS, {}, {}, read())], [run(GROUPS, {}, {}, read(2))])).toMatchObject({ pairs: [{ causes: [] }], form: ["wordOrder"] });
+  it("is told beside other numbers, and is never their cause: nothing says whether the result uses such a column", () => {
+    for (const [a, b] of [[undefined, 2], [2, 0], [1, 2], [0, 1]]) {
+      expect(compare([run(GROUPS, {}, {}, read(a))], [run(GROUPS, {}, other, read(b))])).toMatchObject({ pairs: [{ causes: [], isReordered: true, isUnexplained: true }], form: [] });
+    }
+    // Beside a real cause it does not stand among the causes either.
+    const robust = compare([run(LINE, {}, {}, read())], [run({ ...LINE, robust: true }, {}, other, read(2))]).pairs[0];
+    expect([robust.causes.map((c) => c.what), robust.isReordered]).toEqual([["setting"], true]);
+    expect(compare([run(GROUPS, {}, {}, read())], [run(GROUPS, {}, {}, read(2))])).toMatchObject({ pairs: [{ causes: [], isReordered: false }], form: ["wordOrder"] });
     // Without it is the alphabet, as every earlier version read them.
     const same = compare([run(GROUPS, {}, {}, read())], [run(GROUPS, {}, other, read(0))]);
-    expect([same.pairs[0].isUnexplained, same.form]).toEqual([true, []]);
-    expect(sayCause({ what: "wordOrder" }, "ar")).toContain("ترتيب الإجابات المكتوبة بالكلمات");
+    expect([same.pairs[0].isReordered, same.form]).toEqual([false, []]);
   });
 });
 

@@ -126,7 +126,7 @@ describe("the interval of the same mark", () => {
   it.each(["raters_amounts", "steady_twice"] as const)("is missing in the drawing, which names the row (%s)", (name) => {
     for (const [i, locale] of (["en", "ar"] as const).entries()) {
       const captionOf = (r: DataAnalysisResult) => buildReport(r, locale).figures?.flatMap((f) => (f.type === "forest" ? [f.caption] : [])).join(" ") ?? "";
-      const said = ["Not drawn, because the table gives no interval: “", "لم يُرسم لأن الجدول لا يذكر له فترة ثقة: «"][i];
+      const said = ["Not drawn, because the table gives no interval: “", "بلا فترة ثقة في الجدول، لذلك لا يظهر في الرسم: «"][i];
       expect(captionOf(samples[name] as unknown as DataAnalysisResult)).not.toContain(said);
       const one = captionOf(put(name, { exact_single: { ci_low: null, ci_high: null } }));
       expect(one).toContain(said);

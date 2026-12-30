@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { explainError } from "../i18n/dataAnalysis";
-import type { Reading } from "../types/dataAnalysis";
+import type { RCodeRequest, Reading } from "../types/dataAnalysis";
+import type { Combining } from "../types/measurements";
 import { api } from "./client";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -19,7 +20,8 @@ it("a damaged order of answers in a project file is said in plain words, before 
   const calls = asked();
   const version = (r: Reading) => ({ path: "/a.csv", sheet: null, encoding: null, reading: r });
   for (const bad of [300, -1, 1.5, "x", true].map(reading)) {
-    for (const ask of [() => api.openDataset("/a.csv", { reading: bad }), () => api.previewDataset("/a.csv", { reading: bad }), () => api.openRepeatDataset("/a.csv", { reading: bad }, "en"), () => api.openSampleDataset("ar", bad), () => api.compareVersions(version(reading(2)), version(bad), null, "en")]) {
+    for (const ask of [() => api.openDataset("/a.csv", { reading: bad }), () => api.previewDataset("/a.csv", { reading: bad }), () => api.openRepeatDataset("/a.csv", { reading: bad }, "en"), () => api.openSampleDataset("ar", bad), () => api.compareVersions(version(reading(2)), version(bad), null, "en"),
+      () => api.rCode({ reading: bad } as RCodeRequest), () => api.saveRCode({ reading: bad } as RCodeRequest, "/a.R"), () => api.previewMeasurements({ times: [version(reading(2)), version(bad)] } as unknown as Combining), () => api.combineMeasurements({ times: [version(bad)] } as unknown as Combining, "/b", [])]) {
       const error = await ask().then(() => null, (e: unknown) => e);
       expect(explainError(error, "en")).toMatch(/^The saved work does not say in a form the app can read how the answers in words were put in order/);
       expect(explainError(error, "ar")).toMatch(/^ترتيب الإجابات المكتوبة بالكلمات محفوظ/);

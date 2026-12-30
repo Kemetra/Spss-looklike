@@ -260,9 +260,9 @@ export const api = {
   /** How many people the analysis would have in each group of this column. Nothing is calculated. */
   groupsApart: (request: DataAnalysisRequest, column: string) => callBackend<GroupApart[]>("groups_apart", { request, column }),
   /** A saved result as an R script. The app runs it and compares every number first. */
-  rCode: (ask: RCodeRequest) => callBackend<RCode>("r_code", { ask }),
+  rCode: (ask: RCodeRequest) => whenSound([ask], () => callBackend<RCode>("r_code", { ask })),
   /** Saves the script and its data beside it; gives the name of the data file. */
-  saveRCode: (ask: RCodeRequest, destPath: string) => callBackend<string>("save_r_code", { ask, destPath }),
+  saveRCode: (ask: RCodeRequest, destPath: string) => whenSound([ask], () => callBackend<string>("save_r_code", { ask, destPath })),
   /** Texts with their names as one ZIP. The app adds the script that runs all the others and the list of checksums. */
   saveEvidencePack: (destPath: string, files: { name: string; text: string }[], locale: "ar" | "en") => callBackend<void>("save_evidence_pack", { destPath, files, locale }),
   /** Where data files are: in their places, or in the folder `beside` with the same name and contents. */
@@ -282,8 +282,8 @@ export const api = {
   previewResponses: (addition: Addition) => callBackend<Added>("preview_responses", { addition }),
   addResponses: (addition: Addition, seen: Added["look"]) => callBackend<{ sha256: string; added: Added }>("add_responses", { addition, seen }),
   /** What one file of several measurements would hold. Writes nothing. */
-  previewMeasurements: (how: Combining) => callBackend<Combined>("preview_measurements", { how }),
-  combineMeasurements: (how: Combining, dest: string, seen: string[]) => callBackend<{ sha256: string; combined: Combined }>("combine_measurements", { how, dest, seen }),
+  previewMeasurements: (how: Combining) => whenSound(how.times, () => callBackend<Combined>("preview_measurements", { how })),
+  combineMeasurements: (how: Combining, dest: string, seen: string[]) => whenSound(how.times, () => callBackend<{ sha256: string; combined: Combined }>("combine_measurements", { how, dest, seen })),
   /** What changed between two files. `by`: the column that names each row, "" for the contents, null to find the better way. */
   compareVersions: (old: FileVersion, newer: FileVersion, by: string | null, locale: "ar" | "en") =>
     whenSound([old, newer], () => callBackend<VersionChanges>("compare_versions", { old, new: newer, by, locale })),

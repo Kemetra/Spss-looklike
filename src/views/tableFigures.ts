@@ -322,7 +322,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
       {
         type: "forest",
         title: titled(plan.name, t),
-        caption: [L(plan.caption), gaps.length > 0 ? L([`Not drawn, because the table gives no interval: ${gaps.map((n) => quoted(n, "en")).join(", ")}.`, `لم يُرسم لأن الجدول لا يذكر له فترة ثقة: ${gaps.map((n) => quoted(n, "ar")).join("، ")}.`]) : ""].filter(Boolean).join(" "),
+        caption: [L(plan.caption), gaps.length > 0 ? L([`Not drawn, because the table gives no interval: ${gaps.map((n) => quoted(n, "en")).join(", ")}.`, `بلا فترة ثقة في الجدول، لذلك لا يظهر في الرسم: ${gaps.map((n) => quoted(n, "ar")).join("، ")}.`]) : ""].filter(Boolean).join(" "),
         x: plan.head ? L(plan.head) : heading(plan.value),
         none,
         ...(plan.guide && none !== null ? { guide: L(plan.guide) } : {}),

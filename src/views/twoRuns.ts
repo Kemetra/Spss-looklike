@@ -36,8 +36,6 @@ export type Cause =
   | { what: "order" }
   /** The question names its columns in another order, and some numbers of this analysis go by it. */
   | { what: "places" }
-  /** Answers in words of one file were put in another order, so an answer can stand for another number. */
-  | { what: "wordOrder" }
   /** The data files differ, and nobody could look at both. */
   | { what: "files"; was: number; is: number }
   | { what: "rules"; was: number; is: number }
@@ -73,6 +71,8 @@ export interface Pair {
   isMore: boolean;
   /** The data files differ, nobody could look at both, and the numbers are the same all the same. */
   isUnseen: boolean;
+  /** The numbers differ, and the answers in words of the one file were put in order by another way. Nothing says whether this result uses such a column, or whether the two orders are one, so it is no cause. */
+  isReordered: boolean;
   /** Columns, axes and the like that have another name now. */
   names: Renames;
   /** The versions of R, where they differ. */
@@ -485,7 +485,7 @@ function choicesOf(before: Step, after: Step, renames: Renames): Choices | null 
 
 /* ---- one result beside the other ---- */
 
-const NOTHING = { isUnexplained: false, isUnknown: false, isMore: false, isUnseen: false, names: {}, r: null } as const;
+const NOTHING = { isUnexplained: false, isUnknown: false, isMore: false, isUnseen: false, isReordered: false, names: {}, r: null } as const;
 const changesFor = (before: AnalysisItem, after: AnalysisItem, all: VersionChanges[]) =>
   all.find((c) => c.old.sha256 === before.result.fileSha256 && c.old.sheet === before.result.sheet && c.new.sha256 === after.result.fileSha256 && c.new.sheet === after.result.sheet);
 const renamesIn = (changes: VersionChanges | undefined): Renames => Object.fromEntries((changes?.columnsRenamed ?? []).map((r) => [r.from, r.to]));
@@ -500,7 +500,7 @@ function partNewlyImpossible(a: DataAnalysisResult, b: DataAnalysisResult): "mea
   const [older, newer] = [a, b].sort((x, y) => rulesOf(x) - rulesOf(y));
   return rulesOf(newer) >= 14 && canProveImpossible(older) && !hasImpossibleSolution(older) && impossiblePart(older) === null ? impossiblePart(newer) : null;
 }
-/** Whether the answers in words of one file were put in another order. A file keeps the first way that gives its order, so another way is another order. */
+/** Whether the answers in words of one file were put in order by another way. Two ways can still give one order, such as that of ages in bands. */
 const isOtherOrder = (a: AnalysisItem, b: AnalysisItem) => {
   const [x, y] = [a.made?.work.reading, b.made?.work.reading].map((r) => r?.answerOrder ?? 0);
   return Boolean(a.made && b.made) && x !== y && sameContents(contentsOf(a), contentsOf(b));
@@ -613,7 +613,6 @@ function pairAnalyses(before: AnalysisItem, after: AnalysisItem, all: VersionCha
   if (numbers === "other") {
     const [older, newer] = [a, b].sort((x, y) => rulesOf(x) - rulesOf(y));
     if (numbersCanDiffer(older, rulesOf(newer))) causes.push({ what: "rules", was: rulesOf(a), is: rulesOf(b) });
-    if (isOtherOrder(before, after)) causes.push({ what: "wordOrder" });
     if (isUnseen) causes.push({ what: "files", was: a.rowsTotal, is: b.rowsTotal });
     if (causes.length === 0) causes.push(...choices.steps);
     // An order explains only the numbers that go by it. One other number, and nothing is explained.
@@ -635,7 +634,7 @@ function pairAnalyses(before: AnalysisItem, after: AnalysisItem, all: VersionCha
   if (numbers !== "other" && isNewlyOpen(a, b)) causes.push({ what: "open" });
   const isUnexplained = numbers === "other" && causes.every((c) => c.what === "names");
   const isLeft = choices.isFlipped && [a, b].some((x) => x.tables.some((t) => t.id === "share_difference"));
-  return { ...base, causes, numbers, isMore: isMore || isLeft, names: choices.renames, isUnknown: !isKnown, isUnseen: isUnseen && numbers !== "other", isUnexplained };
+  return { ...base, causes, numbers, isMore: isMore || isLeft, names: choices.renames, isUnknown: !isKnown, isUnseen: isUnseen && numbers !== "other", isReordered: numbers === "other" && isOtherOrder(before, after), isUnexplained };
 }
 
 function pairItems(before: OutputItem, after: OutputItem, changes: VersionChanges[], links: Links): Pair | null {
