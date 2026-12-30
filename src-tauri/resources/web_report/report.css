@@ -138,6 +138,8 @@ h2 { font-size: 21px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhe
 .card-head .rows { flex: none; margin: 0; }
 [dir="rtl"] .term { text-align: right; }
 .term { display: block; color: var(--quiet); font-size: 13px; font-weight: 400; }
+/* The number of a table, such as (4-14). */
+.table-number { white-space: nowrap; }
 /* Numbers behind an Arabic word stay at its left side. The mark is no part of the text. */
 .from-right::after { content: "\200f"; }
 .card p + p { margin-top: 6px; }

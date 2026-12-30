@@ -483,3 +483,49 @@ fn numbers_beside_arabic_names_are_kept_in_order_in_every_english_file() {
         assert_eq!(text.contains("is 3.2 - 4.1."), file != "slides", "{file}");
     }
 }
+
+#[test]
+fn the_number_of_a_table_stays_in_one_piece_in_word() {
+    let piece = |text: &str| format!(r#"<w:t xml:space="preserve">{text}</w:t>"#);
+    for (locale, line, chapter, table) in [
+        ("en", "See Table 4-14.", "4", "14"),
+        ("ar", "جدول \u{200e}(4-14)\u{200e}: الأعمار", "(4", "14)"),
+        ("ar", "جدول (4-14): الأعمار", "(4", "14)"),
+    ] {
+        let doc: SimpleDoc = serde_json::from_value(serde_json::json!({
+            "locale": locale, "title": "t", "footnotes": [],
+            "paragraphs": [line, "Aged 18-25 on 2026-12-29"],
+            "tables": [{"title": line, "headers": ["", line], "rows": [["18-25", "-0.5"]]}],
+        }))
+        .unwrap();
+        let word = part(
+            &simple_docx(&[doc], &looks()[0]).unwrap(),
+            "word/document.xml",
+        );
+        // In the words, in the title of the table and in its heading.
+        let kept = format!("{}<w:noBreakHyphen/>{}", piece(chapter), piece(table));
+        assert_eq!(word.matches(&kept).count(), 3, "{locale}: {word}");
+        assert_eq!(word.matches("<w:noBreakHyphen/>").count(), 3, "{locale}");
+        // This hyphen holds no two numbers together after Arabic letters as "-" does: the mark before it does.
+        if locale == "ar" {
+            let marked = format!("{}{kept}", piece("\u{200e}"));
+            assert_eq!(word.matches(&marked).count(), 3, "{word}");
+        }
+        // Other numbers keep the hyphen that a search finds.
+        for other in ["18-25", "2026-12-29", "-0.5"] {
+            assert!(word.contains(other), "{locale} {other}");
+        }
+    }
+    // Both numbers of a list.
+    let list: SimpleDoc = serde_json::from_value(serde_json::json!({
+        "locale": "en", "title": "t", "footnotes": [], "tables": [],
+        "paragraphs": ["Tables 4-14 to 4-16, aged 18-25"],
+    }))
+    .unwrap();
+    let word = part(
+        &simple_docx(&[list], &looks()[0]).unwrap(),
+        "word/document.xml",
+    );
+    assert_eq!(word.matches("<w:noBreakHyphen/>").count(), 2, "{word}");
+    assert!(word.contains("18-25"), "{word}");
+}

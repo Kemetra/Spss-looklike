@@ -443,3 +443,40 @@ fn numbers_beside_arabic_names_keep_their_order_in_every_line_of_the_page() {
         assert_eq!(bars, 1);
     }
 }
+
+#[test]
+fn the_number_of_a_table_stays_in_one_piece_on_the_page() {
+    for (locale, line, kept) in [
+        (
+            "en",
+            "See Table 4-14.",
+            "See Table <span class=\"table-number\">4-14</span>.",
+        ),
+        (
+            "ar",
+            "جدول \u{200e}(4-14)\u{200e}: الأعمار",
+            "<span class=\"table-number\">(4-14)</span>",
+        ),
+        // Both numbers of a list, and one whose brackets stand apart from it.
+        (
+            "en",
+            "Tables 4-14 to 4-16",
+            "<span class=\"table-number\">4-14</span> to <span class=\"table-number\">4-16</span>",
+        ),
+        (
+            "ar",
+            "جدول (4-14): الأعمار",
+            "<span dir=\"ltr\" class=\"table-number\">4-14</span>",
+        ),
+    ] {
+        let html = page(
+            &[doc(
+                serde_json::json!({ "locale": locale, "title": line, "paragraphs": [line, "Aged 18-25."] }),
+            )],
+            "",
+        );
+        assert!(body(&html).matches(kept).count() >= 2, "{locale}");
+        assert!(body(&html).contains("Aged 18-25."), "{locale}");
+        assert!(html.contains(".table-number {"));
+    }
+}

@@ -1389,9 +1389,9 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
     tests += numbers.length;
     /** What the chapter says beside its decision, which an answer has to say too. */
     const words = documentText(locale, chapter?.feminine ?? false);
-    const reasons = reasonsOf(whole, linked, locale, words).said;
+    const { said: reasons, small = [] } = reasonsOf(whole, linked, locale, words);
     const beside = words.beside(whole);
-    const limiting = [...(beside ? [beside] : []), ...(reasons.length > 0 ? [L(`Say yourself what limits this answer: ${reasons.join("; ")}.`, `اذكر بنفسك ما يحد من هذه الإجابة: ${reasons.join("؛ ")}.`)] : [])];
+    const limiting = [...(beside ? [beside] : []), ...(reasons.length > 0 ? [L(`Say yourself what limits this answer: ${reasons.join("; ")}.`, `اذكر بنفسك ما يحد من هذه الإجابة: ${reasons.join("؛ ")}.`)] : []), ...(small.length > 0 ? [L(`Say yourself how large it is: ${small.join("; ")}.`, `اذكر بنفسك مقدار ما وجدته: ${small.join("؛ ")}.`)] : [])];
     if (decision === "untested") {
       if (h.kind !== "question") add("hypothesis", `${id}:test`, L(`How did you test this: ${text}?`, `كيف اختبرت هذا: ${text}؟`), [], [open ? L("Choose beside the result of the pairs which of its tests decides.", "حدد بجانب نتيجة الأزواج أي اختبار فيها يحسم.") : L("Link it to a result in the results chapter first.", "اربطه أولًا بنتيجة في فصل النتائج.")]);
       continue;

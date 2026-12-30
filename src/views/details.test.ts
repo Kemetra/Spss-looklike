@@ -89,7 +89,7 @@ describe("small choices in the report", () => {
     expect(asked).toContain("one standard deviation below and above it");
     expect(asked).not.toContain("percentiles");
     expect(usual).toContain("16th, 50th and 84th percentiles");
-    expect(report("around_mean").paragraphs[1]).toContain("One standard deviation below the mean");
+    expect(report("around_mean").paragraphs[1]).toMatch(/^When “Mean interaction” is one standard deviation below the mean \(/);
   });
 
   it("describes a mean with three words on a scale of five", () => {

@@ -91,6 +91,8 @@ describe("an axis that changes an arrow", () => {
     const words = report.paragraphs.join(" ");
     expect(words).toContain("changes with “Support”");
     expect(words).toContain("rises as “Support” rises");
+    expect(words).toContain("Its strength by the value of “Support”: one standard deviation below the mean: ");
+    expect(words).toContain("; one standard deviation above the mean: ");
     expect(report.tables.map((t) => t.title).join()).toContain("Support × Ease");
     expect(report.tables.some((t) => t.of?.id === "pls_slope_lines")).toBe(false);
     expect(report.figures!.find((f) => f.type === "lines")).toMatchObject({ x: "Ease", y: "Loyalty", ordered: true });

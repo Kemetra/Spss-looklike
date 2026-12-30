@@ -82,7 +82,7 @@ function drawingOf(result: DataAnalysisResult, locale: "ar" | "en"): Slide["draw
 }
 
 /** The notes that question the result itself. Whoever sees its answer on a slide has to see them too. */
-const DOUBTS = ["file_weight", "rows_not_apart", "same_for_place", "places_ignored", "rows_counted", "rows_may_share", "matched_rows", "one_and_many", "part_of_whole", "same_answers", "rows_repeat", "nearly_exact", "few_people_used", "tiny_groups"];
+const DOUBTS = ["file_weight", "rows_not_apart", "same_for_place", "places_ignored", "rows_counted", "rows_may_share", "matched_rows", "one_and_many", "part_of_whole", "same_answers", "held_shares", "rows_repeat", "nearly_exact", "few_people_used", "tiny_groups"];
 
 /** Those notes in the words of the report: what it warns of with them and does not without them. */
 function doubtsOf(result: DataAnalysisResult, locale: "ar" | "en"): string[] {

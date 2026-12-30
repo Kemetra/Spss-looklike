@@ -76,6 +76,16 @@ describe("mediation that changes with a moderator", () => {
     expect(findingsOf(result(0.05), "en").filter((f) => f.main).map((f) => f.clear)).toEqual([false]);
   });
 
+  it("names a place without a capital in the middle of a sentence", () => {
+    const around = result(0.2);
+    around.tables.find((t) => t.id === "conditional_indirect")!.rows.forEach((r, i) => (r.label = label(["mean_less_sd", "mean_plus_sd"][i])));
+    const words = buildReport(around, "en").paragraphs.join(" ");
+    expect(words).toContain("one standard deviation below the mean (");
+    expect(words).not.toMatch(/[a-z,;:] One standard/);
+    // The name of a group is its own.
+    expect(buildReport(result(0.2, true), "en").paragraphs.join(" ")).toMatch(/\bOld\b/);
+  });
+
   it("is drawn with the number of the change on an arrow of its own", () => {
     const figure = buildReport(result(0.2), "en").figures!.find((f) => f.type === "paths")!;
     expect(figure).toMatchObject({ changes: [{ from: 0, to: 1, text: "0.270", clear: true }] });
