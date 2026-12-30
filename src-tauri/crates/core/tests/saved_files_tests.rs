@@ -443,3 +443,43 @@ fn work_that_older_versions_saved_opens_as_it_was() {
     }
     assert!(seen >= 3, "{seen}");
 }
+
+/// "العمر 18-25" would be drawn as 25-18, and "[0.066, 0.934]" as "]0.934 ,0.066[".
+#[test]
+fn numbers_beside_arabic_names_are_kept_in_order_in_every_english_file() {
+    let (ages, interval) = ("العمر 18-25", "الفترة [0.066, 0.934]");
+    let kept = [("العمر", "18-25"), ("الفترة", "[0.066, 0.934]")]
+        .map(|(name, n)| format!("{name} \u{200f}\u{202a}{n}\u{202c}\u{200f}"));
+    let doc: SimpleDoc = serde_json::from_value(serde_json::json!({
+        "locale": "en", "title": interval, "footnotes": [],
+        "paragraphs": [format!("The average of “{ages}” is 3.2 - 4.1.")],
+        "tables": [{"title": interval, "headers": ["", interval, format!("{ages} (Age 18-25)")], "rows": [[ages, "1", "1"], ["Age 18-25", "2", "2"]]}],
+        "blocks": [{"type": "bars", "caption": interval, "max": 5.0, "bars": [{"name": ages, "value": 2.5, "text": "2.5"}]},
+            {"type": "source", "text": ages}],
+    }))
+    .unwrap();
+    let deck = serde_json::from_value(serde_json::json!({"locale": "en", "slides": [
+        {"title": interval, "cover": false, "lines": [ages], "note": interval,
+         "bars": {"caption": interval, "max": 5.0, "bars": [{"name": ages, "value": 2.5, "text": "2.5"}]},
+         "table": {"headers": ["", interval], "rows": [[ages, "Age 18-25"]]}}]}))
+    .unwrap();
+    let word = simple_docx(std::slice::from_ref(&doc), &looks()[0]).unwrap();
+    let excel = workbook(&[doc], &looks()[0]).unwrap();
+    let slides = thesis_studio_core::export_pptx::presentation(&deck).unwrap();
+    for (file, text) in [
+        ("Word", part(&word, "word/document.xml")),
+        ("Excel", part(&excel, "xl/sharedStrings.xml")),
+        ("slides", part(&slides, "ppt/slides/slide1.xml")),
+    ] {
+        for (name, kept) in [ages, interval].iter().zip(&kept) {
+            assert!(text.contains(kept.as_str()), "{file}: {name}");
+            // No place is left without the marks, such as a heading with an English name under it.
+            // The plain name in a tag, which a shape of a slide has, is not shown.
+            let mut shown = text.split('>').filter_map(|t| t.split('<').next());
+            assert!(!shown.any(|t| t.contains(name)), "{file}: {name}");
+        }
+        // English keeps its letters as they are.
+        assert!(text.contains(">Age 18-25<"), "{file}");
+        assert_eq!(text.contains("is 3.2 - 4.1."), file != "slides", "{file}");
+    }
+}

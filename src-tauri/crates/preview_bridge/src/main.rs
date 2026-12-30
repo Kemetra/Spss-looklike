@@ -871,7 +871,7 @@ fn main() {
         service.set_own_r(PathBuf::from(home));
     }
     if let Ok(source) = std::env::var("THESIS_STUDIO_CRAN") {
-        service.set_library_source(source);
+        service.set_library_sources(vec![source]);
     }
     let svc = Arc::new(service);
     let ai = Arc::new(Assistant::default());

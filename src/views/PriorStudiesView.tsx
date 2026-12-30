@@ -11,6 +11,7 @@ import { LEAST_PAGE, PaperPage } from "../components/PaperPage";
 import { PickList } from "../components/PickList";
 import { WorkPanes } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
+import { numbersInPlace } from "../i18n/direction";
 import { explainError } from "../i18n/dataAnalysis";
 import { foundText, priorText } from "../i18n/priorStudies";
 import { useLook } from "../look";
@@ -106,8 +107,8 @@ const SizePart: React.FC<{ mine: Mine; study: PriorStudy; entry: PriorEntry; onC
             <Field label={t.people} value={entry.people[0]} hint={study.people} onChange={(v) => people(0, v)} />
           ) : (
             <>
-              <Field label={groups[0] ? t.groupPeople(groups[0]) : t.firstGroup} value={entry.people[0]} onChange={(v) => people(0, v)} />
-              <Field label={groups[1] ? t.groupPeople(groups[1]) : t.secondGroup} value={entry.people[1]} onChange={(v) => people(1, v)} />
+              <Field label={groups[0] ? t.groupPeople(numbersInPlace(groups[0])) : t.firstGroup} value={entry.people[0]} onChange={(v) => people(0, v)} />
+              <Field label={groups[1] ? t.groupPeople(numbersInPlace(groups[1])) : t.secondGroup} value={entry.people[1]} onChange={(v) => people(1, v)} />
             </>
           )}
         </div>

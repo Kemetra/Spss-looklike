@@ -22,17 +22,20 @@ const thesis = path.join(work, "رسالة الماجستير.tsout");
  * minutes, or ten when it asks for more patience itself or stays silent. Every other answer, such as a page that is not
  * there, comes back at once.
  */
-async function download(read, address, ...copies) {
+async function download(read, address, copies, onlyWhenRefused = false) {
   const waits = [5, 15, 40, 120, 240];
   const begin = Date.now();
   for (let i = 0; ; i++) {
     const problems = [];
     let asked = 0;
+    let refusedThere = false; // By the site itself.
     for (const place of [address, ...copies]) {
+      if (onlyWhenRefused && place !== address && !refusedThere) break;
       try {
         // The limit also holds for reading: a site that accepts the call and stays silent would use up the time of the job.
         const answer = await fetch(place, { signal: AbortSignal.timeout(120000) });
         const refused = answer.status === 429 || answer.status >= 500;
+        if (place === address) refusedThere = refused;
         // A copy may be behind the site; only the site itself says that a file is not there.
         if (!refused && (place === address || answer.ok)) {
           const content = await read(answer);
@@ -58,16 +61,18 @@ async function installR() {
   const hosts = path.join(process.env.SystemRoot, "System32", "drivers", "etc", "hosts");
   fs.writeFileSync(hosts, fs.readFileSync(hosts, "utf8").split(/\r?\n/).filter((line) => !line.includes("r-project.org")).join("\r\n"));
   within(1, "ipconfig", ["/flushdns"]);
+  // Two other sites of CRAN with the same files. The page is asked there only when its own site answers and refuses: a dead
+  // address must show, because it is the one that the app gives.
+  const sites = (file) => ["cran.rstudio.com", "cran.r-project.org"].map((site) => new URL(file, `https://${site}`).href);
   const address = "https://cloud.r-project.org/bin/windows/base/release.html";
-  const { answer, content: text } = await download((page) => page.text(), address);
+  const { answer, content: text } = await download((page) => page.text(), address, sites("/bin/windows/base/release.html"), true);
+  // The page only names the file beside it, and the copies have the same page.
   const next = /url=([^"'\s>]+\.exe)/i.exec(text);
   // What came instead tells a site that is down from a page that has changed.
   need(next, `The address of R no longer leads to its installer. ${answer.url} answered ${answer.status}: ${text.replace(/\s+/g, " ").slice(0, 600)}`);
   const file = path.join(os.tmpdir(), "R-setup.exe");
   const program = new URL(next[1], address);
-  // The same file on two other sites of CRAN. The address above has no copy, because it is the one that the app gives.
-  const copies = ["cran.rstudio.com", "cran.r-project.org"].map((site) => new URL(program.pathname, `https://${site}`).href);
-  const { answer: installer, content } = await download((bytes) => bytes.arrayBuffer(), program.href, ...copies);
+  const { answer: installer, content } = await download((bytes) => bytes.arrayBuffer(), program.href, sites(program.pathname));
   need(installer.ok, `The installer of R is not at its address: ${installer.url} answered ${installer.status}`);
   fs.writeFileSync(file, Buffer.from(content));
   say(`R downloaded: ${next[1]}, ${Math.round(fs.statSync(file).size / 1e6)} MB`);

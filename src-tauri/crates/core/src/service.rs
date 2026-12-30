@@ -93,7 +93,7 @@ pub struct AppService {
     stops: Stops,
     /// Holds one folder of R libraries for each R version.
     library_root: PathBuf,
-    library_source: String,
+    library_sources: Vec<String>,
     /// A file the person is looking at before opening it. The open file stays as it is.
     previewed: Mutex<Option<Dataset>>,
     /// Data files that were looked at again, so that one that nobody touched is not read each time.
@@ -186,7 +186,7 @@ impl AppService {
             r_jobs: RJobs::default(),
             stops: Stops::default(),
             library_root: db_path.with_file_name("r-library"),
-            library_source: CRAN.into(),
+            library_sources: CRAN.map(String::from).into(),
             previewed: Mutex::new(None),
             seen: Mutex::default(),
         };
@@ -220,7 +220,7 @@ impl AppService {
             r_jobs: RJobs::default(),
             stops: Stops::default(),
             library_root: std::env::temp_dir().join("thesis-studio-r-library"),
-            library_source: CRAN.into(),
+            library_sources: CRAN.map(String::from).into(),
             previewed: Mutex::new(None),
             seen: Mutex::default(),
         })
@@ -245,9 +245,9 @@ impl AppService {
         self.own_r = Some(plain.unwrap_or(home)).filter(|home| rscript_at(home).is_some());
     }
 
-    /// Another copy of CRAN, for tests without the internet.
-    pub fn set_library_source(&mut self, source: String) {
-        self.library_source = source;
+    /// Other copies of CRAN, for tests without the internet.
+    pub fn set_library_sources(&mut self, sources: Vec<String>) {
+        self.library_sources = sources;
     }
 
     fn rscript(&self) -> CoreResult<PathBuf> {
@@ -771,8 +771,13 @@ impl AppService {
 
     pub fn start_library_job(&self, action: LibraryAction, names: Vec<String>) -> CoreResult<()> {
         let (rscript, library) = self.r_with_library()?;
-        self.r_jobs
-            .start_libraries(action, names, rscript, library, self.library_source.clone())
+        self.r_jobs.start_libraries(
+            action,
+            names,
+            rscript,
+            library,
+            self.library_sources.clone(),
+        )
     }
 
     /// The running script or install, or the result of the last one.
