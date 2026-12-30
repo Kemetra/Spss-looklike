@@ -1,23 +1,23 @@
 # Handoff for the next engineering agent
 
-**State of:** 2026-12-29, 19:10 UTC, `main` at `9f1a34ce` (#233), together with the last rows of the ledger for R4.0 and R4.1 that come with this version of the page. The [log at the end](#log-of-this-page) says what changed when.
+**State of:** 2026-12-30, 02:30 UTC, `main` with #248, together with the last rows of the ledger for the last critique of R4.0 and R4.1 that come with this version of the page. The [log at the end](#log-of-this-page) says what changed when.
 
 This page says where things stand, what must not break, and what to do next. It does not repeat the evidence. The evidence for each of the 20 items stands in the [ledger](ROADMAP-AND-LEDGER.md#candidate-register-of-the-evolution-program), and for each promise of the brief in [the whole program, tried from end to end](plans/2026-12-28-whole-program.md). Where this page and the ledger differ, the ledger and the code are right.
 
 ## 1. Start here
 
-**You own engineering and integration from here on**, by the owner's decision of 2026-12-28. The remaining reviews, the planned checks still to be looked at, the last critique, and then the R3.0 work are yours. You need no further permission for them; [section 6](#6-only-the-owner-can-decide) lists what still needs the owner.
+**You own engineering and integration from here on**, by the owner's decision of 2026-12-28. The planned checks still to be looked at and the open work below are yours. You need no further permission for them; [section 6](#6-only-the-owner-can-decide) lists what still needs the owner.
 
 | | |
 |---|---|
 | **Completed** | 14 of the 20 items: A1 to A5, A7, B1, B3 to B6, C2, C4, C6, with the limits in the ledger |
 | **Verified** in a named scope | 5 items: A6, B2, B7, C1, C3 |
 | **Deferred or blocked** | The tutor (B7); a public release and a certificate, and a real assistant service, which need the owner |
-| **Pending** | C5 (the second night of checks, 2026-12-30). R3.0 and the pieces of R4.0 and R4.1 are in, with their limits in the ledger; a last critique of the whole follows |
+| **Pending** | C5 (the second night of checks, 2026-12-30). R3.0, the pieces of R4.0 and R4.1, and the changes that the last critique of the whole asked for are in, with their limits in the ledger |
 | **`NOT RUN`** | A real assistant service, a person's own Windows computer, Microsoft Office, SPSS, AMOS and SmartPLS, a screen reader, a trial with a person who did not build the app, the whole way with the network cut off, speed on an ordinary laptop |
 
 1. Read this page, then the ledger rows of the items you touch, then the page in `docs/plans/` that the row links to.
-2. Check what changed since the time above: `git fetch origin && git log --oneline 9f1a34ce..origin/main`, the open pull requests, and the last runs on `main`.
+2. Check what changed since the time above: `git fetch origin && git log --oneline --since=2026-12-30T02:30Z origin/main`, the open pull requests, and the last runs on `main`.
 3. Finish what is open in [section 3](#3-open-work-in-order) before anything new.
 
 **The R3.0 Final Blueprint is not in this repository.** The owner has given it to the lead, and what it asks for was held against the code: the result is the table [R3.0 in the ledger](ROADMAP-AND-LEDGER.md#r30-what-is-added-to-the-items-above), with what is there, the real gap, and when a line is done. The 20 items below come from the brief before it (R2.1).
@@ -26,7 +26,7 @@ This page says where things stand, what must not break, and what to do next. It 
 
 | | |
 |---|---|
-| `main` | `9f1a34ce` (#233), then this page. See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
+| `main` | #248, then this page. See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
 | Rules of calculation | `ENGINE` is 15; in `data_analysis.rs` and `engineRules.ts` |
 | Published release | None |
 | Open issues | None |
@@ -45,8 +45,8 @@ This page says where things stand, what must not break, and what to do next. It 
 
 | | Next action | Waits for | Done when |
 |---|---|---|---|
-| 1 | **Look at the planned runs** of 2026-12-30 (C5; those of 2026-12-29 passed): `gh api "repos/Kemetra/Thesis-Studio/actions/runs?event=schedule"` | Time. Look after about 13:30 UTC; before that a missing run means nothing. Do not wait for it, go on with 2 | Five workflows passed on that night too, or the cause of a failure is repaired. One that is still missing in the evening is started by hand on `main`. Then C5 becomes DONE in the ledger |
-| 2 | **The last critique of R4.0 and R4.1**, then the changes that it plans | The commit where `main` stands still | Each change is reviewed by somebody who did not write it. The limits to weigh stand in the ledger rows [R4.0 and R4.1](ROADMAP-AND-LEDGER.md#r40-and-r41-what-is-added-to-the-items-above) and in T11 of the threat model |
+| 1 | **Look at the planned runs** of 2026-12-30 (C5; those of 2026-12-29 passed): `gh api "repos/Kemetra/Thesis-Studio/actions/runs?event=schedule"` | Time. Look after about 13:30 UTC; before that a missing run means nothing. Do not wait for it, go on with the candidates below | Five workflows passed on that night too, or the cause of a failure is repaired. One that is still missing in the evening is started by hand on `main`. Then C5 becomes DONE in the ledger |
+| – | The last critique of R4.0 and R4.1, finished | – | An independent critic looked at `main` at `6245fc49` and planned the changes; others built them, and each was reviewed by somebody who had not written it. Its rows, with what is left, are at the end of [R4.0 and R4.1 in the ledger](ROADMAP-AND-LEDGER.md#r40-and-r41-what-is-added-to-the-items-above) |
 | – | R3.0, finished | – | All its lines are done, verified or were satisfied before (W1, W5), with their limits in the table, and `e2e/from_the_design.py` goes the whole road. What is left needs the owner or time (section 6 and line 1), or is one of the small candidates below. Up to four pieces can go on side by side. One hand at a time changes the ledger and this page, `columns.json` with `expected.json` and the matrix, `ENGINE`, the format of a saved file, `needs.json` and `what_to_check.py` |
 
 **Finished:** #192 (the six faults of #186), and the critique of the whole work by three reviewers who wrote none of it. What they found, and what came of it, is in [the ledger](ROADMAP-AND-LEDGER.md#takeover-and-closing-review-2026-12-28). #192 was merged seconds before the third reviewer asked to wait for one more repair (B4 there); that repair came with the closing repairs, #194, which a fourth reviewer tried before they went in.
@@ -219,3 +219,4 @@ A run may be repeated once to see whether a failure is by chance. A failure that
 | 2026-12-29 14:20 | Merged since: #211, #214 to #220. An independent critique of main found six gaps: numbers of an impossible solution taken as sound, titles that said too much, and a limit such as `p < .05` held against the rounded number. They are closed. `ENGINE` 14 |
 | 2026-12-29 16:35 | Merged since: #221, #222, #225 and #226. A second audit of the researcher's way found seven things; the file that is gone is repaired with this change, the others follow |
 | 2026-12-29 19:10 | Merged since: #223, #224 and #228 to #233. The pieces of R4.0 and R4.1 are in, with what is left in their ledger rows; `main` stands still for the last critique |
+| 2026-12-30 02:30 | The last critique is done and its changes are in: #235 to #251. A hypothesis can be “Not settled” (`ENGINE` 15, the same numbers). An installer of a pull request is kept for two days and one of `main` for two weeks. Left: the planned runs of 2026-12-30 (C5) |
