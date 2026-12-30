@@ -1,3 +1,3 @@
 model_id,fit_type,estimator,chisq,df,cfi,tli,rmsea,srmr,n_obs,admissible,warning
-THREE_SCALES,Scaled,MLR,298.40000000,87,0.96010000,0.95180000,0.04530000,0.03520000,1184,FALSE,Heywood case: negative residual variance on SHARING_ITEM4 (-0.041)
+THREE_SCALES,Scaled,MLR,298.40000000,87,0.96010000,0.95180000,0.04530000,0.03520000,1184,FALSE,Heywood case: negative residual variance on SHARING_ITEM2 (-0.068)
 THREE_SCALES,Robust,MLR,311.90000000,87,0.95780000,0.94910000,0.04670000,0.03520000,1184,FALSE,Not used either: the same negative variance (fictional)

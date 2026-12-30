@@ -1704,12 +1704,21 @@ fn t28_saved_work_of_a_retired_adapter_keeps_its_runs_statuses_and_counts() {
     fs::write(
         root.join("study_config.json"),
         r#"{"analyses": [{"id": "factors", "title": "Factor model", "r_script_rel": "R/run_garden.R", "function_name": "garden_stage", "approval_flag": "approval_main_model"}],
-            "historical_dir_rules": [{"contains": "_original_factors", "analysis_id": "factors"}]}"#,
+            "historical_dir_rules": [{"contains": "_original_factors", "analysis_id": "factors", "scientific_status": "verified"}]}"#,
     )
     .unwrap();
     let ov = svc.register_workspace(path).unwrap();
     assert_eq!(ov.catalog.len(), 1);
     assert_eq!(refused(&ov), "factors");
+    assert_eq!(
+        ov.workspace.observed_counts,
+        before.workspace.observed_counts
+    );
+    // The rule calls that folder verified, but the saved run was refused: its link may not say more than the run.
+    let link = (ov.evidence_links.iter())
+        .find(|l| l.source_id == "factors")
+        .unwrap();
+    assert_ne!(link.verification_state, "verified");
 }
 
 /// A folder whose manifest names an adapter of an earlier version opens with the general one.

@@ -188,7 +188,7 @@ CALM,Cronbach_Alpha,0.91870000,0.91150000,0.92550000,1184,score_0_10,none
     write_text(
         out / "20260603_110000_original_factors" / "cfa_fit_summary.csv",
         fit_head
-        + """THREE_SCALES,Scaled,MLR,298.40000000,87,0.96010000,0.95180000,0.04530000,0.03520000,1184,FALSE,Heywood case: negative residual variance on SHARING_ITEM4 (-0.041)
+        + """THREE_SCALES,Scaled,MLR,298.40000000,87,0.96010000,0.95180000,0.04530000,0.03520000,1184,FALSE,Heywood case: negative residual variance on SHARING_ITEM2 (-0.068)
 THREE_SCALES,Robust,MLR,311.90000000,87,0.95780000,0.94910000,0.04670000,0.03520000,1184,FALSE,Not used either: the same negative variance (fictional)
 """,
     )

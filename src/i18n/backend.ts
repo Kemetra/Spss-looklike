@@ -82,6 +82,7 @@ const EXACT: Record<string, string> = {
   "Blocked until separate CV scientific authorization is documented.": "متوقف حتى تُسجَّل موافقة علمية منفصلة.",
   "How many people were invited, were eligible, answered, and answered again two weeks later.":
     "عدد من دُعوا، ومن انطبقت عليهم الشروط، ومن أجابوا، ومن أجابوا مرة أخرى بعد أسبوعين.",
+  "Blocked until a separate approval of the prediction check is documented.": "متوقف حتى تُسجَّل موافقة منفصلة على اختبار التوقع.",
   "Conditional on a separate approval_forecast.":
     "يحتاج إلى موافقة منفصلة.",
   "Continues the repeated samples for the intervals of the main model from a compatible checkpoint folder. 3 workers max.":

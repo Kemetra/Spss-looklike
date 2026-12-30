@@ -183,7 +183,10 @@ export const ResearchView: React.FC<{
       {unlisted ? (
         <div className="callout" role="note">
           <span>
-            {tx(
+            {integrity.notes.some((n) => n.startsWith("CONFIGURATION HOLD")) ? tx(
+              "Its files and tables open as they are. Its study_config.json cannot be read, so its analyses are not listed. Correct that file and choose the folder again.",
+              "ملفاتها وجداولها تُفتح كما هي. لا يمكن قراءة ملف study_config.json، لذلك لا تظهر تحليلاتها. صحّح هذا الملف ثم اختر المجلد من جديد.",
+            ) : tx(
               "Its files and tables open as they are. To list its analyses here, add a study_config.json to the folder, as the Windows guide shows, and choose the folder again.",
               "ملفاتها وجداولها تُفتح كما هي. لعرض تحليلاتها هنا، أضف ملف study_config.json إلى المجلد كما يشرح دليل Windows، ثم اختر المجلد من جديد.",
             )}

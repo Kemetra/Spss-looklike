@@ -1364,8 +1364,8 @@ impl AppService {
             }
         }
         let mut observed_counts = adapter.read_observed_counts(&canon);
-        // The general adapter knows no counts without study_config.json: those of an earlier version stay.
-        if observed_counts.is_empty() && !canon.join("study_config.json").exists() {
+        // The general adapter knows only counts named in study_config.json: without any, those of an earlier version stay.
+        if observed_counts.is_empty() && adapter.adapter_id() == "custom_r_study" {
             if let Some(saved) = &existing {
                 observed_counts = saved.observed_counts.clone();
             }
@@ -1478,6 +1478,22 @@ impl AppService {
             }
         }
 
+        // A run that was saved before keeps its status and warnings, also in its links and passport. In the
+        // general adapter it joins the list of analyses under the name that study_config.json gives it now.
+        for run in &mut historical_runs {
+            if let Some(saved) = saved_runs.iter().find(|s| s.id == run.id) {
+                let analysis_id = if adapter.adapter_id() == "custom_r_study" {
+                    run.analysis_id.clone()
+                } else {
+                    saved.analysis_id.clone()
+                };
+                *run = RunRecord {
+                    analysis_id,
+                    ..saved.clone()
+                };
+            }
+        }
+
         let artifacts = scan_workspace_artifacts(&ws_id, &canon, &|rel_path: &str| {
             dir_to_run
                 .iter()
@@ -1501,17 +1517,11 @@ impl AppService {
                 db.upsert_approval(&a)?;
             }
             for r in &historical_runs {
-                match db.get_run(&r.id)? {
-                    None => db.upsert_run(r)?,
-                    // A run of an earlier version joins the list of analyses, with the status and warnings it had.
-                    Some(mut saved)
-                        if adapter.adapter_id() == "custom_r_study"
-                            && saved.analysis_id != r.analysis_id =>
-                    {
-                        saved.analysis_id = r.analysis_id.clone();
-                        db.upsert_run(&saved)?;
-                    }
-                    Some(_) => {}
+                if db
+                    .get_run(&r.id)?
+                    .is_none_or(|saved| saved.analysis_id != r.analysis_id)
+                {
+                    db.upsert_run(r)?;
                 }
             }
             for art in &artifacts {
