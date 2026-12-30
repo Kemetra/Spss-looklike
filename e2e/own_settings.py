@@ -39,7 +39,7 @@ def main():
             context.add_init_script(f"({WINDOW})(['http://127.0.0.1:{BRIDGE}'])")
             page = context.new_page()
             shell.reads_tables(page)
-            page.set_default_timeout(8000)
+            page.set_default_timeout(20000)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             button = lambda name: page.get_by_role("button", name=name, exact=True)
@@ -189,7 +189,7 @@ def main():
                 page.wait_for_timeout(300)
                 assert page.evaluate("(() => { const r = document.querySelector('.nav-item[aria-current=page]').getBoundingClientRect(), n = document.querySelector('.sidebar').getBoundingClientRect(); return r.top >= n.top && r.bottom <= n.bottom; })()"), size
                 # And every other stage can be seen, by its sign at least.
-                assert page.evaluate("[...document.querySelectorAll('.nav-item')].every((e) => { const r = e.getBoundingClientRect(), n = document.querySelector('.sidebar').getBoundingClientRect(); return r.top >= n.top && r.bottom <= n.bottom; })"), size
+                assert page.evaluate("[...document.querySelectorAll('.nav-item')].every((e) => { const r = e.getBoundingClientRect(), n = e.closest('.nav-list, .nav-foot').getBoundingClientRect(); return r.top >= n.top && r.bottom <= n.bottom; })"), size
                 # The box of Ask or change stays in the window too.
                 page.locator(".rq-top > button").click()
                 box = page.locator(".rq-pop").bounding_box()

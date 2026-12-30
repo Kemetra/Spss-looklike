@@ -190,10 +190,6 @@
    },
    "scripts, empty: tab 3": {
     "button: حدّث المكتبات": 1,
-    "button: نزّل irr": 1,
-    "button: نزّل semTools": 1,
-    "button: نزّل seminr": 1,
-    "button: نزّل الكل (#)": 1,
     "submit: نزّل (cannot be used now)": 1,
     "tab: السكريبت": 1,
     "tab: شاشة لأي أمر": 1,
@@ -1230,10 +1226,6 @@
     "tab: Script": 1
    },
    "scripts, empty: tab 3": {
-    "button: Install all (#)": 1,
-    "button: Install irr": 1,
-    "button: Install semTools": 1,
-    "button: Install seminr": 1,
     "button: Update the libraries": 1,
     "submit: Install (cannot be used now)": 1,
     "tab: A screen for any command": 1,

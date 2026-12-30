@@ -206,8 +206,14 @@ def main():
                 other = work / f"{language}-other.csv"
                 other.write_text("person,hours\n" + "".join(f"P{n:02},{4 + n % 5}\n" for n in range(1, 41)), encoding="utf-8")
                 shell.go(page, shell.DATA)
-                page.evaluate("(f) => window.dropped('drop', [f])", str(other))
-                page.locator("section.sheet .btn-primary", has_text=w["file"]).click()
+                # The app calculates the open result once more after it was started, and takes no file until that is done.
+                use = page.locator("section.sheet .btn-primary", has_text=w["file"])
+                for _ in range(20):
+                    page.evaluate("(f) => window.dropped('drop', [f])", str(other))
+                    page.wait_for_timeout(500)
+                    if use.count():
+                        break
+                use.click()
                 expect(page.locator("section.sheet .btn-primary", has_text=w["file"])).to_have_count(0)
                 definitions()
                 fold.locator(".disclosure-btn").click()
