@@ -3,6 +3,7 @@
 
 A new layout may move things. It may not lose one: a name that the list has for a place and the page no longer shows, shows less often, or
 shows as something that cannot be used now, stops the script. It does not press each button, so it does not see one that stopped working.
+A thing that could not be used and now can is called lost too, under its old name; look at the line for the new one.
 What is new on a page is printed and stops nothing. Every page is also reached by its name in the search box, and its title is compared.
 
   python e2e/every_place.py              compares, in both languages
@@ -89,7 +90,7 @@ class Walk:
 def walk(page, lang):
     w = Walk(page, lang)
     w.note("top bar, empty", ".topbar")
-    w.note("menu", ".nav-list")
+    w.note("menu", ".sidebar")
     for menu in MENUS:
         shell.go(page, menu)
         w.note(f"{menu}, empty")

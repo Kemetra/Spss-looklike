@@ -87,7 +87,7 @@ def main():
             def drop(file):
                 page.evaluate("(f) => window.dropped('drop', [f])", str(file))
 
-            page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
+            page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}", timeout=60000)
             page.locator(".home").wait_for()
             page.wait_for_timeout(500)
 

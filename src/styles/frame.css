@@ -197,7 +197,7 @@
   flex-direction: column;
   gap: 2px;
   min-height: 0;
-  padding: 2px 8px 10px;
+  padding: 2px 8px 4px;
   overflow: hidden auto;
   scrollbar-width: thin;
   scrollbar-color: var(--shell-line) transparent;
@@ -303,8 +303,13 @@
   font-weight: 400;
 }
 
-.nav-space {
-  flex: 1 0 10px;
+/* The quiet entries keep their place at the foot, also where the stages above them scroll. */
+.nav-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 8px 10px;
 }
 
 .nav-count {
@@ -441,7 +446,7 @@
   width: min(34rem, calc(100% - 32px));
 }
 
-/* On a low screen the entries stand closer, so that all of them stay in sight, also with the pages of the thesis between them. */
+/* On a low screen the entries stand closer, so that fewer of the stages have to scroll. */
 @media (max-height: 800px) {
   .nav-item {
     min-height: 36px;

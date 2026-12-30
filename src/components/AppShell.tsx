@@ -265,7 +265,8 @@ export const AppShell: React.FC<AppShellProps> = ({
               ))}
             </div>
           )}
-          <span className="nav-space" />
+        </div>
+        <div className="nav-foot">
           {menuButton("scripts", Code, scriptText[locale].nav, true)}
           {menuButton("study", FolderOpen, tx("Study in a folder", "دراسة في مجلد"), true)}
           {menuButton("checks", BadgeCheck, dataAnalysisText[locale].checksLink, true)}

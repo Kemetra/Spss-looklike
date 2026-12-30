@@ -187,9 +187,9 @@ def main():
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), size
                 # The stage that is open stays in sight when the letters or the window change.
                 page.wait_for_timeout(300)
-                assert page.evaluate("(() => { const r = document.querySelector('.nav-item[aria-current=page]').getBoundingClientRect(), n = document.querySelector('.nav-list').getBoundingClientRect(); return r.top >= n.top && r.bottom <= n.bottom; })()"), size
+                assert page.evaluate("(() => { const r = document.querySelector('.nav-item[aria-current=page]').getBoundingClientRect(), n = document.querySelector('.sidebar').getBoundingClientRect(); return r.top >= n.top && r.bottom <= n.bottom; })()"), size
                 # And every other stage can be seen, by its sign at least.
-                assert page.evaluate("[...document.querySelectorAll('.nav-item')].every((e) => { const r = e.getBoundingClientRect(), n = document.querySelector('.nav-list').getBoundingClientRect(); return r.top >= n.top && r.bottom <= n.bottom; })"), size
+                assert page.evaluate("[...document.querySelectorAll('.nav-item')].every((e) => { const r = e.getBoundingClientRect(), n = document.querySelector('.sidebar').getBoundingClientRect(); return r.top >= n.top && r.bottom <= n.bottom; })"), size
                 # The box of Ask or change stays in the window too.
                 page.locator(".rq-top > button").click()
                 box = page.locator(".rq-pop").bounding_box()

@@ -103,7 +103,10 @@ def main():
             page.locator(".details-nav").get_by_role("button", name="هل كانت العينة كافية؟").click()
             expect(page.get_by_role("heading", name="هل كانت العينة كافية؟")).to_be_in_viewport()
             page.set_viewport_size({"width": 1280, "height": 860})
-            expect(page.locator(".details-jump select")).to_be_visible()
+            jump = page.locator(".details-jump select")
+            jump.select_option(index=0)
+            jump.select_option(label="هل كانت العينة كافية؟")
+            expect(page.get_by_role("heading", name="هل كانت العينة كافية؟")).to_be_in_viewport()
             # Beside the menu of a small window a wide table scrolls by itself, and the page holds everything else.
             page.set_viewport_size({"width": 1024, "height": 860})
             page.wait_for_timeout(300)
