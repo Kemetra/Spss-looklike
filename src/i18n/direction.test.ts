@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import directions from "./directions.json";
 import ranges from "./ranges.json";
-import { directionOn, isolated, numbersApart, numbersInPlace, signsInPlace, withNumbers } from "./direction";
+import { directionOn, isolated, numbersApart, numbersFollow, numbersInPlace, signsInPlace, withNumbers } from "./direction";
 
 const code = import.meta.glob(["../**/*.{ts,tsx}", "!../**/*.test.*", "!./direction.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
@@ -73,4 +73,20 @@ it("keeps the numbers of a drawing in their order after an Arabic name", () => {
   expect(withNumbers("النوع", "1.20 → 2.30")).toBe("النوع: \u20661.20 → 2.30\u2069");
   expect(withNumbers("Ease", "0.31 [0.12, 0.50]")).toBe("Ease: \u20660.31 [0.12, 0.50]\u2069");
   expect(withNumbers("النوع", "‏3 من 5")).toBe("النوع: ‏3 من 5");
+});
+
+it("keeps a number beside the Arabic word that it belongs to when another number follows", () => {
+  // "·" stands for the mark that begins and ends a stretch from the left, "<" for the one from the right.
+  const read = (text: string) => numbersFollow(text.replace(/·/g, "\u200e")).replace(/\u200e/g, "·").replace(/\u200f/g, "<");
+  expect(read("(فترة الثقة 95% ·[0.092, 0.548]·، ·p = .003·)")).toBe("(فترة الثقة 95% ·[0.092, 0.548]·<، ·p = .003·)");
+  expect(read("(فترة الثقة 95% من ·54.1·% إلى ·70.2·%، ·p = .003·)")).toBe("(فترة الثقة 95% من ·54.1·% إلى ·70.2·%<، ·p = .003·)");
+  expect(read("(المعامل ·0.475·، ·p < .001·)")).toBe("(المعامل ·0.475·<، ·p < .001·)");
+  expect(read("أعلى من الرقم المعروف ·3· (·t(119) = 5.466·، ·p < .001·)")).toBe("أعلى من الرقم المعروف ·3·< (·t(119) = 5.466·، ·p < .001·)");
+  expect(read("أكثر من ·0.05·: ·5%·")).toBe("أكثر من ·0.05·<: ·5%·");
+  expect(read("القيم ·3·، ·4·، ·5·")).toBe("القيم ·3·<، ·4·<، ·5·");
+  // What says itself what it is stays one stretch, as in the brackets of a test, and so does a value with its interval.
+  for (const text of ["(·B = 0.476·، ·p < .001·)", "كلما زاد «ease» (·r = 0.5·، ·p = .01·)", "العلاقة ·0.12· ·[0.01, 0.23]·", "من ·0.2· إلى ·0.4·", "عددهم ·12·، ومنهم ·3·", "The difference is 3 (t = 2.1)"]) expect(read(text)).toBe(text);
+  for (const text of ["القيم \u200e3\u200e، \u200e4\u200e، \u200e5\u200e"]) expect(numbersFollow(numbersFollow(text))).toBe(numbersFollow(text));
+  // The name of a test in Greek letters leaves both quotation marks at the name before it.
+  expect(signsInPlace("إجابات «ses» و«prog» (\u200eχ²(4) = 16.604\u200e)")).toBe("إجابات «ses» و«prog»\u200f (\u200eχ²(4) = 16.604\u200e)");
 });

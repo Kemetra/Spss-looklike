@@ -1,4 +1,5 @@
 import { documentText, type ChapterWords } from "../i18n/chapter";
+import { numbersFollow } from "../i18n/direction";
 import { whoIsOut } from "../i18n/questionnaire";
 import { getLook, keepTogether, type Look } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
@@ -152,7 +153,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
   const heading = (level: 2 | 3, text: string) => blocks.push({ type: "heading", level, text });
   const say = (text: string, tone?: "strong" | "note") => {
     // A sentence that only advises the person leaves nothing behind in the voice of a thesis.
-    if (text) blocks.push({ type: "text", text, ...(tone ? { tone } : {}) });
+    if (text) blocks.push({ type: "text", text: locale === "ar" ? numbersFollow(text) : text, ...(tone ? { tone } : {}) });
   };
 
   const before = resolve(chapter.before, items, "", locale, "question");
