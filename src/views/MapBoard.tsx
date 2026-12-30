@@ -4,7 +4,7 @@ import { describingLines } from "../components/ChapterNeeds";
 import { PlanSays, PlannedMethods } from "../components/PlannedMethods";
 import { Disclosure } from "../components/Disclosure";
 import { MiniResult } from "../components/MiniResult";
-import { Mixed, NameOption } from "../components/Mixed";
+import { InOrder, Mixed, NameOption } from "../components/Mixed";
 import { PageHeader } from "../components/PageHeader";
 import { useI18n } from "../i18n";
 import { assistantText } from "../i18n/assistant";
@@ -291,7 +291,9 @@ export const MapBoard: React.FC<{
             {Text}
             <div role="cell" className="tm-wide">
               <div className={`callout ${row.lacks || (open && row.missing) ? "callout-warn" : "callout-info"} tm-missing`}>
-                <span>{open ? gapOf(row) : row.lacks ? results.notTestedLacks(row.lacks) : t.left}</span>
+                <span>
+                  <InOrder>{open ? gapOf(row) : row.lacks ? results.notTestedLacks(row.lacks) : t.left}</InOrder>
+                </span>
                 {open && !editor && (
                   <span className="row-wrap">
                     <button type="button" className="btn btn-sm" onClick={() => setEditing({ row: row.id, at: null })}>

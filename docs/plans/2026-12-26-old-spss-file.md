@@ -32,13 +32,13 @@ Where nothing is said, nothing was found, and that is no proof. What it is known
 - **Scattered missing answers.** The search needs 20 people who answered all items of the file that could belong to a score. In 20 made-up files each with two scores, 38 to 40 of 40 were found with 100 people, 12 or 20 items and 5% missing, 25 with 150 people and 30 items, and 21 with 300 people and 40 items.
 - A file with fewer than 20 people, or with hardly more people than items, and a score of about 200 items.
 - A score whose items are not in the file, have more than 11 different answers (such as marks from 0 to 20), or came as words that were given numbers later.
-- A score with weights or of standardised items, one that was brought to 0 to 100, a sum of scores, a mean of means of means, and a mean of items and scores together.
+- A score with weights or of standardised items, one that was brought to 0 to 100, a sum of means, a mean of means of means, and a mean of items and scores together.
 - A score that was changed afterwards for more than 5 of 100 people, or that left out a number such as 99 which still stands in the file.
 - An item of two answers, such as yes and no, that was turned round: it is not taken for a copy, because two such columns are often each other's opposite by nature.
 - The scores of the file after two rows were joined to a pair, because the search is not repeated there.
 - A difference of two columns that somebody calculated in the file.
 
-Three relationships are not compared, for scores of the app neither: between mediators in a row, between a factor and its moderator, and between a column that is held constant and the others. And a mean and a sum of the same items are called a part of each other, although they are the same thing twice.
+Some relationships are not compared, for scores of the app neither, such as those between mediators in a row, between a factor and its moderator, and between a column that is held constant and the others. And of a mean and a sum of the same items one is called a part of the other, although they are the same thing twice.
 
 ## Code
 

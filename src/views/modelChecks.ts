@@ -27,6 +27,12 @@ const OF_PERIODS: Record<Look, Pair> = {
   bends: ["bent lines before or after the change", "خطوط منحنية قبل التغير أو بعده"],
   person: ["one period that decides a number alone", "فترة واحدة تحسم رقمًا وحدها"],
 };
+/** The same for a correlation, which has no result and no model, and says how many people each look needs. */
+const OF_PAIRS: Record<Look, Pair> = {
+  spread: ["a column that is spread more widely where the other one is far from its middle (Koenker's test, beside HC3 errors; where at least 20 people answered both)", "عمود أوسع انتشارًا عندما يكون الآخر بعيدًا عن وسطه (اختبار Koenker مع أخطاء HC3، حيث أجاب 20 شخصًا على الأقل عن العمودين معًا)"],
+  bends: ["bent relationships (with a square of one column; where at least 20 people answered both)", "علاقات منحنية (بإضافة مربع أحد العمودين، حيث أجاب 20 شخصًا على الأقل عن العمودين معًا)"],
+  person: ["one person who decides a number alone (the coefficient again without whoever moves it most; where at least 6 people answered both)", "شخص واحد يحسم رقمًا وحده (بإعادة حساب المعامل من دون أكثر من يغيّره، حيث أجاب 6 أشخاص على الأقل عن العمودين معًا)"],
+};
 const ALL: readonly Look[] = ["spread", "bends", "person"];
 /** The ordered way of a covariance model takes this for granted: each answer is a step of an opinion that has the shape of a bell. */
 const BEHIND_THE_ANSWERS: Pair = ["opinions behind the answers that do not have the shape of a bell", "آراء وراء الإجابات لا يأخذ توزيعها شكل الجرس"];
@@ -69,7 +75,7 @@ const NEVER: Record<AnalysisKind, readonly Look[]> = {
   mixed_design: ["person"],
   fairness: ["person"],
   choices: ["person"],
-  // Comparisons and correlations of amounts. A correlation looks for both and notes it; one from before looked for curves only.
+  // Comparisons and correlations of amounts. A correlation looks for all three and notes it; one saved before did not look for both of these.
   correlation: ["spread", "person"],
   compare_groups: ["person"],
   repeated: ["person"],
@@ -128,17 +134,17 @@ const never = (result: DataAnalysisResult): readonly Look[] => {
 
 /** Which checks were made, which could not be, and which do not exist. A result of an older version says nothing. */
 export function modelChecks(result: DataAnalysisResult): Pair[] {
-  const noted = (code: string) => Object.entries(LOOKS).filter(([look]) => result.notes.some((n) => n.code === code && n.detail.key === look)).map(([, words]) => words);
+  const pairs = result.analysis === "correlation";
+  const words = result.analysis === "trend_change" ? OF_PERIODS : pairs ? OF_PAIRS : LOOKS;
+  const noted = (code: string) => Object.entries(pairs ? OF_PAIRS : LOOKS).filter(([look]) => result.notes.some((n) => n.code === code && n.detail.key === look)).map(([, said]) => said);
   const en = (looks: readonly Pair[]) => looks.map((l) => l[0]).join("; ");
   const ar = (looks: readonly Pair[]) => looks.map((l) => l[1]).join("؛ ");
-  const words = result.analysis === "trend_change" ? OF_PERIODS : LOOKS;
-  const pairs = result.analysis === "correlation";
   const [looked, could, not] = [noted("looked_at"), noted("not_looked_at"), never(result).filter((l) => !result.notes.some((n) => ["looked_at", "not_looked_at"].includes(n.code) && n.detail.key === l))];
   const lacks = [...not.map((l) => words[l].map((t) => t.replace(/ \(.*/, ""))), ...(isOrdered(result) ? [BEHIND_THE_ANSWERS] : [])];
   return [
     ...(looked.length > 0 ? [[
-      `Looked for ${pairs ? "between these columns, where at least 20 people answered both" : "in this model"}, because it can make the result mislead: ${en(looked)}. What was found is said beside the result. No warning is no proof that ${pairs ? "a correlation" : "the model"} suits the data.`,
-      `تم البحث ${pairs ? "بين هذه الأعمدة، حيث أجاب 20 شخصًا على الأقل عن العمودين معًا،" : "في هذا النموذج"} عما قد يجعل ${pairs ? "النتيجة" : "نتيجته"} مضللة: ${ar(looked)}. وما ظهر من ذلك مذكور مع النتيجة. وعدم وجود تنبيه لا يثبت أن ${pairs ? "الارتباط" : "النموذج"} يناسب البيانات.`,
+      `Looked for ${pairs ? "between these columns" : "in this model"}, because it can make the result mislead: ${en(looked)}. What was found is said beside the result. No warning is no proof that ${pairs ? "a correlation" : "the model"} suits the data.`,
+      `تم البحث ${pairs ? "بين هذه الأعمدة" : "في هذا النموذج"} عما قد يجعل ${pairs ? "النتيجة" : "نتيجته"} مضللة: ${ar(looked)}. وما ظهر من ذلك مذكور مع النتيجة. وعدم وجود تنبيه لا يثبت أن ${pairs ? "الارتباط" : "النموذج"} يناسب البيانات.`,
     ] as const] : []),
     ...(could.length > 0 ? [[
       `Could not be looked for in these data: ${en(could)}. So the result says nothing about it.`,
@@ -169,8 +175,11 @@ export function doubtAbout({ key, names }: ResultLabel, arrow: string | null): s
 /** What each doubt means for the result, and what can be done. */
 export function doubtNotes({ analysis, notes, tables, method, structure }: DataAnalysisResult): Record<string, (x: string) => Pair> {
   const several = (code: string) => notes.filter((n) => n.code === code).length > 1;
+  const pairs = analysis === "correlation";
   const who: Pair =
-    analysis === "regression" || analysis === "ask"
+    pairs
+      ? ["Look in your file for someone whose answers in two such columns are far from all the others, or do not go together as they do for the others.", "ابحث في ملفك عن شخص إجاباته في عمودين كهذين بعيدة عن كل الآخرين، أو لا تتفق إحداهما مع الأخرى كما عند غيره."]
+      : analysis === "regression" || analysis === "ask"
       ? ["“Can it be trusted?” beside the regression shows who it is.", "ويبيّن «هل نثق فيه؟» بجانب الانحدار من هو."]
       : analysis === "blocks"
       ? ["Run a regression with the same factors: “Can it be trusted?” there shows who it is.", "شغّل انحدارًا بالعوامل نفسها، وسيبيّن «هل نثق فيه؟» هناك من هو."]
@@ -195,7 +204,13 @@ export function doubtNotes({ analysis, notes, tables, method, structure }: DataA
       `توجد مجموعة ليس فيها إلا شخص واحد: ${x}. وكل مقارنة مع هذه المجموعة تقوم على إجابة هذا الشخص وحده، ولا تقول شيئًا عن غيره ممن يشبهونه. ادمجها في ملفك مع مجموعة تناسبها، أو اكتب أنه لا يمكن قول شيء عنها.`,
     ],
     // Also where it takes two: each of them alone is enough.
-    one_person_holds: (x) => several("one_person_holds") ? [
+    one_person_holds: (x) => pairs ? several("one_person_holds") ? [
+      `Leaving out one person is enough to lose each of these correlations: ${x}. In one of the two columns all the others gave the same answer. No conclusion can rest on them.`,
+      `يكفي استبعاد شخص واحد حتى يضيع كل معامل من معاملات الارتباط هذه: ${x}. ففي أحد العمودين أعطى كل الآخرين الإجابة نفسها. ولا يصح بناء استنتاج عليها.`,
+    ] : [
+      `Leaving out one person is enough to lose this correlation: ${x}. In one of the two columns all the others gave the same answer. No conclusion can rest on it.`,
+      `يكفي استبعاد شخص واحد حتى يضيع معامل الارتباط هذا: ${x}. ففي أحد العمودين أعطى كل الآخرين الإجابة نفسها. ولا يصح بناء استنتاج عليه.`,
+    ] : several("one_person_holds") ? [
       `Leaving out one person is enough to lose each of these numbers: ${x}. The answers of the others then allow no such number. No conclusion can rest on them. More people would help, or fewer factors, or small groups joined together.`,
       `يكفي استبعاد شخص واحد حتى يضيع كل رقم من هذه الأرقام: ${x}. فإجابات الآخرين لا تسمح عندئذ بحسابه. ولا يصح بناء استنتاج عليها. وقد يفيد جمع إجابات أكثر، أو تقليل العوامل، أو دمج المجموعات الصغيرة.`,
     ] : [

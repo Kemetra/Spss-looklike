@@ -424,8 +424,8 @@ correlation <- function(data) {
     if (isFALSE(matters_to_a_pair(larger_error(x, y), p, length(x)))) return(character())
     uneven_for_all(matrix(x, dimnames = list(NULL, "x")), y, SURE_OF_IT / tests)
   }
-  looked <- c(spread = FALSE, bends = FALSE)
-  pairs <- list()
+  looked <- c(spread = FALSE, bends = FALSE, person = FALSE)
+  pairs <- alone <- list()
   for (i in seq_len(length(vars) - 1L)) {
     for (j in seq(i + 1L, length(vars))) {
       ok <- !is.na(data[[vars[[i]]]]) & !is.na(data[[vars[[j]]]])
@@ -445,11 +445,15 @@ correlation <- function(data) {
       # Neither column is the result here, so each of them is taken for it once.
       is_curve <- isTRUE(attempt(bent(x, y) || bent(y, x)))
       wider <- attempt(list(spread(x, y, found$p), spread(y, x, found$p)))
-      looked <- looked | c(is.list(wider) && !all(vapply(wider, is.null, NA)), room_for_curve(x, y) || room_for_curve(y, x))
+      # A far value has no more weight than any other by ranks.
+      person <- if (opts$method == "pearson") attempt(one_person_in_pair(x, y))
+      if (is.list(person)) person$row <- which(ok)[person$who]
+      looked <- looked | c(is.list(wider) && !all(vapply(wider, is.null, NA)), room_for_curve(x, y) || room_for_curve(y, x), is.list(person))
       if (is_curve) note("bent_pair", ref) else if (is.list(wider) && any(lengths(wider) > 0L)) note("uneven_pair", ref)
       if (length(vars) > 2L && n < (1 - MANY_LEFT_OUT) * nrow(data)) note("pair_left_out", ref)
       r[i, j] <- r[j, i] <- found$r
       pairs[[length(pairs) + 1L]] <- list(ref = paste(vars[[i]], vars[[j]], sep = "|"), r = found$r, ci = found$ci, p = found$p, n = n)
+      alone[length(pairs)] <- list(if (is.list(person)) person)
     }
   }
   if (length(vars) > 2L) {
@@ -457,7 +461,8 @@ correlation <- function(data) {
       do.call(put, c(list("correlation_matrix", vars[[i]]), stats::setNames(as.list(r[i, ]), vars)))
     }
   }
-  looked_at(spread = looked[["spread"]], bends = looked[["bends"]])
+  if (looked[["person"]] && !isTRUE(attempt({ warn_about_one_in_pairs(data, pairs, alone); TRUE }))) looked[["person"]] <- FALSE
+  looked_at(spread = looked[["spread"]], bends = looked[["bends"]], person = if (opts$method == "pearson") looked[["person"]] else NA)
   if (length(vars) == 2L && pairs[[1L]]$n < nrow(data)) note("excluded_rows", nrow(data) - pairs[[1L]]$n)
   holm <- p.adjust(vapply(pairs, function(q) q$p, 0), "holm")
   for (i in seq_along(pairs)) {
@@ -807,6 +812,106 @@ warn_about_pull <- function(X, y, say = note) {
     c(others, chance = chance[[i]])
   }
   warn_about_one_person(X, all, moves, again, say)
+}
+
+# The same for a correlation, which has no result and no slope: what moves is r itself. The person is far from the others in
+# one of the columns or from the line of one on the other, and without them r moves by an error on Fisher's scale (and by more
+# than rounding does on a line). Its size is another one only from CLEAR_MOVE on. A pair can be a small part of a table, where p is adjusted for all of its pairs, so whether the answer
+# turns is only known when all of them are calculated (`warn_about_one_in_pairs`).
+CLEAR_MOVE <- 0.1
+ANY_MOVE <- 0.01
+one_person_in_pair <- function(x, y) {
+  n <- length(x)
+  if (n < 6L) return(NULL)
+  middle <- function(v) { v <- v - mean(v); v / max(abs(v)) }
+  a <- middle(x)
+  b <- middle(y)
+  alone <- pmax(a^2 / sum(a^2), b^2 / sum(b^2)) + 1 / n > 1 - 1e-6
+  # All the others gave one answer.
+  if (any(vapply(which(alone), function(i) is_constant(x[-i]) || is_constant(y[-i]), NA))) return(list(holds = TRUE))
+  r <- cor(a, b)
+  part <- n / (n - 1)
+  others <- (sum(a * b) - part * a * b) / sqrt(pmax(sum(a^2) - part * a^2, 0) * pmax(sum(b^2) - part * b^2, 0))
+  fisher <- function(r) atanh(pmax(-1, pmin(1, r)) * (1 - 1e-12))
+  moves <- function(others, by = ONE_ERROR) abs(fisher(others) - fisher(r)) * sqrt(n - 4) >= by & abs(others - r) >= ANY_MOVE
+  # The quick way loses its digits where somebody is extremely far out.
+  if (!any(alone) && !any(moves(others, 0.9 * ONE_ERROR))) return(list(holds = FALSE, who = integer()))
+  tried <- order(-ifelse(alone, Inf, abs(others - r)))[seq_len(MOST_TRIED)]
+  exact <- vapply(tried, function(i) cor(a[-i], b[-i]), 0)
+  tried <- tried[moves(exact)]
+  exact <- exact[moves(exact)]
+  if (length(tried) == 0L) return(list(holds = FALSE, who = integer()))
+  beside <- function(x, y) {
+    free <- 1 - 1 / n - x^2 / sum(x^2)
+    chance_beside(y - x * sum(x * y) / sum(x^2), pmax(free, 1e-12), n - 2L)
+  }
+  far <- far_in(cbind(x = a)) | far_in(cbind(y = b)) | n * pmin(beside(a, b), beside(b, a)) < SURE_OF_IT
+  keep <- far[tried] %in% TRUE
+  list(holds = FALSE, who = tried[keep], r = exact[keep], from = r)
+}
+
+# Without a person every pair of the table is another one, and so is the adjustment of each p. `pairs` holds what each
+# pair has, and `found` who is far out in it. The answer is the one that the table shows: p, or Holm's p of several pairs.
+warn_about_one_in_pairs <- function(data, pairs, found) {
+  p_of <- function(r, n) ifelse(n < 3L, 1, pt(-abs(r) * sqrt(pmax(n - 2, 0) / pmax(1 - r^2, 1e-300)), pmax(n - 2, 1)) * SIDES)
+  shown <- p.adjust(vapply(pairs, function(q) q$p, 0), "holm")
+  sides <- vapply(pairs, function(q) strsplit(q$ref, "|", fixed = TRUE)[[1L]], c("", ""))
+  m <- length(pairs)
+  # The columns around their middle, and for each pair the sums from which r follows without one person.
+  D <- vapply(data[opts$variables], function(v) { v <- v - mean(v, na.rm = TRUE); v / max(abs(v), na.rm = TRUE) }, numeric(nrow(data)))
+  sums <- NULL
+  without <- list()
+  # Every p of the table without this row.
+  others <- function(row) {
+    key <- as.character(row)
+    if (!is.null(without[[key]])) return(without[[key]])
+    if (is.null(sums)) sums <<- vapply(seq_len(m), function(k) {
+      a <- D[, sides[1L, k]]
+      b <- D[, sides[2L, k]]
+      ok <- !is.na(a) & !is.na(b)
+      a <- a[ok]
+      b <- b[ok]
+      c(length(a), sum(a), sum(b), sum(a^2), sum(b^2), sum(a * b))
+    }, numeric(6L))
+    a <- D[row, sides[1L, ]]
+    b <- D[row, sides[2L, ]]
+    out <- !is.na(a) & !is.na(b)
+    a[!out] <- b[!out] <- 0
+    s <- sums - rbind(as.numeric(out), a, b, a^2, b^2, a * b)
+    n <- s[1L, ]
+    size <- (s[4L, ] - s[2L, ]^2 / n) * (s[5L, ] - s[3L, ]^2 / n)
+    r <- ifelse(size > 1e-20, (s[6L, ] - s[2L, ] * s[3L, ] / n) / sqrt(pmax(size, 1e-300)), 0)
+    p <- p_of(pmax(-1, pmin(1, r)), n)
+    p[!out] <- vapply(pairs[!out], function(q) q$p, 0)
+    without[[key]] <<- p
+    p
+  }
+  for (k in seq_len(m)) {
+    one <- found[[k]]
+    if (is.null(one)) next
+    if (one$holds) {
+      note("one_person_holds", pairs[[k]]$ref)
+      next
+    }
+    clear <- shown[[k]] < 0.05
+    turns <- pulls <- FALSE
+    for (i in seq_along(one$who)) {
+      r <- one$r[[i]]
+      p <- p_of(r, pairs[[k]]$n - 1L)
+      # Holm's p is never smaller than p itself and never larger than m times as much, so most need no table of their own.
+      other_way <- if (clear) sign(r) != sign(one$from) || p * m >= 0.05 else p < 0.05
+      if (other_way && m > 1L && !(clear && sign(r) != sign(one$from))) {
+        all <- others(one$row[[i]])
+        all[[k]] <- p
+        other_way <- (p.adjust(all, "holm")[[k]] < 0.05) != clear
+      }
+      by <- abs(r - one$from)
+      errors <- abs(atanh(r * (1 - 1e-12)) - atanh(one$from * (1 - 1e-12))) * sqrt(pairs[[k]]$n - 4)
+      turns <- turns || other_way
+      pulls <- pulls || (by >= CLEAR_MOVE && (errors >= TWO_ERRORS || by >= OTHER_SIZE * abs(r)))
+    }
+    if (turns) note("one_person_turns", pairs[[k]]$ref) else if (pulls) note("one_person_pulls", pairs[[k]]$ref)
+  }
 }
 
 # Does a relationship bend in a model that is found by its likelihood? `highest(X, rows)` gives the likelihood at its top

@@ -88,6 +88,21 @@ describe("a doubt about a model", () => {
     expect(places("Trust", "Age")).toContain("These factors do not matter alike in every place: Trust, Age.");
   });
 
+  it("names the two columns of a correlation, and never a person, a factor or a result", () => {
+    const [one, two] = [["V1|V2", "Trust", "Age"], ["V1|V3", "Trust", "Sales"]] as const;
+    for (const code of ["one_person_turns", "one_person_pulls", "one_person_holds"]) for (const [names, en, ar] of [[[one], "“Trust” with “Age”", "«Trust» مع «Age»"], [[one, two], "“Trust” with “Age”, “Trust” with “Sales”", "«Trust» مع «Age»"]] as const) for (const locale of ["en", "ar"] as const) {
+      const said = (buildReport(noted("correlation", ...names.map((n): [string, ...typeof n] => [code, ...n])), locale).cautions ?? []).find((t) => t.includes("Trust"))!;
+      expect(plain([said]), code).toContain(locale === "en" ? en : ar);
+      expect(plain([said]), code).not.toMatch(/factor|whose result|العوامل|نتيجته|Trust × Age/);
+      const voiced = inThesisVoice(said, locale);
+      expect(voiced, code).toContain("Trust");
+      expect(voiced, code).not.toMatch(TO_THE_PERSON);
+      expect(voiced, code).not.toMatch(/Look in your file|ابحث في ملفك/);
+    }
+    // The decision about it carries the limit into the chapter.
+    expect(limitsOf(noted("correlation", ["one_person_turns", ...one]), "en").join()).toContain("One person alone decides");
+  });
+
   it("does not advise to look for someone where too few people are the matter", () => {
     for (const name of MODELS) for (const code of ["one_person_group", "one_person_holds"]) {
       const said = plain(buildReport(noted(name, [code, "V2", "City"]), "en").cautions);
@@ -257,17 +272,24 @@ describe("the checks of a model", () => {
   const missing = (r: DataAnalysisResult, locale: "ar" | "en" = "en") => notes(r, locale).find((f) => f.startsWith(locale === "en" ? NO_CHECK : "لا يوجد في هذا التحليل فحص"));
 
   it("are looked for between the columns of a correlation, which has no model", () => {
-    const now = noted("correlation", ["looked_at", "spread"], ["looked_at", "bends"]);
-    expect(notes(now).find((f) => f.startsWith("Looked for between these columns"))).toMatch(/errors that are larger.*bent relationships.*no proof that a correlation suits the data/);
-    expect(missing(now)).not.toMatch(/errors that are larger/);
-    expect(missing(now)).toMatch(/one person who decides/);
-    const could_not = noted("correlation", ["not_looked_at", "spread"], ["looked_at", "bends"]);
-    expect(notes(could_not).find((f) => f.startsWith(COULD_NOT))).toContain("errors that are larger");
-    expect(missing(could_not)).not.toMatch(/errors that are larger/);
+    const now = noted("correlation", ["looked_at", "spread"], ["looked_at", "bends"], ["looked_at", "person"]);
+    expect(notes(now).find((f) => f.startsWith("Looked for between these columns"))).toMatch(/spread more widely.*at least 20 people.*bent relationships.*one person who decides.*at least 6 people.*no proof that a correlation suits the data/);
+    expect(notes(now, "ar").find((f) => f.startsWith("تم البحث بين هذه الأعمدة عما"))).toMatch(/أوسع انتشارًا.*منحنية.*شخص واحد يحسم/);
+    for (const locale of ["en", "ar"] as const) expect(missing(now, locale)).toBeUndefined();
+    // Saved before the app looked for one person, a result goes on saying so. With few people only this look is made.
+    const before = noted("correlation", ["looked_at", "spread"], ["looked_at", "bends"]);
+    expect(missing(before)).toMatch(/one person who decides/);
+    expect(missing(before)).not.toMatch(/spread more widely/);
+    const few = noted("correlation", ["not_looked_at", "spread"], ["not_looked_at", "bends"], ["looked_at", "person"]);
+    expect(notes(few).find((f) => f.startsWith(COULD_NOT))).toMatch(/spread more widely.*at least 20 people/);
+    expect(notes(few).find((f) => f.startsWith("Looked for between"))).not.toMatch(/at least 20/);
+    expect(missing(few)).toBeUndefined();
+    // By ranks one far value has no more weight than any other.
+    expect(notes(noted("correlations", ["looked_at", "spread"], ["looked_at", "bends"])).join()).not.toMatch(/one person who decides/);
   });
 
   it("are missed aloud where an analysis has none, and only there", () => {
-    const words = { spread: /errors that are larger/, bends: /\bbent\b/, person: /decides a number alone/ };
+    const words = { spread: /errors that are larger|spread more widely/, bends: /\bbent\b/, person: /decides a number alone/ };
     const expected = new Map(Object.entries(MISSED).flatMap(([looks, names]) => names.split(" ").map((n) => [n, looks] as const)));
     for (const name of expected.keys()) expect(results[name], name).toBeDefined();
     for (const [name, result] of Object.entries(results)) {

@@ -58,6 +58,16 @@ describe("the reason beside a decision", () => {
     }
   });
 
+  it("says of a correlation that one person decides it, for that pair alone", () => {
+    const [f, other] = findingsOf(results.correlations, "en");
+    const words = { one_person_turns: ["one person alone decides this answer", "يحسم هذه الإجابة شخص واحد وحده"], one_person_pulls: ["the size of this number rests heavily on one person", "حجم هذا الرقم يعتمد كثيرًا على شخص واحد"], one_person_holds: ["one person alone makes this number possible", "وجود هذا الرقم يعتمد على شخص واحد وحده"] };
+    for (const [code, said] of Object.entries(words)) for (const [i, locale] of LOCALES.entries()) {
+      const r = { ...withNotes("correlations", note(code, f.key, ...f.names)), method: "pearson" as const };
+      expect(told(r, [f.key], locale).reasons.said, code).toEqual([said[i]]);
+      expect(told(r, [other.key], locale).reasons.said, code).toEqual([]);
+    }
+  });
+
   it("says for how many of the results it holds", () => {
     const [first, second] = factors;
     const r = withNotes("regression", note("one_person_turns", columnOf(first.key), first.names[0]));
