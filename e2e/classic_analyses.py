@@ -125,7 +125,7 @@ def main():
             run("4-regression", "القلق")
             shell.answer(page)
             expect(result).to_contain_text("شخص واحد وحده يحسم الإجابة عن: القلق")
-            expect(result).to_contain_text("ابدأ بالتنبيه المكتوب تحت «انتبه».")
+            expect(result).to_contain_text("اقرأ أولًا لماذا لم يُحسم الأمر.")
             result.screenshot(path=SHOTS / "4-warning.png")
             shell.tables(page)
             expect(result).to_contain_text("وعدم وجود تنبيه لا يثبت أن النموذج يناسب البيانات")
