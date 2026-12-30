@@ -85,7 +85,7 @@ def main():
                     page.locator("[data-language-switch]").click()
 
             # 1. Results to link to.
-            page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
+            page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}", timeout=60000)
             nav("التحليل")
             button("جرّب استبيانًا جاهزًا").click()
             page.get_by_text("هذه إجابات خيالية").wait_for()

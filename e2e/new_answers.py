@@ -112,7 +112,7 @@ def main():
                 panel.get_by_role("button", name=name, exact=True).click()
                 panel.get_by_text("انتهى حساب").wait_for(timeout=60000)
 
-            page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
+            page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}", timeout=60000)
             page.locator(".home").wait_for()
             page.wait_for_timeout(500)
             page.evaluate("(f) => window.dropped('drop', [f])", str(data))

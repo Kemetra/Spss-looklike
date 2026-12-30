@@ -31,7 +31,7 @@ HELPERS = {"pdf_rows", "run_all", "sav", "shell"}
 # Scripts that do another part of their work when they are asked for it by name.
 PARTS = {"r_code": ["every_kind"], "repeat": ["every_kind"]}
 # From a file to a result, the saved files, the chapter, the thesis map, and every page in both languages.
-SMALL = ["data_analysis", "prepare_questionnaire", "group_tests", "outputs", "chapter", "thesis_map_example", "verify_ui"]
+SMALL = ["data_analysis", "prepare_questionnaire", "group_tests", "outputs", "chapter", "thesis_map_example", "verify_ui", "every_place"]
 
 
 def everything():

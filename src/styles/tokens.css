@@ -1,7 +1,9 @@
-/* Thesis Studio — a quiet menu, a light canvas, and white cards that hold the work.
+/* Thesis Studio — a warm, quiet canvas, dark ink, and one deep teal for what can be pressed or is chosen.
    Every colour of the app has a name here, and no other style file writes one, except the printed looks in looks.css. */
 
-/* The light theme. It also holds inside what looks like paper, whatever the theme: the looks of SPSS, APA and the thesis, samples and charts for saving. */
+/* Paper. It holds inside what looks like paper, whatever the theme: the looks of SPSS, APA and the thesis, samples and charts for saving.
+   Saved drawings are made on a page of their own, which has only these colours. The screen has colours of its own below, so a change
+   there never changes a file. */
 :root,
 .on-paper,
 .look-spss,
@@ -19,6 +21,7 @@
   --shell-line: #2f4468;
   --shell-hover: #24395f;
   --shell-field: #24395f;
+  --outline: #eaf0f8;
 
   /* Work surface */
   --surface-canvas: #dae3f0;
@@ -96,7 +99,12 @@
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
   --state-check: #f5f7fa;
 
-  /* Drawings */
+  /* Drawings. Their ink is not the accent of the buttons: a relationship above zero is no choice and no success. */
+  --draw: var(--accent);
+  --draw-frame: var(--frame);
+  --draw-soft: var(--accent-soft);
+  --draw-tint: var(--accent-tint);
+  --draw-ink: var(--text-on-accent);
   --grid-line: #d3dce9;
   --line-1: #2456a6;
   --line-2: #b23a12;
@@ -131,82 +139,88 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --frame: #c6d5ec;
+  --frame: #9fdccf;
 
-  --shell: #2c405f;
-  --shell-ink: #e6ecf6;
-  --shell-soft: #afbed6;
-  --shell-line: #465a7a;
-  --shell-hover: #34496b;
-  --shell-field: #22334e;
+  --shell: #1b2020;
+  --shell-ink: #e8eceb;
+  --shell-soft: #a9b4b1;
+  --shell-line: #3a4442;
+  --shell-hover: #2b3432;
+  --shell-field: #262d2c;
+  --outline: #1b2020;
 
-  --surface-canvas: #1d293c;
-  --surface-paper: #111927;
-  --surface-subtle: #22314a;
-  --surface-hover: #304363;
-  --pane: #22314a;
-  --pane-line: #465a7a;
+  --surface-canvas: #151919;
+  --surface-paper: #1b2020;
+  --surface-subtle: #232929;
+  --surface-hover: #2f3a37;
+  --pane: #1f2524;
+  --pane-line: #434f4c;
   --mark: #ff9a6b;
   --mark-soft: #54362c;
   --minus: #c3a6f5;
 
-  --text-primary: #e6ecf6;
-  --text-secondary: #c4cfe1;
-  --text-muted: #a6b4cb;
-  --text-on-accent: #111927;
+  --text-primary: #e8eceb;
+  --text-secondary: #c9d1cf;
+  --text-muted: #a5b0ad;
+  --text-on-accent: #0f1d1a;
 
-  --border-subtle: #33445f;
-  --border-button: #54698c;
-  --table-line: #40536f;
-  --border-strong: #8195b6;
-  --border-focus: #ff9a6b;
+  --border-subtle: #323b39;
+  --border-button: #56635f;
+  --table-line: #3e4846;
+  --border-strong: #8b9995;
+  --border-focus: #6fd0c0;
 
-  --accent: #c6d5ec;
-  --accent-hover: #dde7f6;
-  --accent-soft: #304363;
-  --accent-tint: #465a7a;
+  --accent: #8ad0c3;
+  --accent-hover: #a9e0d5;
+  --accent-soft: #24423d;
+  --accent-tint: #3f655e;
 
-  --state-ok-fg: #e6ecf6;
-  --state-ok-bg: #22314a;
-  --state-ok-border: #40536f;
+  --state-ok-fg: #e8eceb;
+  --state-ok-bg: #232929;
+  --state-ok-border: #434f4c;
   --state-warn-fg: #f3cf82;
   --state-warn-bg: #372d12;
   --state-warn-border: #66531f;
   --state-err-fg: #ffb3c0;
   --state-err-bg: #451d29;
   --state-err-border: #7c3a4a;
-  --state-info-fg: #c6d5ec;
-  --state-info-bg: #304363;
-  --state-info-border: #465a7a;
-  --state-muted-fg: #a6b4cb;
-  --state-muted-bg: #22314a;
-  --state-muted-border: #40536f;
+  --state-info-fg: #b4e2d8;
+  --state-info-bg: #203632;
+  --state-info-border: #3f655e;
+  --state-muted-fg: #a5b0ad;
+  --state-muted-bg: #232929;
+  --state-muted-border: #434f4c;
 
-  --surface-raised: #22314a;
-  --surface-field: #0d1420;
-  --button: #2c405f;
-  --button-hover: #354b6e;
-  --button-line-hover: #8195b6;
-  --accent-press: #aebfdb;
+  --surface-raised: #242b2a;
+  --surface-field: #101414;
+  --button: #262e2d;
+  --button-hover: #31403c;
+  --button-line-hover: #8b9995;
+  --accent-press: #75bdb0;
   --danger-line: #a85f6e;
   --danger-press: #5a2635;
-  --off: #263650;
-  --off-ink: #93a3bd;
-  --placeholder: #93a3bd;
-  --track: #16202f;
+  --off: #2a3130;
+  --off-ink: #929e9a;
+  --placeholder: #929e9a;
+  --track: #121616;
   --track-hover: rgb(255 255 255 / 0.06);
-  --track-chosen: #34496b;
-  --glow: rgb(198 213 236 / 0.2);
-  --glow-soft: rgb(198 213 236 / 0.14);
-  --dashed: #54698c;
-  --soft-line: #465a7a;
+  --track-chosen: #2f3a37;
+  --glow: rgb(138 208 195 / 0.2);
+  --glow-soft: rgb(138 208 195 / 0.14);
+  --dashed: #5d6c68;
+  --soft-line: #434f4c;
   --veil: rgb(0 0 0 / 0.62);
-  --drop-veil: rgb(17 25 39 / 0.94);
-  --arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a6b4cb' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
-  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111927' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
-  --state-check: #111927;
+  --drop-veil: rgb(21 25 25 / 0.94);
+  --arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a5b0ad' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230f1d1a' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  --state-check: #0f1d1a;
 
-  --grid-line: #33445f;
+  --draw: #c6d5ec;
+  --draw-frame: #c6d5ec;
+  --draw-soft: #304363;
+  --draw-tint: #465a7a;
+  --draw-ink: #111927;
+  --grid-line: #3a4442;
   --line-1: #6496ea;
   --line-2: #df7a49;
   --line-3: #35ad8f;
@@ -236,9 +250,79 @@
   --shadow-dialog: 0 18px 48px rgb(0 0 0 / 0.6);
 }
 
-/* On the screen, the page is not as white as the paper that is handed in. */
+/* The parts of a saved drawing that stand on paper keep this tone. */
 :root:not([data-theme="dark"]) {
   --surface-paper: #f5f7fa;
+}
+
+/* The light theme of the screen. `data-app-screen` stands on the page of the app (index.html) and on no page that a drawing is saved from. */
+:root[data-app-screen]:not([data-theme="dark"]) {
+  --frame: #0a4f49;
+  --shell: #fffdfb;
+  --shell-ink: #1b2524;
+  --shell-soft: #56625f;
+  --shell-line: #ddd9d2;
+  --veil: rgb(22 32 31 / 0.5);
+  --shell-hover: #edf0ec;
+  --shell-field: #f2f0ec;
+  --outline: #edf1f1;
+  --surface-canvas: #fbf8f5;
+  --surface-paper: #fffdfb;
+  --surface-subtle: #f3f1ed;
+  --surface-hover: #e4ebe8;
+  --pane: #f6f4f0;
+  --pane-line: #d6d2ca;
+  --text-primary: #16201f;
+  --text-secondary: #34403e;
+  --text-muted: #54605d;
+  --text-on-accent: #f7fbfa;
+  --border-subtle: #e2ded7;
+  --border-button: #c2c6c0;
+  --table-line: #d6d3cb;
+  --border-strong: #6a7774;
+  --border-focus: #0b7168;
+  --accent: #0a5a53;
+  --accent-hover: #07443f;
+  --accent-soft: #d9e9e4;
+  --accent-tint: #a8cac2;
+  --state-ok-fg: #16201f;
+  --state-ok-bg: #f3f1ed;
+  --state-ok-border: #dcd8d0;
+  --state-info-fg: #0a4f49;
+  --state-info-bg: #e4eeeb;
+  --state-info-border: #b9d3cc;
+  --state-muted-fg: #54605d;
+  --state-muted-bg: #f3f1ed;
+  --state-muted-border: #dcd8d0;
+  --surface-raised: #fffdfb;
+  --surface-field: #ffffff;
+  --button: #fffdfb;
+  --button-hover: #eef3f0;
+  --button-line-hover: #7d908b;
+  --accent-press: #0c6a61;
+  --off: #eeece7;
+  --off-ink: #65706d;
+  --placeholder: #5f6b68;
+  --track: #ebe8e2;
+  --track-chosen: #fffdfb;
+  --glow: rgb(10 90 83 / 0.16);
+  --glow-soft: rgb(10 90 83 / 0.1);
+  --dashed: #96a8a3;
+  --soft-line: #c2cbc7;
+  --state-check: #f7fbfa;
+  --arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2354605d' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
+  --draw: #17294a;
+  --draw-frame: #17294a;
+  --draw-soft: #cbd8ea;
+  --draw-tint: #a3b4ce;
+  --draw-ink: #f5f7fa;
+  --shadow-control: 0 1px 2px rgb(22 32 31 / 0.05);
+  --shadow-lift: 0 1px 3px rgb(22 32 31 / 0.06), 0 8px 24px rgb(22 32 31 / 0.08);
+  --shadow-list: 0 4px 10px rgb(22 32 31 / 0.06), 0 16px 40px rgb(22 32 31 / 0.14);
+  --shadow-primary: none;
+  --shadow-primary-hover: none;
+  --shadow-chosen: 0 1px 3px rgb(22 32 31 / 0.16);
+  --shadow-dialog: 0 18px 48px rgb(22 32 31 / 0.24);
 }
 
 :root {
@@ -282,4 +366,11 @@
   --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
 
   /* Shell */
+}
+
+:root[data-app-screen] {
+  /* Shape */
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
 }

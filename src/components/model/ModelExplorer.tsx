@@ -310,7 +310,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           <defs>
             {["", "-minus"].map((k) => (
               <marker key={k} id={`${id}${k}`} viewBox="0 0 10 10" refX="8.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse">
-                <path d="M0 0.6L10 5L0 9.4z" fill={k ? "var(--minus)" : "var(--accent)"} />
+                <path d="M0 0.6L10 5L0 9.4z" fill={k ? "var(--minus)" : "var(--draw)"} />
               </marker>
             ))}
           </defs>
@@ -323,7 +323,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
               const [x, y] = [line.a[0] + (line.b[0] - line.a[0]) * s, line.a[1] + (line.b[1] - line.a[1]) * s];
               return (
                 <g key={`${i}-${k}`} className={`xp-item ${dim(lit?.axes.has(i) && light?.what === "axis")}`}>
-                  <path d={d(line)} stroke="var(--accent)" strokeWidth={1.2} fill="none" markerEnd={view.axes[i].makes ? undefined : `url(#${id})`} markerStart={view.axes[i].makes ? `url(#${id})` : undefined} />
+                  <path d={d(line)} stroke="var(--draw)" strokeWidth={1.2} fill="none" markerEnd={view.axes[i].makes ? undefined : `url(#${id})`} markerStart={view.axes[i].makes ? `url(#${id})` : undefined} />
                   {loading.text && (
                     <>
                       <Behind x={x} y={y} w={38} h={18} />
@@ -346,14 +346,14 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
             return (
               <g key={`${a.from}-${a.to}`} className={`xp-line ${dim(lit?.lines.has(i))} ${picked?.what === "arrow" && picked.i === i ? "is-on" : ""}`} aria-label={says(a)} {...press({ what: "arrow", i })} onPointerDown={(e) => e.stopPropagation()}>
                 <path data-screen="" className="xp-reach" d={d(curves[i])} />
-                <path d={d(curves[i])} fill="none" stroke={minus ? "var(--minus)" : "var(--accent)"} strokeWidth={2} strokeDasharray={whole(a) ? undefined : "7 5"} markerEnd={`url(#${id}${minus ? "-minus" : ""})`} />
+                <path d={d(curves[i])} fill="none" stroke={minus ? "var(--minus)" : "var(--draw)"} strokeWidth={2} strokeDasharray={whole(a) ? undefined : "7 5"} markerEnd={`url(#${id}${minus ? "-minus" : ""})`} />
               </g>
             );
           })}
           {joined.map((j, i) => (
             <g key={`j${j.from}-${j.to}`} className={`xp-line ${dim(lit?.pairs.has(i))} ${picked?.what === "joined" && picked.i === i ? "is-on" : ""}`} aria-label={`${view.axes[j.from].name} ↔ ${view.axes[j.to].name}: ${j.text}`} {...press({ what: "joined", i })} onPointerDown={(e) => e.stopPropagation()}>
               <path data-screen="" className="xp-reach" d={d(arcs[i])} />
-              <path d={d(arcs[i])} fill="none" stroke="var(--accent)" strokeWidth={2} strokeDasharray={j.clear ? undefined : "7 5"} markerEnd={`url(#${id})`} markerStart={`url(#${id})`} />
+              <path d={d(arcs[i])} fill="none" stroke="var(--draw)" strokeWidth={2} strokeDasharray={j.clear ? undefined : "7 5"} markerEnd={`url(#${id})`} markerStart={`url(#${id})`} />
             </g>
           ))}
           {labels.map(
@@ -372,7 +372,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
             return (
               <g key={`c${i}`} className={`xp-line xp-change ${dim(lit?.bent.has(i))} ${picked?.what === "change" && picked.i === i ? "is-on" : ""}`} aria-label={`${changeName(c)}: ${c.estimate.text}`} {...press({ what: "change", i })} onPointerDown={(e) => e.stopPropagation()}>
                 <path data-screen="" className="xp-reach" d={d(bends[i])} />
-                <path d={d(bends[i])} fill="none" stroke="var(--accent)" strokeWidth={1.3} strokeDasharray={whole(c) ? undefined : "7 5"} markerEnd={`url(#${id})`} />
+                <path d={d(bends[i])} fill="none" stroke="var(--draw)" strokeWidth={1.3} strokeDasharray={whole(c) ? undefined : "7 5"} markerEnd={`url(#${id})`} />
                 <Behind {...box} />
                 <text x={box.x} y={box.y + 4.5} textAnchor="middle" direction="ltr" fontSize={13} fontWeight={600} fill="var(--text-primary)">
                   {c.estimate.text}
@@ -387,7 +387,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
             const all = lines.length + (a.r2 && !wide ? 1 : 0);
             return (
               <g key={i} className={`xp-axis ${dim(lit?.axes.has(i))} ${picked?.what === "axis" && picked.i === i ? "is-on" : ""}`} aria-label={`${a.name}${a.r2 ? `, R² = ${a.r2}` : ""}`} {...press({ what: "axis", i })} onPointerDown={(e) => drag(e, i)}>
-                <ellipse cx={box.x} cy={box.y} rx={box.w / 2} ry={box.h / 2} fill="var(--accent-soft)" stroke="var(--accent)" strokeWidth={1.6} />
+                <ellipse cx={box.x} cy={box.y} rx={box.w / 2} ry={box.h / 2} fill="var(--draw-soft)" stroke="var(--draw)" strokeWidth={1.6} />
                 <ellipse data-screen="" cx={box.x} cy={box.y} rx={box.w / 2} ry={box.h / 2} fill="var(--surface-paper)" stroke="var(--surface-paper)" strokeWidth={1.6} />
                 {lines.map((line, n) => (
                   <text key={n} x={box.x} y={box.y + 5 + (n - (all - 1) / 2) * 18} textAnchor="middle" direction={dir} fontSize={size} fontWeight={600} fill="var(--text-primary)">
@@ -580,21 +580,21 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
               <>
                 <li>
                   <svg viewBox="0 0 34 10" aria-hidden="true">
-                    <line x1="1" x2="33" y1="5" y2="5" stroke="var(--accent)" strokeWidth="2" />
+                    <line x1="1" x2="33" y1="5" y2="5" stroke="var(--draw)" strokeWidth="2" />
                   </svg>
                   {view.byP ? tx("There is evidence of a relationship: p < .05.", "توجد أدلة على العلاقة: p < .05.") : tx("There is evidence of a relationship: the interval does not include zero.", "توجد أدلة على العلاقة: فترة الثقة لا تضم الصفر.")}
                 </li>
                 <li>
                   <svg viewBox="0 0 34 10" aria-hidden="true">
-                    <line x1="1" x2="33" y1="5" y2="5" stroke="var(--accent)" strokeWidth="2" strokeDasharray="7 5" />
+                    <line x1="1" x2="33" y1="5" y2="5" stroke="var(--draw)" strokeWidth="2" strokeDasharray="7 5" />
                   </svg>
                   {view.byP ? tx("Not enough evidence: p is not below .05.", "لا توجد أدلة كافية: p ليست أقل من .05.") : tx("Not enough evidence: the interval includes zero.", "لا توجد أدلة كافية: فترة الثقة تضم الصفر.")}
                 </li>
                 {view.changes.length > 0 && (
                   <li>
                     <svg viewBox="0 0 34 14" aria-hidden="true">
-                      <line x1="1" x2="33" y1="3" y2="3" stroke="var(--accent)" strokeWidth="2" />
-                      <line x1="17" x2="17" y1="14" y2="4" stroke="var(--accent)" strokeWidth="1.3" />
+                      <line x1="1" x2="33" y1="3" y2="3" stroke="var(--draw)" strokeWidth="2" />
+                      <line x1="17" x2="17" y1="14" y2="4" stroke="var(--draw)" strokeWidth="1.3" />
                     </svg>
                     {tx("A thin line to the middle of an arrow: an axis that changes its strength.", "خط رفيع يصل إلى منتصف سهم: محور يغيّر قوة هذا السهم.")}
                   </li>

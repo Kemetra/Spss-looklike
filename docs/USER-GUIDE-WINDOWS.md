@@ -6,9 +6,9 @@ What was checked on Windows, and what was not (`NOT RUN`), is in [section 5](#5-
 
 ### بالعربي
 
-![الصفحة الأولى: الصف الأول فيه ملف والبحث واللغة، وتحته مراحل الرسالة](pictures/first-page-ar.png)
+![الصفحة الأولى: الشريط الذي فوق فيه ملف والبحث واللغة، ومخطط الدراسة على اليمين](pictures/first-page-ar.png)
 
-في الصف الأول فوق: قائمة **ملف**، واسم رسالتك، وملف البيانات، و**اسأل أو اطلب**، والبحث، وألوان الشاشة، واللغة. وتحته مراحل الرسالة بالترتيب، من **البداية** إلى **الرسالة**. وفي آخره سكريبتات R، ودراسة في مجلد، وكيف تأكدنا من الأرقام، والإعدادات.
+في الشريط الذي فوق: قائمة **ملف**، واسم رسالتك، وملف البيانات، و**اسأل أو اطلب**، والبحث، وألوان الشاشة، واللغة. وعلى اليمين **مخطط الدراسة**: مراحل الرسالة بالترتيب، من **البداية** إلى **الرسالة**، وفي أسفله سكريبتات R، ودراسة في مجلد، وكيف تأكدنا من الأرقام، والإعدادات. والسهمان في أعلى المخطط يخفيان الأسماء ويبقيان الرموز، ويعيدانها.
 
 1. **نزّل ملف التثبيت** `Thesis-Studio-Setup.exe` وافتحه.
 2. لو ظهرت شاشة زرقاء مكتوب فيها **Windows protected your PC**، اضغط **More info** ثم **Run anyway**. تظهر لأن الملف غير موقّع بشهادة مدفوعة. افعل ذلك فقط مع ملف نزّلته من صفحة هذا المشروع.
@@ -36,9 +36,9 @@ What was checked on Windows, and what was not (`NOT RUN`), is in [section 5](#5-
 
 ### In English
 
-![The first page: File, search and language in the first row, and the stages of the thesis under it](pictures/first-page-en.png)
+![The first page: File, search and language in the bar on top, and the study outline on the left](pictures/first-page-en.png)
 
-The first row has the **File** menu, the name of your thesis, the data file, **Ask or change**, the search, the light or dark screen, and the language. Under it stand the stages of the thesis in their order, from **Start** to **Thesis**, and at the far end R scripts, Study in a folder, How we checked the numbers and Settings.
+The bar on top has the **File** menu, the name of your thesis, the data file, **Ask or change**, the search, the light or dark screen, and the language. At the left stands the **Study outline**: the stages of the thesis in their order, from **Start** to **Thesis**, and at its foot R scripts, Study in a folder, How we checked the numbers and Settings. The two arrows at its head hide the names and keep the signs, and bring them back.
 
 1. Download `Thesis-Studio-Setup.exe` and open it.
 2. If a blue screen says **Windows protected your PC**, press **More info**, then **Run anyway**. It appears because the file is not signed with a paid certificate. Do this only for a file from this project's own page.
@@ -118,7 +118,7 @@ Uninstalling or resetting Thesis Studio metadata **never** deletes your research
 
 ## 3. A study in a folder, day by day
 
-This is for a study that has its own analysis files in R and a list of them (`manifest.json`). Everything is under **Study in a folder**, at the far end of the row of stages. On a narrow window it is an icon of a folder.
+This is for a study that has its own analysis files in R and a list of them (`manifest.json`). Everything is under **Study in a folder**, near the foot of the study outline. In a narrow window it is an icon of a folder.
 
 1. **Open the study.** Press **Choose study folder** for a folder that has a `manifest.json`. For any other folder press **Prepare a new folder**: the app reads the folder without changing its files, leaves out raw and private files (`.csv`, `.sav`, `.rds`), asks for the title and the type of the study (**Any R study** with its `study_config.json`, or one of the two examples), and writes the `manifest.json`.
 2. **Look at the R packages.** With a study open, **Settings** has **R packages this study needs**. It compares what is installed with `renv.lock` and gives the commands to copy and run in R yourself. The app never changes your R.

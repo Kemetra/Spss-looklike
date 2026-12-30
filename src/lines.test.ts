@@ -14,6 +14,9 @@ const ALLOWED = [
   /\.rq-pop\b|\.rs-plot img\b/,
 ];
 
+/** The edges of the frame, and the paper that holds what belongs together. Whole selectors, so that no other area gets one by itself. */
+const EDGES = [".topbar", ".sidebar", ".nav-pages", ".gate-item, .ms-part, .look-choice, .disclosure", ".blocks > .sheet, .blocks > .disclosure"];
+
 const dividing = () =>
   Object.entries(styles).flatMap(([file, css]) =>
     [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
@@ -22,7 +25,7 @@ const dividing = () =>
   );
 
 describe("the pages", () => {
-  it("have no line that divides two areas", () => {
-    expect(dividing().filter(({ selector }) => !ALLOWED.some((a) => a.test(selector)))).toEqual([]);
+  it("have a thin line around the frame and the paper, and none that divides two areas of a page", () => {
+    expect(dividing().filter(({ selector }) => !EDGES.includes(selector) && !ALLOWED.some((a) => a.test(selector)))).toEqual([]);
   });
 });

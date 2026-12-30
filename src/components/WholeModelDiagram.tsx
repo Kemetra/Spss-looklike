@@ -60,11 +60,11 @@ export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" |
       <svg className="path-diagram whole-model" viewBox={`0 ${top} ${width} ${bottom - top}`} style={{ maxWidth: width }} role="img" aria-label={label}>
         <defs>
           <marker id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0 0L10 5L0 10z" fill="var(--accent)" />
+            <path d="M0 0L10 5L0 10z" fill="var(--draw)" />
           </marker>
         </defs>
         {arrows.map(({ from, to, clear, a, m, b }) => (
-          <path key={`${from}-${to}`} d={`M${a[0]} ${a[1]}Q${m[0]} ${m[1]} ${b[0]} ${b[1]}`} fill="none" stroke="var(--accent)" strokeWidth={2} strokeDasharray={clear ? undefined : "6 5"} markerEnd={`url(#${id})`} />
+          <path key={`${from}-${to}`} d={`M${a[0]} ${a[1]}Q${m[0]} ${m[1]} ${b[0]} ${b[1]}`} fill="none" stroke="var(--draw)" strokeWidth={2} strokeDasharray={clear ? undefined : "6 5"} markerEnd={`url(#${id})`} />
         ))}
         {constructs.map((_, i) => {
           const { list, makes } = items[i];
@@ -93,7 +93,7 @@ export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" |
           return (
             <React.Fragment key={i}>
               {list.map((_, k) => (
-                <line key={k} x1={x(near)} y1={cy} x2={x(far)} y2={itemY(k)} stroke="var(--accent)" strokeWidth={1.2} markerEnd={makes ? undefined : `url(#${id})`} markerStart={makes ? `url(#${id})` : undefined} />
+                <line key={k} x1={x(near)} y1={cy} x2={x(far)} y2={itemY(k)} stroke="var(--draw)" strokeWidth={1.2} markerEnd={makes ? undefined : `url(#${id})`} markerStart={makes ? `url(#${id})` : undefined} />
               ))}
               {list.map((item, k) => {
                 const start = cx + way * (BOX.w / 2 + REACH);
@@ -124,7 +124,7 @@ export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" |
         <Changes moderations={moderations} arrows={arrows} boxes={boxes} numbers={numbers} marker={id} />
         {boxes.map(([cx, cy], i) => (
           <React.Fragment key={i}>
-            <ellipse cx={cx} cy={cy} rx={BOX.w / 2} ry={BOX.h / 2} fill="var(--accent)" />
+            <ellipse cx={cx} cy={cy} rx={BOX.w / 2} ry={BOX.h / 2} fill="var(--draw)" />
             <g className="model-oval">
               <Named {...constructs[i]} x={cx} y={cy} room={BOX.w - 30} />
             </g>

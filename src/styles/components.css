@@ -2214,7 +2214,6 @@ ul.prose {
   .tab-btn[aria-pressed="true"],
   .page-tab[aria-selected="true"],
   .pill-filter[aria-pressed="true"],
-  .nav-item[aria-current="page"],
   .outline-item[aria-current="page"],
   .study-page[aria-current="page"],
   .find-list [aria-selected="true"] {

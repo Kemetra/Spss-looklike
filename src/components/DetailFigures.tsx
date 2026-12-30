@@ -212,15 +212,15 @@ export const HistogramFigure: React.FC<{ figure: Histogram }> = ({ figure: { cap
         const [from, to] = [x(start + i * step), x(start + (i + 1) * step)];
         return (
           n > 0 && (
-            <rect key={i} x={from + 0.5} y={y(n)} width={Math.max(0.5, to - from - 1)} height={area.bottom - y(n)} fill="var(--accent)">
+            <rect key={i} x={from + 0.5} y={y(n)} width={Math.max(0.5, to - from - 1)} height={area.bottom - y(n)} fill="var(--draw)">
               <title>{n}</title>
             </rect>
           )
         );
       })}
-      <path d={`M${x(box.low)} ${middle - 6}v12M${x(box.low)} ${middle}H${x(box.q1)}M${x(box.q3)} ${middle}H${x(box.high)}M${x(box.high)} ${middle - 6}v12`} stroke="var(--accent)" strokeWidth={1.5} fill="none" />
-      <rect x={x(box.q1)} y={middle - 9} width={Math.max(1, x(box.q3) - x(box.q1))} height={18} rx={2} fill="var(--accent-soft)" stroke="var(--accent)" strokeWidth={1.5} />
-      <line x1={x(box.median)} x2={x(box.median)} y1={middle - 9} y2={middle + 9} stroke="var(--accent)" strokeWidth={3} />
+      <path d={`M${x(box.low)} ${middle - 6}v12M${x(box.low)} ${middle}H${x(box.q1)}M${x(box.q3)} ${middle}H${x(box.high)}M${x(box.high)} ${middle - 6}v12`} stroke="var(--draw)" strokeWidth={1.5} fill="none" />
+      <rect x={x(box.q1)} y={middle - 9} width={Math.max(1, x(box.q3) - x(box.q1))} height={18} rx={2} fill="var(--draw-soft)" stroke="var(--draw)" strokeWidth={1.5} />
+      <line x1={x(box.median)} x2={x(box.median)} y1={middle - 9} y2={middle + 9} stroke="var(--draw)" strokeWidth={3} />
       <line x1={area.left} x2={area.right} y1={area.bottom + 42} y2={area.bottom + 42} stroke="var(--border-strong)" />
       {xs.map((v) => (
         <g key={v}>

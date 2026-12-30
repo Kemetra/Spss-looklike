@@ -12,7 +12,11 @@ function block(selector: string): Record<string, string> {
   expect(from, selector).toBeGreaterThan(-1);
   return Object.fromEntries([...TOKENS.slice(from, TOKENS.indexOf("\n}", from)).matchAll(/^\s+(--[\w-]+): (.+);$/gm)].map((m) => [m[1], m[2]]));
 }
+/** Paper, and what is saved. */
 const light = block(".look-thesis");
+/** The light screen changes some of these names. */
+const ownOfScreen = block(':root[data-app-screen]:not([data-theme="dark"])');
+const screenLight = { ...light, ...ownOfScreen };
 const dark = block(':root[data-theme="dark"]');
 
 const luminance = (hex: string) => {
@@ -40,6 +44,8 @@ const READ: [string, string[]][] = [
   ["--shell-soft", ["--shell", "--shell-field"]],
   ...["ok", "warn", "err", "info", "muted"].map((s): [string, string[]] => [`--state-${s}-fg`, [`--state-${s}-bg`, "--surface-paper"]]),
 ];
+/** The outline of the study, which stands on no paper. */
+const OUTLINE: [string, string[]][] = (["--shell-ink", "--shell-soft", "--frame", "--text-secondary"] as const).map((n) => [n, ["--outline", "--surface-hover", "--accent-soft"]]);
 /** What is seen: lines of drawings, the frame of a field, the ring of the keyboard. */
 const SEEN: [string, string[]][] = [
   ...["--line-1", "--step-2", "--minus", "--border-strong", "--border-focus"].map((n): [string, string[]] => [n, ["--surface-paper", "--surface-canvas"]]),
@@ -50,10 +56,21 @@ describe("the two themes", () => {
     expect(Object.keys(dark).sort()).toEqual(Object.keys(light).sort());
   });
 
-  it.each([["light", light], ["dark", dark]] as const)("can be read: %s", (_, theme) => {
+  it("give the light screen no name that the dark one lacks", () => {
+    expect(Object.keys(ownOfScreen).filter((n) => !(n in dark))).toEqual([]);
+  });
+
+  it("draw with an ink that does not follow the buttons, and that stays the ink of the paper", () => {
+    for (const [ink, paper] of [["--draw", "--accent"], ["--draw-frame", "--frame"], ["--draw-soft", "--accent-soft"], ["--draw-tint", "--accent-tint"], ["--draw-ink", "--text-on-accent"]] as const) {
+      expect(light[ink]).toBe(`var(${paper})`);
+      expect(ownOfScreen[ink]).toBe(light[paper]);
+    }
+  });
+
+  it.each([["paper", light], ["light", screenLight], ["dark", dark]] as const)("can be read: %s", (_, theme) => {
     const weak = (pairs: [string, string[]][], least: number) =>
       pairs.flatMap(([ink, papers]) => papers.map((paper) => [ink, paper, Number(contrast(theme[ink], theme[paper]).toFixed(2))] as const)).filter(([, , c]) => !(c >= least));
-    expect(weak(READ, 4.5)).toEqual([]);
+    expect(weak(theme === light ? READ : [...READ, ...OUTLINE], 4.5)).toEqual([]);
     expect(weak(SEEN, 3)).toEqual([]);
   });
 
@@ -75,7 +92,7 @@ describe("the two themes", () => {
     expect(own).toHaveLength(2);
     const mix = (percent: number, end: string, none: string) =>
       `#${[1, 3, 5].map((i) => Math.round((percent * parseInt(end.slice(i, i + 2), 16) + (100 - percent) * parseInt(none.slice(i, i + 2), 16)) / 100).toString(16).padStart(2, "0")).join("")}`;
-    for (const look of [light, dark, ...own.map((o) => ({ ...light, ...o }))]) {
+    for (const look of [light, screenLight, dark, ...own.map((o) => ({ ...light, ...o }))]) {
       const worst = Math.min(
         ...Array.from({ length: 201 }, (_, i) => i / 100 - 1).map((share) => {
           const percent = Number(/(\d+)%/.exec(twoSided(share))![1]);

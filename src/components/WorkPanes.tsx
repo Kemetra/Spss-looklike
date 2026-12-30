@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { useI18n } from "../i18n";
+import { useNarrow } from "../room";
 import "../styles/workspace.css";
 
 const WIDTH_KEY = "thesis-studio-setup-width";
@@ -24,25 +25,8 @@ export const keep = (key: string, value: string) => {
 };
 /** Less than this is no room for a result with a drawing and tables. */
 const RESULT_LEAST = 480;
-/** A narrower window has no room for two panes. Larger letters need as much more of it. */
-const TWO_PANES = 880;
-const isNarrow = () => window.innerWidth <= TWO_PANES * (Number(document.documentElement.style.getPropertyValue("--text-scale")) || 1);
-function useNarrow() {
-  const [narrow, setNarrow] = useState(isNarrow);
-  useEffect(() => {
-    const look = () => setNarrow(isNarrow());
-    look();
-    window.addEventListener("resize", look);
-    // The size of the letters is a style of the page.
-    const letters = new MutationObserver(look);
-    letters.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
-    return () => {
-      window.removeEventListener("resize", look);
-      letters.disconnect();
-    };
-  }, []);
-  return narrow;
-}
+/** Beside the outline of the study, a narrower part of the window has no room for two panes. */
+const TWO_PANES = 824;
 /** What scrolls when a result is read: its pane, or the page where the panes stand under one another. */
 export const scrollerOf = (part: HTMLElement | null) => part?.closest<HTMLElement>(".panes[data-stacked]")?.closest<HTMLElement>(".main-content") ?? part?.closest<HTMLElement>(".pane-main") ?? null;
 
@@ -92,7 +76,7 @@ export const WorkPanes: React.FC<{
   const setWidth = useCallback((to: number) => setWidths((w) => ({ ...w, [key]: to })), [key]);
   const [folded, setFolded] = useState(kept);
   const [focused, setFocused] = useState(false);
-  const narrow = useNarrow();
+  const narrow = useNarrow(TWO_PANES, ".work-area");
   const panes = useRef<HTMLDivElement | null>(null);
   const dragging = useRef(false);
 
