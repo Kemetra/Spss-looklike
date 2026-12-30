@@ -128,6 +128,32 @@ describe("the panel", () => {
     expect(screen.getByLabelText("Column")).toHaveFocus();
   });
 
+  it("does not move the page for a look that was closed while it was still counted", async () => {
+    let count: (look: ColumnsLook) => void = () => {};
+    vi.mocked(api.lookAtColumns).mockReturnValueOnce(new Promise((done) => (count = done))).mockResolvedValue(look([age]));
+    const moved = vi.fn();
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = moved;
+    // The look stands far below the part of the page that is in sight.
+    const far = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 5000, 300, 300));
+    try {
+      withRows();
+      const other = heading("Age");
+      fireEvent.click(heading("Hours"));
+      fireEvent.click(screen.getByRole("button", { name: "Close the look" }));
+      await act(async () => count(look([hours])));
+      fireEvent.change(screen.getByLabelText("Column"), { target: { value: "V1" } });
+      await screen.findByText(/People in it: 42\./);
+      expect(moved).not.toHaveBeenCalled();
+      // The same place is brought into sight when a heading asks for it.
+      fireEvent.click(other);
+      await waitFor(() => expect(moved).toHaveBeenCalled());
+    } finally {
+      far.mockRestore();
+      Element.prototype.scrollIntoView = before;
+    }
+  });
+
   it.each([["en", "ArrowRight", "ArrowLeft"], ["ar", "ArrowLeft", "ArrowRight"]] as const)("is one stop of the Tab key, with the arrows from name to name (%s)", (locale, next, before) => {
     withRows(locale);
     const stops = () => within(screen.getByRole("table")).getAllByRole("button").filter((b) => b.tabIndex === 0).map((b) => b.textContent);

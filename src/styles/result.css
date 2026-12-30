@@ -32,10 +32,7 @@
 /* The views stay in sight while the page of a view is scrolled. */
 .rw > .stack-page { gap: 0; }
 .rw > .stack-page > div:first-child { position: sticky; z-index: 5; top: 0; margin: 0 -24px !important; padding: 0 24px; background: var(--surface-paper); }
-.rw .page-tabs { gap: 0 4px; padding: 0; border-radius: 0; background: none; }
-.rw .page-tab { position: relative; min-height: 40px; margin-bottom: -1px; padding: 2px 12px; border-radius: 0; font-size: var(--text-sm); }
-.rw .page-tab:hover { background: none; color: var(--accent); }
-.rw .page-tab[aria-selected="true"] { background: none; box-shadow: inset 0 -2.5px 0 var(--accent); color: var(--frame); }
+.rw .page-tab { position: relative; margin-bottom: -1px; }
 .rw .page-tab:nth-child(5) { margin-inline-start: 13px; }
 .rw .page-tab:nth-child(5)::before { content: ""; position: absolute; inset-block: 11px; inset-inline-start: -9px; width: 1px; background: var(--border-button); }
 .rw #page-tabpanel { padding-top: 18px; }

@@ -81,6 +81,15 @@
   box-shadow: inset 0 -3px 0 var(--accent);
 }
 
+/* The tabs of a page are its parts, as those of a result: words with a line under the open one. Switches keep their track. */
+.page-tabs:not([aria-orientation]) { gap: 0 4px; padding: 0; border-radius: 0; background: none; }
+.page-tabs:not([aria-orientation]) > .page-tab { min-height: 40px; padding: 2px 12px; border-radius: 0; }
+.page-tabs:not([aria-orientation]) > .page-tab:hover { background: none; color: var(--accent); }
+/* In the high contrast of Windows the open one keeps the colours that it has there. */
+@media (forced-colors: none) {
+  .page-tabs:not([aria-orientation]) > .page-tab[aria-selected="true"] { background: none; box-shadow: inset 0 -2.5px 0 var(--accent); color: var(--frame); }
+}
+
 .index button {
   border-radius: var(--r-md);
 }
@@ -89,6 +98,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 34px;
   margin-bottom: 4px;
   font-size: var(--text-sm);
 }
