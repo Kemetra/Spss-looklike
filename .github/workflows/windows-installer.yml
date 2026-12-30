@@ -107,7 +107,7 @@ jobs:
           cp src-tauri/target/release/bundle/nsis/*-setup.exe Thesis-Studio-Setup.exe
           ls -l Thesis-Studio-Setup.exe
 
-      # Each run keeps about a gigabyte, so an installer stays for two days, and one of main for two weeks.
+      # Each run keeps about a gigabyte, so the installers of a pull request stay for two days, and all others for two weeks.
       # Not zipped, so the person gets a program to open and not a folder to unpack.
       - uses: actions/upload-artifact@v7
         with:

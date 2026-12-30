@@ -55,7 +55,6 @@ This page says where things stand, what must not break, and what to do next. It 
 
 - The Windows test `a_declined_or_cut_reply_is_never_shown_as_an_answer` failed twice: it found no key right after it had saved one (`NoKey`, runs 52345045923, first attempt, and 52547628574). The cause is not known. The guess that tests side by side disturb each other in the Windows credential store was tried in #206 and not confirmed (none of 480 keys lost), but that trial was too small for a fault of about 1 in 4,000 saves. Since #225 all calls go through one lock, as a precaution. The authors of the store warn only of several threads at the same name, and here each test has its own. If `NoKey` comes again, look for another cause.
 - The 201 places where axe-core could not decide, nearly all about contrast.
-- The check whether only a part of a model is impossible stands twice, in `semReport.ts` and `textEvidence.ts`; one place is enough.
 - A claim such as "significant, p = .925" gets no remark (R4-B3).
 
 ## 4. The 20 items
@@ -219,4 +218,4 @@ A run may be repeated once to see whether a failure is by chance. A failure that
 | 2026-12-29 14:20 | Merged since: #211, #214 to #220. An independent critique of main found six gaps: numbers of an impossible solution taken as sound, titles that said too much, and a limit such as `p < .05` held against the rounded number. They are closed. `ENGINE` 14 |
 | 2026-12-29 16:35 | Merged since: #221, #222, #225 and #226. A second audit of the researcher's way found seven things; the file that is gone is repaired with this change, the others follow |
 | 2026-12-29 19:10 | Merged since: #223, #224 and #228 to #233. The pieces of R4.0 and R4.1 are in, with what is left in their ledger rows; `main` stands still for the last critique |
-| 2026-12-30 02:30 | The last critique is done and its changes are in: #235 to #251. A hypothesis can be “Not settled” (`ENGINE` 15, the same numbers). An installer of a pull request is kept for two days and one of `main` for two weeks. Left: the planned runs of 2026-12-30 (C5) |
+| 2026-12-30 02:30 | Merged since: #235 to #251. The last critique is done, and the changes it planned are in. A hypothesis can be “Not settled” (`ENGINE` 15, the same numbers). An installer of a pull request is kept for two days and any other for two weeks. Left: the planned runs of 2026-12-30 (C5) |
