@@ -583,8 +583,10 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
   const quoted = (names: string[]) => names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`));
   /** A doubt about two columns beside each other, neither of which is the result. */
   const ofPair = (code: string) => code === "uneven_pair" || (result.analysis === "correlation" && code.startsWith("one_person_"));
+  /** Older versions warned of a very late time too, although only the order of the times counts. */
+  const ofOrder = (n: DataAnalysisResult["notes"][number]) => result.analysis === "waiting" && n.code === "far_value" && n.detail.names[0] === result.outcome;
   const noteNames = (code: string) =>
-    result.notes.filter((n) => n.code === code).map((n) => (MODEL_DOUBTS.includes(code) && !ofPair(code) && (!["curve_or_interaction", "end_of_scale"].includes(code) || n.detail.names.length > 2) ? doubtAbout(n.detail, ["mediation", "pls"].includes(result.analysis) ? arrow : null) : code === "few_places_behind" ? (furtherLabel(result, "nested_by_place", n.detail, "row", locale) ?? "") : code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "twin_items", "bent_pair", "uneven_pair", "pair_left_out", "curve_or_interaction", "end_of_scale"].includes(code) || ofPair(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
+    result.notes.filter((n) => n.code === code && !ofOrder(n)).map((n) => (MODEL_DOUBTS.includes(code) && !ofPair(code) && (!["curve_or_interaction", "end_of_scale"].includes(code) || n.detail.names.length > 2) ? doubtAbout(n.detail, ["mediation", "pls"].includes(result.analysis) ? arrow : null) : code === "few_places_behind" ? (furtherLabel(result, "nested_by_place", n.detail, "row", locale) ?? "") : code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "twin_items", "bent_pair", "uneven_pair", "pair_left_out", "curve_or_interaction", "end_of_scale"].includes(code) || ofPair(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
   const paragraphs: string[] = [];
   const outcome = result.outcome ?? "";
 
@@ -1317,6 +1319,10 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       `Some of the same answers stand in both of these: ${x}. Part of their relationship comes from that alone.`,
       `بعض الإجابات نفسها داخلة في الاثنين: ${x}. وجزء من العلاقة بينهما يأتي من ذلك وحده.`,
     ],
+    rows_repeat: (x) => [
+      `Rows that repeat an earlier row in every column that could tell people apart: ${x}. If the same people were entered more than once, this result looks surer than it is. The page “My data” shows these rows.`,
+      `عدد الصفوف التي تكرر صفًا سابقًا في كل الأعمدة التي تميز شخصًا عن آخر: ${ltr(x, locale)}. إذا كان الأشخاص أنفسهم قد أُدخلوا أكثر من مرة، فهذه النتيجة تبدو مؤكدة أكثر من حقيقتها. وتعرض صفحة «بياناتي» هذه الصفوف.`,
+    ],
     matched_rows: (x) => result.analysis === "fairness" || result.analysis === "pls" ? [
       `These rows go together by “${x}”: the same “${x}” stands in more than one group, with one row in each. This analysis takes the groups for different people. If they are pairs, such as the mother and the father of one family or one person at two times, its tests and its measures of fit are not right for them. The app has no form of this analysis for pairs.`,
       `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه يظهر في أكثر من مجموعة، وله صف واحد في كل منها. وهذا التحليل يعتبر المجموعات أشخاصًا مختلفين. إذا كانت أزواجًا، مثل الأم والأب في الأسرة الواحدة أو الشخص نفسه في مرتين، فاختباراته ومؤشرات المطابقة فيه غير صحيحة لها. ولا توجد في التطبيق صورة من هذا التحليل للأزواج.`,
@@ -1440,7 +1446,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       return texts;
     });
   // These say how to read everything after them.
-  const before = ["file_weight", "rows_not_apart", "same_for_place", "matched_rows", "one_and_many", "part_of_whole", "same_answers"];
+  const before = ["file_weight", "rows_not_apart", "same_for_place", "rows_repeat", "matched_rows", "one_and_many", "part_of_whole", "same_answers"];
   const oneGroup = apartLimit(result, (s) => ltr(s, locale));
   if (oneGroup) {
     // The finding stays the first sentence; the title has the group.

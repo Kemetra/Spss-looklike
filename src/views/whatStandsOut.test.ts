@@ -11,7 +11,7 @@ const data = {
   columns: [column("V1", "q1"), column("V2", "q2"), column("V3", "City", { kind: "text" }), column("V4", "Age", { strayText: [{ text: "forty", count: 3 }], strayCells: 3 })],
 } as unknown as DatasetSummary;
 const clean: DataCheck = {
-  token: "t", incomplete: [], incompleteTotal: 0, countedColumns: 4, repeated: [], repeatedTotal: 0, comparedColumns: 4, twice: [], several: [], below: [], hidden: [], sameAnswer: [], sameAnswerTotal: 0, items: 2, odd: [], spellings: [], smallGroups: [],
+  token: "t", incomplete: [], incompleteTotal: 0, countedColumns: 4, repeated: [], repeatedTotal: 0, repeatedIn: 0, comparedColumns: 4, twice: [], several: [], below: [], hidden: [], sameAnswer: [], sameAnswerTotal: 0, items: 2, odd: [], spellings: [], smallGroups: [],
 };
 const plain = { ...data, columns: data.columns.slice(0, 3) };
 const found = (over: Partial<DataCheck>, of = plain, preparation: Preparation = NO_PREPARATION) => findingsOf({ ...clean, ...over }, of, preparation);

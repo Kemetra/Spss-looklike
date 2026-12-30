@@ -1236,8 +1236,10 @@ fn one_person_is_judged_by_the_numbers_of_the_table() {
             "V1|V2",
             if has { "p_holm" } else { "p" },
         );
+        // No answer is 0, and a relationship is 1 or -1.
+        let way = cell(&result, "correlation_pairs", "V1|V2", "r").signum();
         (
-            p < 0.05,
+            if p < 0.05 { way } else { 0.0 },
             about_one(&result).contains(&"one_person_turns V1|V2".to_string()),
         )
     };
@@ -1255,7 +1257,7 @@ fn one_person_is_judged_by_the_numbers_of_the_table() {
     let mut five = pair.clone();
     five["variables"] = json!(["V1", "V2", "V3", "V4", "V5"]);
     let mut one_side = pair.clone();
-    one_side["oneSided"] = true.into();
+    one_side["details"] = json!({"oneSided": true});
     let mut told = vec![];
     for parts in [&pair, &five, &one_side] {
         let ((with, turns), (left, _)) = (holm(&data, parts), holm(&without, parts));
@@ -1264,6 +1266,103 @@ fn one_person_is_judged_by_the_numbers_of_the_table() {
     }
     // The pair alone turns, and among ten pairs its answer was open from the beginning.
     assert_eq!(told[..2], [true, false]);
+    // Without this person, who goes the way of the others, the answer is clear to one side only.
+    let mut sides = vec![];
+    for start in 1..=30 {
+        let made = |people: usize| {
+            file_from(start, "a,b", people, |i, bell| {
+                let x = bell.next();
+                let y = 0.3 * x + bell.next();
+                vec![if i == 29 { 6.0 } else { x }, if i == 29 { 6.0 } else { y }]
+            })
+        };
+        let (data, without) = (made(30), made(29));
+        let answers = [&pair, &one_side].map(|parts| {
+            let ((with, turns), (left, _)) = (holm(&data, parts), holm(&without, parts));
+            assert_eq!(turns, with != left, "{start} {parts}");
+            left != 0.0
+        });
+        sides.push(answers);
+        if answers == [false, true] {
+            break;
+        }
+    }
+    assert!(sides.contains(&[false, true]), "{sides:?}");
+}
+
+/// Close to a line a coefficient moves by many errors and still stays nearly the same number.
+#[test]
+fn a_correlation_that_hardly_moves_is_not_pulled() {
+    let Some(r) = rscript() else { return };
+    let near_a_line = file("x,y", 40, |i, bell| {
+        let x = bell.next();
+        vec![x, x + if i == 39 { 1.5 } else { 0.05 * bell.next() }]
+    });
+    let ask = json!({"analysis": "correlation", "variables": ["V1", "V2"]});
+    let result = run(&near_a_line, &r, ask);
+    assert!((0.9..0.99).contains(&cell(&result, "correlation_pairs", "V1|V2", "r")));
+    assert!(about_one(&result).is_empty());
+}
+
+/// Clear both with and without one person, but in opposite directions.
+#[test]
+fn a_correlation_whose_sign_hangs_on_one_person_is_told() {
+    let Some(r) = rscript() else { return };
+    let falling = file("x,y", 40, |i, bell| {
+        let x = bell.next();
+        match i {
+            39 => vec![15.0, 15.0],
+            _ => vec![x, -0.8 * x + 0.5 * bell.next()],
+        }
+    });
+    let ask = json!({"analysis": "correlation", "variables": ["V1", "V2"]});
+    let result = run(&falling, &r, ask);
+    assert!(cell(&result, "correlation_pairs", "V1|V2", "r") > 0.5);
+    assert!(cell(&result, "correlation_pairs", "V1|V2", "p") < 0.001);
+    let said = about_one(&result);
+    assert!(
+        said.contains(&"one_person_turns V1|V2".to_string()),
+        "{said:?}"
+    );
+}
+
+/// A code such as 999999999 in two columns leaves nothing of the other answers in a sum of squares.
+#[test]
+fn a_code_of_many_digits_does_not_blur_the_others() {
+    let Some(r) = rscript() else { return };
+    let mut turned = 0;
+    // With sums alone the first pair was told wrongly in both of these files.
+    for start in [4, 53] {
+        let made = |people: usize| {
+            file_from(start, "a,b,c,d", people, |i, bell| {
+                let mood = bell.next();
+                let mut row: Vec<f64> = [0.6, 0.5, 0.9, 0.9]
+                    .iter()
+                    .map(|load| {
+                        (3.0 + load * mood + 0.7 * bell.next())
+                            .round()
+                            .clamp(1.0, 5.0)
+                    })
+                    .collect();
+                if i == 29 {
+                    row[0] = 999_999_999.0;
+                    row[2] = 999_999_999.0;
+                }
+                row
+            })
+        };
+        let ask = json!({"analysis": "correlation", "variables": ["V1", "V2", "V3", "V4"]});
+        let (all, others) = (run(&made(30), &r, ask.clone()), run(&made(29), &r, ask));
+        for pair in ["V1|V2", "V1|V3", "V1|V4", "V2|V3", "V3|V4"] {
+            let clear =
+                |of: &DataAnalysisResult| cell(of, "correlation_pairs", pair, "p_holm") < 0.05;
+            if about_one(&all).contains(&format!("one_person_turns {pair}")) {
+                assert_ne!(clear(&all), clear(&others), "{start} {pair}");
+                turned += 1;
+            }
+        }
+    }
+    assert!(turned > 0);
 }
 
 /// Answers near the end of a scale are always a little uneven, and a table of correlations holds many pairs.

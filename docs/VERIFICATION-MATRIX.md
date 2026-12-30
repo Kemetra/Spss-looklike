@@ -279,6 +279,7 @@ The table of the intraclass correlation has two 95% intervals: the one from the 
 - **Eta squared beside [0, 0]:** when the groups differ so little that fewer than 2.5% of studies without any difference would show less, both ends of the interval of eta squared are 0 by its definition (Steiger, 2004), and the value itself, such as .001, lies outside. The numbers of `compare_groups`, `outcomes` and `published` keep these ends, so nothing that was saved changes, but no page shows them: like the partial eta squared of the other analyses, it stands without an interval and with the reason.
 - **Rows that belong together** (two people of one family, a mother and her children) are found when the column repeats in small groups. Whole schools or classes stay unnoticed, and a number that starts again in each group can look like a pair, so the sentence says "if".
 - **The same analysis for each group apart** gives to the last digit what a file with only that group gives (`apart_tests.rs`, ten analyses, `sem` and `pls` on one group). It is not offered where a row is a pair of people.
+- **Rows that stand there twice** are said at the result when they are equal in every column that could tell people apart (`repeated_rows_tests.rs`). In 73 kinds of files without copies that was wrong in 0.1% at most, but in 4.7% of files of 40 rows with nothing but a mark and its grade; on short scales alone copies stay unnoticed. The counts are in `docs/plans/2026-12-29-rows-that-stand-there-twice.md`.
 
 ## What happens when an analysis cannot be done
 

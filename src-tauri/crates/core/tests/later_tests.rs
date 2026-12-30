@@ -214,6 +214,33 @@ fn those_who_are_still_waiting_count_until_they_were_last_seen() {
     near(value(&result, "waiting_people", "total", "median"), 6.0);
     assert_eq!(value(&result, "waiting_people", "total", "not_yet"), 3.0);
 
+    // Only the order of the times counts, so a very late one is no warning. A very far value of a factor is.
+    let far = |time: i32, age: i32| {
+        let row = |i: i32| match i {
+            30 => format!("{time},yes,{age}\n"),
+            _ => format!(
+                "{i},{},{}\n",
+                ["yes", "no"][(i % 2) as usize],
+                20 + i * 7 % 13
+            ),
+        };
+        open(&("time,seen,age\n".to_string() + &(1..=30).map(row).collect::<String>()))
+    };
+    let with_age = json!({"analysis": "waiting", "outcome": "V1", "event": 2, "variables": ["V3"], "further": {"others": ["V2"]}});
+    let [usual, late, old] =
+        [far(30, 25), far(9000, 25), far(30, 900)].map(|d| ask(&d, with_age.clone()).unwrap());
+    assert!(!has_note(&late, "far_value") && has_note(&old, "far_value"));
+    for (id, row, col) in [
+        ("waiting_people", "total", "median"),
+        ("cox_coefficients", "V3", "p"),
+    ] {
+        assert_eq!(
+            value(&usual, id, row, col),
+            value(&late, id, row, col),
+            "{id}"
+        );
+    }
+
     let data = people();
     let grouped = |vars: serde_json::Value| json!({"analysis": "waiting", "outcome": "V5", "group": "V3", "event": 2, "variables": vars, "further": {"others": ["V6"]}});
     let result = ask(&data, grouped(json!(["V2"]))).unwrap();

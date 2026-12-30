@@ -364,7 +364,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
       {found.repeatedTotal > 0 && (
         <div>
           <h3>{t.repeatedTitle}</h3>
-          <p>{t.repeated(found.comparedColumns)}</p>
+          <p>{found.repeatedIn > 0 ? t.repeatedRows(found.repeatedIn) : t.repeated(found.comparedColumns)}</p>
           <p className="sheet-meta">
             {some(
               found.repeated.map((rows) => t.same(and(rows))),
@@ -498,7 +498,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
         <LeaveOutForm key={excluded.length} data={data} busy={busy !== null} without={without} onLeaveOut={leaveOut} />
       </div>
 
-      {found.items === 0 && <p className="sheet-meta">{t.notChecked}</p>}
+      {found.items === 0 && <p className="sheet-meta">{found.repeatedIn > 0 ? t.oneNotChecked : t.notChecked}</p>}
     </section>
   );
 };
