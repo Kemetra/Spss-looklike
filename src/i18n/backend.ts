@@ -84,15 +84,15 @@ const EXACT: Record<string, string> = {
     "عدد من دُعوا، ومن انطبقت عليهم الشروط، ومن أجابوا، ومن أجابوا مرة أخرى بعد أسبوعين.",
   "Conditional on a separate approval_forecast.":
     "يحتاج إلى موافقة منفصلة.",
-  "Continues the age group check from a compatible checkpoint folder with the same source and settings. 3 workers max.":
-    "يفحص هل تفهم الفئات العمرية الثلاث الأسئلة بالطريقة نفسها، ويُستكمل من آخر نقطة حفظ متوافقة.",
+  "Continues the repeated samples for the intervals of the main model from a compatible checkpoint folder. 3 workers max.":
+    "يستكمل إعادة المعاينة لفترات الثقة في النموذج الأساسي من آخر نقطة حفظ متوافقة.",
   "Deferred conditional missing-data sensitivity procedure.": "إجراء مؤجَّل للتعامل مع البيانات المفقودة.",
   "Demonstrates catalog extensibility: unsupported methods stay visibly disabled, never simulated.":
     "طريقة غير مدعومة حاليًا.",
   "Deterministic non-research smoke check verifying worker dispatch, logging, and checkpoints without running any inference.":
     "فحص تقني يتأكد أن التشغيل والسجل ونقاط الحفظ تعمل، ولا يحسب نتائج الدراسة.",
-  "Comparison of three simpler factor models.":
-    "مقارنة بين ثلاثة نماذج عاملية أبسط.",
+  "The model again without one sharing item, and without the whole sharing scale.":
+    "النموذج من جديد دون أحد بنود المشاركة، ثم دون مقياس المشاركة كله.",
   "Disabled pending missingness mechanism review and approved R script.": "متوقف حتى تُراجَع آلية فقد البيانات ويُعتمد ملف التحليل.",
   "External PLS tables may be registered read-only in Comparison Studio; engine execution is never performed by Thesis Studio.":
     "يمكن مقارنة جداول PLS الخارجية فقط، والبرنامج لا يشغّل هذا التحليل.",
@@ -103,18 +103,18 @@ const EXACT: Record<string, string> = {
   "Historical completed stage. Preserved read-only; never automatically rerun to populate dashboards.":
     "مرحلة منتهية محفوظة للاطلاع، ولا يعيد البرنامج تشغيلها.",
   "Historical diagnostic output imported read-only.": "نتائج تشخيصية سابقة محفوظة للاطلاع.",
-  "Historical diagnostic output preserved read-only. The overlap inside the calm scale requires researcher review.":
-    "نتائج سابقة محفوظة للاطلاع. التداخل داخل مقياس الهدوء يحتاج إلى مراجعتك.",
+  "Historical diagnostic output preserved read-only. The change of evening calm over two weeks requires researcher review.":
+    "نتائج سابقة محفوظة للاطلاع. تغيّر هدوء المساء خلال أسبوعين يحتاج إلى مراجعتك.",
   "Historical inadmissible CFA preserved verbatim as immutable negative evidence.":
     "نتيجة غير مقبولة محفوظة كما هي دون تعديل.",
   "Historical output imported read-only.": "نتائج سابقة محفوظة للاطلاع.",
-  "McDonald's Omega, Cronbach's Alpha, HTMT2, and the ICC(2,1) of people who answered twice.":
-    "هل بنود كل مقياس متسقة؟ وهل المقاييس متمايزة عن بعضها؟ وهل تبقى الإجابات متقاربة بعد أسبوعين؟",
+  "McDonald's Omega, Cronbach's Alpha, and the ICC(3,1) of people who answered twice.":
+    "هل بنود كل مقياس متسقة؟ وهل تبقى الإجابات متقاربة بعد أسبوعين؟",
   "Missingness profile and descriptive screening.": "فحص القيم المفقودة والإحصاءات الوصفية.",
   "Non-research smoke check verifying EduWell adapter orchestration inside the shared core.": "فحص تقني لا يحسب نتائج الدراسة.",
   "Not defined in the approved Statistical Analysis Plan.": "غير معرّف في خطة التحليل المعتمدة.",
-  "The planned confirmatory model with evening calm in two parts (MLR). Scaled and Robust fit reported separately.":
-    "التحليل العاملي التوكيدي كما خُطّط له، وفيه هدوء المساء من جزأين.",
+  "The planned confirmatory model with know-how, sharing and evening calm (MLR). Scaled and Robust fit reported separately.":
+    "التحليل العاملي التوكيدي كما خُطّط له: الخبرة والمشاركة وهدوء المساء.",
   "Regression of evening calm on hours, know-how, their product, and sharing (conventional OLS + HC3 + Holm). Blocked until approval_main_model is documented.":
     "الانحدار الذي يختبر الفرضيات. يبقى متوقفًا حتى تُسجَّل الموافقة.",
   "Read-only artifact inventory inside the workspace. Explicitly NOT statistical approval.":
@@ -130,13 +130,13 @@ const EXACT: Record<string, string> = {
     "طريقة غير مدعومة، تحتاج إلى ملف R محقَّق وتعديل علمي.",
   "Zero-code generic study adapter smoke check.": "فحص تقني لا يحسب نتائج الدراسة.",
   // Run warnings and table notes in the sample studies
-  "The two parts of the calm scale overlap heavily (HTMT2).":
-    "جزءا مقياس الهدوء متداخلان بشدة",
-  "Planned four-scale CFA inadmissible (Heywood case / non-PD covariance). Preserved verbatim.":
+  "Evening calm changed between the two answers of the same people.":
+    "تغيّر هدوء المساء بين إجابتي الأشخاص أنفسهم",
+  "Planned factor model inadmissible (Heywood case on a sharing item). Preserved verbatim.":
     "ظهر تباين سالب في أحد البنود، فلا يصح اعتماد النموذج",
   "Technical screen passed; academic measurement review pending.": "اجتازت الفحص التقني، ولم تُراجَع علميًا بعد",
-  "Partial age group check: the last step has not been run.":
-    "النتائج ناقصة: لم تُنفَّذ الخطوة الأخيرة من فحص الفئات العمرية",
+  "Partial run: 3 of 5 batches of repeated samples are finished.":
+    "النتائج ناقصة: اكتملت 3 دفعات من 5 في إعادة المعاينة",
   "Historical synthetic demo comparison output; the main model itself remains gated.":
     "نتيجة تجريبية سابقة للمقارنة. التشغيل الفعلي لا يزال متوقفًا",
   "External SPSS regression reference table.":
@@ -248,10 +248,10 @@ const PLAIN_ENGLISH: Record<string, string> = {
   "Process completion alone never promotes results to Verified.": "A finished run does not mean an approved result.",
   "Preserved verbatim as negative evidence; cannot satisfy downstream admissibility.":
     "Kept as it is. Later stages cannot build on it.",
-  "Planned four-scale CFA inadmissible (Heywood case / non-PD covariance). Preserved verbatim.":
+  "Planned factor model inadmissible (Heywood case on a sharing item). Preserved verbatim.":
     "One item has a negative variance, so this model cannot be accepted.",
-  "The two parts of the calm scale overlap heavily (HTMT2).":
-    "The two parts of the calm scale overlap heavily, so they may be one scale.",
+  "Evening calm changed between the two answers of the same people.":
+    "Evening calm changed between the two answers of the same people.",
   "Technical screen passed; academic measurement review pending.":
     "Passed the technical check. Not reviewed academically yet.",
   "Rscript not found. Thesis Studio never installs or modifies R automatically; configure an existing R installation or use synthetic fixture smoke tests.":

@@ -1,8 +1,0 @@
-model_block,step_name,fit_type,cfi,rmsea,delta_cfi,status,warning
-KNOWHOW,Configural,Scaled,0.98210000,0.04110000,NA,completed,none
-KNOWHOW,Equal_Loadings,Scaled,0.98050000,0.03980000,-0.00160000,completed,none
-SHARING,Configural,Scaled,0.99030000,0.03540000,NA,completed,none
-SHARING,Equal_Loadings,Scaled,0.98870000,0.03490000,-0.00160000,completed,none
-CALM,Configural,Scaled,0.97460000,0.05230000,NA,completed,none
-CALM,Equal_Loadings,Scaled,0.97120000,0.05060000,-0.00340000,completed,none
-CALM,Equal_Intercepts,Robust,NA,NA,NA,NOT_RUN,Stopped before the last step in this fictional run

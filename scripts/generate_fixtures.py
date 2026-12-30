@@ -58,8 +58,8 @@ cfg <- list(
   study_id = "garden_fictional_people",
   synthetic_fixture = TRUE,
   seed = 20260601L,
-  approval_age_groups = FALSE,
   approval_main_model = FALSE,
+  approval_resample = FALSE,
   approval_season_check = FALSE,
   approval_forecast = FALSE,
   expected_invited_people = 2400L,
@@ -82,8 +82,8 @@ garden_ready <- function() {
   invisible(list(status = "COMPLETED_STAGE", synthetic = TRUE))
 }
 
-garden_ages <- function(previous, workers = 3L) {
-  stop("Disabled in fictional fixture; the age group check needs a recorded approval and R runtime.")
+garden_resample <- function(previous, workers = 3L) {
+  stop("Disabled in fictional fixture; the repeated samples need a recorded approval and R runtime.")
 }
 
 garden_stage <- function(stage, workers = 4L, resume_from = NULL) {
@@ -102,13 +102,14 @@ One online questionnaire, answered once by adults who grow plants at home. A sma
 ## Research Questions
 - **RQ1:** Do weekly gardening hours and sharing the harvest go with a calmer evening?
 - **RQ2:** Does growing know-how change what the hours go with?
-- **RQ3:** Do people of three age groups understand the questions in the same way?
+- **RQ3:** How steady are the answers and the results?
 
 ## Hypotheses
 - **H1:** Weekly gardening hours (`HOURS`) are positively related to evening calm (`CALM`).
 - **H2:** The relationship of weekly gardening hours with evening calm (`CALM`) is stronger with more growing know-how (`HOURS_X_KNOWHOW`).
 - **H3:** Sharing the harvest (`SHARING`) is positively related to evening calm (`CALM`).
-- **H4:** The evening calm scale (`CALM`) measures the same thing in people under 35, from 35 to 59, and from 60.
+- **H4:** Growing know-how (`KNOWHOW`) of the same people stays much the same after two weeks.
+- **H5:** What goes with evening calm (`CALM`) stays the same without the people who answered in the rainy week.
 """,
     )
     write_text(
@@ -167,9 +168,9 @@ answered,Completed Questionnaires,finished,verified,1184,140 of them answered ag
     write_text(
         scales / "icc_retest.csv",
         """construct,icc_model,statistic_type,estimate,ci_lower,ci_upper,n_people,warning
-KNOWHOW,"ICC(2,1)",absolute_agreement,0.83120000,0.77210000,0.87610000,140,none
-SHARING,"ICC(2,1)",absolute_agreement,0.71450000,0.62240000,0.78740000,140,none
-CALM,"ICC(2,1)",absolute_agreement,0.54370000,0.41540000,0.65090000,140,Evening calm moves within two fictional weeks; review before use
+KNOWHOW,"ICC(3,1)",consistency,0.83120000,0.77210000,0.87610000,140,none
+SHARING,"ICC(3,1)",consistency,0.71450000,0.62240000,0.78740000,140,none
+CALM,"ICC(3,1)",consistency,0.54370000,0.41540000,0.65090000,140,Evening calm moves within two fictional weeks; review before use
 """,
     )
     write_text(
@@ -179,71 +180,49 @@ KNOWHOW,McDonald_Omega_t,0.81260000,0.79540000,0.82870000,1184,score_0_10,none
 KNOWHOW,Cronbach_Alpha,0.80430000,0.78640000,0.82120000,1184,score_0_10,none
 SHARING,McDonald_Omega_t,0.76890000,0.74680000,0.78950000,1184,score_0_10,none
 SHARING,Cronbach_Alpha,0.76120000,0.73840000,0.78250000,1184,score_0_10,none
-CALM,McDonald_Omega_t,0.92340000,0.91660000,0.92980000,1184,score_0_10,Two parts of the calm scale overlap in fictional data
+CALM,McDonald_Omega_t,0.92340000,0.91660000,0.92980000,1184,score_0_10,none
 CALM,Cronbach_Alpha,0.91870000,0.91150000,0.92550000,1184,score_0_10,none
 """,
     )
-    write_text(
-        scales / "htmt2_overlap.csv",
-        """pair_a,pair_b,htmt2,n_people,note
-CALM_BODY,CALM_MIND,0.95730000,1184,Elevated fictional overlap; diagnostic review needed
-KNOWHOW,SHARING,0.41280000,1184,none
-SHARING,CALM,0.33650000,1184,none
-""",
-    )
-
     fit_head = "model_id,fit_type,estimator,chisq,df,cfi,tli,rmsea,srmr,n_obs,admissible,warning\n"
     write_text(
         out / "20260603_110000_original_factors" / "cfa_fit_summary.csv",
         fit_head
-        + """FOUR_SCALES,Scaled,MLR,290.20000000,84,0.96110000,0.95140000,0.04560000,0.03470000,1184,FALSE,Heywood case: negative residual variance on CALM_ITEM2 (-0.067)
-FOUR_SCALES,Robust,MLR,302.70000000,84,0.95880000,0.94850000,0.04690000,0.03470000,1184,FALSE,Non-positive definite latent covariance matrix (fictional)
+        + """THREE_SCALES,Scaled,MLR,298.40000000,87,0.96010000,0.95180000,0.04530000,0.03520000,1184,FALSE,Heywood case: negative residual variance on SHARING_ITEM4 (-0.041)
+THREE_SCALES,Robust,MLR,311.90000000,87,0.95780000,0.94910000,0.04670000,0.03520000,1184,FALSE,Not used either: the same negative variance (fictional)
 """,
     )
     shorter = out / "20260604_120000_short_factors"
     write_text(
         shorter / "models_fit_comparison.csv",
         fit_head
-        + """THREE_SCALES,Scaled,MLR,298.40000000,87,0.96010000,0.95180000,0.04530000,0.03520000,1184,TRUE,Technical screen passed; academic review pending
-THREE_SCALES,Robust,MLR,311.90000000,87,0.95780000,0.94910000,0.04670000,0.03520000,1184,TRUE,Technical screen passed; academic review pending
-THREE_SHORT,Scaled,MLR,171.60000000,62,0.97640000,0.97030000,0.03870000,0.02910000,1184,TRUE,Technical screen passed; academic review pending
-THREE_SHORT,Robust,MLR,180.30000000,62,0.97450000,0.96790000,0.04020000,0.02910000,1184,TRUE,Technical screen passed; academic review pending
-ONE_SCALE,Scaled,MLR,1412.90000000,90,0.75040000,0.70880000,0.11150000,0.10830000,1184,TRUE,Fits poorly in fictional data
-ONE_SCALE,Robust,MLR,1466.20000000,90,0.74160000,0.69850000,0.11370000,0.10830000,1184,TRUE,Fits poorly in fictional data
+        + """SHARING_3_ITEMS,Scaled,MLR,213.70000000,74,0.97180000,0.96530000,0.03990000,0.02980000,1184,TRUE,Technical screen passed; academic review pending
+SHARING_3_ITEMS,Robust,MLR,223.60000000,74,0.96970000,0.96270000,0.04130000,0.02980000,1184,TRUE,Technical screen passed; academic review pending
+WITHOUT_SHARING,Scaled,MLR,118.90000000,43,0.98130000,0.97610000,0.03860000,0.02670000,1184,TRUE,Leaves one planned scale out
+WITHOUT_SHARING,Robust,MLR,124.80000000,43,0.97990000,0.97430000,0.04010000,0.02670000,1184,TRUE,Leaves one planned scale out
 """,
     )
+    # Repeated samples for the intervals of the main model: three of five batches are finished.
+    resample = out / "20260609_180000_resample_partial"
+    batches = [
+        (1, "HOURS", 0.1152, 0.2371), (1, "SHARING", 0.0725, 0.1908),
+        (2, "HOURS", 0.1174, 0.2349), (2, "SHARING", 0.0741, 0.1887),
+        (3, "HOURS", 0.1161, 0.2358), (3, "SHARING", 0.0733, 0.1899),
+    ]
+    rows = [f"{b},{t},1000,{low:.8f},{high:.8f},completed,none" for b, t, low, high in batches]
+    rows += [f"{b},{t},0,NA,NA,NOT_RUN,Stopped before this batch in this fictional run" for b in (4, 5) for t in ("HOURS", "SHARING")]
+    write_text(resample / "resample_batches.csv", "batch,term_id,samples,percentile_2_5,percentile_97_5,status,warning\n" + "\n".join(rows) + "\n")
+    write_text(resample / "resample_checkpoint.dat", "FICTIONAL_BINARY_CHECKPOINT_PLACEHOLDER_NOT_REAL_RDS\n")
     write_text(
-        shorter / "models_nested_steps.csv",
-        """step_id,model_a,model_b,delta_chisq,delta_df,p_value,delta_cfi_robust,status_note
-GD_S1,FOUR_SCALES,THREE_SCALES,NA,3,NA,-0.00100000,Baseline inadmissible; descriptive only
-GD_S2,THREE_SCALES,ONE_SCALE,846.31000000,3,0.00000000,-0.21620000,Requires researcher review
-""",
-    )
-
-    ages = out / "20260605_093000_ages_partial"
-    write_text(
-        ages / "ages_invariance_steps.csv",
-        """model_block,step_name,fit_type,cfi,rmsea,delta_cfi,status,warning
-KNOWHOW,Configural,Scaled,0.98210000,0.04110000,NA,completed,none
-KNOWHOW,Equal_Loadings,Scaled,0.98050000,0.03980000,-0.00160000,completed,none
-SHARING,Configural,Scaled,0.99030000,0.03540000,NA,completed,none
-SHARING,Equal_Loadings,Scaled,0.98870000,0.03490000,-0.00160000,completed,none
-CALM,Configural,Scaled,0.97460000,0.05230000,NA,completed,none
-CALM,Equal_Loadings,Scaled,0.97120000,0.05060000,-0.00340000,completed,none
-CALM,Equal_Intercepts,Robust,NA,NA,NA,NOT_RUN,Stopped before the last step in this fictional run
-""",
-    )
-    write_text(ages / "ages_checkpoint.dat", "FICTIONAL_BINARY_CHECKPOINT_PLACEHOLDER_NOT_REAL_RDS\n")
-    write_text(
-        ages / "checkpoint_manifest.json",
+        resample / "checkpoint_manifest.json",
         json.dumps(
             {
                 "schema_version": "1.0",
-                "analysis_id": "gd_ages",
+                "analysis_id": "gd_resample",
                 "synthetic_fixture": True,
-                "completed_blocks": [f"{b}_{s}" for b in ("KNOWHOW", "SHARING", "CALM") for s in ("configural", "equal_loadings")],
-                "pending_blocks": [f"{b}_equal_intercepts" for b in ("KNOWHOW", "SHARING", "CALM")],
-                "checkpoint_file": "ages_checkpoint.dat",
+                "completed_blocks": [f"batch_{b}" for b in (1, 2, 3)],
+                "pending_blocks": [f"batch_{b}" for b in (4, 5)],
+                "checkpoint_file": "resample_checkpoint.dat",
                 "source_config_sha256": sha256_file(base / "R" / "config.R"),
             },
             indent=2,
@@ -343,10 +322,10 @@ CALM,Equal_Intercepts,Robust,NA,NA,NA,NOT_RUN,Stopped before the last step in th
         + "\n",
     )
     write_text(
-        out / "20260610_140000_sensitive_people" / "person_influence_RESTRICTED.csv",
-        """fictional_person_code,cooks_d,leverage,dfbeta_hours,restricted_note
-SYNTH_P0001,0.009,0.017,0.006,RESTRICTED_FICTIONAL_ROW_HIDDEN_BY_DEFAULT
-SYNTH_P0002,0.002,0.008,-0.001,RESTRICTED_FICTIONAL_ROW_HIDDEN_BY_DEFAULT
+        out / "20260610_140000_sensitive_people" / "person_weeks_RESTRICTED.csv",
+        """fictional_person_code,week_answered,rainy_week,restricted_note
+SYNTH_P0001,3,TRUE,RESTRICTED_FICTIONAL_ROW_HIDDEN_BY_DEFAULT
+SYNTH_P0002,5,FALSE,RESTRICTED_FICTIONAL_ROW_HIDDEN_BY_DEFAULT
 """,
     )
 

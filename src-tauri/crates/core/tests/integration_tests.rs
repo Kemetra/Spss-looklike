@@ -83,7 +83,7 @@ fn t01_scientific_integrity_gates_and_source_immutability() {
     );
 
     // Everything with an approval MUST be blocked when approval flags are FALSE.
-    for blocked_id in ["gd_main", "gd_main_resume", "gd_season", "gd_ages"] {
+    for blocked_id in ["gd_main", "gd_main_resume", "gd_season", "gd_resample"] {
         let item = ov
             .catalog
             .iter()
@@ -173,7 +173,7 @@ fn t02_command_boundary_injection_traversal_symlink_and_unicode_paths() {
     assert!(svc
         .preview_command(
             &ov.workspace.id,
-            "gd_ages",
+            "gd_resample",
             2,
             Some("../../secret_outside.txt")
         )
@@ -323,9 +323,9 @@ fn t04_resume_fingerprint_validation() {
     let prev_ok = svc
         .preview_command(
             &ov.workspace.id,
-            "gd_ages",
+            "gd_resample",
             3,
-            Some("outputs/20260605_093000_ages_partial"),
+            Some("outputs/20260609_180000_resample_partial"),
         )
         .unwrap();
     let prov_ok = prev_ok
@@ -337,11 +337,11 @@ fn t04_resume_fingerprint_validation() {
     assert_eq!(format!("{:?}", prov_ok.status), "Pass");
     assert!(
         !prev_ok.can_launch,
-        "Approval gate still blocks the age group check"
+        "Approval gate still blocks the repeated samples"
     );
 
     // Mutate checkpoint source_config_sha256 -> Provenance MUST fail closed!
-    let cp_path = ws_dir.join("outputs/20260605_093000_ages_partial/checkpoint_manifest.json");
+    let cp_path = ws_dir.join("outputs/20260609_180000_resample_partial/checkpoint_manifest.json");
     let raw = fs::read_to_string(&cp_path).unwrap();
     let mut json: serde_json::Value = serde_json::from_str(&raw).unwrap();
     json["source_config_sha256"] = serde_json::json!("deadbeef00000000");
@@ -350,9 +350,9 @@ fn t04_resume_fingerprint_validation() {
     let prev_bad = svc
         .preview_command(
             &ov.workspace.id,
-            "gd_ages",
+            "gd_resample",
             3,
-            Some("outputs/20260605_093000_ages_partial"),
+            Some("outputs/20260609_180000_resample_partial"),
         )
         .unwrap();
     let prov_bad = prev_bad
@@ -542,7 +542,7 @@ fn t11_t12_lineage_append_only_revision_and_passport_diff() {
         .iter()
         .any(|n| n.entity_type == "plan_revision"));
 
-    // Reverse trace from a gd_main artifact reaches H1-H3 and plan_revision, never H4 (gd_ages).
+    // Reverse trace from a gd_main artifact reaches H1-H3 and plan_revision, never H4 (gd_scales).
     let s06_art = ov
         .artifacts
         .iter()
@@ -562,7 +562,7 @@ fn t11_t12_lineage_append_only_revision_and_passport_diff() {
         .any(|n| n.entity_type == "plan_revision"));
     assert!(
         !rev.upstream.iter().any(|n| n.label == "H4"),
-        "H4 (gd_ages) must NOT leak into the reverse lineage"
+        "H4 (gd_scales) must NOT leak into the reverse lineage"
     );
 
     // Append-only plan revision v2 does NOT mutate v1 links.
@@ -1001,7 +1001,7 @@ fn t17_academic_docx_and_printable_html_export() {
             "Expected<",
             "Scientific Status",
             "Rows shown",
-            "The two parts of the calm scale overlap",
+            "Evening calm changed between",
             "ReviewRequired",
         ] {
             assert!(
@@ -1472,8 +1472,8 @@ fn t24_academic_export_includes_every_public_table_and_names_unreadable_ones() {
         .filter(|a| a.artifact_type == "csv_table" && !a.relative_path.contains("RESTRICTED"))
         .map(|a| a.relative_path.as_str())
         .collect();
-    assert_eq!(public.len(), 14);
-    assert_eq!(out.included_table_count, 13);
+    assert_eq!(public.len(), 12);
+    assert_eq!(out.included_table_count, 11);
     for path in public {
         assert!(docx.contains(path), "missing from DOCX: {path}");
         assert!(html.contains(path), "missing from HTML: {path}");
@@ -1643,6 +1643,73 @@ fn the_place_of_r_that_the_person_chose_survives_a_restart() {
         .unwrap();
     fs::remove_dir_all(&home).unwrap();
     assert_ne!(place(), found);
+}
+
+/// What an earlier version saved about a study stays with its files when the folder is chosen again.
+#[test]
+fn t28_saved_work_of_a_retired_adapter_keeps_its_runs_statuses_and_counts() {
+    use thesis_studio_core::models::{ScientificStatus, WorkspaceOverview};
+    let tmp = tempdir().unwrap();
+    let root = tmp.path().join("older");
+    copy_dir_all(&fixture_root("garden_fictional"), &root);
+    let db = tmp.path().join("saved.sqlite");
+    let path = root.to_str().unwrap();
+    let runs_of = |ov: &WorkspaceOverview| -> std::collections::BTreeMap<String, Option<String>> {
+        (ov.artifacts.iter())
+            .map(|a| (a.relative_path.clone(), a.run_id.clone()))
+            .collect()
+    };
+    let refused = |ov: &WorkspaceOverview| {
+        let table = (ov.artifacts.iter())
+            .find(|a| a.relative_path.ends_with("cfa_fit_summary.csv"))
+            .unwrap();
+        let run = (ov.runs.iter())
+            .find(|r| Some(&r.id) == table.run_id.as_ref())
+            .unwrap();
+        assert_eq!(run.scientific_status, ScientificStatus::Inadmissible);
+        assert_eq!(run.warnings.len(), 1);
+        run.analysis_id.clone()
+    };
+
+    // Saved with the adapter it had, which is then gone.
+    let before = AppService::open(&db, None)
+        .unwrap()
+        .register_workspace(path)
+        .unwrap();
+    assert!(runs_of(&before).values().filter(|r| r.is_some()).count() > 10);
+    assert_eq!(before.workspace.observed_counts.len(), 4);
+    let manifest_path = root.join("manifest.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&manifest_path).unwrap()).unwrap();
+    manifest["adapter_id"] = "thesis_older".into();
+    fs::write(&manifest_path, manifest.to_string()).unwrap();
+
+    let svc = AppService::open(&db, None).unwrap();
+    for _ in 0..2 {
+        let ov = svc.register_workspace(path).unwrap();
+        assert!(ov.catalog.is_empty());
+        assert_eq!(runs_of(&ov), runs_of(&before));
+        assert_eq!(ov.runs.len(), before.runs.len());
+        assert_eq!(
+            ov.workspace.observed_counts,
+            before.workspace.observed_counts
+        );
+        assert_eq!(ov.hypotheses.len(), before.hypotheses.len());
+        refused(&ov);
+        let again = svc.get_workspace_overview(&ov.workspace.id).unwrap();
+        assert_eq!(runs_of(&again), runs_of(&before));
+    }
+
+    // A list of analyses takes the saved runs in, and none of them loses its status.
+    fs::write(
+        root.join("study_config.json"),
+        r#"{"analyses": [{"id": "factors", "title": "Factor model", "r_script_rel": "R/run_garden.R", "function_name": "garden_stage", "approval_flag": "approval_main_model"}],
+            "historical_dir_rules": [{"contains": "_original_factors", "analysis_id": "factors"}]}"#,
+    )
+    .unwrap();
+    let ov = svc.register_workspace(path).unwrap();
+    assert_eq!(ov.catalog.len(), 1);
+    assert_eq!(refused(&ov), "factors");
 }
 
 /// A folder whose manifest names an adapter of an earlier version opens with the general one.

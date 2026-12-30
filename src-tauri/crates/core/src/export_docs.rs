@@ -173,10 +173,10 @@ fn warning_label(warning: &str, rtl: bool) -> String {
         return warning.to_string();
     }
     let ar = match warning {
-        "The two parts of the calm scale overlap heavily (HTMT2)." => "جزءا مقياس الهدوء متداخلان بشدة",
-        "Planned four-scale CFA inadmissible (Heywood case / non-PD covariance). Preserved verbatim." => "ظهر تباين سالب في أحد البنود، فلا يصح اعتماد النموذج",
+        "Evening calm changed between the two answers of the same people." => "تغيّر هدوء المساء بين إجابتي الأشخاص أنفسهم",
+        "Planned factor model inadmissible (Heywood case on a sharing item). Preserved verbatim." => "ظهر تباين سالب في أحد البنود، فلا يصح اعتماد النموذج",
         "Technical screen passed; academic measurement review pending." => "اجتازت الفحص التقني، ولم تُراجَع علميًا بعد",
-        "Partial age group check: the last step has not been run." => "النتائج ناقصة: لم تُنفَّذ الخطوة الأخيرة من فحص الفئات العمرية",
+        "Partial run: 3 of 5 batches of repeated samples are finished." => "النتائج ناقصة: اكتملت 3 دفعات من 5 في إعادة المعاينة",
         "Historical synthetic demo comparison output; the main model itself remains gated." => "نتيجة تجريبية سابقة للمقارنة. التشغيل الفعلي لا يزال متوقفًا",
         "External SPSS regression reference table." => "جدول مرجعي من برنامج SPSS",
         "External SmartPLS composite path reference (different estimand than OLS)." => "جدول مرجعي من برنامج SmartPLS، ويقيس كمية مختلفة عن الانحدار",

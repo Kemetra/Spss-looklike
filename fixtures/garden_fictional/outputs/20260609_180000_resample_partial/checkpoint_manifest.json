@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "analysis_id": "gd_resample",
+  "synthetic_fixture": true,
+  "completed_blocks": [
+    "batch_1",
+    "batch_2",
+    "batch_3"
+  ],
+  "pending_blocks": [
+    "batch_4",
+    "batch_5"
+  ],
+  "checkpoint_file": "resample_checkpoint.dat",
+  "source_config_sha256": "cce0be95683f333f4180097f8feb0cffd947a3ae1c39fafe6846581f1874996e"
+}

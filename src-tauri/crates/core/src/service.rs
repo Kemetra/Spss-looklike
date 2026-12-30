@@ -1363,7 +1363,13 @@ impl AppService {
                 }
             }
         }
-        let observed_counts = adapter.read_observed_counts(&canon);
+        let mut observed_counts = adapter.read_observed_counts(&canon);
+        // The general adapter knows no counts without study_config.json: those of an earlier version stay.
+        if observed_counts.is_empty() && !canon.join("study_config.json").exists() {
+            if let Some(saved) = &existing {
+                observed_counts = saved.observed_counts.clone();
+            }
+        }
         let now = chrono::Utc::now().to_rfc3339();
 
         let ws = Workspace {
@@ -1392,11 +1398,12 @@ impl AppService {
 
         // Discover historical outputs cleanly (preserving original directories verbatim).
         // Folders written by runs launched here stay with those runs and are never re-imported.
-        let mut dir_to_run: BTreeMap<String, String> = self
+        let saved_runs = self
             .db
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .list_runs(&ws_id)?
+            .list_runs(&ws_id)?;
+        let mut dir_to_run: BTreeMap<String, String> = saved_runs
             .iter()
             .filter(|r| r.origin != "imported_historical")
             .flat_map(|r| owned_output_dirs(r).into_iter().map(|d| (d, r.id.clone())))
@@ -1464,6 +1471,9 @@ impl AppService {
                         cancellation_note: "Historical run — not active.".into(),
                         error_message: None,
                     });
+                } else if saved_runs.iter().any(|r| r.id == run_id) {
+                    // Imported by an earlier version whose adapter is gone: its files stay with their run.
+                    dir_to_run.insert(rel_dir, run_id);
                 }
             }
         }
@@ -1491,8 +1501,17 @@ impl AppService {
                 db.upsert_approval(&a)?;
             }
             for r in &historical_runs {
-                if db.get_run(&r.id)?.is_none() {
-                    db.upsert_run(r)?;
+                match db.get_run(&r.id)? {
+                    None => db.upsert_run(r)?,
+                    // A run of an earlier version joins the list of analyses, with the status and warnings it had.
+                    Some(mut saved)
+                        if adapter.adapter_id() == "custom_r_study"
+                            && saved.analysis_id != r.analysis_id =>
+                    {
+                        saved.analysis_id = r.analysis_id.clone();
+                        db.upsert_run(&saved)?;
+                    }
+                    Some(_) => {}
                 }
             }
             for art in &artifacts {

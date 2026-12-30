@@ -222,7 +222,7 @@ def main() -> int:
             assert page.get_by_text("NA", exact=True).first.is_visible()
             report["checks"]["precision_toggle_and_na_preserved"] = True
 
-            page.locator(".outline-item", has_text="Alternative models").click()
+            page.locator(".outline-item", has_text="Shorter models").click()
             page.get_by_text("scaled and robust shown apart").wait_for(timeout=6000)
             page.wait_for_timeout(300)
             shot("06_results_fit_chart.png")
@@ -232,7 +232,7 @@ def main() -> int:
             shot("06b_inadmissible_cfa.png")
 
             tab("All files")
-            page.get_by_role("button", name="person_influence_RESTRICTED.csv").click()
+            page.get_by_role("button", name="person_weeks_RESTRICTED.csv").click()
             page.get_by_role("button", name="Reveal restricted file").wait_for(timeout=5000)
             assert page.locator(".data-table").count() == 0
             report["checks"]["restricted_hidden_by_default"] = True

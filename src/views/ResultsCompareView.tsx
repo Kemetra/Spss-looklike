@@ -168,7 +168,10 @@ const ResultPage: React.FC<ViewProps & { focusTarget: FocusTarget | null }> = ({
 
   const run = overview.runs.find((r) => r.id === artifact.runId) ?? null;
   const status = run?.scientificStatus;
-  const state = (status && STATE_OF[status]) ?? "review";
+  // A table without a run still says itself that its model cannot be used.
+  const admissible = table?.headers.findIndex((h) => h.toLowerCase() === "admissible") ?? -1;
+  const refused = !run && admissible >= 0 && table!.rows.some((r) => /^(false|f|0)$/i.test(r[admissible]?.raw.trim() ?? ""));
+  const state = refused ? "inadmissible" : ((status && STATE_OF[status]) ?? "review");
   const pageName = (run && shortNameById(run.analysisId, locale)) ?? fileLabel(artifact.relativePath, locale);
   const hyp = table?.schemaKind === "coefficients" ? readHypotheses(table, overview, locale) : null;
   const headline = hyp && hyp.rows.length > 0 ? intervalHeadline(hyp, locale) : "";

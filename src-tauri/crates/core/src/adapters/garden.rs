@@ -144,26 +144,26 @@ impl StudyAdapter for GardenAdapter {
                 "GD-02",
                 3,
                 "reliability_icc",
-                "Scales: Consistency, Overlap and Two-Week Stability",
-                "المقاييس: الاتساق والتداخل والثبات بعد أسبوعين",
+                "Scales: Consistency and Two-Week Stability",
+                "المقاييس: الاتساق والثبات بعد أسبوعين",
                 "disabled",
                 false,
                 false,
                 true,
-                Some("Historical diagnostic output preserved read-only. The overlap inside the calm scale requires researcher review."),
+                Some("Historical diagnostic output preserved read-only. The change of evening calm over two weeks requires researcher review."),
                 &["gd_sample"],
                 1,
                 1,
                 None,
-                "McDonald's Omega, Cronbach's Alpha, HTMT2, and the ICC(2,1) of people who answered twice.",
+                "McDonald's Omega, Cronbach's Alpha, and the ICC(3,1) of people who answered twice.",
             ),
             def(
                 "gd_factors",
                 "GD-03",
                 4,
                 "efa_cfa_invariance",
-                "Planned Four-Scale Factor Model",
-                "النموذج العاملي المخطط (أربعة مقاييس)",
+                "Planned Factor Model",
+                "النموذج العاملي المخطط",
                 "disabled",
                 false,
                 false,
@@ -173,15 +173,15 @@ impl StudyAdapter for GardenAdapter {
                 1,
                 1,
                 None,
-                "The planned confirmatory model with evening calm in two parts (MLR). Scaled and Robust fit reported separately.",
+                "The planned confirmatory model with know-how, sharing and evening calm (MLR). Scaled and Robust fit reported separately.",
             ),
             def(
                 "gd_short",
                 "GD-04",
                 5,
                 "efa_cfa_invariance",
-                "Three Scales, a Shorter Form, and One Scale",
-                "ثلاثة مقاييس ونسخة أقصر ومقياس واحد",
+                "Shorter Factor Models",
+                "نماذج عاملية أقصر",
                 "disabled",
                 false,
                 false,
@@ -191,30 +191,12 @@ impl StudyAdapter for GardenAdapter {
                 1,
                 1,
                 None,
-                "Comparison of three simpler factor models.",
-            ),
-            def(
-                "gd_ages",
-                "GD-05",
-                6,
-                "efa_cfa_invariance",
-                "Same Meaning Across Three Age Groups",
-                "المعنى نفسه في ثلاث فئات عمرية",
-                "garden_ages",
-                false,
-                true,
-                false,
-                None,
-                &["gd_short"],
-                3,
-                3,
-                Some("approval_age_groups"),
-                "Continues the age group check from a compatible checkpoint folder with the same source and settings. 3 workers max.",
+                "The model again without one sharing item, and without the whole sharing scale.",
             ),
             def(
                 "gd_main",
-                "GD-06",
-                7,
+                "GD-05",
+                6,
                 "regression",
                 "Main Model with Moderation",
                 "النموذج الأساسي مع التعديل",
@@ -231,8 +213,8 @@ impl StudyAdapter for GardenAdapter {
             ),
             def(
                 "gd_main_resume",
-                "GD-06R",
-                8,
+                "GD-05R",
+                7,
                 "regression",
                 "Main Model: Continue from a Checkpoint",
                 "النموذج الأساسي: استكمال من نقطة حفظ",
@@ -246,6 +228,24 @@ impl StudyAdapter for GardenAdapter {
                 4,
                 Some("approval_main_model"),
                 "Continues the main model from a compatible checkpoint without overwriting prior evidence. 4 workers max.",
+            ),
+            def(
+                "gd_resample",
+                "GD-06",
+                8,
+                "regression",
+                "Intervals from Repeated Samples",
+                "فترات الثقة بإعادة المعاينة",
+                "garden_resample",
+                false,
+                true,
+                false,
+                None,
+                &["gd_main"],
+                3,
+                3,
+                Some("approval_resample"),
+                "Continues the repeated samples for the intervals of the main model from a compatible checkpoint folder. 3 workers max.",
             ),
             def(
                 "gd_season",
@@ -354,7 +354,7 @@ impl StudyAdapter for GardenAdapter {
                 3,
                 3,
                 Some("approval_forecast"),
-                "Blocked until separate CV scientific authorization is documented.",
+                "Blocked until a separate approval of the prediction check is documented.",
             ),
         ]
     }
@@ -370,9 +370,9 @@ impl StudyAdapter for GardenAdapter {
 
         let flags = [
             (
-                "gd_ages",
-                "approval_age_groups",
-                "Required before continuing the age group check.",
+                "gd_resample",
+                "approval_resample",
+                "Required before continuing the repeated samples.",
             ),
             (
                 "gd_main",
@@ -485,9 +485,21 @@ impl StudyAdapter for GardenAdapter {
                 plan_revision_id: plan_id.clone(),
                 code: "H4".into(),
                 question_code: Some("RQ3".into()),
-                statement: "The evening calm scale (CALM) measures the same thing in people under 35, from 35 to 59, and from 60.".into(),
-                statement_ar: Some("يقيس مقياس هدوء المساء (CALM) الشيء نفسه لدى من هم دون 35 عامًا، ومن 35 إلى 59، ومن 60 فأكثر.".into()),
+                statement: "Growing know-how (KNOWHOW) of the same people stays much the same after two weeks.".into(),
+                statement_ar: Some("تبقى الخبرة بالزراعة (KNOWHOW) لدى الأشخاص أنفسهم متقاربة بعد أسبوعين.".into()),
                 source_ref: format!("{PLAN}#H4"),
+                constructs: vec!["KNOWHOW".into()],
+                status_label: "review_required".into(),
+            },
+            ResearchHypothesis {
+                id: format!("{workspace_id}:H5"),
+                workspace_id: workspace_id.into(),
+                plan_revision_id: plan_id.clone(),
+                code: "H5".into(),
+                question_code: Some("RQ3".into()),
+                statement: "What goes with evening calm (CALM) stays the same without the people who answered in the rainy week.".into(),
+                statement_ar: Some("يبقى ما يرتبط بهدوء المساء (CALM) كما هو دون من أجابوا في الأسبوع الممطر.".into()),
+                source_ref: format!("{PLAN}#H5"),
                 constructs: vec!["CALM".into()],
                 status_label: "incomplete".into(),
             },
@@ -534,7 +546,7 @@ impl StudyAdapter for GardenAdapter {
                 label: "Evening calm".into(),
                 label_ar: Some("هدوء المساء".into()),
                 role: "outcome".into(),
-                scale_note: "Mean of items from 0 to 10; two parts overlap".into(),
+                scale_note: "Mean of items from 0 to 10".into(),
                 scoring_ref: PLAN.into(),
                 item_count: Some(6),
             },
@@ -562,9 +574,15 @@ impl StudyAdapter for GardenAdapter {
             ),
             (
                 "H4",
-                "gd_ages",
+                "gd_scales",
+                "pending_review",
+                "The answers of the people who answered twice speak to H4.",
+            ),
+            (
+                "H5",
+                "gd_season",
                 "incomplete",
-                "The last step of the age group check has not been run.",
+                "The model without the rainy week has not been run.",
             ),
         ] {
             links.push(EvidenceLink {
@@ -633,21 +651,21 @@ impl StudyAdapter for GardenAdapter {
             Some((
                 "gd_scales".into(),
                 ScientificStatus::ReviewRequired,
-                vec!["The two parts of the calm scale overlap heavily (HTMT2).".into()],
+                vec!["Evening calm changed between the two answers of the same people.".into()],
             ))
         } else if lower.contains("_original_factors") {
-            Some(("gd_factors".into(), ScientificStatus::Inadmissible, vec!["Planned four-scale CFA inadmissible (Heywood case / non-PD covariance). Preserved verbatim.".into()]))
+            Some(("gd_factors".into(), ScientificStatus::Inadmissible, vec!["Planned factor model inadmissible (Heywood case on a sharing item). Preserved verbatim.".into()]))
         } else if lower.contains("_short_factors") {
             Some((
                 "gd_short".into(),
                 ScientificStatus::ReviewRequired,
                 vec!["Technical screen passed; academic measurement review pending.".into()],
             ))
-        } else if lower.contains("_ages") {
+        } else if lower.contains("_resample") {
             Some((
-                "gd_ages".into(),
+                "gd_resample".into(),
                 ScientificStatus::Unknown,
-                vec!["Partial age group check: the last step has not been run.".into()],
+                vec!["Partial run: 3 of 5 batches of repeated samples are finished.".into()],
             ))
         } else if lower.contains("_main_seq") || lower.contains("_main_par") {
             Some(("gd_main".into(), ScientificStatus::ReviewRequired, vec!["Historical synthetic demo comparison output; the main model itself remains gated.".into()]))
@@ -753,7 +771,7 @@ impl StudyAdapter for GardenAdapter {
         resume_rel: &str,
         current_config_sha256: Option<&str>,
     ) -> Result<(), String> {
-        if !["gd_ages", "gd_main", "gd_main_resume"].contains(&analysis_id) {
+        if !["gd_resample", "gd_main", "gd_main_resume"].contains(&analysis_id) {
             return Err(format!("Resume not supported for {analysis_id}"));
         }
         let canon = crate::security::canonicalize_within(root, Path::new(resume_rel))
@@ -847,7 +865,7 @@ CALM,dispatch_check,SMOKE_OK,TRUE,Deterministic fixture smoke only — NOT infer
             args.push(stage.into());
         }
         if let Some(res) = resume_abs {
-            if analysis.id == "gd_ages" {
+            if analysis.id == "gd_resample" {
                 args.push("--previous".into());
             } else {
                 args.push("--resume-from".into());

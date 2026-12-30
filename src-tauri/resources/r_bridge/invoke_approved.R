@@ -42,7 +42,7 @@ flush.console()
 
 allowed_entrypoints <- c(
   "garden_ready",
-  "garden_ages",
+  "garden_resample",
   "garden_stage",
   "ew00_smoke",
   "ew01_descriptives",
@@ -58,15 +58,15 @@ if (entrypoint == "garden_ready") {
   source("R/run_garden.R", local = FALSE)
   res <- garden_ready()
   cat("COMPLETED_STAGE garden_ready\n")
-} else if (entrypoint == "garden_ages") {
+} else if (entrypoint == "garden_resample") {
   prev <- opts[["previous"]]
   if (is.null(prev) || !nzchar(prev)) {
-    stop("Missing --previous checkpoint directory for garden_ages", call. = FALSE)
+    stop("Missing --previous checkpoint directory for garden_resample", call. = FALSE)
   }
   prev_norm <- normalizePath(prev, winslash = "/", mustWork = TRUE)
   source("R/run_garden.R", local = FALSE)
-  res <- garden_ages(previous = prev_norm, workers = workers)
-  cat("ADMISSIBLE_REVIEW_REQUIRED garden_ages\n")
+  res <- garden_resample(previous = prev_norm, workers = workers)
+  cat("ADMISSIBLE_REVIEW_REQUIRED garden_resample\n")
 } else if (entrypoint == "garden_stage") {
   stage <- opts[["stage"]]
   allowed_stages <- c("main", "season", "inventory")

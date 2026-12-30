@@ -9,8 +9,8 @@ garden_ready <- function() {
   invisible(list(status = "COMPLETED_STAGE", synthetic = TRUE))
 }
 
-garden_ages <- function(previous, workers = 3L) {
-  stop("Disabled in fictional fixture; the age group check needs a recorded approval and R runtime.")
+garden_resample <- function(previous, workers = 3L) {
+  stop("Disabled in fictional fixture; the repeated samples need a recorded approval and R runtime.")
 }
 
 garden_stage <- function(stage, workers = 4L, resume_from = NULL) {
