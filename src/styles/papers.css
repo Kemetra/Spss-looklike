@@ -77,6 +77,8 @@
   min-width: 0;
   aspect-ratio: 16 / 9;
   padding: var(--sp-5) var(--sp-6);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--desk-line, transparent), var(--desk-shadow, none);
   background: var(--surface-paper);
   overflow-wrap: anywhere;
 }
@@ -146,7 +148,13 @@
   flex-direction: column;
   gap: var(--sp-2);
   min-width: 0;
+  padding: var(--sp-4) var(--sp-5) var(--sp-5);
   overflow-wrap: anywhere;
+}
+
+/* The button of the step stands at the foot, also where the other file says more. */
+.pp-file > :last-child {
+  margin-top: auto;
 }
 
 .pp-list {

@@ -258,8 +258,26 @@ export const OutputsView: React.FC<{
 
   return (
     <div className="stack stack-page blocks">
-      {/* The menu names the page already, so with results on it the title is only for a screen reader. */}
-      {items.length > 0 ? <h1 className="sr-only">{t.title}</h1> : <PageHeader title={t.title} subtitle={t.subtitle} />}
+      {items.length === 0 ? (
+        <PageHeader title={t.title} subtitle={t.subtitle} />
+      ) : (
+        <section className="stack out-tools">
+          <div className="row-wrap">
+            <h1 className="page-title">{t.title}</h1>
+            {theses.can && <ActionMenu label={t.exportAll} icon={FileDown} entries={saveAll} className="btn btn-primary" end />}
+            {items.some((i) => i.kind === "analysis") && <ActionMenu label={tx("More", "المزيد")} entries={more} end />}
+            <LookPicker>{api.isTauri() && <FileLanguagePicker />}</LookPicker>
+          </div>
+          {otherData && (
+            <div className="row-wrap sheet-meta">
+              <span>{t.dataFrom(work.fileName)}</span>
+              <button type="button" className="btn btn-sm" onClick={() => openData(work)} disabled={analysis.busy !== null}>
+                {t.openData}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
 
       {error !== null && !theses.notice?.failed && (
         <p className="callout callout-err" role="alert">
@@ -280,7 +298,7 @@ export const OutputsView: React.FC<{
         </div>
       )}
 
-      {items.length === 0 ? (
+      {items.length === 0 && (
         <section className="sheet da-open">
           <h2 className="sheet-title">{t.emptyTitle}</h2>
           <p>{t.empty}</p>
@@ -295,22 +313,6 @@ export const OutputsView: React.FC<{
               </button>
             )}
           </div>
-        </section>
-      ) : (
-        <section className="stack out-tools">
-          <div className="row-wrap">
-            {theses.can && <ActionMenu label={t.exportAll} icon={FileDown} entries={saveAll} className="btn btn-primary" />}
-            {items.some((i) => i.kind === "analysis") && <ActionMenu label={tx("More", "المزيد")} entries={more} />}
-            <LookPicker>{api.isTauri() && <FileLanguagePicker />}</LookPicker>
-          </div>
-          {otherData && (
-            <div className="row-wrap sheet-meta">
-              <span>{t.dataFrom(work.fileName)}</span>
-              <button type="button" className="btn btn-sm" onClick={() => openData(work)} disabled={analysis.busy !== null}>
-                {t.openData}
-              </button>
-            </div>
-          )}
         </section>
       )}
 

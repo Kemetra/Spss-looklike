@@ -9,6 +9,7 @@ import type { DatasetSummary } from "../types/dataAnalysis";
 import { usePlansNow } from "./plansNow";
 import { REPORT_PARTS, STANDARDS, lackingPoints, openPoints, reportPoints, type ReportPlace, type ReportPoint } from "./toReport";
 import type { useOutputs } from "./useOutputs";
+import "../styles/blocks.css";
 import "../styles/reporting.css";
 
 const Point: React.FC<{ point: ReportPoint; onTick: (at: string | null) => void; onOpen: (place: ReportPlace) => void }> = ({ point, onTick, onOpen }) => {
@@ -83,7 +84,7 @@ export const ReportingView: React.FC<{ outputs: ReturnType<typeof useOutputs>; d
     document.getElementById(`rep-${id}-tick`)?.focus({ preventScroll: true });
   };
   return (
-    <div className="stack stack-page reporting">
+    <div className="stack stack-page blocks reporting">
       <PageHeader title={t.title} subtitle={t.subtitle} back={{ label: t.back, onClick: onBack }} />
       <div className="callout callout-info callout-lines">
         <p>

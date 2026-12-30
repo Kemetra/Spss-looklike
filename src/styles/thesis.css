@@ -1,10 +1,23 @@
+/* What was found, counted: each number above its word. */
 .th-totals {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-2) var(--sp-6);
+  gap: var(--sp-3) var(--sp-8);
   margin: 0;
-  padding: 0;
+  padding: var(--sp-2) 0;
   list-style: none;
+}
+
+.th-totals > li {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.th-totals strong {
+  font-size: var(--text-lg);
+  line-height: 1.4;
 }
 
 .th-mark {
@@ -77,8 +90,6 @@
 /* What was read and what came of it stand on blocks of the page tone. What folds or is quoted inside them is one tone down. */
 .th-page .sheet {
   padding: 20px 24px 24px;
-  border-radius: var(--r-md);
-  background: var(--surface-paper);
 }
 
 .th-page .sheet .disclosure {

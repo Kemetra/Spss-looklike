@@ -19,7 +19,7 @@
 }
 
 .vv-source {
-  margin-block-end: var(--sp-3);
+  margin-block-end: var(--sp-4);
 }
 
 .vv-source .link {
@@ -39,7 +39,9 @@
 
 /* What the question is, in words first; the edge only repeats it for the ones that need work. */
 .vv-kind {
-  padding-inline-start: var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--r-sm);
+  background: var(--surface-subtle);
   border-inline-start: 3px solid var(--border-strong);
 }
 

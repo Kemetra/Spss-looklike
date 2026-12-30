@@ -10,8 +10,15 @@
   align-self: stretch;
 }
 
+/* A result that the hypothesis is linked to: where its numbers come from. */
 .ch-link {
-  padding-block-start: 10px;
+  padding: 8px 12px 12px;
+  border-radius: var(--r-md);
+  background: var(--state-info-bg);
+}
+
+.ch-link .disclosure {
+  border-color: var(--state-info-border);
 }
 
 .ch-linked {
@@ -121,7 +128,8 @@
   align-items: center;
   width: 100%;
   min-height: 44px;
-  padding: 9px 2px;
+  padding: 9px 6px;
+  border-radius: var(--r-sm);
   border: 0;
   background: none;
   color: inherit;
@@ -146,9 +154,9 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.cw-part[data-open] { background: var(--surface-paper); border-radius: var(--r-md); }
-.cw-part[data-open] > h2 > button { box-shadow: inset 3px 0 0 var(--accent); padding-inline: 10px 8px; }
-[dir="rtl"] .cw-part[data-open] > h2 > button { box-shadow: inset -3px 0 0 var(--accent); }
+.cw-part[data-open] { margin-block: 6px; }
+.cw-part[data-open] > h2 > button { padding-inline: 11px; }
+.cw-part[data-open] .cw-name { color: var(--frame); }
 .cw-body { padding: 4px 12px 18px; }
 .cw-body[hidden] { display: none; }
 .cw-body .select { width: 100%; }
@@ -161,10 +169,15 @@
 
 /* The papers one under another, and what each needs under them */
 .cw-outline .page-tabs[aria-orientation="vertical"] { display: grid; gap: 0; padding: 0; border-radius: 0; background: none; }
-.cw-outline [aria-orientation="vertical"] .page-tab { min-height: 44px; padding: 6px 10px; font-size: inherit; text-align: start; }
+.cw-outline [aria-orientation="vertical"] .page-tab { position: relative; min-height: 44px; padding: 6px 12px; border-radius: var(--r-sm); font-size: inherit; text-align: start; }
 .cw-outline [aria-orientation="vertical"] .page-tab:hover { background: var(--surface-hover); }
-.cw-outline [aria-orientation="vertical"] .page-tab[aria-selected="true"] { background: var(--surface-paper); box-shadow: inset 3px 0 0 var(--accent); }
-[dir="rtl"] .cw-outline [aria-orientation="vertical"] .page-tab[aria-selected="true"] { box-shadow: inset -3px 0 0 var(--accent); }
+.cw-outline [aria-orientation="vertical"] .page-tab[aria-selected="true"] { background: var(--accent-soft); box-shadow: none; color: var(--frame); }
+/* As in the outline of the study, what is open has a line too and not a tone alone. */
+.cw-outline [aria-orientation="vertical"] .page-tab[aria-selected="true"]::before { content: ""; position: absolute; inset-block: 8px; inset-inline-start: 0; width: 3px; border-radius: 2px; background: var(--accent); }
+
+@media (forced-colors: active) {
+  .cw-outline [aria-orientation="vertical"] .page-tab[aria-selected="true"]::before { background: Highlight; }
+}
 
 .cw-outline .disclosure { padding-inline: 10px; }
 .cw-outline .disclosure-btn { font-size: inherit; }
@@ -174,12 +187,15 @@
 .cw-paper { min-height: 100%; background: var(--surface-canvas); }
 .cw-head { position: sticky; z-index: 5; top: 0; display: grid; gap: 4px; padding: 10px 20px; background: var(--surface-paper); }
 .cw-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
-.cw-says { flex: 1 1 6rem; min-width: 0; overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.cw-says { font-size: var(--text-md); flex: 1 1 6rem; min-width: 0; overflow: hidden; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .cw-files { display: flex; flex-wrap: wrap; gap: 6px; margin-inline-start: auto; }
 .cw-bar .file-language { font-size: var(--text-sm); }
 .cw-bar .file-language .select { min-height: 36px; }
 .cw-paper .publish-desk { border: 0; background: none; }
-.cw-paper .publish-page { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; box-shadow: none; }
+.cw-paper .publish-page { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }
+/* The sheet lies on the desk: a thin line and a soft shadow, on the screen only. */
+.cw-paper .publish-page { border-radius: 2px; box-shadow: 0 0 0 1px var(--desk-line), var(--desk-shadow); }
+.cw-paper { --desk-line: var(--border-subtle); --desk-shadow: var(--shadow-lift); }
 .cw-paper .ch-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; scroll-margin-block-start: 78px; }
 .cw-paper :is(.ch-title, .ch-heading) { margin: 0; }
 .cw-paper :is(.ch-part, h3.ch-heading, .ch-top) { margin-block-start: 10px; }
