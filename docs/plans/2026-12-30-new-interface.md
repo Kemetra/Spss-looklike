@@ -54,7 +54,7 @@ Then the map, Plan, the scripts, the study pages, the checks and the settings, a
 **What became of it.**
 - Piece 1 (#258) and piece 3 (#257) changed styles and a few views. Piece 2 (#256) puts the drawing of a model first, with its axes beside it.
 - The other screens took the frame, the colours and the outline from the foundation. Their page tabs are now words with a line under the open one, as in a result; switches inside a page keep their track. On the map a hypothesis that the data support is no longer written in the teal of the app.
-- All 112 browser scripts passed on the joined version, and 28 saved files are those of the version before, apart from times.
+- All 112 browser scripts passed on the joined version, before the last small repairs; the four that these touch passed again after them. 28 saved files are those of the version before, apart from times.
 - Closing a look at a column while it is still counted no longer moves the page at the next choice.
 
 ## Not tried

@@ -221,4 +221,4 @@ A run may be repeated once to see whether a failure is by chance. A failure that
 | 2026-12-29 19:10 | Merged since: #223, #224 and #228 to #233. The pieces of R4.0 and R4.1 are in, with what is left in their ledger rows; `main` stands still for the last critique |
 | 2026-12-30 02:30 | Merged since: #235 to #251. The last critique is done, and the changes it planned are in. A hypothesis can be “Not settled” (`ENGINE` 15, the same numbers). An installer of a pull request is kept for two days and any other for two weeks. Left: the planned runs of 2026-12-30 (C5) |
 | 2026-12-30 15:00 | #252 and #253 are merged. The third night is looked at, five browser scripts are repaired, and C5 is done |
-| 2026-12-30 17:00 | #254 to #258 are merged: the new interface is in, and all browser scripts were run on the joined version. No number, rule of calculation or saved format changed |
+| 2026-12-30 17:00 | #254 to #258 are merged: the new interface is in, and all browser scripts passed on the joined version, before its last small repairs. No number, rule of calculation or saved format changed |
