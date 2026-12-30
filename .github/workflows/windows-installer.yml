@@ -107,12 +107,14 @@ jobs:
           cp src-tauri/target/release/bundle/nsis/*-setup.exe Thesis-Studio-Setup.exe
           ls -l Thesis-Studio-Setup.exe
 
+      # Each run keeps about a gigabyte, so the installers of a pull request stay for two days, and all others for two weeks.
       # Not zipped, so the person gets a program to open and not a folder to unpack.
       - uses: actions/upload-artifact@v7
         with:
           path: Thesis-Studio-Setup.exe
           archive: false
           if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 2 || 14 }}
 
       # The same program without R inside: it offers to download R while it installs. The full one is put back for the steps below.
       - name: Build the small installer
@@ -128,6 +130,7 @@ jobs:
           path: Thesis-Studio-Setup-Small.exe
           archive: false
           if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 2 || 14 }}
 
       # Many people have an Arabic Windows user name, and with it an Arabic folder for programs.
       - name: Install in an Arabic folder, start its R there, and remove it
