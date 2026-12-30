@@ -100,6 +100,10 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
   const ar = locale === "ar";
   const L = (en: string, arabic: string) => (ar ? arabic : en);
   const comma = L(", ", "، ");
+  const oldWords = (item: AnalysisItem) => {
+    const only = beside.oldOnly?.(item);
+    return only === "check" ? L("Old check, same numbers", "الفحص قديم والأرقام كما هي") : only === "rule" ? L("Old rule, same numbers", "القاعدة قديمة والأرقام كما هي") : L("Old numbers", "أرقام قديمة");
+  };
   const quote = (s: string) => (ar ? `«${s}»` : `“${s}”`);
   const slide = (title: string, more: Partial<Slide>): Slide => ({ title, cover: false, lines: [], bars: null, table: null, drawing: null, note: "", ...more });
   const shown = onSlides(chosen, papers, testedIn(tested?.chapter));
@@ -152,7 +156,7 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
     const why = [...new Set(for_.map((x) => x.name))].join(d.and);
     // The room sees at once that a result was not planned, or is old. The words for it stand with the limits.
     const state = beside.standing(item)?.state;
-    const mark = [state && state !== "planned" ? planRecordText[locale].state[state] : null, beside.stale.has(item.id) ? L("Old numbers", "أرقام قديمة") : null].filter(Boolean).join(comma) || null;
+    const mark = [state && state !== "planned" ? planRecordText[locale].state[state] : null, beside.stale.has(item.id) ? oldWords(item) : null].filter(Boolean).join(comma) || null;
     const numbers = result.rowsUsed > 0 ? (ar && !pairCounts(result) ? `\u200en = ${result.rowsUsed}\u200e` : `n = ${peopleOf(result, locale)}`) : null;
     // What a dashed arrow or a hollow circle means stands on the slide too. In an impossible solution it means nothing, and nor does a solid one.
     const reading = drawing && !impossible && drawing.figure.type !== "map" ? [figureWords(drawing.figure, locale).reading.join(" ")].filter(Boolean) : [];
@@ -178,8 +182,9 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
   // What limits a result is seen by everyone who sees the result: each sentence once, with all that it is about.
   const limits = new Map<string, string[]>();
   const unplanned = (item: AnalysisItem) => {
+    const only = beside.oldOnly?.(item);
     const state = beside.standing(item)?.state;
-    return [state && state !== "planned" ? planLine(item, beside.standing, locale, beside.called) : "", beside.stale.has(item.id) ? d.oldNumbers : ""];
+    return [state && state !== "planned" ? planLine(item, beside.standing, locale, beside.called) : "", beside.stale.has(item.id) ? (only ? d.oldOnly[only] : d.oldNumbers) : ""];
   };
   for (const item of [...new Set([...shown, ...decided.flatMap(({ linked }) => (isLimited(linked, locale) ? linked.map((l) => l.item) : []))])])
     for (const text of [...limitsOf(item.result, locale).map((t) => inThesisVoice(t, locale).trim()), ...unplanned(item)].filter(Boolean)) {
