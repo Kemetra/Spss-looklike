@@ -116,7 +116,7 @@ describe("a hypothesis that the data have no measure of", () => {
 
 describe("what limits a result", () => {
   const note = (code: string, ...names: string[]): Change => (r) => void r.notes.push({ code, detail: { key: names[0], names } });
-  // The rows of the two groups are pairs, such as the manager and the deputy of one branch.
+  // The rows of the two groups are pairs, such as the mother and the father of one family.
   const pairs = item("pairs", changed("welch", cell("t_test", "p", 0.01), note("matched_rows", "Branch")));
   const h = hypothesis(DIFFER, [link("pairs")]);
 

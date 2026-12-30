@@ -478,10 +478,10 @@ describe("rank tests, repeated measures and categories", () => {
     expect(report.paragraphs[0]).toContain("متوسط «قبل» أقل من متوسط «بعد» بمقدار \u200e1.500\u200e");
     expect(report.paragraphs[0]).toContain("عند نفس الأشخاص");
     // Two people for one unit are no same person.
-    const joined = { unit: "Branch", roles: ["Manager", "Deputy"], units: 40, leftOut: 0, otherRows: 0 };
+    const joined = { unit: "Family", roles: ["Mother", "Father"], units: 40, leftOut: 0, otherRows: 0 };
     const pairs = buildReport({ ...result, preparation: { ...result.preparation, joined } }, "en");
-    expect(pairs.title).toMatch(/^Comparison for the same “Branch”/);
-    expect(pairs.paragraphs[0]).toMatch(/^For the same “Branch”, the average of/);
+    expect(pairs.title).toMatch(/^Comparison for the same “Family”/);
+    expect(pairs.paragraphs[0]).toMatch(/^For the same “Family”, the average of/);
     expect([pairs.title, ...pairs.paragraphs].join(" ")).not.toContain("the same people");
   });
 
@@ -495,7 +495,7 @@ describe("rank tests, repeated measures and categories", () => {
     }
   });
 
-  it("sends the manager and the employees of one branch to the analysis of places, not of pairs", () => {
+  it("sends the mother and the children of one family to the analysis of places, not of pairs", () => {
     const result = { ...tTest(0.001, -0.9), notes: [{ code: "one_and_many", detail: { key: "V1", names: ["Branch"] } }] };
     for (const locale of ["en", "ar"] as const) {
       const report = buildReport(result, locale);

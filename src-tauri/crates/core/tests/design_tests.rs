@@ -43,25 +43,25 @@ fn csv(names: &[&str], rows: impl Iterator<Item = Vec<f64>>) -> Dataset {
     load_built_in_csv("data.csv", text.as_bytes()).unwrap()
 }
 
-/// 60 branches with a manager (1) and a deputy (2) each. V1 branch, V2 role, V3 to V8 answers from 1 to 5,
-/// V9 age, V10 whether they stayed, V11 the size of the branch, which both give alike, V12 a code that only two
+/// 60 families with a mother (1) and a father (2) each. V1 family, V2 role, V3 to V8 answers from 1 to 5,
+/// V9 age, V10 whether they stayed, V11 the size of the family, which both give alike, V12 a code that only two
 /// pairs of rows share, V13 the number of the row, V14 a code that four pairs share.
-fn branches() -> Dataset {
+fn families() -> Dataset {
     let mut chance = chance();
-    let rows = (0..60).flat_map(|branch| {
+    let rows = (0..60).flat_map(|family| {
         let mood = chance() * 2.0;
         let size = (chance() * 90.0).round() + 10.0;
         (1..=2)
             .map(|role| {
-                let mut row = vec![f64::from(branch + 100), f64::from(role)];
+                let mut row = vec![f64::from(family + 100), f64::from(role)];
                 row.extend((0..6).map(|_| 1.0 + (mood + chance() * 2.0).round()));
                 row.push(25.0 + (chance() * 35.0).round());
                 row.push((chance() * 1.2).round());
                 row.push(size);
-                let number = f64::from(branch * 2 + role);
+                let number = f64::from(family * 2 + role);
                 let shared_by = |pairs: i32| {
-                    if branch < pairs {
-                        f64::from(501 + branch)
+                    if family < pairs {
+                        f64::from(501 + family)
                     } else {
                         number
                     }
@@ -72,7 +72,7 @@ fn branches() -> Dataset {
             .collect::<Vec<_>>()
     });
     let names = [
-        "branch", "role", "a1", "a2", "a3", "b1", "b2", "b3", "age", "stayed", "size", "code",
+        "family", "role", "a1", "a2", "a3", "b1", "b2", "b3", "age", "stayed", "size", "code",
         "row", "family",
     ];
     csv(&names, rows)
@@ -182,7 +182,7 @@ fn every_analysis_that_takes_rows_for_independent_is_tried() {
 
 #[test]
 fn a_study_of_pairs_is_told_in_every_analysis_that_takes_rows_for_independent() {
-    let file = branches();
+    let file = families();
     let pairs = said(&file, json!({ "rows": "pairs", "unit": "V1" }));
     let apart = said(&file, json!({ "rows": "apart" }));
     for asked in tests_of_rows() {
@@ -207,7 +207,7 @@ fn a_study_of_pairs_is_told_in_every_analysis_that_takes_rows_for_independent() 
 fn the_page_and_the_engine_say_the_same_of_every_analysis() {
     let needs: BTreeMap<String, Value> =
         serde_json::from_str(include_str!("../../../resources/analyses/needs.json")).unwrap();
-    let file = branches();
+    let file = families();
     let mut asked = tests_of_rows();
     asked.extend([
         json!({ "analysis": "nested", "outcome": "V5", "group": "V1", "variables": ["V3"] }),
@@ -274,7 +274,7 @@ fn the_page_and_the_engine_say_the_same_of_every_analysis() {
 
 #[test]
 fn an_analysis_that_allows_for_the_design_or_only_counts_goes_on() {
-    let file = branches();
+    let file = families();
     let pairs = said(&file, json!({ "rows": "pairs", "unit": "V1" }));
     let inside = |place: &str| json!({ "analysis": "nested", "outcome": "V5", "group": place, "variables": ["V3"] });
     assert!(told(&pairs, inside("V1")).is_empty());
@@ -290,7 +290,7 @@ fn an_analysis_that_allows_for_the_design_or_only_counts_goes_on() {
 #[test]
 fn what_is_said_of_chance_is_kept_and_changes_nothing() {
     let rows = json!({ "rows": "pairs", "unit": "V1" });
-    let without = said(&branches(), rows.clone());
+    let without = said(&families(), rows.clone());
     let asked = json!({ "analysis": "compare_groups", "outcome": "V3", "group": "V2" });
     for chance in [
         json!({ "decided": true, "groups": ["V2", "V10"] }),
@@ -299,7 +299,7 @@ fn what_is_said_of_chance_is_kept_and_changes_nothing() {
     ] {
         let mut design = rows.clone();
         design["chance"] = chance;
-        let data = said(&branches(), design.clone());
+        let data = said(&families(), design.clone());
         let kept = serde_json::to_value(&data.preparation).unwrap();
         assert_eq!(kept["design"], design);
         assert_eq!(data.summary.design, without.summary.design);
@@ -314,7 +314,7 @@ fn what_is_said_of_chance_is_kept_and_changes_nothing() {
 fn both_people_in_one_row_are_no_longer_two_rows() {
     let join = json!({ "unit": "V1", "role": "V2", "first": "1", "second": "2" });
     let data = decided(
-        &branches(),
+        &families(),
         json!({ "design": { "rows": "pairs", "unit": "V1" }, "joined": join }),
     );
     let change = json!({ "analysis": "repeated", "variables": ["V3a", "V3b"] });
@@ -327,10 +327,10 @@ fn one_person_of_each_pair_stands_alone() {
     if !has_r() {
         return;
     }
-    let pairs = said(&branches(), json!({ "rows": "pairs", "unit": "V1" }));
+    let pairs = said(&families(), json!({ "rows": "pairs", "unit": "V1" }));
     let both = json!({ "analysis": "correlation", "variables": ["V3", "V6"] });
-    let mut managers = both.clone();
-    managers["only"] = json!({ "column": "V2", "text": "1", "groups": 1 });
+    let mut mothers = both.clone();
+    mothers["only"] = json!({ "column": "V2", "text": "1", "groups": 1 });
     let codes = |parts: Value| -> Vec<String> {
         (run(&pairs, parts).notes.into_iter())
             .map(|n| n.code)
@@ -338,7 +338,7 @@ fn one_person_of_each_pair_stands_alone() {
             .collect()
     };
     assert_eq!(codes(both), ["rows_not_apart"]);
-    assert!(codes(managers).is_empty());
+    assert!(codes(mothers).is_empty());
 }
 
 /// 12 schools with 15 students each. V1 school, V2 to V4 answers, V5 the type of the school, V6 sex.
@@ -451,12 +451,12 @@ fn a_code_with_two_rows_each_is_a_sign_without_a_role() {
 
 #[test]
 fn a_file_shows_a_sign_and_never_an_answer() {
-    let sign = branches().summary.design_sign.unwrap();
+    let sign = families().summary.design_sign.unwrap();
     assert_eq!(
         (sign.unit.as_str(), sign.role.as_deref()),
         ("V1", Some("V2"))
     );
-    let data = said(&branches(), json!({ "rows": "apart" }));
+    let data = said(&families(), json!({ "rows": "apart" }));
     assert_eq!(
         (
             data.summary.design_sign,
@@ -465,7 +465,7 @@ fn a_file_shows_a_sign_and_never_an_answer() {
         (None, 0)
     );
     // It still helps to put the pairs in one row, and is gone when that is done.
-    let data = said(&branches(), json!({ "rows": "pairs", "unit": "V1" }));
+    let data = said(&families(), json!({ "rows": "pairs", "unit": "V1" }));
     assert_eq!(
         data.summary.design_sign.unwrap().role.as_deref(),
         Some("V2")
@@ -511,13 +511,13 @@ fn people_without_a_partner_give_no_sign() {
 
 #[test]
 fn an_answer_without_a_column_is_kept_and_told() {
-    let pairs = said(&branches(), json!({ "rows": "pairs" }));
+    let pairs = said(&families(), json!({ "rows": "pairs" }));
     let ask = json!({ "analysis": "correlation", "variables": ["V3", "V6"] });
     assert_eq!(told(&pairs, ask.clone()), ["rows_not_apart "]);
     // One group alone may be one person of each pair, which nobody can tell here.
-    let mut managers = ask;
-    managers["only"] = json!({ "column": "V2", "text": "1", "groups": 1 });
-    assert_eq!(told(&pairs, managers), ["rows_may_share "]);
+    let mut mothers = ask;
+    mothers["only"] = json!({ "column": "V2", "text": "1", "groups": 1 });
+    assert_eq!(told(&pairs, mothers), ["rows_may_share "]);
 }
 
 #[test]
@@ -544,7 +544,7 @@ fn the_answer_changes_no_number_and_stands_in_the_result() {
     if !has_r() {
         return;
     }
-    let file = branches();
+    let file = families();
     let pairs = said(&file, json!({ "rows": "pairs", "unit": "V1" }));
     let ask = json!({ "analysis": "regression", "outcome": "V5", "variables": ["V3", "V9"] });
     let (before, after) = (run(&file, ask.clone()), run(&pairs, ask));
@@ -554,7 +554,7 @@ fn the_answer_changes_no_number_and_stands_in_the_result() {
     let design = serde_json::to_value(after.preparation.design).unwrap();
     assert_eq!(
         design,
-        json!({ "rows": "pairs", "unit": "branch", "units": 60, "shared": 120 })
+        json!({ "rows": "pairs", "unit": "family", "units": 60, "shared": 120 })
     );
 }
 

@@ -7,8 +7,8 @@ import type { AnalysisItem } from "./outputs";
 import { hypothesesOn, touchedBy, unsureOf, whatChanged, wouldBeUnsure, wouldTouch } from "./touched";
 
 // An invented study with 15 results: two questions about the person, three axes and their total.
-const COLUMNS = ["years", "branch", "t1", "t2", "t3", "s1", "s2", "s3", "w1", "w2", "distance"];
-const [YEARS, BRANCH, T1, T2, T3, S1, S2, S3, W1, W2, DISTANCE] = COLUMNS.map((_, i) => `V${i + 1}`);
+const COLUMNS = ["years", "family", "t1", "t2", "t3", "s1", "s2", "s3", "w1", "w2", "distance"];
+const [YEARS, FAMILY, T1, T2, T3, S1, S2, S3, W1, W2, DISTANCE] = COLUMNS.map((_, i) => `V${i + 1}`);
 const axis = (key: string, name: string, items: string[], patch: Partial<Axis> = {}): Axis => ({ key, name, items, reversed: [], min: 1, max: 5, minAnswered: 0.8, ...patch });
 const [TRUST, SUPPORT, WORK, ALL] = [axis("S1", "Trust", [T1, T2, T3]), axis("S2", "Support", [S1, S2, S3]), axis("S3", "Work", [W1, W2]), axis("S4", "All", ["S1", "S2"])];
 const START: Preparation = { ...NO_PREPARATION, axes: [TRUST, SUPPORT, WORK, ALL] };
@@ -19,7 +19,7 @@ type Asked = Partial<DataAnalysisRequest>;
 const construct = (name: string, items: string[]) => ({ name, items, mode: "reflective" });
 const STUDY: Record<string, Asked> = {
   years: { analysis: "descriptives", variables: [YEARS] },
-  branches: { analysis: "descriptives", variables: [BRANCH] },
+  families: { analysis: "descriptives", variables: [FAMILY] },
   itemsTrust: { analysis: "item_table", variables: ["S1"] },
   itemsWork: { analysis: "item_table", variables: ["S3"] },
   alphaTrust: { analysis: "reliability", variables: [T1, T2, T3] },
@@ -27,11 +27,11 @@ const STUDY: Record<string, Asked> = {
   trustSupport: { analysis: "correlation", variables: ["S1", "S2"] },
   yearsWork: { analysis: "correlation", variables: [YEARS, "S3"] },
   effect: { analysis: "regression", outcome: "S3", variables: ["S1", "S2"] },
-  byBranch: { analysis: "compare_groups", outcome: "S2", group: BRANCH },
-  total: { analysis: "compare_groups", outcome: "S4", group: BRANCH },
+  byBranch: { analysis: "compare_groups", outcome: "S2", group: FAMILY },
+  total: { analysis: "compare_groups", outcome: "S4", group: FAMILY },
   through: { analysis: "mediation", outcome: "S3", model: { focal: "S1", mediators: ["S2"], moderator: null, serial: false } },
   model: { analysis: "pls", structure: { constructs: [construct("Trust", [T1, T2, T3]), construct("Work", [W1, W2])], paths: [[0, 1]] } as unknown as DataAnalysisRequest["structure"] },
-  theory: { analysis: "theories", outcome: "S3", variables: [BRANCH], theories: [{ name: "x", claims: [{ target: `${BRANCH}=1`, sign: 1, place: null }], tiedEqual: false }] },
+  theory: { analysis: "theories", outcome: "S3", variables: [FAMILY], theories: [{ name: "x", claims: [{ target: `${FAMILY}=1`, sign: 1, place: null }], tiedEqual: false }] },
   distance: { analysis: "correlation", variables: [DISTANCE, YEARS] },
 };
 const EMPTY = { outcome: null, group: null, variables: [], categories: [], missingCodes: [], theories: [], model: null, structure: null, map: null };
@@ -42,11 +42,11 @@ const chapter: Chapter = { ...NEW_CHAPTER, hypotheses: ["trustSupport", "effect"
 const ids = (now: SavedSession) => touchedBy(items, () => now).map((t) => t.step.id);
 
 const axes = (...changed: Axis[]): Preparation => ({ ...START, axes: START.axes.map((a) => changed.find((c) => c.key === a.key) ?? a) });
-const group: Mend = { type: "same", column: BRANCH, texts: ["north", "east"], to: "others", grouped: true };
+const group: Mend = { type: "same", column: FAMILY, texts: ["north", "east"], to: "others", grouped: true };
 // The check of the answers to an axis, and a model with it, name only its items, but they speak for the axis.
 const BY_ITEMS = ["alphaTrust", "model"];
 const ON_TRUST = ["itemsTrust", "trustSupport", "effect", "total", "through", ...BY_ITEMS];
-const ON_BRANCH = ["branches", "byBranch", "total", "theory"];
+const ON_BRANCH = ["families", "byBranch", "total", "theory"];
 
 describe("what a change of the data reaches in a study with 15 results", () => {
   const cases: [string, SavedSession, string[], number[]][] = [
@@ -59,9 +59,9 @@ describe("what a change of the data reaches in a study with 15 results", () => {
     ["a number that means no answer, in one item", work({ ...START, missing: [{ column: S2, value: 9 }] }), ["alphaSupport", "trustSupport", "effect", "byBranch", "total", "through"], [1, 2, 3]],
     ["the same said on the form", work(START, { noAnswer: { [`${YEARS}:99`]: true } }), ["years", "yearsWork", "distance"], [4]],
     ["answers put together in one group", work({ ...START, mends: [group] }), ON_BRANCH, [3]],
-    ["another order of the answers", work({ ...START, orders: [{ column: BRANCH, answers: ["east", "north"] }] }), ON_BRANCH, [3]],
+    ["another order of the answers", work({ ...START, orders: [{ column: FAMILY, answers: ["east", "north"] }] }), ON_BRANCH, [3]],
     ["a person left out", work({ ...START, excluded: [{ type: "rows", rows: [7] }] }), ALL_IDS, [1, 2, 3, 4]],
-    ["people left out by an answer", work({ ...START, excluded: [{ type: "answer", column: BRANCH, text: "north" }] }), ALL_IDS, [1, 2, 3, 4]],
+    ["people left out by an answer", work({ ...START, excluded: [{ type: "answer", column: FAMILY, text: "north" }] }), ALL_IDS, [1, 2, 3, 4]],
     ["a new axis that no result uses", work({ ...START, axes: [...START.axes, axis("S5", "Way", [DISTANCE, YEARS])] }), [], []],
     ["nothing", work(), [], []],
   ];
@@ -90,22 +90,22 @@ describe("what a change of the data reaches in a study with 15 results", () => {
   });
 
   it("reaches the check of an axis for each of two people in one row", () => {
-    const joined = { unit: YEARS, role: BRANCH, first: "deputy", second: "manager" };
+    const joined = { unit: YEARS, role: FAMILY, first: "father", second: "mother" };
     const together = (preparation: Preparation): SavedSession => work({ ...preparation, joined });
     const check = (id: string, axis: Axis, side: string) => result(id, { analysis: "reliability", variables: axis.items.map((k) => `${axis.reversed.includes(k) ? `R${k.slice(1)}` : k}${side}`) }, together(START));
-    const both = [check("deputy", TRUST, "a"), check("manager", TRUST, "b"), check("mean", TRUST, ""), check("other", SUPPORT, "b")];
+    const both = [check("father", TRUST, "a"), check("mother", TRUST, "b"), check("mean", TRUST, ""), check("other", SUPPORT, "b")];
     const now = together(axes({ ...TRUST, items: [T1, T2], reversed: [T2] }));
-    expect(touchedBy(both, () => now).map((t) => t.step.id)).toEqual(["deputy", "manager", "mean"]);
+    expect(touchedBy(both, () => now).map((t) => t.step.id)).toEqual(["father", "mother", "mean"]);
     expect(axesToday(both[1].made!, now).map((a) => a.items)).toEqual([[`${T1}b`, `R${T2.slice(1)}b`]]);
     expect(touchedBy(both, () => together(START))).toEqual([]);
     // A model names the axis of one person as the column is named: with the role behind it. Another role is another name for the same questions.
     const on = (axis: Axis, side: string) => axis.items.map((k) => k + side);
-    const models = [construct("Trust (manager)", on(TRUST, "b")), construct("Trust (deputy)", on(TRUST, "b")), construct("Trust", on(TRUST, ""))].map((c, i) => result(`m${i}`, { analysis: "pls", structure: { constructs: [c, construct("Support (deputy)", on(SUPPORT, "a"))], paths: [[0, 1]] } as unknown as DataAnalysisRequest["structure"] }, together(START)));
+    const models = [construct("Trust (mother)", on(TRUST, "b")), construct("Trust (father)", on(TRUST, "b")), construct("Trust", on(TRUST, ""))].map((c, i) => result(`m${i}`, { analysis: "pls", structure: { constructs: [c, construct("Support (father)", on(SUPPORT, "a"))], paths: [[0, 1]] } as unknown as DataAnalysisRequest["structure"] }, together(START)));
     expect(touchedBy(models, () => now).map((t) => t.step.id)).toEqual(["m0", "m1", "m2"]);
-    expect(touchedBy(models, () => now)[1].changed).toEqual([{ what: "axis", name: "Trust", as: "Trust (deputy)" }]);
+    expect(touchedBy(models, () => now)[1].changed).toEqual([{ what: "axis", name: "Trust", as: "Trust (father)" }]);
     const { request } = models[0].made!;
-    expect(requestToday(request, axesToday(models[0].made!, now)).structure!.constructs.map((c) => [c.name, c.items])).toEqual([["Trust (manager)", [`${T1}b`, `R${T2.slice(1)}b`]], ["Support (deputy)", on(SUPPORT, "a")]]);
-    const pair = result("pair", { analysis: "pls", structure: { constructs: [construct("Trust (deputy)", on(TRUST, "a")), construct("Trust (manager)", on(TRUST, "b"))], paths: [[0, 1]] } as unknown as DataAnalysisRequest["structure"] }, together(START));
+    expect(requestToday(request, axesToday(models[0].made!, now)).structure!.constructs.map((c) => [c.name, c.items])).toEqual([["Trust (mother)", [`${T1}b`, `R${T2.slice(1)}b`]], ["Support (father)", on(SUPPORT, "a")]]);
+    const pair = result("pair", { analysis: "pls", structure: { constructs: [construct("Trust (father)", on(TRUST, "a")), construct("Trust (mother)", on(TRUST, "b"))], paths: [[0, 1]] } as unknown as DataAnalysisRequest["structure"] }, together(START));
     expect(touchedBy([pair], () => now)[0].changed).toEqual([{ what: "axis", name: "Trust" }]);
     expect(axesToday(pair.made!, now).map((a) => a.items)).toEqual(["a", "b"].map((side) => [T1 + side, `R${T2.slice(1)}${side}`]));
   });

@@ -17,8 +17,8 @@ describe("what a plan fixes before its analyses run", () => {
   });
 
   it("knows two people in one row, people inside places, and gaps that are estimated", () => {
-    const joined = said(data({ rows: 40, joined: { unit: "branch", role: "role", roles: ["manager", "deputy"], units: 40, leftOut: [], leftOutTotal: 0, otherRows: 0, fileColumns: [] } }));
-    expect(joined).toContain("each row is one unit of “branch” with the answers of two people about it. Units: 40.");
+    const joined = said(data({ rows: 40, joined: { unit: "family", role: "role", roles: ["mother", "father"], units: 40, leftOut: [], leftOutTotal: 0, otherRows: 0, fileColumns: [] } }));
+    expect(joined).toContain("each row is one unit of “family” with the answers of two people about it. Units: 40.");
     expect(joined).not.toContain("separate from the other rows");
     expect(said(data(), 1, ["nested"])).toContain("one person, inside a place");
     expect(said(data(), 1, ["missing_answers"])).toContain("estimates them instead");

@@ -171,22 +171,22 @@ def survey(lang, path):
     return write(path, rows)
 
 
-def branches(lang, path):
-    """A manager and a deputy in each of 60 branches, one under the other."""
+def families(lang, path):
+    """A mother and a father in each of 60 families, one under the other."""
     rnd, en = random.Random(11), lang == "en"
     axes = {
         "Trust" if en else "الثقة": ["I rely on my colleague", "We keep our promises", "I hide problems from my colleague"] if en else ["أعتمد على زميلي", "نفي بوعودنا", "أخفي المشكلات عن زميلي"],
         "Support" if en else "الدعم": ["I get help in time", "My effort is seen", "We share the work"] if en else ["أجد المساعدة في وقتها", "جهدي مقدّر", "نتقاسم العمل"],
     }
-    rows = [[*(["Branch", "Role"] if en else ["الفرع", "الوظيفة"]), *(f"{axis} [{q}]" for axis, questions in axes.items() for q in questions)]]
+    rows = [[*(["Family", "Role"] if en else ["الأسرة", "الصفة"]), *(f"{axis} [{q}]" for axis, questions in axes.items() for q in questions)]]
     for b in range(60):
         place = rnd.gauss(0, 0.8)
-        for k, role in enumerate(["Manager", "Deputy"] if en else ["المدير", "النائب"]):
+        for k, role in enumerate(["Mother", "Father"] if en else ["الأم", "الأب"]):
             level = place + rnd.gauss(0, 0.6) + 0.4 * (k == 0)
             trust = [answer(rnd, level) for _ in range(3)]
             trust[2] = 6 - trust[2]
             support = 0.5 * level + rnd.gauss(0, 0.8)
-            rows.append([f"{'Branch' if en else 'فرع'} {b + 1}", role, *trust, *(answer(rnd, support, 0.6) for _ in range(3))])
+            rows.append([f"{'Family' if en else 'أسرة'} {b + 1}", role, *trust, *(answer(rnd, support, 0.6) for _ in range(3))])
     return write(path, rows)
 
 
@@ -398,10 +398,10 @@ def again(me, thesis, new, people=None):
 
 
 def pairs(me, work, new):
-    """Two people of one branch: said, put in one row, compared with each other, and handed in."""
+    """Two people of one family: said, put in one row, compared with each other, and handed in."""
     p = me.page
     trust, support = me.say("Trust", "الثقة"), me.say("Support", "الدعم")
-    open_file(me, branches(me.lang, work / "branches.csv"))
+    open_file(me, families(me.lang, work / "families.csv"))
     me.press(p.locator(".da-next button").last, "next: make the axes")
     collected(me, "Some rows are pairs", "بعض الصفوف أزواج")
     make_axes(me, 2)
@@ -413,20 +413,20 @@ def pairs(me, work, new):
     me.press(p.locator('.cat-entry[data-kind="repeated"]'), "same people, more than once")
     columns = p.locator(".da-columns")
     me.press(me.button(trust, trust), f"compare the two people in {trust}")
-    for role in (me.say("Manager", "المدير"), me.say("Deputy", "النائب")):
+    for role in (me.say("Mother", "الأم"), me.say("Father", "الأب")):
         expect(columns.get_by_label(f"{trust} ({role})", exact=True)).to_be_checked()
     listed = columns.locator("input[type=checkbox]").count()
     run(me)
     finished(me)
     me.press(p.locator(".an-back"), "back to all analyses")
     related(me, trust, support)
-    matched = chapter(me, [me.say("Managers and deputies differ in trust", "توجد فروق بين المدير والنائب في الثقة"), me.say("Trust is related to support", "توجد علاقة بين الثقة والدعم")])
+    matched = chapter(me, [me.say("Mothers and fathers differ in trust", "توجد فروق بين الأم والأب في الثقة"), me.say("Trust is related to support", "توجد علاقة بين الثقة والدعم")])
     if matched == 0:
         # With only one result that fits, the app offers it inside the hypothesis and not above the list.
         matched = link(me, 0, me.say("Comparison", "مقارنة")) + link(me, 1, me.say("Relationship", "العلاقة"))
     decided(me, 2)
-    hand_in(me, work, "branches")
-    again(me, work / "branches.tsout", new)
+    hand_in(me, work, "families")
+    again(me, work / "families.tsout", new)
     return {"columns to choose two from": listed, "hypotheses matched by the app, of 2": matched}
 
 

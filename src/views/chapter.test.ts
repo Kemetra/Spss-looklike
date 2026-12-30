@@ -200,11 +200,11 @@ describe("suggesting results", () => {
   });
 
   it("knows a word that ends in -y in its plural", () => {
-    const paired = item("paired", { result: JSON.parse(JSON.stringify(results.paired).replaceAll("Mean ease", "Trust (Manager)").replaceAll("Mean interaction", "Trust (Deputy)")) });
+    const paired = item("paired", { result: JSON.parse(JSON.stringify(results.paired).replaceAll("Mean ease", "Trust (Mother)").replaceAll("Mean interaction", "Trust (Father)")) });
     const ids = (text: string) => suggest(text, [], [paired]).map((i) => i.id);
-    expect(ids("Managers and deputies differ in trust")).toEqual(["paired"]);
-    expect(ids("A manager and a deputy differ in trust")).toEqual(["paired"]);
-    expect(ids("Managers and teachers differ in trust")).toEqual([]);
+    expect(ids("Mothers and fathers differ in trust")).toEqual(["paired"]);
+    expect(ids("A mother and a father differ in trust")).toEqual(["paired"]);
+    expect(ids("Mothers and teachers differ in trust")).toEqual([]);
     const hours = item("hours", { result: JSON.parse(JSON.stringify(results.correlation).replaceAll("Mean ease", "Study hours").replaceAll("Mean satisfaction", "Stress")) });
     expect(suggest("Studies show that stress is related to sleep", [], [hours])).toEqual([]);
     expect(suggest("Stress is related to study hours", [], [hours])).toEqual([hours]);

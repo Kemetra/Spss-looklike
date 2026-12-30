@@ -1,7 +1,7 @@
 # How were these answers collected?
 
-Most tests take every row of a file for another person who has nothing to do with the others. When a manager and the
-deputy of the same branch are two rows, or when whole classes answered, that is not so, and the usual tests go wrong.
+Most tests take every row of a file for another person who has nothing to do with the others. When a mother and the
+father of the same family are two rows, or when whole classes answered, that is not so, and the usual tests go wrong.
 Until now the app noticed this only in a comparison of groups. It asked about two groups at a time and kept no answer.
 
 ## One answer, kept with the data
@@ -11,7 +11,7 @@ Until now the app noticed this only in a comparison of groups. It asked about tw
 | Answer | Meaning |
 | --- | --- |
 | Every row is another person | Nothing goes together |
-| Pairs | Two people answered about the same thing, such as a manager and a deputy of one branch |
+| Pairs | Two people answered about the same thing, such as a mother and a father of one family |
 | The same people several times | One person has several rows |
 | People inside places | Students in classes, employees in companies |
 
@@ -23,14 +23,14 @@ once (`readToday.ts`). After "pairs" the chapter decides nothing from an older t
 have been put in one row, whatever the answer was, because that says that their separate rows were pairs. After "places" an older result is no evidence about a column that a whole place shares.
 Its numbers stay, and so does the saved result. Three results only a new calculation can judge:
 
-- One group of the file, such as the managers alone. It gets a warning after "pairs", and it still counts.
+- One group of the file, such as the mothers alone. It gets a warning after "pairs", and it still counts.
 - A result that uses the column of the pairs or places itself. It stays as it was, with its mark.
 - A result of the first versions, which kept no request with it. It stays as it was.
 
 When a saved analysis is repeated on another file, the app says which answer it took for that file.
 
-**A guess is never an answer.** The app looks for a sign. With a column that tells the rows of a unit apart, such as manager and
-deputy, five full units are enough. In larger files some may lack their second person. Without such a column it looks for a code whose
+**A guess is never an answer.** The app looks for a sign. With a column that tells the rows of a unit apart, such as mother and
+father, five full units are enough. In larger files some may lack their second person. Without such a column it looks for a code whose
 units stand equally often in the file, from 2 to 10 rows each, in at least ten units and nine rows of ten. The app then
 says "if they are pairs" and asks. Only a person's answer changes what a result is worth.
 
@@ -122,7 +122,7 @@ How many columns an analysis takes, and its forms, came into the same list later
 
 ## What was tested
 
-- `design_tests.rs`: a made-up study of 60 branches with a manager and a deputy each goes through every analysis that takes rows
+- `design_tests.rs`: a made-up study of 60 families with a mother and a father each goes through every analysis that takes rows
   for independent, and each one says so. The same file with the answer "every row is another person" says nothing. A rare
   answer is not taken for a property of the place, and a code with two rows each is a sign also without a column of roles.
 - `studyDesign.test.ts`, `decisions.test.ts`, `limitsStay.test.ts`: the decision, the chapter, the slides, the summary, the

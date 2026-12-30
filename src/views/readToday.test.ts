@@ -218,11 +218,11 @@ describe("a result from before the person said how the answers were collected", 
   });
 
   it("warns about one group of the file, whose rows only a new calculation can count", () => {
-    const managers = () => welch(undefined, undefined, { only: { column: "V1", text: "Male", groups: 2 } } as Partial<DataAnalysisRequest>);
-    const read = readToday(managers(), work(PAIRS, ALL));
+    const men = () => welch(undefined, undefined, { only: { column: "V1", text: "Male", groups: 2 } } as Partial<DataAnalysisRequest>);
+    const read = readToday(men(), work(PAIRS, ALL));
     expect(codes(read)).toEqual(["rows_may_share"]);
     expect(buildReport(read.result, "en").paragraphs.join("\n")).toContain("This result looks at one group of them, and two rows that go together may stand in it.");
-    expect(codes(readToday(managers(), work(PLACES, ALL)))).toEqual(["places_ignored"]);
+    expect(codes(readToday(men(), work(PLACES, ALL)))).toEqual(["places_ignored"]);
     for (const locale of ["en", "ar"] as const) for (const text of buildReport(read.result, locale).paragraphs) expect(inThesisVoice(text, locale)).not.toMatch(TO_THE_PERSON);
   });
 
