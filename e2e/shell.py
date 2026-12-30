@@ -127,7 +127,8 @@ def result_menu(page, act):
 def resume(page):
     """Continues the saved work from the start page."""
     go(page, "home")
-    page.locator(".home-file .btn-primary").click()
+    # Until the saved work is read, the same place holds the button that opens a new file.
+    page.locator(".home-file:not(.home-first) .btn-primary").click()
 
 
 def forget(page):

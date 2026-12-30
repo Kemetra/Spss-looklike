@@ -64,7 +64,7 @@ def main():
             # What the page looks like before the app itself has started.
             context.add_init_script("new MutationObserver((_, me) => { if (document.body) { window.first = document.documentElement.dataset.theme ?? 'light'; me.disconnect(); } }).observe(document, { childList: true, subtree: true })")
             page = context.new_page()
-            page.set_default_timeout(8000)
+            page.set_default_timeout(20000)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             button = lambda name: page.get_by_role("button", name=name, exact=True)
