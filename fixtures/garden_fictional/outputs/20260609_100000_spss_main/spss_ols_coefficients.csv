@@ -1,0 +1,6 @@
+model_id,term_id,term_label,se_type,estimator,estimate,std_error,ci_lower,ci_upper,p_value,p_holm,n_obs,unit,scale,ci_level,warning
+GD_MAIN,HOURS,Weekly gardening hours,conventional_OLS,OLS,0.1763402218,0.0284115307,0.1206546444,0.2320257992,0.00000000,0.00000000,1184,std_beta,standardized,0.95,external_spss_fictional
+GD_MAIN,KNOWHOW,Growing know-how,conventional_OLS,OLS,0.0925117404,0.0291730264,0.0353336589,0.1496898219,0.00151842,0.00455526,1184,std_beta,standardized,0.95,external_spss_fictional
+GD_MAIN,SHARING,Sharing the harvest,conventional_OLS,OLS,0.1312650947,0.0287902115,0.0748373166,0.1876928728,0.00000513,0.00002052,1184,std_beta,standardized,0.95,external_spss_fictional
+GD_MAIN,SPACE,Size of the growing space,conventional_OLS,OLS,-0.0287341160,0.0279446038,-0.0835045334,0.0260363014,0.30383095,0.30383095,1184,std_beta,standardized,0.95,external_spss_fictional
+GD_MAIN,HOURS_X_KNOWHOW,Hours x know-how,conventional_OLS,OLS,0.0614208852,0.0276631490,0.0072021090,0.1156396614,0.02639744,0.05279488,1184,std_beta,standardized,0.95,external_spss_fictional

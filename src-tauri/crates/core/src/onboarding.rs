@@ -148,10 +148,10 @@ pub fn scan_directory_for_onboarding(root_path: &str) -> CoreResult<OnboardingSc
         ));
     }
 
-    let suggested_adapter_id = if canon.join("R").join("run_parallel.R").is_file()
+    let suggested_adapter_id = if canon.join("R").join("run_garden.R").is_file()
         && canon.join("R").join("config.R").is_file()
     {
-        "thesis_v38"
+        "garden_2026"
     } else if canon.join("R").join("run_eduwell.R").is_file() {
         "eduwell_2026"
     } else {
@@ -178,7 +178,7 @@ pub fn generate_study_manifest(
     validate_identifier(&req.study_id, "study_id")?;
     if !matches!(
         req.adapter_id.as_str(),
-        "thesis_v38" | "eduwell_2026" | "custom_r_study"
+        "garden_2026" | "eduwell_2026" | "custom_r_study"
     ) {
         return Err(CoreError::InvalidArgument(format!(
             "Unsupported adapter_id '{}'",

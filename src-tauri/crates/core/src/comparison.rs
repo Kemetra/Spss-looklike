@@ -51,7 +51,10 @@ fn extract_table_meta(
     }
     let se_i = col_idx(table, &["se_type", "fit_type"]);
     let est_i = col_idx(table, &["estimator"]);
-    let n_i = col_idx(table, &["n_obs", "n_pairs", "n_responses", "n_students"]);
+    let n_i = col_idx(
+        table,
+        &["n_obs", "n_pairs", "n_responses", "n_students", "n_people"],
+    );
     let unit_i = col_idx(table, &["unit"]);
     let scale_i = col_idx(table, &["scale"]);
     let ci_i = col_idx(table, &["ci_level"]);

@@ -37,8 +37,8 @@ def is_sensitive(rel: str) -> bool:
 
 
 def detect_adapter(root: Path) -> str:
-    if (root / "R" / "run_parallel.R").is_file() and (root / "R" / "config.R").is_file():
-        return "thesis_v38"
+    if (root / "R" / "run_garden.R").is_file() and (root / "R" / "config.R").is_file():
+        return "garden_2026"
     if (root / "R" / "run_eduwell.R").is_file():
         return "eduwell_2026"
     return "custom_r_study"
@@ -49,12 +49,12 @@ def main() -> int:
         description="Generate a read-only SHA256 manifest.json for a local Thesis Studio workspace."
     )
     parser.add_argument("root", help="Path to local study analysis root directory")
-    parser.add_argument("--study-id", required=True, help="ASCII study identifier (e.g. my_thesis_v38)")
+    parser.add_argument("--study-id", required=True, help="ASCII study identifier (e.g. my_thesis)")
     parser.add_argument("--title", required=True, help="Human-readable study title")
     parser.add_argument("--title-ar", default=None, help="Optional Arabic study title")
     parser.add_argument(
         "--adapter",
-        choices=["auto", "thesis_v38", "eduwell_2026", "custom_r_study"],
+        choices=["auto", "garden_2026", "eduwell_2026", "custom_r_study"],
         default="auto",
         help="Study adapter ID (default: auto-detect)",
     )

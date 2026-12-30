@@ -12,7 +12,7 @@ pub const MAX_PREVIEW_ROWS: usize = 500;
 pub fn infer_schema_kind(rel_path: &str, headers: &[String]) -> String {
     let lower = rel_path.to_ascii_lowercase();
     let hdr_lower: Vec<String> = headers.iter().map(|h| h.to_ascii_lowercase()).collect();
-    if lower.contains("cfa_fit") || lower.contains("md01_fit") {
+    if lower.contains("cfa_fit") || lower.contains("fit_comparison") {
         "cfa_fit".into()
     } else if lower.contains("nested_steps") {
         "nested_steps".into()
@@ -134,7 +134,7 @@ pub fn parse_csv_evidence(
     }
     if artifact.sensitivity == ArtifactSensitivity::RestrictedConfidential {
         warnings.push(
-            "RESTRICTED ARTIFACT: Contains sensitive branch-level/influence/CV evidence. Excluded from default reports and archives.".into(),
+            "RESTRICTED ARTIFACT: Contains sensitive evidence about single people or places. Excluded from default reports and archives.".into(),
         );
     }
 
@@ -144,7 +144,7 @@ pub fn parse_csv_evidence(
         .position(|h| h.eq_ignore_ascii_case("estimator"));
     let n_idx = headers.iter().position(|h| {
         let l = h.to_ascii_lowercase();
-        l == "n_obs" || l == "n_pairs" || l == "n_responses" || l == "n_students"
+        l == "n_obs" || l == "n_pairs" || l == "n_responses" || l == "n_students" || l == "n_people"
     });
     let estimator_summary = est_idx.and_then(|idx| {
         let mut vals: Vec<String> = rows
@@ -387,4 +387,32 @@ pub fn scan_workspace_artifacts(
     }
 
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::infer_schema_kind;
+
+    #[test]
+    fn a_table_is_known_by_its_name_or_its_columns() {
+        for (path, header, kind) in [
+            ("outputs/a/cfa_fit_summary.csv", "cfi", "cfa_fit"),
+            ("outputs/a/models_fit_comparison.csv", "cfi", "cfa_fit"),
+            ("outputs/a/nested_steps.csv", "delta_chisq", "nested_steps"),
+            ("outputs/a/invariance_check.csv", "cfi", "invariance"),
+            ("outputs/a/steps.csv", "Delta_CFI", "invariance"),
+            ("outputs/a/answers.csv", "missing_pct", "diagnostics"),
+            ("outputs/a/icc_retest.csv", "icc", "icc"),
+            ("outputs/a/reliability.csv", "omega", "reliability"),
+            ("outputs/a/htmt2_matrix.csv", "scale", "htmt2"),
+            ("outputs/a/other.csv", "value", "generic"),
+        ] {
+            assert_eq!(infer_schema_kind(path, &[header.into()]), kind, "{path}");
+        }
+        let columns = ["estimate", "ci_lower"].map(String::from);
+        assert_eq!(
+            infer_schema_kind("outputs/a/x.csv", &columns),
+            "coefficients"
+        );
+    }
 }

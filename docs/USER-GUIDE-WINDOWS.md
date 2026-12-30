@@ -120,23 +120,26 @@ Uninstalling or resetting Thesis Studio metadata **never** deletes your research
 
 This is for a study that has its own analysis files in R and a list of them (`manifest.json`). Everything is under **Study in a folder**, at the far end of the row of stages. On a narrow window it is an icon of a folder.
 
-1. **Open the study.** Press **Choose study folder** for a folder that has a `manifest.json`. For any other folder press **Prepare a new folder**: the app reads the folder without changing its files, leaves out raw and private files (`.csv`, `.sav`, `.rds`), asks for the title and the type of the study (`thesis_v38`, `eduwell_2026`, or `custom_r_study` with its `study_config.json`), and writes the `manifest.json`.
+1. **Open the study.** Press **Choose study folder** for a folder that has a `manifest.json`. For any other folder press **Prepare a new folder**: the app reads the folder without changing its files, leaves out raw and private files (`.csv`, `.sav`, `.rds`), asks for the title and the type of the study (**Any R study** with its `study_config.json`, or one of the two examples), and writes the `manifest.json`.
 2. **Look at the R packages.** With a study open, **Settings** has **R packages this study needs**. It compares what is installed with `renv.lock` and gives the commands to copy and run in R yourself. The app never changes your R.
 3. **See where the study stands.** **Study summary** says what is confirmed and what is still needed, and **Search the study** finds a scale, a hypothesis, a warning or a file. What is inside restricted files is never searched. **Analyses** shows each analysis with the **Conditions to run**.
 4. **Run what is allowed.** Read the **Command that will run** and the number of parallel workers, and confirm. The window does not close while a run is going on.
 5. **Read and compare.** **Results** has the tables and drawings, with four decimals or with everything the source has, and saves a drawing as SVG or PNG. **All files** lists every result file, and **Compare two sources** first checks that both measure the same thing.
-6. **Trace and hand over.** **Report** builds the draft and saves it as Word, text and tables, or through the print window as PDF. Its tabs show **Where results come from**, make a **Backup or move** copy whose files are checked when it is opened again, and **Explain results** in plain words. The explanation is written by the app itself, or by a model on your own computer (`127.0.0.1`) if you turn that on, and only from results that hold no single person or branch.
+6. **Trace and hand over.** **Report** builds the draft and saves it as Word, text and tables, or through the print window as PDF. Its tabs show **Where results come from**, make a **Backup or move** copy whose files are checked when it is opened again, and **Explain results** in plain words. The explanation is written by the app itself, or by a model on your own computer (`127.0.0.1`) if you turn that on, and only from results that hold no single person or place.
 7. **Arabic or English.** The button at the end of the first row says **English** or **العربية**, and changes the language at any time. Names of columns and variables stay as they are.
 
-## 4. Onboarding Your Real Thesis V38 Workspace (Owner-Initiated Only)
-1. Ensure you have your extracted local analysis root (with `R/config.R`, `R/run_parallel.R`, and timestamped `outputs/`).
-2. Generate a read-only `manifest.json` either with **Prepare a new folder** under **Study in a folder**, or from the command line:
+## 4. Opening the folder of a real thesis
+
+1. Have the folder of the analysis on your computer, with its R files under `R/` and its results under `outputs/`.
+2. Make a `manifest.json` either with **Prepare a new folder** under **Study in a folder**, or from the command line:
    ```powershell
-   python scripts/generate_manifest.py C:\Research\V38_Root --study-id thesis_v38_real --title "Thesis V38" --adapter thesis_v38
+   python scripts/generate_manifest.py C:\Research\My_Thesis --study-id my_thesis --title "My thesis" --adapter custom_r_study
    ```
-   (This hashes scripts, docs, and `renv.lock` read-only without modifying `R/config.R` or raw data.)
-3. Launch Thesis Studio and register the root folder. Historical Stage 00–05, MD01, and MI01 outputs are imported read-only. Never rerun completed stages merely to populate dashboards.
-4. Only launch MI01 continuation or Stage 06/07/08 after genuine external approvals are documented and verified.
+   It takes the fingerprints of scripts, documents and `renv.lock`, and changes neither `R/config.R` nor the data.
+3. List your analyses in `study_config.json`, as in `fixtures/custom_study_fictional`. Then choose the folder in the app. Earlier results are only read, and finished analyses never have to run again.
+4. An analysis with an `approval_flag` runs only after the approval is written in `R/config.R`.
+
+A folder prepared with an earlier version of the app still opens. If it has no `study_config.json`, its files and tables are shown without a list of analyses.
 
 ## 5. Checked on Windows, and `NOT RUN`
 

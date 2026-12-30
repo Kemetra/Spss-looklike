@@ -6,7 +6,7 @@ import { studyState } from "./outline";
 
 const item = (over: Record<string, unknown>) =>
   ({
-    definition: { id: "stage_04", disabledPermanent: false },
+    definition: { id: "gd_scales", disabledPermanent: false },
     gate: { canLaunch: true, checks: [] },
     scientificStatus: "not_run",
     latestRunId: null,
@@ -63,11 +63,11 @@ describe("readHypotheses", () => {
 });
 
 describe("backend text", () => {
-  const flag = "Flag 'approval_stage06' is 'false' in R/config.R. Absence, FALSE, or unknown values strictly block launch.";
+  const flag = "Flag 'approval_main_model' is 'false' in R/config.R. Absence, FALSE, or unknown values strictly block launch.";
 
   it("keeps the exact flag name in both languages", () => {
-    expect(plainEnglish(flag)).toContain("approval_stage06");
-    expect(translateBackendText(flag)).toContain("approval_stage06");
+    expect(plainEnglish(flag)).toContain("approval_main_model");
+    expect(translateBackendText(flag)).toContain("approval_main_model");
   });
 
   it("shows unknown sentences as written, isolated left-to-right in Arabic", () => {
