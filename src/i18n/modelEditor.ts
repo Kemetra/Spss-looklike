@@ -21,6 +21,7 @@ const en = {
   turned: (from: string, to: string) => `Turned: now “${from}” leads to “${to}”.`,
   removed: (from: string, to: string) => `Taken away: the arrow from “${from}” to “${to}”.`,
   undone: "The last change was taken back.",
+  proposed: "These arrows are what you propose. This drawing shows no result.",
   no: {
     itself: "An axis cannot lead to itself. Choose another one.",
     there: (from: string, to: string) => `“${from}” leads to “${to}” already.`,
@@ -53,6 +54,7 @@ const ar: ModelEditorWords = {
   turned: (from, to) => `انعكس السهم: الآن «${from}» يؤدي إلى «${to}».`,
   removed: (from, to) => `حُذف السهم من «${from}» إلى «${to}».`,
   undone: "أُلغي آخر تغيير.",
+  proposed: "هذه الأسهم هي ما تقترحه أنت، وهذا الرسم لا يعرض أي نتيجة.",
   no: {
     itself: "لا يؤدي المحور إلى نفسه. اختر محورًا آخر.",
     there: (from, to) => `«${from}» يؤدي إلى «${to}» بالفعل.`,

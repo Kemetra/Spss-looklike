@@ -57,9 +57,12 @@ THINGS = r"""(where) => {
 # Which R libraries can be installed, and whether there is one to update, depends on the computer and not on the page.
 LIBRARY = re.compile(r"^button: (Install|نزّل) ")
 UPDATES = re.compile(r"^(button: (?:Update the libraries|حدّث المكتبات)) \(cannot be used now\)$")
+LIBRARIES = "scripts, empty: tab 3"
 
 
-def of_the_page(things):
+def of_the_page(place, things):
+    if place != LIBRARIES:
+        return things
     return {UPDATES.sub(r"\1", thing): times for thing, times in things.items() if not LIBRARY.match(thing)}
 
 
@@ -69,7 +72,7 @@ class Walk:
 
     def note(self, place, where=".main-content, .sidepanel"):
         self.page.wait_for_timeout(350)
-        self.seen[place] = of_the_page(self.page.evaluate(THINGS, where))
+        self.seen[place] = of_the_page(place, self.page.evaluate(THINGS, where))
         assert self.seen[place], f"nothing to press at {place}"
         if where.startswith(".main"):
             title = self.page.locator("h1, .an-title, .qs").first

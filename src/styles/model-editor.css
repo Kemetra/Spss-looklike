@@ -8,8 +8,21 @@
 .model-axis.is-empty rect { stroke-dasharray: 5 4; }
 .model-axis.is-off { opacity: 0.4; cursor: not-allowed; }
 .model-editor .path-change { pointer-events: none; }
-.model-tools { position: sticky; z-index: 4; top: 0; padding-block: var(--sp-2); background: var(--pane); }
+.model-tools { position: sticky; z-index: 4; top: 0; padding-block: var(--sp-2); background: var(--surface-paper); }
 .model-undo { margin-inline-start: auto; }
 .model-undo[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .model-editor .is-turned { transform: scaleX(-1); }
-.model-editor .path-diagram { align-self: center; }
+.model-editor .path-diagram { align-self: center; width: 100%; max-width: calc(var(--model-width) * var(--model-scale, 1)); }
+
+/* The drawing is the place of work, and the axes with their items stand after it: under it in a narrow pane, beside it where there is room. */
+.model-room { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4) var(--sp-5); align-items: start; }
+.da-figure.model-canvas { min-width: 0; max-width: none; margin: 0; padding: 0 var(--sp-4) var(--sp-3); border-radius: var(--r-lg); background: var(--surface-paper); }
+.model-parts { min-width: 0; }
+.model-parts .da-construct.is-on { background: var(--accent-soft); }
+@container setup (min-width: 52rem) {
+  .model-room:has(> .model-canvas) { grid-template-columns: minmax(0, 1.4fr) minmax(19rem, 1fr); }
+  /* It stays in sight while the list beside it is read. A large model keeps the size of its letters and is scrolled in its own place. */
+  .model-canvas { position: sticky; top: var(--sp-3); max-height: calc(100vh - 8.5rem); overflow-y: auto; scrollbar-width: thin; }
+  .model-canvas .model-tools { min-height: 5.5rem; }
+  .model-canvas .path-diagram { --model-scale: 1.15; flex: none; min-height: 12rem; }
+}
