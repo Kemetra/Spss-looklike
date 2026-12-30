@@ -129,8 +129,11 @@ export const ResearchView: React.FC<{
   const countKeys = Object.keys({ ...workspace.expectedCounts, ...workspace.observedCounts });
   const filesIntact = integrity.health === "ready";
 
-  const summary = !current
-    ? tx("Every stage of the study is confirmed.", "كل مراحل الدراسة مؤكَّدة.")
+  const unlisted = catalog.length === 0;
+  const summary = unlisted
+    ? tx("This study has no list of analyses yet.", "لا توجد قائمة تحليلات لهذه الدراسة بعد.")
+    : !current
+      ? tx("Every stage of the study is confirmed.", "كل مراحل الدراسة مؤكَّدة.")
     : current.state === "locked"
       ? tx(`The study has stopped at: ${current.name}.`, `الدراسة متوقفة عند مرحلة ${current.name}.`)
       : current.state === "ready"
@@ -177,19 +180,35 @@ export const ResearchView: React.FC<{
         </div>
       )}
 
-      <StudyTrack
-        stages={stages}
-        current={current}
-        catalog={catalog}
-        onOpen={(stage) =>
-          onNavigate({
-            section: stage.state === "locked" || stage.state === "ready" ? "analysis" : "results",
-            analysisId: stage.items[0].definition.id,
-          })
-        }
-      />
+      {unlisted ? (
+        <div className="callout" role="note">
+          <span>
+            {integrity.notes.some((n) => n.startsWith("CONFIGURATION HOLD")) ? tx(
+              "Its files and tables open as they are. Its study_config.json cannot be read, so its analyses are not listed. Correct that file and choose the folder again.",
+              "ملفاتها وجداولها تُفتح كما هي. لا يمكن قراءة ملف study_config.json، لذلك لا تظهر تحليلاتها. صحّح هذا الملف ثم اختر المجلد من جديد.",
+            ) : tx(
+              "Its files and tables open as they are. To list its analyses here, add a study_config.json to the folder, as the Windows guide shows, and choose the folder again.",
+              "ملفاتها وجداولها تُفتح كما هي. لعرض تحليلاتها هنا، أضف ملف study_config.json إلى المجلد كما يشرح دليل Windows، ثم اختر المجلد من جديد.",
+            )}
+          </span>
+        </div>
+      ) : (
+        <>
+          <StudyTrack
+            stages={stages}
+            current={current}
+            catalog={catalog}
+            onOpen={(stage) =>
+              onNavigate({
+                section: stage.state === "locked" || stage.state === "ready" ? "analysis" : "results",
+                analysisId: stage.items[0].definition.id,
+              })
+            }
+          />
 
-      <NextStep stage={current} overview={overview} onNavigate={onNavigate} />
+          <NextStep stage={current} overview={overview} onNavigate={onNavigate} />
+        </>
+      )}
 
       <div className="counts">
         {countKeys.map((k) => {

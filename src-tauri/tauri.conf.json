@@ -37,7 +37,7 @@
     ],
     "resources": {
       "resources/r_bridge/invoke_approved.R": "resources/r_bridge/invoke_approved.R",
-      "../fixtures/v38_fictional/": "demo/v38_fictional/"
+      "../fixtures/garden_fictional/": "demo/garden_fictional/"
     },
     "publisher": "Thesis Studio",
     "shortDescription": "Statistics for a thesis, in Arabic and English",

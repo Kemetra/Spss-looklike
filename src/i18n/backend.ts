@@ -80,20 +80,20 @@ const EXACT: Record<string, string> = {
   // Sample-study analysis descriptions
   "Aggregate student cohort means, SDs, and missingness counts.": "متوسطات الدفعة وانحرافاتها المعيارية وعدد القيم المفقودة.",
   "Blocked until separate CV scientific authorization is documented.": "متوقف حتى تُسجَّل موافقة علمية منفصلة.",
-  "Completed baseline sample audit imported read-only from timestamped output directories.":
-    "تدقيق العيّنة والاستبعادات والمطابقة، منفَّذ من قبل.",
-  "Conditional method absent from approved script pack; requires scientific amendment and validated R script.":
-    "غير موجود في حزمة التحليل المعتمدة، ويحتاج إلى تعديل علمي وملف R محقَّق.",
-  "Conditional on separate approval_stage08_cv and exploratory gate.": "يحتاج إلى موافقة منفصلة بعد المرحلة الاستكشافية.",
-  "Continues MI01 from a verified compatible checkpoint folder using exact source/config fingerprints. 3 CFA block workers max.":
-    "يفحص هل يفهم المديرون ونوابهم الأسئلة بالطريقة نفسها، ويُستكمل من آخر نقطة حفظ متوافقة.",
-  "Deferred conditional inference specification.": "تحليل مؤجَّل.",
+  "How many people were invited, were eligible, answered, and answered again two weeks later.":
+    "عدد من دُعوا، ومن انطبقت عليهم الشروط، ومن أجابوا، ومن أجابوا مرة أخرى بعد أسبوعين.",
+  "Blocked until a separate approval of the prediction check is documented.": "متوقف حتى تُسجَّل موافقة منفصلة على اختبار التوقع.",
+  "Conditional on a separate approval_forecast.":
+    "يحتاج إلى موافقة منفصلة.",
+  "Continues the repeated samples for the intervals of the main model from a compatible checkpoint folder. 3 workers max.":
+    "يستكمل إعادة المعاينة لفترات الثقة في النموذج الأساسي من آخر نقطة حفظ متوافقة.",
   "Deferred conditional missing-data sensitivity procedure.": "إجراء مؤجَّل للتعامل مع البيانات المفقودة.",
   "Demonstrates catalog extensibility: unsupported methods stay visibly disabled, never simulated.":
     "طريقة غير مدعومة حاليًا.",
-  "Deterministic non-research smoke check verifying worker dispatch, logging, and checkpoints without running thesis inference.":
-    "فحص تقني يتأكد أن التشغيل والسجل ونقاط الحفظ تعمل، ولا يحسب نتائج الرسالة.",
-  "Diagnostic comparison of JOINT6, LSQ5, and OP1 measurement structures.": "مقارنة تشخيصية بين ثلاثة نماذج قياس بديلة.",
+  "Deterministic non-research smoke check verifying worker dispatch, logging, and checkpoints without running any inference.":
+    "فحص تقني يتأكد أن التشغيل والسجل ونقاط الحفظ تعمل، ولا يحسب نتائج الدراسة.",
+  "The model again without one sharing item, and without the whole sharing scale.":
+    "النموذج من جديد دون أحد بنود المشاركة، ثم دون مقياس المشاركة كله.",
   "Disabled pending missingness mechanism review and approved R script.": "متوقف حتى تُراجَع آلية فقد البيانات ويُعتمد ملف التحليل.",
   "External PLS tables may be registered read-only in Comparison Studio; engine execution is never performed by Thesis Studio.":
     "يمكن مقارنة جداول PLS الخارجية فقط، والبرنامج لا يشغّل هذا التحليل.",
@@ -104,50 +104,44 @@ const EXACT: Record<string, string> = {
   "Historical completed stage. Preserved read-only; never automatically rerun to populate dashboards.":
     "مرحلة منتهية محفوظة للاطلاع، ولا يعيد البرنامج تشغيلها.",
   "Historical diagnostic output imported read-only.": "نتائج تشخيصية سابقة محفوظة للاطلاع.",
-  "Historical diagnostic output preserved read-only. OP facet overlap requires researcher review.":
-    "نتائج سابقة محفوظة للاطلاع. تداخل أبعاد الأداء يحتاج إلى مراجعتك.",
-  "Historical diagnostic output preserved read-only. Weak agreement warnings remain visible.":
-    "نتائج سابقة محفوظة للاطلاع، مع تحذير من ضعف الاتفاق.",
+  "Historical diagnostic output preserved read-only. The change of evening calm over two weeks requires researcher review.":
+    "نتائج سابقة محفوظة للاطلاع. تغيّر هدوء المساء خلال أسبوعين يحتاج إلى مراجعتك.",
   "Historical inadmissible CFA preserved verbatim as immutable negative evidence.":
     "نتيجة غير مقبولة محفوظة كما هي دون تعديل.",
   "Historical output imported read-only.": "نتائج سابقة محفوظة للاطلاع.",
-  "Manager/deputy paired ICC(2,1) agreement diagnostics.": "إلى أي درجة تتفق إجابات المدير ونائبه في الفرع نفسه.",
-  "McDonald's Omega, Cronbach's Alpha, and HTMT2 construct overlap diagnostics.":
-    "هل بنود كل مقياس متسقة؟ وهل الأبعاد متمايزة عن بعضها؟",
+  "McDonald's Omega, Cronbach's Alpha, and the ICC(3,1) of people who answered twice.":
+    "هل بنود كل مقياس متسقة؟ وهل تبقى الإجابات متقاربة بعد أسبوعين؟",
   "Missingness profile and descriptive screening.": "فحص القيم المفقودة والإحصاءات الوصفية.",
   "Non-research smoke check verifying EduWell adapter orchestration inside the shared core.": "فحص تقني لا يحسب نتائج الدراسة.",
-  "Non-response weighting sensitivity analysis (currently unavailable).": "ترجيح لتعويض عدم الاستجابة، غير متاح حاليًا.",
   "Not defined in the approved Statistical Analysis Plan.": "غير معرّف في خطة التحليل المعتمدة.",
-  "Original eight-factor ordinal CFA (WLSMV). Scaled and Robust fit reported separately.":
-    "التحليل العاملي التوكيدي الأصلي بثمانية عوامل.",
-  "Prerequisites absent; requires documented clustering structure and approved R script.":
-    "يحتاج إلى توثيق بنية التجميع وملف R معتمد.",
-  "Primary regression/bootstrap inference (conventional OLS + HC3 + Holm). Blocked until measurement review & approval_stage06 are documented.":
-    "الانحدار الذي يختبر الفرضيات. يبقى متوقفًا حتى تُراجَع فحوص القياس وتُسجَّل الموافقة.",
+  "The planned confirmatory model with know-how, sharing and evening calm (MLR). Scaled and Robust fit reported separately.":
+    "التحليل العاملي التوكيدي كما خُطّط له: الخبرة والمشاركة وهدوء المساء.",
+  "Regression of evening calm on hours, know-how, their product, and sharing (conventional OLS + HC3 + Holm). Blocked until approval_main_model is documented.":
+    "الانحدار الذي يختبر الفرضيات. يبقى متوقفًا حتى تُسجَّل الموافقة.",
   "Read-only artifact inventory inside the workspace. Explicitly NOT statistical approval.":
     "حصر لملفات النتائج داخل مجلد الدراسة، ولا يعني اعتمادها.",
-  "Requires separate explicit exploratory approval. CV option additionally requires approval_stage08_cv.":
-    "تحليلات إضافية خارج الفرضيات الأساسية، وتحتاج إلى موافقة منفصلة.",
   "Requires separate scientific amendment before activation.": "يحتاج إلى تعديل علمي منفصل قبل إتاحته.",
-  "Resumes Stage 06 from a validated compatible checkpoint without overwriting prior evidence. 4 workers max.":
+  "Continues the main model from a compatible checkpoint without overwriting prior evidence. 4 workers max.":
     "يستكمل النموذج الأساسي من نقطة حفظ متوافقة دون المساس بالنتائج السابقة.",
-  "Specification robustness checks. Blocked until Stage 06 is reviewed and approval_stage07 is verified TRUE.":
-    "هل تتغير النتائج إذا تغيرت طريقة التحليل؟ يبقى متوقفًا حتى يُراجَع النموذج الأساسي.",
+  "Repeats the main model without one week of fieldwork. Blocked until the main model is reviewed and approval_season_check is TRUE.":
+    "هل تتغير النتائج دون من أجابوا في أسبوع واحد؟ يبقى متوقفًا حتى يُراجَع النموذج الأساسي.",
   "Technical screen recorded read-only. Academic measurement review remains required.":
     "الفحص التقني مسجَّل، والمراجعة العلمية لا تزال مطلوبة.",
   "Unsupported method: requires validated lme4 script and formal scientific amendment.":
     "طريقة غير مدعومة، تحتاج إلى ملف R محقَّق وتعديل علمي.",
   "Zero-code generic study adapter smoke check.": "فحص تقني لا يحسب نتائج الدراسة.",
   // Run warnings and table notes in the sample studies
-  "Weak inter-rater ICC agreement observed; review required before aggregation.": "الاتفاق ضعيف، ويحتاج إلى مراجعة قبل دمج الإجابات",
-  "Strong internal consistency but elevated OP facet overlap (HTMT2).": "الاتساق قوي، لكن بُعدَي الأداء متداخلان بشدة",
-  "Original 8-factor CFA inadmissible (Heywood case / non-PD covariance). Preserved verbatim.":
+  "Evening calm changed between the two answers of the same people.":
+    "تغيّر هدوء المساء بين إجابتي الأشخاص أنفسهم",
+  "Planned factor model inadmissible (Heywood case on a sharing item). Preserved verbatim.":
     "ظهر تباين سالب في أحد البنود، فلا يصح اعتماد النموذج",
   "Technical screen passed; academic measurement review pending.": "اجتازت الفحص التقني، ولم تُراجَع علميًا بعد",
-  "Partial MI01: constrained robust indices unavailable; later stages blocked.": "النتائج ناقصة: لم تُحسب المؤشرات المتينة المقيّدة",
-  "Historical synthetic demo comparison output — active Stage 06 remains gated.":
+  "Partial run: 3 of 5 batches of repeated samples are finished.":
+    "النتائج ناقصة: اكتملت 3 دفعات من 5 في إعادة المعاينة",
+  "Historical synthetic demo comparison output; the main model itself remains gated.":
     "نتيجة تجريبية سابقة للمقارنة. التشغيل الفعلي لا يزال متوقفًا",
-  "External SPSS 20 aggregate OLS reference table.": "جدول مرجعي من برنامج SPSS 20",
+  "External SPSS regression reference table.":
+    "جدول مرجعي من برنامج SPSS",
   "External SmartPLS composite path reference (different estimand than OLS).":
     "جدول مرجعي من برنامج SmartPLS، ويقيس كمية مختلفة عن الانحدار",
   "Restricted confidential artifact — hidden by default.": "ملف سري مخفي",
@@ -157,6 +151,8 @@ const EXACT: Record<string, string> = {
   "Checkpoint binary placeholder recorded by SHA256 only.": "ملف نقطة حفظ، نسجّل بصمته فقط.",
   "Restricted artifact hidden by default; excluded from standard reports and archives.": "ملف سري مخفي، ولا يدخل في التقارير.",
   // Notices
+  "Prepared with an earlier version. The files and tables open as they are; study_config.json can list the analyses again.":
+    "جُهّزت هذه الدراسة بنسخة سابقة من البرنامج. تُفتح ملفاتها وجداولها كما هي، ويمكن أن يعرض ملف study_config.json تحليلاتها من جديد.",
   "Read-only audit. Thesis Studio never auto-installs or modifies R packages; review and run commands manually in your R console if desired.":
     "هذا فحص فقط. البرنامج لا يثبّت حزم R ولا يغيّرها. إن أردت، انسخ الأوامر وشغّلها بنفسك داخل R.",
   "Detected read-only via Rscript --version and installed.packages().": "وجدنا برنامج R على جهازك.",
@@ -164,7 +160,7 @@ const EXACT: Record<string, string> = {
   "R was found, but it did not start.": "برنامج R موجود، لكنه لم يعمل.",
   "Rscript not found. Thesis Studio never installs or modifies R automatically; configure an existing R installation or use synthetic fixture smoke tests.":
     "لم نجد برنامج R على جهازك. تصفّح النتائج يعمل دونه، وتشغيل التحليلات يحتاج إليه.",
-  "CONFIDENTIALITY NOTICE: Aggregate evidence summary only. Individual/branch-level restricted artifacts, raw data, and RDS binaries are excluded. Verify before sharing externally.":
+  "CONFIDENTIALITY NOTICE: Aggregate evidence summary only. Restricted artifacts about single people or places, raw data, and RDS binaries are excluded. Verify before sharing externally.":
     "التقرير يحتوي على نتائج مجمّعة فقط، دون البيانات الخام أو الملفات السرية. راجعه قبل مشاركته.",
   "Matching hashes and runtime versions support reproducibility, but do NOT prove identical numeric results; verify numeric parity in Comparison Studio.":
     "تطابق البصمات والإصدارات لا يثبت تطابق الأرقام. قارن الأرقام من صفحة المقارنة.",
@@ -253,12 +249,10 @@ const PLAIN_ENGLISH: Record<string, string> = {
   "Process completion alone never promotes results to Verified.": "A finished run does not mean an approved result.",
   "Preserved verbatim as negative evidence; cannot satisfy downstream admissibility.":
     "Kept as it is. Later stages cannot build on it.",
-  "Original 8-factor CFA inadmissible (Heywood case / non-PD covariance). Preserved verbatim.":
+  "Planned factor model inadmissible (Heywood case on a sharing item). Preserved verbatim.":
     "One item has a negative variance, so this model cannot be accepted.",
-  "Weak inter-rater ICC agreement observed; review required before aggregation.":
-    "Agreement is weak. Review it before combining the answers.",
-  "Strong internal consistency but elevated OP facet overlap (HTMT2).":
-    "Consistency is strong, but the two performance scales overlap heavily.",
+  "Evening calm changed between the two answers of the same people.":
+    "Evening calm changed between the two answers of the same people.",
   "Technical screen passed; academic measurement review pending.":
     "Passed the technical check. Not reviewed academically yet.",
   "Rscript not found. Thesis Studio never installs or modifies R automatically; configure an existing R installation or use synthetic fixture smoke tests.":
@@ -266,7 +260,7 @@ const PLAIN_ENGLISH: Record<string, string> = {
   "Detected read-only via Rscript --version and installed.packages().": "Found on this computer.",
   "Read-only audit. Thesis Studio never auto-installs or modifies R packages; review and run commands manually in your R console if desired.":
     "This is only a check. The app never installs or changes R packages. If you want them, copy the commands and run them in R.",
-  "CONFIDENTIALITY NOTICE: Aggregate evidence summary only. Individual/branch-level restricted artifacts, raw data, and RDS binaries are excluded. Verify before sharing externally.":
+  "CONFIDENTIALITY NOTICE: Aggregate evidence summary only. Restricted artifacts about single people or places, raw data, and RDS binaries are excluded. Verify before sharing externally.":
     "The report holds grouped results only, without raw data or restricted files. Check it before you share it.",
   "Matching hashes and runtime versions support reproducibility, but do NOT prove identical numeric results; verify numeric parity in Comparison Studio.":
     "Matching fingerprints and versions do not prove the numbers are the same. Compare the numbers on the comparison page.",
