@@ -44,6 +44,7 @@ const en = {
   against: {
     rows: "the test does not suit the way the answers were collected",
     impossible: "the model came to an impossible solution",
+    unsettled: "the result itself names a limit that leaves this open",
   },
   unfit: "You said that these rows go together. This analysis takes every row for somebody who has nothing to do with the others, so its result will not count for or against a hypothesis. You can still run it to look at the data.",
   places: "You said that these people come from places. This analysis does not allow for people of one place being alike, so its intervals and p-values can look surer than they are. What is the same for a whole place, such as the type of a school, will not count for or against a hypothesis.",
@@ -92,6 +93,7 @@ const ar: typeof en = {
   against: {
     rows: "الاختبار لا يناسب طريقة جمع الإجابات",
     impossible: "النموذج انتهى إلى حل مستحيل",
+    unsettled: "النتيجة نفسها تذكر حدًا يجعل الأمر غير محسوم",
   },
   unfit: "ذكرت أن هذه الصفوف مرتبطة ببعضها. وهذا التحليل يعتبر كل صف شخصًا لا علاقة له بالباقين، لذلك لن تُحسب نتيجته مع أي فرضية أو ضدها. ويمكنك تشغيله لتستكشف البيانات فقط.",
   places: "ذكرت أن هؤلاء الأشخاص من أماكن تم اختيارها. وهذا التحليل لا يراعي أن أفراد المكان الواحد يتشابهون، فقد تبدو فترات الثقة والقيم الاحتمالية مؤكدة أكثر من حقيقتها. وما هو نفسه لكل أفراد المكان الواحد، مثل نوع المدرسة، لن يُحسب مع أي فرضية أو ضدها.",

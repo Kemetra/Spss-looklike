@@ -26,6 +26,7 @@ import { entryFor, isFar, openEntry } from "./views/dataShelf";
 import { DataTodayContext, useFilesNow, type DataToday } from "./views/filesNow";
 import { isItemOutOfDate, type OutputItem } from "./views/outputs";
 import { isStep, type Step } from "./views/repeat";
+import { sharesUnsaid } from "./views/sharedUnsaid";
 import { hypothesesOn, touchedBy, unsureOf, wouldBeUnsure, wouldTouch } from "./views/touched";
 import { samePlace } from "./recentTheses";
 import { useDataAnalysis } from "./views/useDataAnalysis";
@@ -416,8 +417,13 @@ const WorkspaceApp: React.FC = () => {
   // Every look compares all results with the preparation, so it is kept until one of them changes.
   const touched = useMemo(() => touchedBy(outputs.items, preparedNow), [outputs.items, preparedNow]);
   const unsure = useMemo(() => unsureOf(outputs.items, preparedNow), [outputs.items, preparedNow]);
+  const unsaid = useMemo(() => {
+    const some = new Set(outputs.items.filter((i) => sharesUnsaid(i, openData)).map((i) => i.id));
+    return (item: OutputItem) => some.has(item.id);
+  }, [outputs.items, openData]);
   const today: DataToday = {
     files,
+    unsaid,
     old,
     preparedNow,
     again: repeat.state === "running" || repeat.state === "opening" ? null : again,

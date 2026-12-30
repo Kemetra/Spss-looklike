@@ -233,6 +233,12 @@ describe("a table whose results changed", () => {
     expect(joined(withChanges(now.map((i) => (i.id === "r2" ? items[1] : i)))).changed).toBeUndefined();
     expect(joined(list([itemOf({ ...welch[1], ranAt: "2026-06-01T00:00:00Z" }, "r2")])).changed).toBeUndefined();
   });
+  it("takes the warnings of the newer rules with them when the numbers are the same", () => {
+    const warned = { ...welch[1], engine: ENGINE, notes: [...welch[1].notes, { code: "one_person_turns", detail: { key: "V17", names: ["Mean ease"] } }] };
+    const now = joined(list([itemOf(warned, "r2")]));
+    expect(now.changed).toBeUndefined();
+    expect(now.sources[1].result).toMatchObject({ engine: ENGINE, notes: warned.notes });
+  });
   it("was not calculated by an older version when its results were not, and follows them when they give the same numbers again", () => {
     const by = (engine: number, item: AnalysisItem): AnalysisItem => ({ ...item, result: { ...item.result, engine } });
     const [today, before] = [items.map((i) => by(ENGINE, i)), items.map((i) => by(5, i))];

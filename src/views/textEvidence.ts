@@ -1,13 +1,17 @@
 import type { AnalysisReport, DataAnalysisResult } from "../types/dataAnalysis";
 import { getLook, type Look } from "../look";
 import { buildReport } from "./analysisReport";
+import { findingsOf } from "./findings";
 import { equationsIn, isNumber, type Equation, type Statistic } from "./equations";
-import { statisticIn, type Place } from "./numberPlaces";
+import { placesOf, statisticIn, type Place } from "./numberPlaces";
 import type { NumberFit } from "./numbersInText";
 import type { AnalysisItem } from "./outputs";
 import { hasImpossibleSolution, impossiblePart, isImpossiblePart } from "./semReport";
 import { withheldBy, withheldFrom, type Reason, type Withheld } from "./studyDesign";
 import { spelled } from "./thesisSentences";
+import { sameNumbers } from "./repeat";
+import { rulesOf } from "./engineRules";
+import { LEAVES_OPEN, byOpenRules, isUnsettled } from "./unsettled";
 
 /**
  * The road back from a sentence of a written thesis: for each number that fits, the table, the row and the column of the
@@ -87,32 +91,55 @@ export function whyWithheld(p: Place): Reason[] {
   // An equation of a longer model does not have to hold the outcome of the whole.
   const own = p.cell?.table === "model_fit" ? p.names[0] : [...p.names.flat(), ...p.implied];
   const names = [...new Set([...own, ...besides(p)])];
-  return [...(withheldFrom(result)({ key: keyOf(p), names }) ? ["rows" as const] : []), ...(hasImpossibleSolution(result) ? ["impossible" as const] : [])];
+  const why: Reason[] = [...(withheldFrom(result)({ key: keyOf(p), names }) ? ["rows" as const] : []), ...(hasImpossibleSolution(result) ? ["impossible" as const] : [])];
+  return why.length === 0 && isUnsettled(result, { key: keyOf(p), names }) ? ["unsettled"] : why;
 }
 const isNoEvidence = (places: Place[]) => places.length > 0 && places.every((p) => whyWithheld(p).length > 0);
 
-/** What a result is worth: nothing in it is evidence, or not all of it. */
-export type Doubt = Withheld | "part";
+/** What a result is worth: nothing in it is evidence, or not all of it. "unsettled_part": some of its relationships are not settled. */
+export type Doubt = Withheld | "part" | "unsettled_part";
+/** Whether a doubt is about some of the result only, so that no one reason stands for the whole of it. */
+export const isInPart = (doubt: Doubt): doubt is "part" | "unsettled_part" => doubt === "part" || doubt === "unsettled_part";
 /** Whether a part of it rests on columns that say the same about everybody in a place. */
 const restsOnPlaces = (result: DataAnalysisResult) => withheldFrom(result)({ key: "model", names: [] });
+/** Whether two results say the same: every number, and what each of them is worth as evidence. The rules for that can be newer than the numbers. */
+export const sameAnswer = (a: DataAnalysisResult, b: DataAnalysisResult): boolean => {
+  const worth = (r: DataAnalysisResult) => JSON.stringify(findingsOf(r, "en").map((f) => f.withheld ?? ""));
+  return sameNumbers(a, b) && worth(a) === worth(b);
+};
+/** The same numbers by newer rules of the app: neither the data nor a decision of the person changed them. */
+export const onlyNewerRules = (before: DataAnalysisResult, after: DataAnalysisResult): boolean => sameNumbers(before, after) && rulesOf(before) < rulesOf(after);
+/** How much of what a result found is not settled. */
+export const leftOpenIn = (result: DataAnalysisResult): "" | "unsettled" | "unsettled_part" => {
+  if (!byOpenRules(result)) return "";
+  const found = findingsOf(result, "en");
+  const open = found.filter((f) => f.withheld === "unsettled").length;
+  return open === 0 ? "" : open === found.length ? "unsettled" : "unsettled_part";
+};
 /** Whether a whole result, or a part of it, is no evidence. An evidence pack says it of each result. */
 export const evidenceIn = (result: DataAnalysisResult): "" | Doubt =>
-  withheldBy(withheldFrom(result)({ key: "", names: [] }), hasImpossibleSolution(result)) ?? (restsOnPlaces(result) || impossiblePart(result) ? "part" : "");
+  withheldBy(withheldFrom(result)({ key: "", names: [] }), hasImpossibleSolution(result)) ?? (restsOnPlaces(result) || impossiblePart(result) ? "part" : leftOpenIn(result));
+
+/** Whether a number of a table belongs to a relationship that is not settled, and to no other line of the table that is evidence. */
+function isLeftOpenAt(result: DataAnalysisResult, table: string, column: string, value: number): boolean {
+  if (!byOpenRules(result) || !result.notes.some((n) => LEAVES_OPEN.includes(n.code))) return false;
+  const here = placesOf({ result } as AnalysisItem, result).filter((p) => p.cell?.table === table && p.cell.column === column && p.value === value);
+  return here.length > 0 && here.every((p) => whyWithheld(p).includes("unsettled"));
+}
 
 /** The same for one number of a table, as it is saved, with everything that speaks against it. An average or a count describes the answers whatever the result is worth. */
 export const doubtOf = (result: DataAnalysisResult, table: string, column: string, value: number): (Doubt | "impossible_part")[] => {
   const statistic = statisticIn(table, "", column);
   if (COUNTS.has(column) || (statistic && DESCRIBES.has(statistic))) return [];
-  const whole = evidenceIn(result);
-  if (whole === "") return [];
+  const whole = withheldBy(withheldFrom(result)({ key: "", names: [] }), hasImpossibleSolution(result));
   if (whole === "both") return [whole];
   // Rows that hang together weaken every number, those of a part included.
-  const some: Doubt[] = whole === "part" ? [] : [whole];
+  const some: (Doubt | "impossible_part")[] = whole ? [whole] : [];
   if (whole !== "rows" && restsOnPlaces(result)) some.push("part");
-  if (!impossiblePart(result)) return some;
   // Only a number that no sound row of the table has too, such as the same degrees of freedom at another step.
-  const [apart, sound] = [true, false].map((is) => result.tables.flatMap((t) => (t.id === table ? t.rows.filter((r) => isImpossiblePart(result, table, r.label.key) === is).flatMap((r) => r.cells) : [])));
-  return apart.includes(value) && !sound.includes(value) ? [...some, "impossible_part"] : some;
+  const [apart, sound] = impossiblePart(result) ? [true, false].map((is) => result.tables.flatMap((t) => (t.id === table ? t.rows.filter((r) => isImpossiblePart(result, table, r.label.key) === is).flatMap((r) => r.cells) : []))) : [[], []];
+  if (apart.includes(value) && !sound.includes(value)) some.push("impossible_part");
+  return some.length === 0 && isLeftOpenAt(result, table, column, value) ? ["unsettled_part"] : some;
 };
 
 /**
@@ -130,7 +157,7 @@ const ROWS_AR = "(?:صفوف|اجابات|مشاهدات|بيانات|استجا
 const NEAR_AR = "(?:(?!(?<!\\p{L})(?:غير|لا|ليست?|ليسوا)(?!\\p{L}))[^.،]){0,40}";
 const BELONG = "(?=[^.;]{0,80}\\b(?:couples?|spouses?|famil(?:y|ies)|partners?|pairs?|household|twins?|same|one) ?)";
 const NO_USE = [
-  "\\bno evidence, because the (?:test|model|solution|rows|answers|people)",
+  "\\bno evidence, because the (?:result|test|model|solution|rows|answers|people)",
   `(?<!\\bthere )\\b(?:is|are|was|were|as|gives?|gave|provides?|provided) no evidence${OF_NOTHING}`,
   `\\b${RESULT} (?:is|are) not evidence${OF_NOTHING}`,
   `\\b${RESULT} (?:cannot|can not|could not|should not|must not|can['’]t|shouldn['’]t) be (?:interpreted|trusted|relied (?:up)?on|taken as evidence|used as evidence)`,
@@ -170,8 +197,24 @@ const TOGETHER = [
   `(?:صفوف|مشاهدات)${NEAR_AR} (?:مترابط|متشابه|مرتبطه ببعض)`,
   `${ROWS_AR}(?=[^.،]{0,80}(?:زوج|ازواج|اسره|اسر |عائل|شريك|طرفي|ببعض|علي بعض))${NEAR_AR} (?:مترابط|متشابه|مرتبطه ببعض|تعتمد علي بعض)`,
 ];
-const SAYS_SO = { impossible: [...NO_USE, ...IMPOSSIBLE], rows: [...NO_USE, ...TOGETHER] };
-const WORDS = { impossible: new RegExp(SAYS_SO.impossible.join("|"), "gu"), rows: new RegExp(SAYS_SO.rows.join("|"), "gu") };
+/** Nobody has to say "not settled" in these words: the reason itself is enough. */
+const UNSETTLED = [
+  `\\b(?:${RESULT}|relationships?|hypothes[ie]s|questions?|effects?|links?) (?:\\p{L}+ )?(?:is|are|was|were|remains?|stays?) (?:not settled|unsettled|left open|inconclusive)`,
+  "\\b(?:one|a single) (?:person|participant|respondent|case|observation) (?:alone )?(?:decides?|decided|determines?|determined|drives?|drove|holds?|accounts? for)",
+  "\\b(?:rests?|rested|depends?|depended|relies|relied|hinges?|hinged) (?:up)?on (?:only )?(?:one|a single) (?:person|participant|respondent|case|observation)",
+  "\\b(?:shares?|shared|have|has) (?:some of )?the same (?:items|answers|questions)",
+  "\\b(?:is|are|was|were) (?:a )?part of the (?:total|scale|score)",
+  "\\b(?:may be|be|is|was|just|merely|only) (?:only |just |merely )?a curve",
+  "\\b(?:ceiling|floor) effects?|\\bends? of the scale",
+  "\\bitem overlap|\\boverlapping items|\\bpart-whole",
+  "(?:لم (?:ت|ي)حسم|غير محسوم)",
+  "(?:مجرد|سببه) انحناء|طرف المقياس",
+  "(?:يحسم|تحسم|حسم|يعتمد|تعتمد|اعتمد|يقوم|تقوم)\\p{L}* [^.،]{0,30}(?:شخص|مشارك|مبحوث|حاله) واحده? ",
+  "(?:الاجابات|الفقرات|الاسئله|العبارات) (?:نفسها|ذاتها) (?:داخله|موجوده|مشتركه|تدخل)",
+  "جزءا? من (?:ال)?(?:درجه|محور|مقياس|مجموع) ",
+];
+const SAYS_SO = { impossible: [...NO_USE, ...IMPOSSIBLE], rows: [...NO_USE, ...TOGETHER], unsettled: [...NO_USE, ...UNSETTLED] };
+const WORDS = Object.fromEntries(Object.entries(SAYS_SO).map(([why, some]) => [why, new RegExp(some.join("|"), "gu")])) as Record<Reason, RegExp>;
 /** "No negative variances were found" says that there is none. */
 const DENIAL = /(?<!\p{L})(?:no|not|never|without|none|neither|nor|و?لا|و?لم|و?لن|و?ليست?|دون|بدون|عدم|غير)(?!\p{L})/u;
 /** "It was checked whether they were not independent" leaves it open. */
