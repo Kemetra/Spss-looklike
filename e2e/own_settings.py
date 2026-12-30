@@ -189,7 +189,7 @@ def main():
                 page.wait_for_timeout(300)
                 assert page.evaluate("(() => { const r = document.querySelector('.nav-item[aria-current=page]').getBoundingClientRect(), n = document.querySelector('.sidebar').getBoundingClientRect(); return r.top >= n.top && r.bottom <= n.bottom; })()"), size
                 # And every other stage can be seen, by its sign at least.
-                assert page.evaluate("[...document.querySelectorAll('.nav-item')].every((e) => { const r = e.getBoundingClientRect(), n = document.querySelector('.sidebar').getBoundingClientRect(); return r.top >= n.top && r.bottom <= n.bottom; })"), size
+                assert page.evaluate("[...document.querySelectorAll('.nav-item')].every((e) => { const r = e.getBoundingClientRect(), n = e.closest('.nav-list, .nav-foot').getBoundingClientRect(); return r.top >= n.top && r.bottom <= n.bottom; })"), size
                 # The box of Ask or change stays in the window too.
                 page.locator(".rq-top > button").click()
                 box = page.locator(".rq-pop").bounding_box()
