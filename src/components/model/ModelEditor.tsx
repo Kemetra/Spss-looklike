@@ -11,6 +11,7 @@ import "../../styles/model-editor.css";
 type Paths = Structure["paths"];
 interface Axis {
   name: string;
+  madeOf: "items" | "axes";
   /** Nothing measures it yet: it needs items, or two axes that it is made of. */
   needs?: "items" | "axes";
 }
@@ -59,7 +60,7 @@ const axisId = (i: number) => `axis-${i}`;
 const arrowId = ([from, to]: readonly [number, number]) => `arrow-${from}-${to}`;
 
 /**
- * The arrows of a model, changed where they are seen. The axes find their places by themselves, and the lists above it change the same model.
+ * The arrows of a model, changed where they are seen. The axes find their places by themselves, and the lists beside it change the same model.
  * An arrow that the method cannot calculate is refused at once, with the reason.
  */
 export const ModelEditor: React.FC<{
@@ -73,7 +74,9 @@ export const ModelEditor: React.FC<{
   onUndo?: () => void;
   /** Goes to the place where the items of an axis are chosen, or the axes that it is made of. */
   onItems: (axis: number) => void;
-}> = ({ axes, paths, moderations, label, onChange, onUndo, onItems }) => {
+  /** Tells which axis is chosen, or that none is. */
+  onAxis?: (axis: number | null) => void;
+}> = ({ axes, paths, moderations, label, onChange, onUndo, onItems, onAxis }) => {
   const { locale } = useI18n();
   const t = modelEditorText[locale];
   const id = useId();
@@ -94,6 +97,9 @@ export const ModelEditor: React.FC<{
   const axis = picked && "axis" in picked && axes[picked.axis] ? picked.axis : null;
   const arrow = picked && "arrow" in picked && paths.some(([a, b]) => a === picked.arrow[0] && b === picked.arrow[1]) ? picked.arrow : null;
   const aims = aiming && axis !== null;
+  const tell = useRef(onAxis);
+  tell.current = onAxis;
+  useEffect(() => tell.current?.(axis), [axis]);
 
   const say = (no: NoArrow, from: number, to: number): Said => {
     if (no.why === "itself") return { no: true, text: t.no.itself };
@@ -189,7 +195,7 @@ export const ModelEditor: React.FC<{
                 {t.arrowTo}
               </button>
               {aims && <button type="button" className="btn btn-sm" onClick={() => (setAiming(false), setSaid(null))}>{t.cancel}</button>}
-              {axes[axis].needs && !aims && <button type="button" className="btn btn-sm" onClick={() => onItems(axis)}>{axes[axis].needs === "axes" ? t.toAxes : t.toItems}</button>}
+              {!aims && <button type="button" className="btn btn-sm" onClick={() => onItems(axis)}>{axes[axis].madeOf === "axes" ? t.toAxes : t.toItems}</button>}
             </>
           )}
           {arrow && (
@@ -215,7 +221,7 @@ export const ModelEditor: React.FC<{
           {said?.turn && <button type="button" className="btn btn-sm" onClick={() => turn(said.turn!)}>{t.turn}</button>}
         </div>
       </div>
-      <svg className="path-diagram" viewBox={`${left} ${top} ${width} ${height}`} style={{ maxWidth: width }} role="group" aria-label={`${label}. ${t.drawing}`} onClick={() => !aims && pick(null)}>
+      <svg className="path-diagram" viewBox={`${left} ${top} ${width} ${height}`} style={{ "--model-width": `${width}px` } as React.CSSProperties} role="group" aria-label={`${label}. ${t.drawing}`} onClick={() => !aims && pick(null)}>
         <defs>
           <marker id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0 0L10 5L0 10z" fill="var(--draw)" />
@@ -265,6 +271,7 @@ export const ModelEditor: React.FC<{
           );
         })}
       </svg>
+      {paths.length > 0 && <p className="sheet-meta">{t.proposed}</p>}
     </div>
   );
 };

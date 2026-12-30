@@ -196,6 +196,7 @@ def main():
                         expect(says).to_contain_text("People in it")
                         page.wait_for_timeout(200)
                         top, at = place.locator("h2").bounding_box()["y"], page.evaluate("(() => { const r = document.activeElement.getBoundingClientRect(); return [r.top, r.bottom] })()")
+                        page.screenshot(path=shots / f"look-9-long-{width}-{i}.png")
                         assert 0 <= top < 768 * 0.7, f"the look begins at {top} ({width}, name {i})"
                         assert at[1] > 0 and at[0] < 768, f"the keyboard is out of sight at {at} ({width}, name {i})"
                 button("Close the look").click()

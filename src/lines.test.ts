@@ -15,7 +15,7 @@ const ALLOWED = [
 ];
 
 /** The edges of the frame, the paper that holds what belongs together, and the rows of the start page. Whole selectors, so that no other area gets one by itself. */
-const EDGES = [".topbar", ".sidebar", ".nav-pages", ".gate-item, .ms-part, .look-choice, .disclosure", ".blocks > .sheet, .blocks > .disclosure", ".home :is(.index, .recent) > li + li"];
+const EDGES = [".topbar", ".sidebar", ".nav-pages", ".gate-item, .ms-part, .look-choice, .disclosure", ".blocks > .sheet, .blocks > .disclosure", ".home :is(.index, .recent) > li + li", ".th-page .sheet, .cw-part[data-open], .pp-file"];
 
 const dividing = () =>
   Object.entries(styles).flatMap(([file, css]) =>

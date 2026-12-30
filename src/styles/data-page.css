@@ -37,7 +37,7 @@
 .data-page .da-preview .table-scroll { max-height: 25rem; border-radius: var(--r-md); }
 .data-page .da-preview > .sheet-meta { margin-top: 6px; }
 /* A long answer or name goes on in the next line, and nothing of it is cut. */
-.data-page .da-preview .data-table :is(td > bdi, th > bdi, .data-head, .da-beside) { display: block; width: max-content; max-width: 22rem; overflow-wrap: anywhere; }
+.data-page .da-preview .data-table :is(td > bdi, th > bdi, .data-head, .da-beside) { display: block; white-space: normal; width: max-content; max-width: 22rem; overflow-wrap: anywhere; }
 .data-page .da-preview .data-table th > .sheet-meta:not(.da-beside) { white-space: nowrap; }
 .data-page .da-preview .data-table th { vertical-align: top; }
 .data-page .da-preview .data-table th .sheet-meta { font-weight: 400; }

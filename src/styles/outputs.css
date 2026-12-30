@@ -23,7 +23,7 @@
   field-sizing: content;
   flex: 1;
   min-width: 0;
-  min-height: 48px;
+  min-height: 44px;
   resize: none;
   line-height: 1.7;
   font-size: var(--text-lg);
@@ -89,6 +89,7 @@
 }
 
 .out-list-head {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -124,14 +125,22 @@
   margin-inline-start: 4px;
 }
 
-/* The tools stand in one line. The looks open under it, over the whole width. */
+/* The name of the page, and at its other end what can be done with everything on it. The looks open under them, over the whole width. */
 .out-tools {
   gap: var(--sp-3);
 }
 
+.out-tools .page-title {
+  margin-inline-end: auto;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
 .out-tools .look-menu > summary {
   min-height: 40px;
-  padding: 8px 14px;
+  padding: 7px 14px;
+  border: 1px solid var(--border-button);
   border-radius: var(--r-md);
   background: var(--button);
   color: var(--text-primary);
@@ -139,6 +148,7 @@
 }
 
 .out-tools .look-menu > summary:hover {
+  border-color: var(--button-line-hover);
   background: var(--button-hover);
 }
 
@@ -147,3 +157,6 @@
   flex-basis: 100%;
 }
 
+.out-tools .look-picker {
+  margin-top: var(--sp-3);
+}

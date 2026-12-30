@@ -2,11 +2,16 @@
 .pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .pick h2 { padding-block-end: 4px; color: var(--text-muted); font-size: var(--text-xs); font-weight: 600; }
 .pick ul { margin: 0; padding: 0; list-style: none; }
-.pick button { display: grid; gap: 2px; width: 100%; min-height: 44px; align-content: center; padding: 8px 10px; border: 0; background: none; color: inherit; font: inherit; line-height: 1.6; text-align: left; cursor: pointer; }
+.pick button { position: relative; display: grid; gap: 2px; width: 100%; min-height: 44px; align-content: center; padding: 8px 12px; border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; line-height: 1.6; text-align: left; cursor: pointer; }
 [dir="rtl"] .pick button { text-align: right; }
 .pick button:hover { background: var(--surface-hover); }
-.pick button[aria-current] { background: var(--surface-paper); box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
-[dir="rtl"] .pick button[aria-current] { box-shadow: inset -3px 0 0 var(--accent); }
+.pick button[aria-current] { background: var(--accent-soft); color: var(--frame); font-weight: 600; }
+.pick button[aria-current] .pick-state { color: var(--text-secondary); }
+/* As in the outline of the study, what is open has a line too and not a tone alone. */
+.pick button[aria-current]::before { content: ""; position: absolute; inset-block: 8px; inset-inline-start: 0; width: 3px; border-radius: 2px; background: var(--accent); }
+@media (forced-colors: active) {
+  .pick button[aria-current]::before { background: Highlight; }
+}
 .pick-name { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .pick-state { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); font-size: var(--text-xs); font-weight: 400; }
 .pick-done { color: var(--frame); font-weight: 600; }

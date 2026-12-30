@@ -77,6 +77,48 @@ describe("the model on its drawing", () => {
     expect(arrow("Trust", "Ease")).toBeTruthy();
   });
 
+  it("stands before the lists, marks there the axis that is chosen, and leads to its items", () => {
+    const { container } = render(<Page start={model([])} />);
+    const [drawing, lists] = [container.querySelector(".model-canvas")!, container.querySelector(".model-parts")!];
+    expect(drawing.compareDocumentPosition(lists) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const marked = () => [...container.querySelectorAll(".da-construct.is-on input:not([type])")].map((e) => (e as HTMLInputElement).value);
+    expect(marked()).toEqual([]);
+    fireEvent.click(axis("Trust"));
+    expect(marked()).toEqual(["Trust"]);
+    fireEvent.click(button("Choose its items"));
+    const list = container.querySelector<HTMLDetailsElement>(".da-construct.is-on details")!;
+    expect(list.open).toBe(true);
+    expect(list.contains(document.activeElement)).toBe(true);
+  });
+
+  it("marks what the drawing shows as chosen after the axes have changed, and nothing without a drawing", () => {
+    const whole = { name: "Whole", items: [], formative: false, parts: [] as number[] };
+    const three = model([], AXES.slice(0, 3));
+    const { container } = render(<Page start={{ ...three, constructs: [...three.constructs!, whole] }} />);
+    const marked = () => [...container.querySelectorAll(".da-construct.is-on input:not([type])")].map((e) => (e as HTMLInputElement).value);
+    const chosen = () => [...container.querySelectorAll(".model-axis[aria-pressed=true]")].map((e) => /“(.+)”/.exec(e.getAttribute("aria-label")!)![1]);
+    fireEvent.click(axis("Trust"));
+    expect(marked()).toEqual(["Trust"]);
+    // Two axes go inside another one, and the drawing has fewer.
+    act(() => put({ constructs: [...three.constructs!, { ...whole, parts: [0, 2] }] }));
+    expect(chosen()).toHaveLength(1);
+    expect(marked()).toEqual(chosen());
+    // One axis is no drawing.
+    act(() => put(model([], AXES.slice(0, 2))));
+    fireEvent.click(axis("Support"));
+    expect(marked()).toEqual(["Support"]);
+    act(() => put(model([], AXES.slice(0, 1))));
+    expect(container.querySelector(".model-canvas")).toBeNull();
+    expect(marked()).toEqual([]);
+  });
+
+  it("says that arrows are proposed and no result, once there are any", () => {
+    render(<Page start={model([])} />);
+    expect(screen.queryByText(/This drawing shows no result/)).toBeNull();
+    act(() => put(model([[0, 1]])));
+    expect(screen.getByText("These arrows are what you propose. This drawing shows no result.")).toBeTruthy();
+  });
+
   it("does all of it with the keyboard, which stays where the work is", () => {
     render(<Page start={model([[0, 1]])} />);
     const key = (name: string) => fireEvent.keyDown(document.activeElement!, { key: name });

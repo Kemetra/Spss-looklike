@@ -1,6 +1,8 @@
 /* The name of a file that was just saved, with what a person does next beside it. */
 .saved-files-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
 .saved-files-says { overflow-wrap: anywhere; min-width: 0; }
+/* On the line above a page, what was saved is one quiet strip. */
+.cw-head .saved-files-line { padding: 4px 12px; border-radius: var(--r-sm); background: var(--surface-subtle); }
 .saved-files-acts { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); }
 .saved-files-error { margin-top: var(--sp-2); color: var(--state-err-fg); }
 
