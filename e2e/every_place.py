@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Every place of the app and everything that can be pressed or filled in there, held against the list in every_place.json.
 
-A new layout may move things. It may not lose one: a name that the list has for a place and the page no longer shows stops the script.
+A new layout may move things. It may not lose one: a name that the list has for a place and the page no longer shows, shows less often, or
+shows as something that cannot be used now, stops the script. It does not press each button, so it does not see one that stopped working.
 What is new on a page is printed and stops nothing. Every page is also reached by its name in the search box, and its title is compared.
 
   python e2e/every_place.py              compares, in both languages
@@ -42,7 +43,13 @@ THINGS = r"""(where) => {
   const clean = (s) => (s ?? '').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\d+([.,:]\d+)*/g, '#').replace(/\s+/g, ' ').trim();
   const named = (e) => clean(e.getAttribute('aria-label') || [...(e.labels ?? [])].map((l) => l.textContent).join(' ') || e.textContent || e.title || e.placeholder);
   const all = [...document.querySelectorAll(where)].flatMap((root) => [...root.querySelectorAll('button, a[href], input, select, textarea, summary, [role=tab], [role=menuitem], [role=separator]')]);
-  return [...new Set(all.filter((e) => e.checkVisibility({ checkVisibilityCSS: true })).map((e) => `${e.getAttribute('role') ?? e.type ?? e.tagName.toLowerCase()}: ${named(e).slice(0, 90)}`))].sort();
+  const times = {};
+  for (const e of new Set(all)) {
+    if (!e.checkVisibility({ checkVisibilityCSS: true })) continue;
+    const thing = `${e.getAttribute('role') ?? e.type ?? e.tagName.toLowerCase()}: ${named(e).slice(0, 90)}${e.disabled || e.getAttribute('aria-disabled') === 'true' ? ' (cannot be used now)' : ''}`;
+    times[thing] = (times[thing] ?? 0) + 1;
+  }
+  return Object.fromEntries(Object.entries(times).sort(([a], [b]) => (a < b ? -1 : 1)));
 }"""
 
 
@@ -104,6 +111,12 @@ def walk(page, lang):
     page.locator("input[name=da-paired]").first.check()
     page.locator(".da-run .btn-primary:visible, .qs-end .btn-primary:visible, .pane-top .btn-primary:visible").first.click()
     expect(page.locator(".an-answer section[aria-busy]")).to_have_attribute("aria-busy", "false", timeout=60000)
+    page.locator(".an-answer .save-drawing > summary").first.click()
+    w.note("save a drawing", ".save-drawing[open]")
+    # What is said there of the size of the letters is no button, and it can be lost as well.
+    said = page.locator(".save-drawing[open]").first.inner_text()
+    w.titles["save a drawing"] = re.sub(r"\d+", "#", " ".join(said.split()))
+    page.keyboard.press("Escape")
     w.tabs("result", ".an-answer")
 
     for menu in ("home", "map", "plan", "outputs", "writing"):
@@ -188,11 +201,11 @@ def main():
     if write:
         LIST.write_text(json.dumps(now, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     known = json.loads(LIST.read_text(encoding="utf-8"))
-    lost = [f"{lang}, {place}: {thing}" for lang in known for place, things in known[lang]["things"].items() for thing in things if thing not in now[lang]["things"].get(place, [])]
+    lost = [f"{lang}, {place}: {thing}" for lang in known for place, things in known[lang]["things"].items() for thing, times in things.items() if now[lang]["things"].get(place, {}).get(thing, 0) < times]
     lost += [f"{lang}, title of {place}: {title!r} is now {now[lang]['titles'].get(place)!r}" for lang in known for place, title in known[lang]["titles"].items() if title != now[lang]["titles"].get(place)]
-    new = [f"{lang}, {place}: {thing}" for lang in now for place, things in now[lang]["things"].items() for thing in things if thing not in known[lang]["things"].get(place, [])]
+    new = [f"{lang}, {place}: {thing}" for lang in now for place, things in now[lang]["things"].items() for thing, times in things.items() if known[lang]["things"].get(place, {}).get(thing, 0) < times]
     print(*[f"new   {x}" for x in new], *[f"LOST  {x}" for x in lost], *[f"WIDER {x}" for x in wide], sep="\n")
-    total = sum(len(things) for lang in known.values() for things in lang["things"].values())
+    total = sum(sum(things.values()) for lang in known.values() for things in lang["things"].values())
     print(f"{sum(len(l['things']) for l in now.values())} places, {total} things in the list, {len(lost)} lost, {len(new)} new")
     # The list was written in the usual window. A smaller one may fold what is there twice, so there it only tells.
     assert not wide and (not lost or any(os.environ.get(k) for k in ("SIZE", "THEME", "TEXT")))

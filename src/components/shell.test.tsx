@@ -92,9 +92,7 @@ describe("the frame", () => {
     expect(isOpen()).toBe(true);
   });
 
-  it("lists the pages of the thesis under their stage while one of them is open", () => {
-    windowOf(1400);
-    const open = vi.fn();
+  const inThesis = (open = vi.fn()) =>
     render(
       <I18nProvider initialLocale="ar">
         <AppShell activeSection="viva" pages={[{ id: "viva", label: "المناقشة", open }, { id: "words", label: "الكلمات", open }, { id: "home", label: "بداية أخرى", open }]} analysing={false} onOpenMenu={vi.fn()} file={null} results={0} find={null} onSelectSection={vi.fn()} onNavigate={vi.fn()} focusTarget={null} workspaces={[]} overview={null} onSelectWorkspace={vi.fn()} activeRun={null} rAvailable onOpenMonitor={vi.fn()}>
@@ -102,11 +100,26 @@ describe("the frame", () => {
         </AppShell>
       </I18nProvider>,
     );
+
+  it("lists the pages of the thesis under their stage while one of them is open", () => {
+    windowOf(1400);
+    const open = vi.fn();
+    inThesis(open);
     expect(screen.getByRole("button", { name: "المناقشة" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("button", { name: "الرسالة" }).getAttribute("aria-current")).toBe("true");
     expect(screen.queryByRole("button", { name: "بداية أخرى" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "الكلمات" }));
     expect(open).toHaveBeenCalledOnce();
+  });
+
+  it("marks the stage itself as open where its pages have no room", () => {
+    windowOf(1024);
+    inThesis();
+    expect(screen.queryByRole("button", { name: "المناقشة" })).toBeNull();
+    expect(screen.getByRole("button", { name: "الرسالة" }).getAttribute("aria-current")).toBe("page");
+    fireEvent.click(outline());
+    expect(screen.getByRole("button", { name: "المناقشة" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("button", { name: "الرسالة" }).getAttribute("aria-current")).toBe("true");
   });
 
   it("speaks of R only while it is missing", () => {

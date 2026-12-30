@@ -210,7 +210,7 @@
   --dashed: #5d6c68;
   --soft-line: #434f4c;
   --veil: rgb(0 0 0 / 0.62);
-  --drop-veil: rgb(17 25 39 / 0.94);
+  --drop-veil: rgb(21 25 25 / 0.94);
   --arrow-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a5b0ad' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230f1d1a' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
   --state-check: #0f1d1a;
@@ -255,13 +255,14 @@
   --surface-paper: #f5f7fa;
 }
 
-/* The light theme of the screen. `data-screen` stands on the page of the app (index.html) and on no page that a drawing is saved from. */
-:root[data-screen]:not([data-theme="dark"]) {
+/* The light theme of the screen. `data-app-screen` stands on the page of the app (index.html) and on no page that a drawing is saved from. */
+:root[data-app-screen]:not([data-theme="dark"]) {
   --frame: #0a4f49;
   --shell: #fffdfb;
   --shell-ink: #1b2524;
   --shell-soft: #56625f;
   --shell-line: #ddd9d2;
+  --veil: rgb(22 32 31 / 0.5);
   --shell-hover: #edf0ec;
   --shell-field: #f2f0ec;
   --outline: #edf1f1;
@@ -367,7 +368,7 @@
   /* Shell */
 }
 
-:root[data-screen] {
+:root[data-app-screen] {
   /* Shape */
   --r-sm: 6px;
   --r-md: 8px;

@@ -135,7 +135,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     setNamed(!named);
     keep(OUTLINE_KEY, named ? "no" : "yes");
   };
-  const sideRef = useRef<HTMLDivElement | null>(null);
+  const sideRef = useRef<HTMLElement | null>(null);
   // Over the page, the outline leaves again with Escape, with a press beside it and with the choice of a page.
   useEffect(() => setDrawer(false), [narrow, activeSection, analysing]);
   useEffect(() => {
@@ -161,7 +161,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   const inThesis = THESIS_PAGES.includes(activeSection);
   const thesisPages = inThesis ? THESIS_PAGES.flatMap((id) => pages.filter((p) => p.id === id)) : [];
-  const navRef = useRef<HTMLElement | null>(null);
+  const navRef = useRef<HTMLDivElement | null>(null);
   // In a low window the outline scrolls, and the stage that is open is brought into sight.
   useEffect(() => {
     const nav = navRef.current;
@@ -186,7 +186,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     };
   }, [activeSection, current, locale, open]);
   const menuButton = (id: MenuId, Icon: typeof House, label: string, small = false, count = 0) => (
-    <button key={id} type="button" className={`nav-item${small ? " nav-small" : ""}`} data-menu={id} title={open ? undefined : label} aria-current={current !== id ? undefined : id === "writing" && thesisPages.length > 0 ? "true" : "page"} onClick={() => (setDrawer(false), onOpenMenu(id))}>
+    <button key={id} type="button" className={`nav-item${small ? " nav-small" : ""}`} data-menu={id} title={open ? undefined : label} aria-current={current !== id ? undefined : id === "writing" && thesisPages.length > 0 && open ? "true" : "page"} onClick={() => (setDrawer(false), onOpenMenu(id))}>
       <Icon size={small ? 17 : 19} aria-hidden="true" />
       <span className="nav-label">{label}</span>
       {count > 0 && (
@@ -241,14 +241,14 @@ export const AppShell: React.FC<AppShellProps> = ({
         </div>
       </header>
 
-      <div className="sidebar" ref={sideRef}>
+      <nav className="sidebar" ref={sideRef} aria-label={tx("Main sections", "الأقسام الرئيسية")}>
         <div className="outline-head">
           <span className="outline-title">{tx("Study outline", "مخطط الدراسة")}</span>
           <button type="button" className="outline-toggle" aria-expanded={open} aria-controls="study-outline" onClick={toggleOutline} title={open ? tx("Show the signs only", "اعرض الرموز فقط") : tx("Show the names", "اعرض الأسماء")} aria-label={tx("Names in the study outline", "أسماء مخطط الدراسة")}>
             <Fold size={18} aria-hidden="true" />
           </button>
         </div>
-        <nav ref={navRef} id="study-outline" className="nav-list" aria-label={tx("Main sections", "الأقسام الرئيسية")}>
+        <div ref={navRef} id="study-outline" className="nav-list">
           {menuButton("home", House, tx("Start", "البداية"))}
           {menuButton("map", Waypoints, thesisMapText[locale].nav)}
           {menuButton("plan", ClipboardList, planningText[locale].nav)}
@@ -256,10 +256,10 @@ export const AppShell: React.FC<AppShellProps> = ({
           {menuButton("analyse", ChartColumn, dataAnalysisText[locale].navAnalyse)}
           {menuButton("outputs", ListChecks, outputsText[locale].nav, false, results)}
           {menuButton("writing", BookOpenText, tx("Thesis", "الرسالة"))}
-          {thesisPages.length > 0 && (
+          {open && thesisPages.length > 0 && (
             <div className="nav-pages">
               {thesisPages.map((p) => (
-                <button key={p.id} type="button" className="nav-page" title={open ? undefined : p.label} aria-current={activeSection === p.id ? "page" : undefined} onClick={() => (setDrawer(false), p.open())}>
+                <button key={p.id} type="button" className="nav-page" aria-current={activeSection === p.id ? "page" : undefined} onClick={() => (setDrawer(false), p.open())}>
                   <span className="nav-label">{p.label}</span>
                 </button>
               ))}
@@ -270,8 +270,8 @@ export const AppShell: React.FC<AppShellProps> = ({
           {menuButton("study", FolderOpen, tx("Study in a folder", "دراسة في مجلد"), true)}
           {menuButton("checks", BadgeCheck, dataAnalysisText[locale].checksLink, true)}
           {menuButton("settings", Settings, t.nav.settings, true)}
-        </nav>
-      </div>
+        </div>
+      </nav>
 
       <div className="work-area">
         {rAvailable === false && (

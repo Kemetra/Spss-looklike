@@ -6,7 +6,7 @@ The owner gave five pictures of how the app should look: a warm off-white ground
 
 ## The rule for every step
 
-The look and the arrangement may change. No page, action, shortcut, search target, saved file, number, warning or word about uncertainty may be lost, and nothing that is calculated or saved changes. `e2e/every_place.py` holds this: it walks 112 places in both languages (every entry of the menu without and with data, the tabs, the four views of a result, the menus, the tools of the thesis, the pages of a study, and 20 names in the search box) and compares the 1,689 things that can be pressed or filled in there, and the titles, with the list written on the baseline. It finds what is missing from a page that it walks to. It does not see a dialog that only opens after an error, and it does not press everything.
+The look and the arrangement may change. No page, action, shortcut, search target, saved file, number, warning or word about uncertainty may be lost, and nothing that is calculated or saved changes. `e2e/every_place.py` holds this: it walks 114 places in both languages (every entry of the menu without and with data, the tabs, the four views of a result, the menus, the tools of the thesis, the pages of a study, and 20 names in the search box) and compares the 1,754 things that can be pressed or filled in there, and the titles, with the list written on the baseline. It finds a name that is missing from a page that it walks to, one that is there less often, and one that cannot be used any more. It does not press everything, so a button that is there and does nothing is found by the other browser scripts or not at all; the same is true of shortcuts and of dialogs that open only after an error.
 
 ## What there is, and where it goes
 
@@ -33,7 +33,7 @@ The look and the arrangement may change. No page, action, shortcut, search targe
 
 ## The foundation (first pull request)
 
-- **Colours in three blocks** (`tokens.css`): paper, the light screen (`data-screen`, only on the page of the app) and the dark screen. Saved drawings are made on a page without `data-screen`, so they keep the colours of paper.
+- **Colours in three blocks** (`tokens.css`): paper, the light screen (`data-app-screen`, only on the page of the app) and the dark screen. Saved drawings are made on a page without `data-app-screen`, so they keep the colours of paper.
 - **The ink of drawings** (`--draw…`) apart from the colour of buttons. On paper it is the same value as before, also in the printed looks.
 - **The outline** (`AppShell.tsx`, `frame.css`) in place of the second row, with the same entries in the same order. It folds to its signs, lies over the page in a small window, and lists the sister pages of the Thesis stage while one is open.
 - **Room is measured where it is needed** (`room.ts`): two panes ask how wide the work area is, not the window.

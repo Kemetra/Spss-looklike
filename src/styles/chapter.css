@@ -100,7 +100,7 @@
 .cw-outline > .page-header { padding-inline-end: 32px; }
 .main-content .cw-outline > .page-header .page-title { font-size: 1.25rem; }
 .cw-outline > .page-header .page-subtitle { font-size: var(--text-xs); }
-/* Nothing stands beside them yet, so it is a page like the others: its head on the page tone, and the ground below. */
+/* Nothing stands beside them yet, so it is a page like the others, on the same ground. */
 .pane-setup:has(> .cw-outline) { overflow-x: hidden; }
 .panes[data-alone] > .pane-setup:has(> .cw-outline) { background: var(--surface-canvas); }
 .panes[data-alone] .cw-outline { max-width: calc(1328px + 80px); margin-inline: auto; padding: 28px 40px 40px; font-size: inherit; }

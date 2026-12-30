@@ -15,7 +15,7 @@ function block(selector: string): Record<string, string> {
 /** Paper, and what is saved. */
 const light = block(".look-thesis");
 /** The light screen changes some of these names. */
-const ownOfScreen = block(':root[data-screen]:not([data-theme="dark"])');
+const ownOfScreen = block(':root[data-app-screen]:not([data-theme="dark"])');
 const screenLight = { ...light, ...ownOfScreen };
 const dark = block(':root[data-theme="dark"]');
 

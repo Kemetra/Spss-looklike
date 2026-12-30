@@ -98,8 +98,12 @@ def main():
             page.set_viewport_size({"width": 1280, "height": 860})
             # What only a careful reader asks for stands among the tables, and a list goes to each of them.
             page.get_by_role("heading", name="هل كانت العينة كافية؟").wait_for()
+            # Beside the wide choices of a model the list has room from here on. In a smaller window it is a box to choose from.
+            page.set_viewport_size({"width": 1500, "height": 860})
             page.locator(".details-nav").get_by_role("button", name="هل كانت العينة كافية؟").click()
             expect(page.get_by_role("heading", name="هل كانت العينة كافية؟")).to_be_in_viewport()
+            page.set_viewport_size({"width": 1280, "height": 860})
+            expect(page.locator(".details-jump select")).to_be_visible()
             # Beside the menu of a small window a wide table scrolls by itself, and the page holds everything else.
             page.set_viewport_size({"width": 1024, "height": 860})
             page.wait_for_timeout(300)

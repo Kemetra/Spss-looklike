@@ -340,24 +340,22 @@
     padding: 4px;
   }
 
-  .nav-pages {
-    display: none;
-  }
-
   .nav-count {
     position: absolute;
     inset-block-start: 1px;
     inset-inline-end: 0;
     margin: 0;
     padding: 0 4px;
-    font-size: 0.6875rem;
-    line-height: 1.5;
+    font-size: 11px;
+    line-height: 1.4;
   }
 }
 
 /* The names over the page, in a window that has no room for both. */
 .app-shell[data-drawer] .sidebar {
   width: min(var(--names-width), calc(100vw - 48px));
+  /* Above a notice that stays in sight, and below the menus. */
+  z-index: 35;
   box-shadow: var(--shadow-list);
 }
 
@@ -441,4 +439,16 @@
 [data-large-text] .rq-pop {
   inset-inline-end: 16px;
   width: min(34rem, calc(100% - 32px));
+}
+
+/* On a low screen the entries stand closer, so that all of them stay in sight, also with the pages of the thesis between them. */
+@media (max-height: 800px) {
+  .nav-item {
+    min-height: 36px;
+  }
+
+  .nav-page {
+    min-height: 29px;
+    padding-block: 1px;
+  }
 }
