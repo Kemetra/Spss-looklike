@@ -6,7 +6,7 @@ type Say = (l: CoverageLine, names: string, share: string) => string;
 const en = {
   title: "Who has answered so far?",
   hint: "Write how many people were on your list and how many got the questionnaire, and the page sets them beside the answers. It shows numbers only, never who somebody is, and it leaves nobody out of the file.",
-  pair: "Do people answer in pairs, such as a manager and an employee? The column with the code of the pair",
+  pair: "Do people answer in pairs, such as a mother and a father? The column with the code of the pair",
   noPair: "No, one by one",
   role: "The column that says who of the two answered",
   noRole: "There is none",
@@ -79,7 +79,7 @@ const en = {
 const ar: typeof en = {
   title: "من أجاب حتى الآن؟",
   hint: "اكتب عدد من في قائمتك وعدد من وصلهم الاستبيان، والصفحة تضعهما بجانب الإجابات. تظهر هنا أعداد فقط ولا يظهر من هو أي شخص، ولا يُستبعد أحد من الملف.",
-  pair: "هل يجيب الناس أزواجًا، مثل مدير وموظف؟ العمود الذي فيه كود الزوج",
+  pair: "هل يجيب الناس أزواجًا، مثل الأم والأب؟ العمود الذي فيه كود الزوج",
   noPair: "لا، كل شخص وحده",
   role: "العمود الذي يبين من أجاب من الاثنين",
   noRole: "لا يوجد",

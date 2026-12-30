@@ -26,9 +26,9 @@ const road = (design: DesignRecord | undefined, locale: Locale) => {
 };
 
 it("says on the road of a number how the answers were collected, once the person has said it", () => {
-  const pairs: DesignRecord = { rows: "pairs", unit: "Branch", units: 60, shared: 120 };
-  expect(road(pairs, "en")).toContain("The answers were collected in pairs, by “Branch” (60 in all)");
-  expect(road(pairs, "ar")).toContain("جُمعت الإجابات في أزواج، حسب «Branch»");
+  const pairs: DesignRecord = { rows: "pairs", unit: "Family", units: 60, shared: 120 };
+  expect(road(pairs, "en")).toContain("The answers were collected in pairs, by “Family” (60 in all)");
+  expect(road(pairs, "ar")).toContain("جُمعت الإجابات في أزواج، حسب «Family»");
   expect(road(undefined, "en")).not.toMatch(/collected/);
 });
 

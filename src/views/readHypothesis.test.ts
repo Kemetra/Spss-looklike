@@ -169,9 +169,9 @@ describe("an English hypothesis", () => {
 });
 
 it("asks when a measure of the sentence is neither the factor nor the result", () => {
-  const branches = file([groups("V1", "Role", ["Manager", "Deputy"]), score("S1", "Decision freedom"), score("S2", "Service quality")]);
-  expect(said(branches, "Decision freedom of the manager affects service quality of the deputy")).toEqual(["? regression S2 < S1"]);
-  expect(said(branches, "Decision freedom affects service quality")).toEqual(["regression S2 < S1"]);
+  const families = file([groups("V1", "Role", ["Mother", "Father"]), score("S1", "Decision freedom"), score("S2", "Sleep quality")]);
+  expect(said(families, "Decision freedom of the mother affects sleep quality of the father")).toEqual(["? regression S2 < S1"]);
+  expect(said(families, "Decision freedom affects sleep quality")).toEqual(["regression S2 < S1"]);
 });
 
 it("knows women and men from the name of the column, whatever its answers are called", () => {

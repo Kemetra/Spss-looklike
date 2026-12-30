@@ -1115,6 +1115,13 @@ impl AppService {
         let checked_at = chrono::Utc::now().to_rfc3339();
         let manifest_path = root.join("manifest.json");
         if !manifest_path.is_file() {
+            let mut notes = vec!["No manifest.json found at workspace root.".to_string()];
+            // Such a folder opens with the general adapter, whose settings file can be broken too.
+            notes.extend(
+                (self.registry.get("custom_r_study"))
+                    .and_then(|adapter| adapter.configuration_error(root))
+                    .map(|error| format!("CONFIGURATION HOLD: {error}")),
+            );
             return (
                 WorkspaceIntegrityReport {
                     workspace_id: workspace_id.into(),
@@ -1122,7 +1129,7 @@ impl AppService {
                     checked_at,
                     manifest_sha256: None,
                     files: vec![],
-                    notes: vec!["No manifest.json found at workspace root.".into()],
+                    notes,
                 },
                 None,
             );
@@ -1364,8 +1371,12 @@ impl AppService {
             }
         }
         let mut observed_counts = adapter.read_observed_counts(&canon);
-        // The general adapter knows only counts named in study_config.json: without any, those of an earlier version stay.
-        if observed_counts.is_empty() && adapter.adapter_id() == "custom_r_study" {
+        // The general adapter knows only counts named in study_config.json: without any, those of an earlier version
+        // stay. A folder without a manifest may be one of these too.
+        if observed_counts.is_empty()
+            && adapter.adapter_id() == "custom_r_study"
+            && (manifest_opt.is_none() || AdapterRegistry::is_retired(&adapter_id))
+        {
             if let Some(saved) = &existing {
                 observed_counts = saved.observed_counts.clone();
             }

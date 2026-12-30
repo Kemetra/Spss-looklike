@@ -35,7 +35,7 @@ it("does not say that a file is in order while it could not be looked through, n
 it("says that rows may belong together, until somebody says how the answers were collected", async () => {
   localStorage.setItem("thesis-studio-locale", "en");
   vi.spyOn(api, "checkDataset").mockResolvedValue(nothing);
-  const data = { ...file("pairs"), columns: [{ key: "V1", name: "Branch", kind: "text", answers: [], strayText: [], missing: 0 }], designSign: { unit: "V1" } } as unknown as DatasetSummary;
+  const data = { ...file("pairs"), columns: [{ key: "V1", name: "Family", kind: "text", answers: [], strayText: [], missing: 0 }], designSign: { unit: "V1" } } as unknown as DatasetSummary;
   const onDesign = vi.fn();
   const page = (preparation: object) => (
     <I18nProvider>
@@ -44,7 +44,7 @@ it("says that rows may belong together, until somebody says how the answers were
   );
   const { rerender } = render(page(NO_PREPARATION));
   await screen.findByText("Rows that may belong together");
-  expect(screen.getByText(/Several rows have the same “Branch”/)).toBeTruthy();
+  expect(screen.getByText(/Several rows have the same “Family”/)).toBeTruthy();
   expect(screen.queryByText("We found nothing unusual.")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Say how the answers were collected" }));
   expect(onDesign).toHaveBeenCalledOnce();

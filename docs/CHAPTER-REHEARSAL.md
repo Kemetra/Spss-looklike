@@ -2,7 +2,7 @@
 
 A results chapter that was calculated somewhere else can be held against the app, number by number: the app calculates the study, a clean R calculates it again, and `scripts/rehearsal/accept.R` compares every number that the chapter needs with the one that was agreed before. It uses R alone, runs on one computer, and sends nothing anywhere.
 
-**State.** This has run on two made-up studies: pairs of people from one branch, and one questionnaire with five hypotheses (`e2e/whole_program.py`). **The acceptance of the real chapter is BLOCKED / NOT RUN.** It needs the approved data, the approved plan and the approved numbers, which stay on the researcher's own computer and are never part of this repository. That both made-up studies pass says nothing about the numbers of a real thesis.
+**State.** This has run on two made-up studies: pairs of people from one family, and one questionnaire with five hypotheses (`e2e/whole_program.py`). **The acceptance of the real chapter is BLOCKED / NOT RUN.** It needs the approved data, the approved plan and the approved numbers, which stay on the researcher's own computer and are never part of this repository. That both made-up studies pass says nothing about the numbers of a real thesis.
 
 ## The steps, on your own computer
 
@@ -66,7 +66,7 @@ It ends with **ACCEPTED** only when every line passed and a clean R gave again e
 
 | Study | Method and design | Held against | On its way |
 |---|---|---|---|
-| Pairs: 70 branches, a manager and a deputy in each, both languages | Two regressions, one for each person of a pair, with the partner's answers as predictors | One model of both people at once, `gls` of the package nlme: 16 numbers | Plan, warning about rows that go together, results, chapter in Word, sentence of the thesis, pack |
+| Pairs: 70 families, a mother and a father in each, both languages | Two regressions, one for each person of a pair, with the partner's answers as predictors | One model of both people at once, `gls` of the package nlme: 16 numbers | Plan, warning about rows that go together, results, chapter in Word, sentence of the thesis, pack |
 | One questionnaire of teachers, in Arabic | Pearson correlation, mediation, and Cronbach's alpha of three axes | numpy, without any code of the app: 5 numbers | The same, from a written research plan |
 
 In both, a changed number, other settings, a missing row, another number in the sentence, a sentence that the thesis does not have, a changed file of expected numbers, a changed pack and foreign code in the pack are each planted, and each stops the acceptance.

@@ -62,9 +62,9 @@ describe("the kind of a question", () => {
   });
 
   it("tells a test that does not suit the rows from one that only may not", () => {
-    const kind = (code: string) => kindOf(vivaQuestions([item("welch", noted("welch", code, "", ["Branch"]))], null, "en"), "method:rows_together");
+    const kind = (code: string) => kindOf(vivaQuestions([item("welch", noted("welch", code, "", ["Family"]))], null, "en"), "method:rows_together");
     expect(["rows_not_apart", "places_ignored", "rows_counted", "rows_may_share"].map(kind)).toEqual(["defect", "limitation", "limitation", "unassessed"]);
-    const questions = vivaQuestions([item("welch", noted("welch", "rows_not_apart", "", ["Branch"]))], null, "en");
+    const questions = vivaQuestions([item("welch", noted("welch", "rows_not_apart", "", ["Family"]))], null, "en");
     // How many people there were is a fact, whatever the test is worth.
     expect(questions.find((q) => q.id === "sample")).toMatchObject({ kind: "question", evidence: [{ texts: [expect.any(String)] }] });
     expect(questions.find((q) => q.id === "sample")!.evidence[0].doubt).toBeUndefined();
@@ -73,11 +73,11 @@ describe("the kind of a question", () => {
     for (const e of welch.evidence) for (const text of e.texts) expect(e.doubt, text).toBe(/^“/.test(text) ? undefined : "rows");
     // Said by the person, with a column that counts how many go together, or without one.
     const said = (unit: string | null) => {
-      const result = noted("welch", "rows_may_share", "", ["Branch"]);
+      const result = noted("welch", "rows_may_share", "", ["Family"]);
       return { ...result, preparation: { ...result.preparation, design: { rows: "pairs" as const, unit, units: 60, shared: unit ? 6 : 0 } } };
     };
     const asked = (...of: DataAnalysisResult[]) => kindOf(vivaQuestions(of.map((r, i) => item(`${i}`, r)), null, "en"), "method:rows_together");
-    expect([asked(said("Branch")), asked(said(null)), asked(said("Branch"), noted("welch", "rows_may_share"))]).toEqual(["limitation", "unassessed", "limitation"]);
+    expect([asked(said("Family")), asked(said(null)), asked(said("Family"), noted("welch", "rows_may_share"))]).toEqual(["limitation", "unassessed", "limitation"]);
   });
 
   /** A test that compares places, and the other tests of the same result. */
@@ -136,11 +136,11 @@ describe("the kind of a question", () => {
     const defects = (result: DataAnalysisResult, chapter: Chapter | null) => vivaQuestions([item("sem", result)], chapter, "en").filter((q) => q.kind === "defect" && !q.again).map((q) => q.id);
     expect(defects(noted("sem", "negative_variance"), question)).toHaveLength(1);
     const both = noted("sem", "negative_variance");
-    both.notes = [...both.notes, { code: "rows_not_apart", detail: { key: "", names: ["Branch"] } }];
+    both.notes = [...both.notes, { code: "rows_not_apart", detail: { key: "", names: ["Family"] } }];
     expect(defects(both, null)).toEqual(["impossible", "method:rows_together"]);
     expect(defects(both, linked("sem", "Ease raises satisfaction"))).toEqual(["hypothesis:h:impossible", "hypothesis:h:rows"]);
     const part = noted("sem", "measures_impossible");
-    part.notes = [...part.notes, { code: "rows_not_apart", detail: { key: "", names: ["Branch"] } }];
+    part.notes = [...part.notes, { code: "rows_not_apart", detail: { key: "", names: ["Family"] } }];
     expect(vivaQuestions([item("sem", part)], null, "en").some((q) => q.id === "impossible_part")).toBe(true);
   });
 

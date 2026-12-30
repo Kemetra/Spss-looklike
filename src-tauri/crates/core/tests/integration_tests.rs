@@ -1721,6 +1721,40 @@ fn t28_saved_work_of_a_retired_adapter_keeps_its_runs_statuses_and_counts() {
     assert_ne!(link.verification_state, "verified");
 }
 
+/// A settings file that cannot be read is named, with a manifest or without one, and counts taken out of it are gone.
+#[test]
+fn t29_a_general_study_follows_its_settings_file() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path().join("study");
+    fs::create_dir_all(&root).unwrap();
+    let config = root.join("study_config.json");
+    let svc = AppService::open_in_memory(None).unwrap();
+    let open = || svc.register_workspace(root.to_str().unwrap()).unwrap();
+    let broken = |ov: &thesis_studio_core::models::WorkspaceOverview| {
+        (ov.integrity.notes.iter()).any(|n| n.starts_with("CONFIGURATION HOLD"))
+    };
+    assert!(!broken(&open()));
+    fs::write(&config, "{ broken").unwrap();
+    assert!(broken(&open()));
+
+    fs::write(
+        root.join("manifest.json"),
+        r#"{"adapter_id": "custom_r_study", "study_id": "s", "title": "S", "frozen_files_sha256": {}}"#,
+    )
+    .unwrap();
+    assert!(broken(&open()));
+    fs::write(
+        &config,
+        r#"{"analyses": [], "observed_counts": {"mine": 7}}"#,
+    )
+    .unwrap();
+    let ov = open();
+    assert!(!broken(&ov));
+    assert_eq!(ov.workspace.observed_counts["mine"], 7);
+    fs::write(&config, r#"{"analyses": []}"#).unwrap();
+    assert!(open().workspace.observed_counts.is_empty());
+}
+
 /// A folder whose manifest names an adapter of an earlier version opens with the general one.
 #[test]
 fn t27_a_study_of_a_retired_adapter_still_opens() {

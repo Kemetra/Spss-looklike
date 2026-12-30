@@ -7,7 +7,7 @@ No new analysis in this round. Every analysis that exists was compared with anot
 | | What a researcher met | Now | Held by |
 |---|---|---|---|
 | Numbers | A covariance model (CB-SEM) with 12 to 28 complete rows ended with "R took too long" and gave nothing | When more than one in twenty of the first 50 samples has no solution, a sample is searched up to 500 points and then left out. The estimates do not change, and the result says how many samples stand behind its intervals | `sem_with_few_people_gives_up_on_a_sample_in_time` |
-| Numbers | Manager and deputy of one branch were compared as 172 independent people, without a word | The caution comes first in every view and stays in the saved file, with the way to put each branch in one row | `rows_that_go_together_are_not_called_independent_people` |
+| Numbers | Mother and father of one family were compared as 172 independent people, without a word | The caution comes first in every view and stays in the saved file, with the way to put each family in one row | `rows_that_go_together_are_not_called_independent_people` |
 | Numbers | A result cut short by a full disk could be shown as a whole one | It is refused, with the reason | `a_result_that_was_cut_short_is_never_shown` |
 | Numbers | A hypothesis with a measure that the app did not understand lost that measure | The app asks | `readHypothesis.test.ts` |
 | Assistant | Three kinds of invented numbers were not marked: one in the reason of a remark on the chapter, one stuck to a letter ("M4.99"), and one with a minus that the result does not have | Marked | `crates/ai/tests/assistant.rs`, `assistant.test.tsx` |
@@ -37,7 +37,7 @@ python3 scripts/compare_with_r/compare.py report WORK
 | Study | Went through | Left out |
 |---|---|---|
 | Satisfaction questionnaire | Preparation, 11 results, every kind of file, opened again, all 11 calculated again and equal | Nothing |
-| Manager and deputy of a branch | Reversed items, scores, pairs in one row, paired comparison, Word, PDF, Excel | Opening again, slides |
+| Mother and father of a family | Reversed items, scores, pairs in one row, paired comparison, Word, PDF, Excel | Opening again, slides |
 | A supervisor asks for people to be left out | 148 to 126 people, 10 results again, the older chapter compared with the new numbers | Opening again; one hypothesis stays without a result |
 | Twelve axes, eighteen arrows | PLS and covariance model, Word, PDF, opened and calculated again | Slides |
 

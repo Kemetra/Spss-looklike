@@ -88,14 +88,14 @@
   "period6": {"sha256": "333e32cffe2014b79b24b868a7aab0aa0588d1dd13f9947b331638b2678fe358", "people": 72, "seed": 5006},
   "period7": {"sha256": "4cae8a079fc6262cea7f1edf72ff365240facbb4539daee058dcade5452c529b", "people": 100, "seed": 5007},
   "period8": {"sha256": "2b8a5fab2c4bd99083de82410917ea7dfac6a2df839f30f93d35ea05f86fcb6f", "people": 157, "seed": 5008},
-  "couple1": {"sha256": "3b340a369103a0f394b19a94e1283f1c550e735c1608214d143a2695d84d3e8c", "people": 21, "seed": 6001},
-  "couple2": {"sha256": "2cef5d38dd8922e71847976ff2be158abbd04f63ff9f93b9b414ed4738dacf47", "people": 29, "seed": 6002},
-  "couple3": {"sha256": "b6e8853fe95d44c4424424e7b7c0c3947216ac0636b44a60848628a720df4cfa", "people": 45, "seed": 6003},
-  "couple4": {"sha256": "313e85edaec7ae73b9bf414b5f524141726eff6f9dfaffbedb5156e870957b59", "people": 77, "seed": 6004},
-  "couple5": {"sha256": "9d30a947f8354a1640d572f88868c8305fa90aaa9c01acfac9d0644201c7878e", "people": 141, "seed": 6005},
-  "couple6": {"sha256": "6ff8f6eaa425b47fe93100a4c0f5d7da83b4a53d4245f752336a4e8575356201", "people": 150, "seed": 6006},
-  "couple7": {"sha256": "e2db56ee8877fff00336719adcc8f8f7b4cca133ba099708e68c566afe7d6b3f", "people": 360, "seed": 6007},
-  "couple8": {"sha256": "b246820d6c95d12e6f51165c408b335162ad9cee0960f4f650abf974aa31c9e2", "people": 976, "seed": 6008},
+  "couple1": {"sha256": "3a130f0105c55040500477f9b7d96f629c53ccefe5ceaa262a8179d1e0f70632", "people": 21, "seed": 6001},
+  "couple2": {"sha256": "2339e666e3d9b144c9cd04166f07b3f0a6255e42124e3b03c9ebe8d82c1e343a", "people": 29, "seed": 6002},
+  "couple3": {"sha256": "4163c9dbb05da760736116408e8b447fa3a15aeeb33c1a83648ae7d77057ef8a", "people": 45, "seed": 6003},
+  "couple4": {"sha256": "d349166216cb5ecd200a13b0f1a6cd8953c9b74505eb4b7a3a8534160fdfc82a", "people": 77, "seed": 6004},
+  "couple5": {"sha256": "2101c92b7515d0b213d78b947f8bb3eaa63442f03789e848df8e33dced11970b", "people": 141, "seed": 6005},
+  "couple6": {"sha256": "6b1862c3ba883c59a0a113bdf8f84d50b9e453c59f67624222ab752ad700d125", "people": 150, "seed": 6006},
+  "couple7": {"sha256": "d4727895a60b5615a9f5694a8074f991b51c6e66eb2e428b9c798b62b856bb7d", "people": 360, "seed": 6007},
+  "couple8": {"sha256": "3e5c57aca24ca41ce261b214406901cc35548d26ab671e502e1cb7dd16ca3ffb", "people": 976, "seed": 6008},
   "order1": {"sha256": "5d5a73a7ee72449d965dbfd1b5a6622c3215b76c675f2f6b20b2933c3353e8c3", "people": 220, "seed": 7001},
   "order2": {"sha256": "0a3976a75d9201d07fa4409f40342d8b74f5aac2803fdbb36c26d85767a6d1e8", "people": 150, "seed": 7002},
   "order3": {"sha256": "271c419347b79542bf8d3d3a2ae3e050a186e3442c6fb6a9c7433b295d8ce332", "people": 300, "seed": 7003},
@@ -985,7 +985,7 @@
    {
     "files": ["couple2"],
     "numbers": {"count": 7, "number": 11, "p": 3, "interval": 2},
-    "none": ["signed_ranks@trust (head)|trust (deputy)/first_higher/mean_rank"]
+    "none": ["signed_ranks@trust (mother)|trust (father)/first_higher/mean_rank"]
    },
    {
     "files": ["couple5", "couple6"],

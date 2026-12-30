@@ -46,7 +46,7 @@ The rest of the list that this round began with, each with the test that shows i
 | Looked at | Found |
 |---|---|
 | All analyses beside another program | Part 1 brought the last 18 of 52 analyses into the comparison. `main` made it wider since: see the [verification matrix](../VERIFICATION-MATRIX.md) |
-| Pairs, and people of one branch | Part 1 finds pairs with missing partners and a manager with several employees (`careful_tests.rs`). `main` asks how the answers were collected (#143) |
+| Pairs, and people of one family | Part 1 finds pairs with missing partners and a mother with several children (`careful_tests.rs`). `main` asks how the answers were collected (#143) |
 | Answers that are an order | Part 1 said it on the page and studied the cost. `main` built it as a choice (#158), so this round has nothing of its own |
 | Hidden groups that were missed | `main` repaired it (#105), so the question that was open here was withdrawn |
 | Prediction, places, raters, missing answers | There already; no leak from the held-out people was found when the errors were worked out again by hand |

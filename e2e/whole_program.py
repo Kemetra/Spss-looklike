@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Two made-up studies through the whole program, from the file of answers to an export that is opened again.
 
-1. Pairs, in both languages: 70 branches, a manager and a deputy in each. The analysis that takes rows for independent is warned about; the
+1. Pairs, in both languages: 70 families, a mother and a father in each. The analysis that takes rows for independent is warned about; the
    ready plan is approved; its numbers are held against a model of both people at once; a thesis with two planted faults is checked;
    the files and the pack are saved, a clean R calculates the pack again, and scripts/rehearsal/accept.R holds it against that model. Then one axis is put together in another way: only what rests
    on it is marked and calculated again, and only that is "not as planned" afterwards. The study goes to another computer in one file and
@@ -258,8 +258,8 @@ def pairs(browser, work, language):
     w, t = WORDS[language], study_template.WORDS[language]
     app = Study(browser, work / "first", language)
     page = app.page
-    data = work / "branches.csv"
-    data.write_text(study_template.branches(t), encoding="utf-8")
+    data = work / "families.csv"
+    data.write_text(study_template.families(t), encoding="utf-8")
 
     # 1. The file, its axes, and that the rows are pairs. An analysis that takes them for independent says that it will decide nothing.
     app.pick(open=data)
@@ -339,7 +339,7 @@ def pairs(browser, work, language):
     # 5. A thesis that says it rightly gets no remark. The number of the other measure, and a cause, are both marked.
     say = (lambda name, b: f"“{name}” predicted “{regression['outcome']}” (B = {b}).") if language == "en" else (lambda name, b: f"تنبأ «{name}» بـ «{regression['outcome']}» (B = {b}).")
     cause = f"“{names[0]}” causes “{regression['outcome']}”." if language == "en" else f"«{names[0]}» يسبب «{regression['outcome']}»."
-    method = "The two people of each branch answered a questionnaire." if language == "en" else "أجاب المدير والنائب في كل فرع عن استبيان."
+    method = "The two people of each family answered a questionnaire." if language == "en" else "أجابت الأم وأجاب الأب في كل أسرة عن استبيان."
     thesis = work / "thesis.docx"
     write_thesis(thesis, language, method, say(names[0], climate))
     assert app.check_text(thesis) == [], "a right sentence was marked"

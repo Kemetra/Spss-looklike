@@ -102,7 +102,7 @@ function toldOf(result: DataAnalysisResult, made: Made, now: SavedSession): { de
   const isApart = rows !== "counted" || Boolean(request.group);
   if (design.rows !== "places") {
     if (!isApart) return isFew || request.only ? told() : told(by("rows_counted"));
-    // One group of the file may hold one row of each pair, such as the managers alone.
+    // One group of the file may hold one row of each pair, such as the mothers alone.
     if (request.only && !isFew) return told(["rows_may_share", [], []]);
     return told(by(isFew ? "rows_may_share" : "rows_not_apart"));
   }

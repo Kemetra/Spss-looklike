@@ -39,7 +39,7 @@ export function pairLinksRow(id: string, l: ResultLabel, locale: Locale): string
 
 const at = (t: ResultTable | undefined, row: number, column: string): number | null => t?.rows[row]?.cells[t.columns.findIndex((c) => c.key === column)] ?? null;
 
-/** "trust (head)" and "trust (deputy)" are "trust" of "head" and of "deputy". Names without a role stand as they are. */
+/** "trust (mother)" and "trust (father)" are "trust" of "mother" and of "father". Names without a role stand as they are. */
 export function rolesIn(first: string, second: string): { name: string | null; roles: [string, string] } {
   const [a, b] = [first, second].map((x) => /^(.+) \(([^()]+)\)$/.exec(x));
   return a && b && a[1] === b[1] && a[2] !== b[2] ? { name: a[1], roles: [a[2], b[2]] } : { name: null, roles: [first, second] };
@@ -177,7 +177,7 @@ export function describePairLinks(result: DataAnalysisResult, { ar, plain, pText
     "المقارنة بوحدات الإجابات نفسها، لذلك يجب أن يكون الطرفان أجابا عن الأسئلة نفسها بالمقياس نفسه. ولا يفحص هذا التحليل هل تعني الأسئلة الشيء نفسه لهما. والمعاملات المعيارية (بيتا) غير معروضة، لأنها قد تختلف لمجرد أن إجابات أحد الطرفين أوسع انتشارًا.",
   );
   foot(
-    "Only pairs in which both people answered all of these columns are used. Pairs that belong to the same place, such as branches of one company, are taken as independent of each other.",
-    "تُستخدم فقط الأزواج التي أجاب فيها الطرفان عن كل هذه الأعمدة. والأزواج التي تتبع مكانًا واحدًا، مثل فروع شركة واحدة، تُعامل كأنها مستقلة عن بعضها.",
+    "Only pairs in which both people answered all of these columns are used. Pairs that belong to the same place, such as families of one street, are taken as independent of each other.",
+    "تُستخدم فقط الأزواج التي أجاب فيها الطرفان عن كل هذه الأعمدة. والأزواج التي تتبع مكانًا واحدًا، مثل أسر من شارع واحد، تُعامل كأنها مستقلة عن بعضها.",
   );
 }

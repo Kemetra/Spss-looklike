@@ -1014,7 +1014,7 @@ function forms(word: string): string[] {
 }
 
 const alike = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
-/** "deputies" is "deputy", while "movies" already begins with "movie". "Studies show that" does not speak of a column such as "Study hours". */
+/** "families" is "family", while "movies" already begins with "movie". "Studies show that" does not speak of a column such as "Study hours". */
 const single = (word: string) => (word === "studies" ? word : word.replace(/(?<=[a-z]{2})ies$/, "y"));
 const same = (a: string, b: string) => alike(a, b) || alike(single(a), single(b));
 /** The words of a name that count, and which of them a text has. `plain`: also for a name of nothing but words such as "Total score", when all of them are there. */

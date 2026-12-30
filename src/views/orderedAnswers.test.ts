@@ -201,9 +201,9 @@ describe("ordered answers in a model of axes", () => {
   it("does not let a fair comparison pass for one of the same people twice", () => {
     const plain = buildReport(results.unfair, "en");
     expect(plain.footnotes.join("\n")).toContain("The groups are taken for different people");
-    const pairs = buildReport(withNote("unfair", "matched_rows", "V1", ["Branch"]), "en");
-    expect(pairs.paragraphs[0]).toMatch(/“Branch”.*its tests and its measures of fit are not right for them/);
+    const pairs = buildReport(withNote("unfair", "matched_rows", "V1", ["Family"]), "en");
+    expect(pairs.paragraphs[0]).toMatch(/“Family”.*its tests and its measures of fit are not right for them/);
     expect(pairs.cautions).toContain(pairs.paragraphs[0]);
-    expect(buildReport(withNote("unfair", "matched_rows", "V1", ["Branch"]), "ar").paragraphs[0]).toContain("يعتبر المجموعات أشخاصًا مختلفين");
+    expect(buildReport(withNote("unfair", "matched_rows", "V1", ["Family"]), "ar").paragraphs[0]).toContain("يعتبر المجموعات أشخاصًا مختلفين");
   });
 });

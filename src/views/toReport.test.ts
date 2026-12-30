@@ -36,9 +36,9 @@ describe("what a thesis still has to report", () => {
   it("asks first how the answers were collected, and shows the points of a design only where the person said it", () => {
     expect(one("design", { items: [item("welch")] }).lacks).toEqual([text.designUnsaid]);
     // The file alone may look like pairs. That is no answer.
-    expect(ids({ items: [item("welch", {}, { notes: [{ code: "matched_rows", detail: { key: "V1", names: ["Branch"] } }] })] })).not.toContain("pairs");
+    expect(ids({ items: [item("welch", {}, { notes: [{ code: "matched_rows", detail: { key: "V1", names: ["Family"] } }] })] })).not.toContain("pairs");
     for (const rows of ["pairs", "places", "times"] as const) {
-      const some = ids({ items: [item("welch", { design: design(rows, "Branch") })] });
+      const some = ids({ items: [item("welch", { design: design(rows, "Family") })] });
       expect(["pairs", "places", "times"].filter((id) => some.includes(id as PointId))).toEqual([rows]);
     }
     const apart = { items: [item("welch", { design: design("apart") })] };
@@ -139,18 +139,18 @@ describe("what a thesis still has to report", () => {
     const level = item("descriptives", { scores: [score("Gender"), score("Mean satisfaction")] });
     expect(one("people", { items: [item("welch"), level] }).lacks).toEqual([text.notDescribed]);
     // Neither does its mean or its difference in a pair.
-    const ofPairs = { joined: { unit: "Branch", roles: ["manager", "deputy"], units: 60, leftOut: 0, otherRows: 0 }, scores: [score("Gender (manager)"), score("Gender (deputy)")], differences: [{ name: "Mean satisfaction", absolute: false }] };
+    const ofPairs = { joined: { unit: "Family", roles: ["mother", "father"], units: 60, leftOut: 0, otherRows: 0 }, scores: [score("Gender (mother)"), score("Gender (father)")], differences: [{ name: "Mean satisfaction", absolute: false }] };
     expect(one("people", { items: [item("welch"), item("descriptives", ofPairs)] }).lacks).toEqual([text.notDescribed]);
   });
 
   it("does not take the two people of a pair for raters", () => {
-    const joined = { unit: "Branch", roles: ["manager", "deputy"], units: 60, leftOut: 3, otherRows: 0 };
+    const joined = { unit: "Family", roles: ["mother", "father"], units: 60, leftOut: 3, otherRows: 0 };
     expect(ids({ items: [item("raters_amounts")] })).toContain("raters");
-    const items = [item("raters_amounts", { joined, design: design("pairs", "Branch") })];
+    const items = [item("raters_amounts", { joined, design: design("pairs", "Family") })];
     expect(ids({ items })).not.toContain("raters");
     // Tests can use fewer pairs than there are, so the number is said of the data.
-    expect(one("pairs", { items }).found).toEqual(["One pair is one “Branch”, with manager and deputy. Pairs in the data: 60."]);
-    expect(one("flow", { items }).found).toEqual([text.unpaired("Branch", ["manager", "deputy"], 3)]);
+    expect(one("pairs", { items }).found).toEqual(["One pair is one “Family”, with mother and father. Pairs in the data: 60."]);
+    expect(one("flow", { items }).found).toEqual([text.unpaired("Family", ["mother", "father"], 3)]);
     // The same people at two times are no pairs, and the text holds for them too.
     expect(text.unpaired("Code", ["before", "after"], 3)).toBe("“Code” left out, because it did not have exactly one row for “before” and one for “after”: 3.");
     const asked = (...variables: string[]) => ids({ items: [{ ...items[0], made: { request: { variables } } as AnalysisItem["made"] }] }).includes("raters");

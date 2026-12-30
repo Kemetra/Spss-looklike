@@ -10,7 +10,7 @@ data are made up. Tried on `main` of 28 December with the last warnings of PLS-S
 
 | | A study of pairs, in English and in Arabic | A questionnaire with five hypotheses, in Arabic |
 |---|---|---|
-| Data | 70 branches, a manager and a deputy in each | 186 teachers, with a written plan and a questionnaire in Word |
+| Data | 70 families, a mother and a father in each | 186 teachers, with a written plan and a questionnaire in Word |
 | Before anything runs | The person says that the rows are pairs; an analysis that takes them for independent says that it will decide nothing | The map is made from the plan; nothing runs before it is approved |
 | Results | 14, of which 6 answer a question of the plan and are "as planned" | 9, of which 4 answer a hypothesis and are "as planned" |
 | Held against | One model of both people (`nlme::gls`): coefficients and errors of both regressions within 0.00001 | numpy, from the file itself: r, the indirect effect, Welch's t and Welch's F within 0.000000001 |

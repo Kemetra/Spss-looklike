@@ -43,7 +43,7 @@ async function start(): Promise<App> {
 /** The ready plan for climate and trust, not approved yet. */
 async function offered(locale: "ar" | "en" = "en"): Promise<App> {
   const a = await start();
-  await act(async () => void (await a.current.session.openAt("/branches.csv")));
+  await act(async () => void (await a.current.session.openAt("/families.csv")));
   const plan = pairsPlan(pairs, { ...startAnswers(pairMeasures(pairs)), about: "same" }, locale)!;
   act(() => a.current.plan.offer("pairs", plan, "Read it first"));
   return a;
@@ -88,20 +88,20 @@ describe("a ready plan", () => {
     expect(ran()).toEqual([]);
     expect(a.current.outputs.plans).toEqual([]);
     expect(a.current.outputs.chapter).toBeNull();
-    act(() => a.current.plan.reword(1, "  Do the two of a branch see its climate alike?  "));
+    act(() => a.current.plan.reword(1, "  Do the two of a family see its climate alike?  "));
     // Someone's own hypothesis gets a decision, like every other.
-    act(() => a.current.plan.reword(3, "Managers report more trust than deputies"));
+    act(() => a.current.plan.reword(3, "Mothers report more trust than fathers"));
     act(() => void a.current.plan.approve({ ...NOTE, inChapter: true }));
     await settle();
     const [record] = a.current.outputs.plans;
     const plan = readPlan(record)!;
     expect(plan).toMatchObject({ from: "hypotheses", by: null, template: "pairs", seen: 0 });
     expect(plan.hypotheses.map((h) => [h.text, h.kind])).toEqual([
-      ["How closely do “manager” and “deputy” agree about “climate”?", "question"],
-      ["Do the two of a branch see its climate alike?", "question"],
-      ["How closely do “manager” and “deputy” agree about “trust”?", "question"],
-      ["Managers report more trust than deputies", "research"],
-      ["What goes together, for each person and between “manager” and “deputy”?", "question"],
+      ["How closely do “mother” and “father” agree about “climate”?", "question"],
+      ["Do the two of a family see its climate alike?", "question"],
+      ["How closely do “mother” and “father” agree about “trust”?", "question"],
+      ["Mothers report more trust than fathers", "research"],
+      ["What goes together, for each person and between “mother” and “father”?", "question"],
     ]);
     expect(plan.analyses.map((x) => [x.request.analysis, x.hypotheses.join()])).toEqual([["descriptives", ""], ["item_table", ""], ["reliability", ""], ["reliability", ""], ["reliability", ""], ["reliability", ""], ["raters", "0"], ["repeated", "1"], ["raters", "2"], ["repeated", "3"], ["correlation", "4"]]);
     expect(sayProposer(plan, "en")).toContain("come from a ready plan of the app");
@@ -132,7 +132,7 @@ describe("a ready plan", () => {
     expect(a.current.plan.outdated).toBeNull();
     act(() => a.current.plan.reword(1, " My own question? "));
     // The two roles changed places: the keys are the same, and hold the answers of the other person.
-    const swapped = (name: string) => name.replace(/\((manager|deputy)\)/, (_, role: string) => `(${role === "manager" ? "deputy" : "manager"})`);
+    const swapped = (name: string) => name.replace(/\((mother|father)\)/, (_, role: string) => `(${role === "mother" ? "father" : "mother"})`);
     await prepared({ ...pairs, columns: pairs.columns.map((c) => ({ ...c, name: swapped(c.name) })) });
     expect(a.current.plan.plan).toBeNull();
     // What the person had written is not lost with it.
@@ -177,7 +177,7 @@ describe("a ready plan", () => {
 
   it("takes no plan of another kind away with it", async () => {
     const a = await start();
-    await act(async () => void (await a.current.session.openAt("/branches.csv")));
+    await act(async () => void (await a.current.session.openAt("/families.csv")));
     act(() => void a.current.plan.propose({ from: "map", by: null, request: "", hypotheses: [], dropped: 0, note: "", steps: [{ hypothesis: 0, analysis: "correlation", outcome: null, group: null, variables: ["S1a", "S2a"], reason: "" }] }));
     vi.spyOn(api, "prepareDataset").mockResolvedValue({ ...pairs, columns: pairs.columns.map((c) => ({ ...c, name: `${c.name} (new)` })) });
     await act(async () => void (await a.current.session.prepareWith(() => ({}))));
@@ -253,7 +253,7 @@ describe("a ready plan", () => {
 
   it("of an assistant has no place for a description in the chapter, as before", async () => {
     const a = await start();
-    await act(async () => void (await a.current.session.openAt("/branches.csv")));
+    await act(async () => void (await a.current.session.openAt("/families.csv")));
     const step = { outcome: null, group: null, reason: "" };
     act(() => void a.current.plan.propose({ from: "hypotheses", by: null, request: "", hypotheses: [{ text: "Climate goes with trust", kind: "research" }], dropped: 0, note: "", steps: [{ ...step, hypothesis: 0, analysis: "descriptives", variables: ["V8a"] }, { ...step, hypothesis: 1, analysis: "correlation", variables: ["S1a", "S2a"] }] }));
     act(() => void a.current.plan.approve({ ...NOTE, inChapter: true }));

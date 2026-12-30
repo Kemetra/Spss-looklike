@@ -82,7 +82,7 @@ const COMPARES = [
   new RegExp(`^${SHORT_EN} (?:has|have|will have) an? ${SURELY}${LEVEL} ${LINK_EN} on .+ (?:for|in|among) `, "i"),
   new RegExp(`(?:^|[ ،])[وفبلك]?(?:ال|لل)[\\u0621-\\u064a]+(?: [\\u0621-\\u064a]*ه)? ${LEVEL_WORDS_AR} (?:لدي|عند|بين|في) [\\u0621-\\u064a]`),
 ];
-/** What is stronger is a relationship and not a level: "the effect of support is stronger for women", "علاقة المناخ بالضغوط أقوى عند المديرين". */
+/** What is stronger is a relationship and not a level: "the effect of support is stronger for women", "علاقة المناخ بالضغوط أقوى عند الأمهات". */
 const OF_LINK = [new RegExp(`^(?:the |a )?${LINK_EN} (?:of|between|with) |^${SHORT_EN} (?:has|have|will have) an? `, "i"), /^(?:ال)?(?:علاقه|اثر|تاثير|ارتباط) /];
 
 /** Whether the sentence seems to say where something is stronger or higher, and `statedDirection` did not see it. */
