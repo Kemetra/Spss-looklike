@@ -17,8 +17,12 @@ use std::time::{Duration, Instant};
 
 const SCRIPT_RUNNER: &str = include_str!("../../../resources/r_bridge/run_user_script.R");
 const LIBRARY_MANAGER: &str = include_str!("../../../resources/r_bridge/manage_libraries.R");
-/// Where R itself downloads libraries from.
-pub const CRAN: &str = "https://cloud.r-project.org";
+/// Where R itself downloads libraries from, then two copies for when it refuses or is down. The same three as in `get_r`.
+pub const CRAN: [&str; 3] = [
+    "https://cloud.r-project.org",
+    "https://cran.rstudio.com",
+    "https://cran.r-project.org",
+];
 
 const MAX_SCRIPT_BYTES: u64 = 1024 * 1024;
 const MAX_LOG_BYTES: u64 = 20 * 1024 * 1024;
@@ -323,7 +327,7 @@ impl RJobs {
         names: Vec<String>,
         rscript: PathBuf,
         library: PathBuf,
-        source: String,
+        sources: Vec<String>,
     ) -> CoreResult<()> {
         if let Some(bad) = names.iter().find(|n| !is_library_name(n)) {
             return Err(CoreError::data("bad_library_name", bad));
@@ -332,7 +336,7 @@ impl RJobs {
             return Err(CoreError::data("bad_library_name", ""));
         }
         self.spawn(JobKind::Libraries, move |job| {
-            manage_libraries(job, action, &names, &rscript, &library, &source)
+            manage_libraries(job, action, &names, &rscript, &library, &sources)
                 .map(Outcome::Libraries)
         })
     }
@@ -675,11 +679,11 @@ fn manage_libraries(
     names: &[String],
     rscript: &Path,
     library: &Path,
-    source: &str,
+    sources: &[String],
 ) -> CoreResult<LibraryResult> {
     let dir = &job.work.0;
     fs::write(dir.join("packages.txt"), format!("{}\n", names.join("\n")))?;
-    fs::write(dir.join("source.txt"), format!("{source}\n"))?;
+    fs::write(dir.join("source.txt"), format!("{}\n", sources.join("\n")))?;
     let mode = match action {
         LibraryAction::Install => "install",
         LibraryAction::Update => "update",

@@ -213,3 +213,29 @@ fn a_store_with_one_damaged_page_opens_and_says_what_it_lost() {
     // Each part is lost with its own pages only, and not with those of the others.
     assert!(without.iter().all(|n| (1..whole.len() / PAGE).contains(n)));
 }
+
+/// A damaged text that is no text at all once stopped the app at its start.
+#[test]
+fn a_store_with_a_text_that_is_no_text_opens_and_keeps_the_rest() {
+    const KEPT: &str = "tests/data/saved/2026-12-28-before-joined-tables.sqlite";
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("store.sqlite");
+    fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join(KEPT), &path).unwrap();
+    let before = AppService::open(&path, None)
+        .unwrap()
+        .load_analysis_history()
+        .unwrap();
+    assert!(before.is_some());
+    let store = rusqlite::Connection::open(&path).unwrap();
+    let changed = store.execute(
+        "UPDATE saved_state SET payload_json = CAST(x'7b2261223a22fffe227d' AS TEXT) WHERE name = 'outputs'",
+        [],
+    );
+    assert_eq!(changed.unwrap(), 1);
+    drop(store);
+
+    let app = AppService::open(&path, None).unwrap();
+    assert!(app.damaged_store().expect("nothing was said").partly);
+    assert_eq!(app.load_outputs_draft().unwrap(), None);
+    assert_eq!(app.load_analysis_history().unwrap(), before);
+}

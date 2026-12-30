@@ -5,7 +5,7 @@ import { oldFileText } from "../i18n/oldFile";
 import type { Axis, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { ownName } from "./analysisChoices";
 import { FILTER, scoresToTake, takeAll } from "./foundScores";
-import { isolated } from "../i18n/direction";
+import { isolated, numbersInPlace } from "../i18n/direction";
 
 const MOST_ROWS = 8;
 
@@ -86,7 +86,7 @@ export const ScoresInFile: React.FC<{
                 })}
               </div>
               <button type="button" className="btn btn-sm" disabled={busy || outside.length > 0} onClick={() => onLook(axis, ofScores)}>
-                {t.look(axis.name)}
+                {t.look(numbersInPlace(axis.name))}
               </button>
             </li>
           );
