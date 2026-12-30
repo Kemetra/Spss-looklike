@@ -13,7 +13,7 @@ This page says where things stand, what must not break, and what to do next. It 
 | **Completed** | 15 of the 20 items: A1 to A5, A7, B1, B3 to B6, C2, C4, C5, C6, with the limits in the ledger |
 | **Verified** in a named scope | 5 items: A6, B2, B7, C1, C3 |
 | **Deferred or blocked** | The tutor (B7); a public release and a certificate, and a real assistant service, which need the owner |
-| **Pending** | The new interface, by order of the owner: its foundation is in, three pieces follow (number 1 in section 3). Nothing of the 20 items, R3.0, R4.0 or R4.1 for engineering; the candidates in section 3 are optional. R3.0, the pieces of R4.0 and R4.1, and the changes that the last critique of the whole asked for are in, with their limits in the ledger |
+| **Pending** | The new interface, by order of the owner, is in (#253 to #258 and the change that brings this line). Nothing of the 20 items, R3.0, R4.0 or R4.1 for engineering; the candidates in section 3 are optional. R3.0, the pieces of R4.0 and R4.1, and the changes that the last critique of the whole asked for are in, with their limits in the ledger |
 | **`NOT RUN`** | A real assistant service, a person's own Windows computer, Microsoft Office, SPSS, AMOS and SmartPLS, a screen reader, a trial with a person who did not build the app, the whole way with the network cut off, speed on an ordinary laptop |
 
 1. Read this page, then the ledger rows of the items you touch, then the page in `docs/plans/` that the row links to.
@@ -45,7 +45,7 @@ This page says where things stand, what must not break, and what to do next. It 
 
 | | Next action | Waits for | Done when |
 |---|---|---|---|
-| 1 | **The new interface**, by order of the owner of 2026-12-30: the foundation is in, the pages follow in three pieces | – | [The plan](plans/2026-12-30-new-interface.md) names the files of each piece. `python e2e/every_place.py` must lose nothing. Before changing a page of a piece, look whether a pull request for it is open |
+| 1 | **The new interface**, by order of the owner of 2026-12-30, is in | – | Only what a person's trial shows. [The plan](plans/2026-12-30-new-interface.md) says what changed and what must stay; `python e2e/every_place.py` must lose nothing |
 | – | The planned runs of three nights (C5), finished | – | What came of them stands in the ledger |
 | – | The last critique of R4.0 and R4.1, finished | – | An independent critic looked at `main` at `6245fc49` and planned the changes; others built them, and each was reviewed by somebody who had not written it. Its rows, with what is left, are at the end of [R4.0 and R4.1 in the ledger](ROADMAP-AND-LEDGER.md#r40-and-r41-what-is-added-to-the-items-above) |
 | – | R3.0, finished | – | All its lines are done, verified or were satisfied before (W1, W5), with their limits in the table, and `e2e/from_the_design.py` goes the whole road. What is left needs the owner (section 6), or is one of the small candidates below. Up to four pieces can go on side by side. One hand at a time changes the ledger and this page, `columns.json` with `expected.json` and the matrix, `ENGINE`, the format of a saved file, `needs.json` and `what_to_check.py` |
@@ -221,3 +221,4 @@ A run may be repeated once to see whether a failure is by chance. A failure that
 | 2026-12-29 19:10 | Merged since: #223, #224 and #228 to #233. The pieces of R4.0 and R4.1 are in, with what is left in their ledger rows; `main` stands still for the last critique |
 | 2026-12-30 02:30 | Merged since: #235 to #251. The last critique is done, and the changes it planned are in. A hypothesis can be “Not settled” (`ENGINE` 15, the same numbers). An installer of a pull request is kept for two days and any other for two weeks. Left: the planned runs of 2026-12-30 (C5) |
 | 2026-12-30 15:00 | #252 and #253 are merged. The third night is looked at, five browser scripts are repaired, and C5 is done |
+| 2026-12-30 17:00 | #254 to #258 are merged: the new interface is in, and all browser scripts passed on the joined version, before its last small repairs. No number, rule of calculation or saved format changed |

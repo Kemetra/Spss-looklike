@@ -102,6 +102,7 @@ export const ColumnLookPanel: React.FC<{ data: DatasetSummary; /** The rows of t
     if (middle !== undefined && pressed.current === document.activeElement && (middle < page.top || middle > page.bottom)) title.current?.focus({ preventScroll: true });
   }, [arrived]);
   const close = () => {
+    waiting.current = false;
     // The page is as short as it stays before the keyboard goes back, or it would go back to the wrong place.
     flushSync(() => setChosen(["", ""]));
     const name = pressed.current;
