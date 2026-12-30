@@ -386,7 +386,7 @@ describe("hypotheses with one outcome", () => {
 });
 
 describe("what stands out in the file", () => {
-  const clean = { token: data.token, incomplete: [], incompleteTotal: 0, countedColumns: 0, repeated: [], repeatedTotal: 0, comparedColumns: 0, twice: [], several: [], below: [], hidden: [], sameAnswer: [], sameAnswerTotal: 0, items: 0, odd: [], spellings: [], smallGroups: [] };
+  const clean = { token: data.token, incomplete: [], incompleteTotal: 0, countedColumns: 0, repeated: [], repeatedTotal: 0, repeatedIn: 0, comparedColumns: 0, twice: [], several: [], below: [], hidden: [], sameAnswer: [], sameAnswerTotal: 0, items: 0, odd: [], spellings: [], smallGroups: [] };
   beforeEach(() => {
     const file = { ...data, columns: data.columns.map((c) => ({ ...c, strayText: [], strayCells: 0 })) };
     for (const read of ["openPreviewedDataset", "openDataset", "prepareDataset"] as const) vi.spyOn(api, read).mockResolvedValue(file);

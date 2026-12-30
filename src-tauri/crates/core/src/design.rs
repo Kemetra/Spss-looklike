@@ -81,6 +81,11 @@ fn takes(req: &DataAnalysisRequest, unit: Option<&String>) -> Takes {
     }
 }
 
+/// Whether an analysis takes every row for another person, as long as nobody said more.
+pub(crate) fn takes_rows_apart(req: &DataAnalysisRequest) -> bool {
+    takes(req, None) == Takes::Apart
+}
+
 /// Adding zero turns -0 into 0.
 fn id(value: f64) -> u64 {
     (value + 0.0).to_bits()

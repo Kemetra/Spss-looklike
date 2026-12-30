@@ -198,6 +198,10 @@ nothing is there: the first note comes about as often as the false answer does. 
 common, because the few with the most income carry much of such a coefficient. Ranks (Spearman and Kendall) give a far
 value no more weight than any other, so nobody is looked for there. On a perfect line nobody is named.
 
+Two things are not said. In about 2 of 100 pairs where somebody far out turns the shown answer, r moves by less than one
+error, and nobody is named. And with several pairs somebody can turn the answer of a pair in which they are ordinary, because
+Holm's p depends on the other pairs too.
+
 **Awkward data where the model is still right.** What the factors leave over can be skewed or have heavy tails (three
 degrees of freedom). Then the warning of one person comes far more often in small files, because one far result really can
 decide a number there:
