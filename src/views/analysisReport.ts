@@ -1,3 +1,4 @@
+import { numbersFollow } from "../i18n/direction";
 import { madeOfAxes, outerModel } from "./axesOfAxes";
 import { pairCounts, peopleOf } from "./findings";
 import { whoIsOut } from "../i18n/questionnaire";
@@ -480,10 +481,25 @@ function pairWords(result: DataAnalysisResult, locale: Locale): Record<string, s
 export const rowName = (result: DataAnalysisResult, l: ResultLabel, locale: Locale, table = "") =>
   (table === "pls_moderation" && l.names.length === 3 ? productName(l.names, locale) : moreRow(table, l, locale)) ?? laterRow(table, l, locale) ?? surveyRow(result, table, l, locale) ?? strongerRow(result, table, l, locale) ?? pairWords(result, locale)[l.key] ?? (l.names.length > 0 ? l.names.join(" - ") : (WORDS[l.key]?.[locale === "ar" ? 1 : 0] ?? l.key));
 
+/** Every sentence of an Arabic report, with each number beside the word that it belongs to. */
+function inReadingOrder(report: AnalysisReport): AnalysisReport {
+  if (report.locale !== "ar") return report;
+  const lines = (texts: string[]) => texts.map(numbersFollow);
+  const drawn = (figures: ReportFigure[]) => figures.map((f) => ("caption" in f && typeof f.caption === "string" ? { ...f, caption: numbersFollow(f.caption) } : f));
+  return {
+    ...report,
+    paragraphs: lines(report.paragraphs),
+    footnotes: lines(report.footnotes),
+    ...(report.cautions && { cautions: lines(report.cautions) }),
+    ...(report.figures && { figures: drawn(report.figures) }),
+    ...(report.more?.figures && { more: { ...report.more, figures: drawn(report.more.figures) } }),
+  };
+}
+
 /** `all`: also everything that only the page for a browser shows, which can be a row for each person. */
 export function buildReport(given: DataAnalysisResult, locale: Locale, all = false, digits: 2 | 3 | null = null): AnalysisReport {
-  if (given.joined) return joinedReport(given.joined, locale, buildReport);
-  const report = sayLevelIn(reportOf(withoutEmptyIntervals(given), locale, all, digits), given);
+  if (given.joined) return inReadingOrder(joinedReport(given.joined, locale, buildReport));
+  const report = inReadingOrder(sayLevelIn(reportOf(withoutEmptyIntervals(given), locale, all, digits), given));
   const percent = intervalPercent(given);
   if (percent === 95) return report;
   // A drawing is explained later, in words that do not know the result.

@@ -49,8 +49,25 @@ export const signsInPlace = (text: string): string =>
     .replace(/([A-Za-z0-9][)\]]*[?!]+)(?![?!\u200e]|[\s([]*[A-Za-z0-9])/g, "$1\u200e")
     // Only where English or a number comes next, or before: Arabic letters keep the marks in place by themselves.
     .replace(/(?<=[A-Za-z0-9][^\p{L}\p{N}»]*)«(?=[A-Za-z0-9])/gu, "\u200f«")
-    .replace(/(?<=[A-Za-z0-9)\]%?!.\u200e])»(?=[^\p{L}\p{N}\u200f]*[A-Za-z0-9])/gu, "»\u200f")
+    // A Greek letter opens the numbers of some tests: «prog» (χ²(4) = 16.604).
+    .replace(/(?<=[A-Za-z0-9)\]%?!.\u200e])»(?=[^\p{L}\p{N}\u200f]*[A-Za-z0-9\p{Script=Greek}])/gu, "»\u200f")
     .replace(PAIR, (pair, at: number, all: string) => (isTurned(pair, all.slice(0, at)) ? `\u2066${pair}\u2069` : pair));
+
+/** A number of its own, or an interval, between the marks that keep it from left to right. */
+const OWN_NUMBER = String.raw`\u200e[^\u200e\p{L}]*\d[^\u200e\p{L}]*\u200e%?`;
+const NEXT_NUMBER = new RegExp(String.raw`((?:\p{Script=Arabic}[\s\d%:=.]*|\u200f[\s،؛:.]*)${OWN_NUMBER})(?=[،؛:.]\s*\u200e|\s*\(\u200e)`, "gu");
+
+/**
+ * A number belongs to the Arabic word before it: "فترة الثقة 95% [0.092, 0.548]، p = .003". With only a comma, a colon
+ * or a bracket between them, that number and the next one make one stretch from the left, and the next one would be
+ * drawn beside the word. A mark from the right behind the number keeps them apart.
+ */
+export function numbersFollow(text: string): string {
+  let [before, after] = ["", text];
+  // In a list, each number has to be apart before the next one can be.
+  while (before !== after) [before, after] = [after, after.replace(NEXT_NUMBER, "$1\u200f")];
+  return after;
+}
 
 /** A part of a text. `turned`: numbers that a browser would draw in the wrong order. `behind`: they follow a word that is written from the right, and stay at its left side. */
 export interface TextPart {
