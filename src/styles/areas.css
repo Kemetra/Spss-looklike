@@ -1,41 +1,22 @@
-/* Two areas, told apart by tone alone: the page holds the claim, the ground holds what belongs to it. No line divides them. */
+/* One warm ground. What belongs together stands on paper with a thin line around it. */
 .work-area {
   background: var(--surface-canvas);
 }
 
-/* The head of a page stands on the page tone, across the whole width. */
 #page-tabpanel > * > .page-header:first-child,
 .main-content > * > .page-header:first-child,
 .main-content > .page-header {
-  margin-bottom: var(--sp-6);
-  padding-bottom: 24px;
-  background: var(--surface-paper);
-  box-shadow: 0 0 0 100vmax var(--surface-paper);
-  clip-path: inset(-100vmax -100vmax 0);
-}
-
-/* A notice before the head of a page stands on the same tone, and the tone must not cover it. It counts for nothing
-   (:where), so a notice that stays in view and a dialog over the whole window keep their own place. */
-:where(:is(.main-content, .main-content > *) > :has(~ .page-header), .main-content > :has(~ * > .page-header:first-child)) {
-  position: relative;
-  z-index: 1;
-}
-
-/* Where the tabs stand above the head, as in a study, they are part of it. */
-.main-content > .stack > :has(+ #page-tabpanel > * > .page-header:first-child) {
-  position: relative;
-  z-index: 1;
+  margin-bottom: var(--sp-4);
 }
 
 .main-content .page-header .page-title {
-  font-family: var(--font-say);
-  font-size: calc(2rem * var(--say-scale));
-  font-weight: 600;
-  line-height: 1.35;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.4;
 }
 
 .main-content {
-  padding-inline: 56px;
+  padding-inline: 40px;
 }
 
 .main-content > * {
@@ -61,17 +42,24 @@
 .ms-part,
 .look-choice,
 .disclosure {
+  border: 1px solid var(--border-subtle);
   background: var(--surface-paper);
   border-radius: var(--r-md);
 }
 
-/* Buttons are flat. */
+.gate-item,
+.disclosure {
+  padding-inline: var(--sp-4);
+}
+
+.gate-item:first-child {
+  padding-top: 14px;
+}
+
+/* Buttons are flat: the main step of a page is filled, and the others have a line around them. */
 .btn,
 .btn:hover:not(:disabled),
-.btn:disabled,
-.btn-primary,
-.btn-danger {
-  border-color: transparent;
+.btn:disabled {
   box-shadow: none;
 }
 

@@ -1,6 +1,6 @@
 # Thesis Studio — UX Specification & Visual System
 
-**Date:** 2026-12-27  
+**Date:** 2026-12-30  
 **Scope:** Unified desktop workflow, visual language, tokens, component/state contracts, bilingual EN/AR RTL rules, and visual/accessibility validation record.
 
 ## 1. Primary User Profile & Explicit Assumptions
@@ -8,14 +8,14 @@
 - **Evidence basis:** No fabricated user interviews, surveys, or satisfaction scores. Flows are derived directly from the R3 master mandate and tested through deterministic task-based walkthroughs on fictional fixtures.
 - **Core design constraint:** **One Unified Experience** — no separate "simple/expert," "AI," or "owner" modes. Essential evidence and safety gates stay immediately visible; detailed statistics, raw logs, and hashes appear through progressive disclosure.
 
-## 2. Visual Direction: navy, two tones and one colour for evidence
-The head of a page stands on the page tone across the window and the rest on the ground tone. No line divides them; lines are only in tables, charts and fields. A navy frame on top holds the file and, under it, the stages of the thesis. Navy is for the main button and the chosen entry; the burnt orange `--mark` is only for evidence.
+## 2. Visual Direction: a warm ground, dark ink and one deep teal
+The page stands on a warm off-white, and what belongs together stands on paper with a thin line around it. The frame is light: a bar on top for the file, and the **study outline** at the side where reading begins (right in Arabic, left in English). Deep teal is for what can be pressed and for what is chosen. The burnt orange `--mark` is only for evidence, and drawings have an ink of their own (`--draw`), so a line in a chart never looks like a button or a success. The reasons, the five pictures this follows and where it leaves them on purpose: [the new interface](plans/2026-12-30-new-interface.md).
 
 - For a study in a folder, the outline beside the page lists the study's own path with one state icon per analysis, so the page itself never repeats status.
 - A page opens with what the numbers say, then what is still needed, then the values. Hashes, commands, logs and file paths sit in closed disclosures.
-- A section (`.sheet`) is a heading with space above it, without a card, a shadow or a colour of its own. Boxes are for what is typed in, and for a warning (`.callout`).
+- A section (`.sheet`) is a heading with space above it. Thin lines stand around the frame and around paper, and no line divides two areas of a page (`lines.test.ts` holds the list). Boxes are for what is typed in, and for a warning (`.callout`).
 - A list of pages or steps is an index (`PageIndex.tsx`): the name, one line on what it is for, and how far it is. What it says about the state comes from the work itself (`thesisProgress.ts`), never from a visit.
-- A page has one filled button, `btn btn-primary`, for its main step. Other buttons are a flat tone without a border, `btn`. A way back is a quiet button above the title. Buttons without words carry a name and a `title`.
+- A page has one filled button, `btn btn-primary`, for its main step. Other buttons have a line around them, `btn`. No button has a shadow. A way back is a quiet button above the title. Buttons without words carry a name and a `title`.
 - Tabs of a page and switches of a view are one kind of control: a track with a line under the chosen one.
 - Lists, ticks, dots and the arrows of folded parts are drawn by the app, and by Windows itself in its high contrast mode.
 - Movement is short (at most 180 ms), says what changed, and stops when Windows asks for less movement.
@@ -24,7 +24,7 @@ The head of a page stands on the page tone across the window and the rest on the
 
 ## 3. Information Architecture
 
-The frame stands on top in two rows. The second row is the menu, and it follows the order of the work. The names of its entries are the `data-menu` values that the browser scripts use.
+The frame has a bar on top and the study outline at the side. The outline is the only menu, and it follows the order of the work. The names of its entries are the `data-menu` values that the browser scripts use.
 
 | Menu | Pages | Primary researcher job |
 |---|---|---|
@@ -40,19 +40,19 @@ The frame stands on top in two rows. The second row is the menu, and it follows 
 | **How we checked the numbers** (`checks`) | One page | See below. |
 | **Settings** (`settings`) | One page | Language, text size and theme; what the open thesis has of its own (look, decimals, stars, what its new analyses begin with, language of its files); the level that never changes and where R is; the optional AI; the app inside Claude; my settings in a file, and the way back to the original ones. |
 
-The **first row** has the **File** menu, the name of the open thesis with what is saved of it, the open data file, **Ask or change**, the box that finds any page, analysis or saved result (Ctrl K), the switch between the light and the dark theme, and the language switch, on every page. The **second row** has the seven stages of the thesis, from Start to Thesis, where Output also says how many results it holds. R scripts, Study in a folder, How we checked the numbers and Settings stand smaller at its far end. The stage that is open has the tone of the page, so the page seems to hang from it.
+The **top bar** has the **File** menu, the name of the open thesis with what is saved of it, the open data file, **Ask or change**, the box that finds any page, analysis or saved result (Ctrl K), the switch between the light and the dark theme, and the language switch, on every page. The **study outline** has the seven stages of the thesis, from Start to Thesis, where Output also says how many results it holds. R scripts, Study in a folder, How we checked the numbers and Settings stand quieter at its foot. The open stage has a tone, a line at its edge and bold letters. While a page of the Thesis stage is open, such as the results chapter, its sister pages are listed under the stage, so that going from one to the next needs no way back.
 
-Where the window is narrow or the letters are large, the four entries at the far end show their icons only, each with its name for a screen reader and when it is pointed at, and the stages stand closer. Where they still do not fit, the row slides, the open stage is brought into sight, and the side that has more of it fades out. No page has a menu at its side: what stands beside a page is the list of its own things, such as the saved results on Output or the parts of a study.
+The outline shows its names from a window of 1200 pixels on (more with larger letters), and the button at its head folds it to its signs; the app remembers that. In a smaller window it shows its signs, each with its name for a screen reader and when it is pointed at, and the same button lays the names over the page until a page is chosen, Escape is pressed or something beside it is pressed. In a low window the stages scroll above the quiet entries, which keep their place; the open stage is brought into sight, and the end that has more of it fades out. What stands beside a page inside the work area is the list of its own things, such as the saved results on Output or the parts of a study.
 
 Rules for the **list of analyses**: every analysis has one place in `src/views/catalogue.ts`, with a short name and search words in both languages; one without a place does not compile. The whole list is one screen on an ordinary laptop. Rare choices of an analysis are folded under "More choices", which says so when one of them is in use. The question "Which analysis do I need?" stands first in the guide beside the list, because it serves the person who does not know any of the names. A short name must make sense without the heading above it.
 
 Rules for **the question as a sentence** (`QuestionSentence.tsx`, `questionSentence.ts`): six simple analyses are asked as one sentence, such as "Does … differ by …?", at the head of their page. Each gap in it opens the list of columns that fits there, and never offers what the form would refuse. The form with every other choice is folded under **Choices** and stays in step with the sentence. It starts open where a required answer stands only there.
 
-**How we checked the numbers** opens from the second row on every page. It compares known answers (NIST, published SPSS output, a second calculation in Python) with the numbers this computer calculates, saves them to Word, and says what the comparison does not prove.
+**How we checked the numbers** opens from the outline on every page. It compares known answers (NIST, published SPSS output, a second calculation in Python) with the numbers this computer calculates, saves them to Word, and says what the comparison does not prove.
 
 Rules for **the four views of a result**: a result is one report in four views (`ResultWorkspace.tsx`), and none of them calculates. **Summary** has the answer, the few numbers that carry it and its drawing. **Scientific details** has every table and note with a list of them beside it. **Checks and evidence** has what to watch, the checks that can be made, who is in the result and how it was calculated. **Publication** shows the page as it will be saved, with what goes in it (`publication.ts`). Key numbers (`presentation.ts`) are read from cells of the tables, letter for letter; an analysis without key numbers of its own still has all four views. The app remembers whether a person begins with the summary or with the tables. A warning never leaves a file when the sentences are left out. The answers of single people, and tables about single people such as those who pull a regression most, are in a file only after the person asks for them by name. A file that leaves such a table out says so in its notes. On the page these tables have no number, so that every other table has the same number on the page and in the file.
 
-Rules for **the results chapter** (`ChapterView.tsx`, `ChapterPaper.tsx`): the chapter stands on its page as it will be saved, and its hypotheses stand beside it with what was decided on each, in the words of the page. One part is open at a time; it holds the text, the results that are linked, the direction and the person's own words. What came before the hypotheses, what the chapter still needs, and its title, number and tables are parts of the same list. Results that fit several hypotheses are offered together, and linked only after a look. In a window of 880 pixels or less, or a wider one with larger letters, the two stand under one another.
+Rules for **the results chapter** (`ChapterView.tsx`, `ChapterPaper.tsx`): the chapter stands on its page as it will be saved, and its hypotheses stand beside it with what was decided on each, in the words of the page. One part is open at a time; it holds the text, the results that are linked, the direction and the person's own words. What came before the hypotheses, what the chapter still needs, and its title, number and tables are parts of the same list. Results that fit several hypotheses are offered together, and linked only after a look. Where the page has 824 pixels or less, or more with larger letters, the two stand under one another.
 
 Rules for **the drawing of a model** (`components/model`): it shows the relationships, the measurement or both, with the numbers that the person chose on the arrows, and everything that is known about the arrow or axis that was pressed. A relationship without enough evidence is dashed and never missing. The drawing can be moved, made larger, put on the whole window and used with the keyboard. What is saved is what is seen, as SVG or as PNG with 300 or 600 DPI. Numbers never lie on each other, on an axis or on an arrow that is not their own (`layout.test.ts`).
 
@@ -108,7 +108,7 @@ Rules for **dragging**: it is always a second way. Files go onto the window from
 
 Rules for **settings**: a choice about how results look belongs to one thesis. It is saved in the file of the thesis, a changed one is a change to save, and a new thesis begins with a copy of the choices for new ones, so changing one thesis never changes another (`src/look.ts`). Two choices are what a new analysis of the thesis begins with: the words for the mean and the number of resamples. They fill in its form, where they can be changed, and never touch a result that is there. A setting never changes a calculation without running it again. Numbers can have two digits, but not where that would show zero for a value that is not zero, or move a value across its usual guide; a p-value always has three. Stars stand beside the p-value and never in its place, and a table with stars says what they mean. The settings file (`.tsset`, `src/settingsFile.ts`) holds the language, the text size, the theme and the choices for new theses, never a key, a place on the computer or a word of the work; opening one shows what would change first.
 
-Rules for **colours and themes**: every colour has a name in `src/styles/tokens.css`, once for the light theme and once for the dark one, and no other style file or component types a colour, except the printed looks in `looks.css` (`theme.test.ts` checks this, and that the names can be read on what they stand on). The dark theme is `data-theme="dark"` on the page and no media rule, because saved drawings take the styles of the app with them. It is for the screen only: everything saved is the same in both themes, and what looks like paper stays white (`.on-paper`: the looks of SPSS, APA and the thesis, samples, slides, charts for saving). A drawing whose words say "the darker, the higher" keeps its scale. The theme is light until the person chooses dark or "as in Windows" (`src/theme.ts`).
+Rules for **colours and themes**: every colour has a name in `src/styles/tokens.css`, once for paper, once for the light screen and once for the dark one, and no other style file or component types a colour, except the printed looks in `looks.css` (`theme.test.ts` checks this, and that the names can be read on what they stand on). The dark theme is `data-theme="dark"` on the page and no media rule, because saved drawings take the styles of the app with them. The colours of the light screen hang on `data-app-screen`, which only `index.html` has: a saved drawing is made on a page without it and keeps the colours of paper, so a change of the screen never changes a file. It is for the screen only: everything saved is the same in both themes, and what looks like paper stays white (`.on-paper`: the looks of SPSS, APA and the thesis, samples, slides, charts for saving). A drawing whose words say "the darker, the higher" keeps its scale. The theme is light until the person chooses dark or "as in Windows" (`src/theme.ts`).
 
 Rules for **How this was calculated**: the fold under every result of the app names the level, the intervals that its tables have, the people used, the file with its fingerprint, the day and the programs (`how` in `analysisReport.ts`). Saved files keep the same line as a footnote. Notes that a reader needs beside the numbers stay in sight, and so does the name of the copy of the data, when a result comes from one.
 
@@ -136,22 +136,24 @@ The frame says nothing about R as long as it works. When it was not found, a lin
 6. **Second study reuse:** Switch to `EduWell-2026` — identical unified shell and workflows with no counts or screens of the first example.
 
 ## 5. Design Tokens (`src/styles/tokens.css`)
-- **Frame:** navy, `--shell: #17294A` and its ink, line, hover and field colours; nothing else sets their colours
-- **Ink of headings and choices:** `--frame: #17294A`
-- **Surfaces:** the ground `--surface-canvas: #DAE3F0`, the page tone `--surface-paper: #F5F7FA` (`#FFFFFF` in what looks like paper), `--surface-subtle: #EAF0F8`, `--surface-hover: #CBD8EA`
-- **Text:** `--text-primary: #141E30`, `--text-secondary: #2F3C54`, `--text-muted: #43516A`
-- **Lines:** `--border-subtle: #C9D4E4`, `--border-button: #A3B4CE`, `--border-strong: #5C7092` (fields), `--border-focus` = `--mark`
-- **Accent:** `--accent: #17294A`, `--accent-hover: #0E1C36`, `--accent-soft: #CBD8EA`, `--accent-tint: #A3B4CE`
-- **Evidence:** `--mark: #B23A12` for estimates, intervals and bars only (and the focus ring); a dark theme has its own value of every name
+The values are those of the light screen (`:root[data-app-screen]`). Paper and saved files keep the navy values of the first block of the file.
+- **Frame:** `--shell: #FFFDFB` for the bar on top, `--outline: #EDF1F1` for the outline, and their ink, line, hover and field colours
+- **Ink of headings and choices:** `--frame: #0A4F49`
+- **Surfaces:** the ground `--surface-canvas: #FBF8F5`, paper `--surface-paper: #FFFDFB` (`#FFFFFF` in what looks like printed paper), `--surface-subtle: #F3F1ED`, `--surface-hover: #E4EBE8`
+- **Text:** `--text-primary: #16201F`, `--text-secondary: #34403E`, `--text-muted: #54605D`
+- **Lines:** `--border-subtle: #E2DED7`, `--border-button: #C2C6C0`, `--border-strong: #6A7774` (fields), `--border-focus: #0B7168`
+- **Accent:** `--accent: #0A5A53`, `--accent-hover: #07443F`, `--accent-soft: #D9E9E4`, `--accent-tint: #A8CAC2`
+- **Drawings:** `--draw: #17294A` with `--draw-soft`, `--draw-tint`, `--draw-ink` and `--draw-frame`; the lines, steps, shades and fills of charts are the same on the screen and on paper
+- **Evidence:** `--mark: #B23A12` for estimates, intervals and bars only; the dark theme has its own value of every name
 - **States (always with an icon and words):** warning `#5E4100` on `#FBEFCF`, error `#8C1530` on `#FAE6EA` (crimson, so that it is not the mark); confirmed and finished use ordinary ink.
-- **Type:** IBM Plex Sans Arabic for the interface and reading; Markazi Text with Source Serif 4 (`--font-say`) for page titles, questions and claims; all bundled. Cascadia Mono or Consolas for paths and commands, `tabular-nums` for numbers.
-- **Shape:** radius 3 px. Shadows rise with the layer: `--shadow-control`, `--shadow-lift` (a sheet of paper, a notice above the page), `--shadow-list` (menus), `--shadow-dialog`.
+- **Type:** IBM Plex Sans Arabic for the interface and reading; Markazi Text with Source Serif 4 (`--font-say`) for questions and claims; all bundled. Cascadia Mono or Consolas for paths and commands, `tabular-nums` for numbers.
+- **Shape:** radius 6, 8 and 12 px on the screen. Shadows rise with the layer: `--shadow-control`, `--shadow-lift` (a sheet of paper, a notice above the page), `--shadow-list` (menus), `--shadow-dialog`.
 - Charts repeat these colours in `src/components/charts/theme.ts`, because ECharts cannot read CSS variables.
 
 ## 6. Component & State Contract Map
 | Component | Domain Contracts Consumed | Required States |
 |---|---|---|
-| `AppShell` | `WorkspaceOverview`, active `RunRecord`, locale | Both rows of the frame, open file, study outline, running banner, line about a missing R, theme and language switch on every page |
+| `AppShell` | `WorkspaceOverview`, active `RunRecord`, locale | Bar on top, study outline with names, as signs and over the page, sister pages of the Thesis stage, open file, contents of a study, running banner, line about a missing R, theme and language switch on every page |
 | `FileMenu` | `useTheses`, recent theses, `useExport` | Nothing yet, not saved in a file, saved, changed, saving, running analysis; an entry that waits says why |
 | `ActionMenu` | `Act`, `Entry` | Closed, open under its button or at the pointer, entry that cannot be used with its reason, entry that deletes; works with the keyboard alone |
 | `ThesisList` | Recent theses | Open thesis marked, others with their "⋯", empty list not shown |
@@ -183,7 +185,7 @@ The frame says nothing about R as long as it works. When it was not found, a lin
 - A drawing asks `useWidth(least, most)` how wide to be. `least` is what its names, numbers and scale need. In files, and on the page that shows what will be saved, the answer is always `most`.
 
 ### Text of a result
-- IBM Plex Sans Arabic (`--font-read`) is for what is read: sentences, drawings, tables and notes. It is also the interface font; `--font-say` is only for titles, questions and claims.
+- IBM Plex Sans Arabic (`--font-read`) is for what is read: sentences, drawings, tables and notes. It is also the interface font; `--font-say` is only for questions and claims.
 - Sizes: answer 1.125 rem, explanation 1.0625, title of a drawing or table 1, English name and cells 0.875, headings and notes 0.8125. No others.
 - More space before a title (32 px) than between it and its table (8 px). Lines stay near 80 letters and are never justified.
 - Order: answer, explanation, drawing, how to read it, tables, notes, and last the line that says where the numbers come from.
@@ -192,7 +194,7 @@ The frame says nothing about R as long as it works. When it was not found, a lin
 - p stands inside its sentence, before the full stop. A bracket of numbers is one left-to-right piece that never breaks (`setText`).
 
 ## 7. Bilingual EN/AR & RTL Rules
-- The first launch is Arabic. The switch is at the end of the first row on every page and the choice is remembered.
+- The first launch is Arabic. The switch is at the end of the top bar on every page and the choice is remembered.
 - Interface copy lives in `src/i18n/en.ts` and `ar.ts`, or beside its element through `tx(english, arabic)`.
 - The Rust core writes English. `tb()` turns its sentences into Arabic or plainer English (`src/i18n/backend.ts`); an unknown sentence shows as written, isolated left-to-right.
 - Layout uses CSS logical properties (`margin-inline`, `padding-inline`, `border-inline-start`, `text-align: start`).
@@ -201,7 +203,7 @@ The frame says nothing about R as long as it works. When it was not found, a lin
 - Original academic source text and variable codes are preserved verbatim without translation or duplication.
 
 ### Text size, keyboard and screen readers
-- Settings has four text sizes (100, 115, 130 and 150 %). All sizes in the styles are `rem`, so one number on the root scales them. From 130 % the first row may take two lines and the box of **Ask or change** hangs from the row, so that it stays in the window; the stages stand closer, and slide where they do not fit.
+- Settings has four text sizes (100, 115, 130 and 150 %). All sizes in the styles are `rem`, so one number on the root scales them. From 130 % the bar on top may take two lines and the box of **Ask or change** hangs from the bar, so that it stays in the window; the outline shows its signs in most windows, and scrolls where they do not fit.
 - The first Tab stop is a link that skips to the page. When a button replaces its own part of the page, focus goes to the new heading (`Chooser.tsx`).
 - Keys: Ctrl+N new thesis, Ctrl+O open, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+K find. In Output, F2 renames the open result and Alt+↑ or Alt+↓ moves it. They go by the place of the key, so they work while the keyboard writes Arabic. Ctrl+S on the R scripts page saves the script. F5, Ctrl+R and Ctrl+P do nothing, because they would load the screen again or print its buttons.
 - In a menu the arrows, Home, End, the first letter, Enter, Escape and Tab work as in Windows, and focus goes back to the button.

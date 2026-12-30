@@ -200,7 +200,7 @@
   gap: var(--sp-2) var(--sp-4);
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1324px) {
   .da-setup {
     grid-template-columns: 1fr;
   }
@@ -340,8 +340,8 @@
 }
 
 .path-box rect {
-  fill: var(--accent-soft);
-  stroke: var(--accent);
+  fill: var(--draw-soft);
+  stroke: var(--draw);
   stroke-width: 1.5;
 }
 
@@ -819,4 +819,4 @@ html[dir="ltr"] .an-back svg { rotate: 180deg; }
 .forest-figure .forest-head { fill: var(--text-secondary); }
 .forest-figure .forest-name,
 .forest-figure .forest-cell { fill: var(--text-primary); }
-.forest-figure .forest-row:hover > rect { fill: var(--accent-soft); }
+.forest-figure .forest-row:hover > rect { fill: var(--draw-soft); }

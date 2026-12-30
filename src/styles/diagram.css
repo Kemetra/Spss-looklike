@@ -20,13 +20,13 @@
 }
 
 .diagram-node.tone-strong rect {
-  fill: var(--accent);
-  stroke: var(--accent);
+  fill: var(--draw);
+  stroke: var(--draw);
 }
 
 .diagram-node.tone-accent rect {
-  fill: var(--accent-soft);
-  stroke: var(--accent);
+  fill: var(--draw-soft);
+  stroke: var(--draw);
   stroke-width: 2.5;
 }
 
@@ -45,11 +45,11 @@
 }
 
 .tone-strong .diagram-text {
-  fill: var(--text-on-accent);
+  fill: var(--draw-ink);
 }
 
 .diagram-arrow {
-  stroke: var(--accent);
+  stroke: var(--draw);
   stroke-width: 2;
 }
 
@@ -58,7 +58,7 @@
 }
 
 .diagram-arrow.is-picked {
-  stroke: var(--frame);
+  stroke: var(--draw-frame);
   stroke-width: 3.5;
 }
 
@@ -70,7 +70,7 @@
 
 .diagram-grip:focus-visible {
   outline: none;
-  stroke: var(--accent-tint);
+  stroke: var(--draw-tint);
   stroke-opacity: 0.6;
 }
 
@@ -85,23 +85,23 @@
 
 .diagram-node:focus-visible rect,
 .diagram-node.is-picked rect {
-  stroke: var(--frame);
+  stroke: var(--draw-frame);
   stroke-width: 3.5;
 }
 
 .diagram-dot {
   fill: var(--surface-paper);
-  stroke: var(--accent);
+  stroke: var(--draw);
   stroke-width: 2.5;
   cursor: crosshair;
 }
 
 .diagram-dot:hover {
-  fill: var(--accent);
+  fill: var(--draw);
 }
 
 .diagram-remove {
-  color: var(--text-on-accent);
+  color: var(--draw-ink);
   cursor: pointer;
 }
 

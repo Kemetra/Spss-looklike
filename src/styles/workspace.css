@@ -108,8 +108,11 @@
 
 /* The result alone */
 [data-focus] .app-shell {
-  grid-template:
-    "main" minmax(0, 1fr) / minmax(0, 1fr);
+  /* As strong as the rule for the names of the outline. */
+  &, &[data-outline] {
+    grid-template:
+      "main" minmax(0, 1fr) / minmax(0, 1fr);
+  }
 }
 [data-focus] :is(.topbar, .sidebar) { display: none; }
 

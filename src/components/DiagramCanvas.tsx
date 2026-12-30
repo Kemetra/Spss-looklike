@@ -151,7 +151,7 @@ export const DiagramCanvas: React.FC<{
     >
       <defs>
         <marker id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0 0L10 5L0 10z" fill="var(--accent)" />
+          <path d="M0 0L10 5L0 10z" fill="var(--draw)" />
         </marker>
       </defs>
       {lines.map(({ arrow, key, from, to }) => (

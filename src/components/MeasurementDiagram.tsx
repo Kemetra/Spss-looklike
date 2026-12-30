@@ -59,12 +59,12 @@ export const MeasurementDiagram: React.FC<Pick<Measurement, "constructs" | "join
     <svg className="path-diagram" viewBox={`0 0 ${width} ${height}`} style={{ maxWidth: width }} role="img" aria-label={label}>
       <defs>
         <marker id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0 0L10 5L0 10z" fill="var(--accent)" />
+          <path d="M0 0L10 5L0 10z" fill="var(--draw)" />
         </marker>
       </defs>
       {constructs.map((c, k) =>
         c.items.map((_, i) => (
-          <line key={`${k}-${i}`} x1={x(left, k)} y1={middle[k]} x2={x(ITEM.w + 3, k)} y2={itemAt(k, i)} stroke="var(--accent)" strokeWidth={1.5} markerEnd={`url(#${id})`} />
+          <line key={`${k}-${i}`} x1={x(left, k)} y1={middle[k]} x2={x(ITEM.w + 3, k)} y2={itemAt(k, i)} stroke="var(--draw)" strokeWidth={1.5} markerEnd={`url(#${id})`} />
         )),
       )}
       {curves.map((j) => (
@@ -72,7 +72,7 @@ export const MeasurementDiagram: React.FC<Pick<Measurement, "constructs" | "join
           key={`${j.from}-${j.to}`}
           d={`M${x(j.start)} ${j.y1}C${x(j.start + j.out)} ${j.y1} ${x(j.start + j.out)} ${j.y2} ${x(j.start)} ${j.y2}`}
           fill="none"
-          stroke="var(--accent)"
+          stroke="var(--draw)"
           strokeWidth={1.5}
           strokeDasharray={j.clear ? undefined : "6 5"}
           markerStart={`url(#${id})`}

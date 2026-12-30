@@ -2,7 +2,7 @@ import React from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useI18n } from "../i18n";
 
-/** The head of a page: the way back, its title and one line on what it is for, on the page tone across the window. */
+/** The head of a page: the way back, its title and one line on what it is for. */
 export const PageHeader: React.FC<{
   title: React.ReactNode;
   subtitle?: React.ReactNode;
