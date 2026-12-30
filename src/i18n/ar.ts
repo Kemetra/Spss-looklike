@@ -56,7 +56,7 @@ export const ar: Localized<typeof en> = {
     precisionRounded: "الأرقام مقرّبة",
     precisionFull: "الأرقام كاملة",
     showRestricted: "أظهر الملف السري",
-    restrictedNotice: "هذا الملف سري لأنه يحتوي على بيانات فروع بعينها. نخفيه هنا ولا نضعه في التقارير.",
+    restrictedNotice: "هذا الملف سري لأنه يحتوي على بيانات أشخاص أو أماكن بعينها. نخفيه هنا ولا نضعه في التقارير.",
     artifactsList: "ملفات النتائج",
     chartToggle: "رسم",
     tableToggle: "جدول",

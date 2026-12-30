@@ -20,7 +20,7 @@ pub fn compose_deterministic_report(
     state: &str,
 ) -> ReportDocument {
     let confidentiality_notice =
-        "CONFIDENTIALITY NOTICE: Aggregate evidence summary only. Individual/branch-level restricted artifacts, raw data, and RDS binaries are excluded. Verify before sharing externally.".to_string();
+        "CONFIDENTIALITY NOTICE: Aggregate evidence summary only. Restricted artifacts about single people or places, raw data, and RDS binaries are excluded. Verify before sharing externally.".to_string();
 
     let mut md = String::new();
     let _ = writeln!(

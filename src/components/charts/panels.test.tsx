@@ -48,7 +48,7 @@ const axes = (s: Seen) => s.option.xAxis as { min: number; max: number }[];
 
 describe("the axis of a panel", () => {
   it("holds every number, with room at both ends", () => {
-    for (const values of [[0.41, 0.97], [-0.3, 0.2], [0.0036], [0], [107.283, null], [-2, -2]]) {
+    for (const values of [[0.41, 0.97], [-0.3, 0.2], [0.0027], [0], [84.519, null], [-2, -2]]) {
       const [low, high] = rangeOf(values);
       for (const v of values) if (v !== null) expect(v > low && v < high, `${v}`).toBe(true);
     }
@@ -66,7 +66,7 @@ describe("the axis of a panel", () => {
 
   it("does not write a small number as zero", () => {
     expect(shortNumber(1e20)).toBe("1.00e+20");
-    expect([0.00012, -0.00012, 0, 0.0036, 107.283].map(shortNumber)).toEqual(["0.00012", "-0.00012", "0", "0.004", "107.283"]);
+    expect([0.00012, -0.00012, 0, 0.0027, 84.519].map(shortNumber)).toEqual(["0.00012", "-0.00012", "0", "0.003", "84.519"]);
   });
 
   it("leaves a missing number out and does not draw it as zero", () => {
@@ -150,8 +150,8 @@ it("agreement below zero stays in the drawing", () => {
   const s = drawn(<ReliabilityProfileChart table={table("icc", ["construct", "statistic_type", "estimate", "ci_lower", "ci_upper"], [["x", "ICC", "-0.31", "-0.52", "-0.12"], ["y", "ICC", "0.8", "0.7", "0.9"]])} />);
   expect(s.option.yAxis.min).toBeLessThanOrEqual(-0.52);
   expect(s.option.yAxis.max).toBe(1);
-  const names = drawn(<ReliabilityProfileChart nameOf={() => "الموثوقية التشغيلية"} table={table("icc", ["construct", "statistic_type", "estimate"], [["x", "ICC", "0.5"]])} />);
-  expect(wordsOf(names)).toContain("\u2067الموثوقية\u2069|\u2067التشغيلية\u2069|ICC");
+  const names = drawn(<ReliabilityProfileChart nameOf={() => "الاستمتاع بالزراعة"} table={table("icc", ["construct", "statistic_type", "estimate"], [["x", "ICC", "0.5"]])} />);
+  expect(wordsOf(names)).toContain("\u2067الاستمتاع\u2069|\u2067بالزراعة\u2069|ICC");
   // A whole question as the name of a scale takes no room from the bars.
   const long = drawn(<ReliabilityProfileChart nameOf={() => "word ".repeat(60)} table={table("icc", ["construct", "statistic_type", "estimate"], [["x", "ICC", "0.5"]])} />);
   expect(long.height - (long.option as unknown as { grid: { bottom: number } }).grid.bottom).toBeGreaterThan(200);
@@ -227,10 +227,10 @@ describe("many scales", () => {
 
 describe("a table of several numbers", () => {
   it("gives each number its own axis, so that a small one is not hidden by a large one", () => {
-    const s = drawn(<DiagnosticOverviewChart table={table("nested_steps", ["step_id", "delta_chisq", "p_value"], [["s1", "107.3", "0.0036"], ["s2", "20", "NA"]])} />);
+    const s = drawn(<DiagnosticOverviewChart table={table("nested_steps", ["step_id", "delta_chisq", "p_value"], [["s1", "84.5", "0.0027"], ["s2", "20", "NA"]])} />);
     expect(axes(s)).toHaveLength(2);
     expect(axes(s)[1].max).toBeLessThan(0.01);
-    expect(s.option.series[1].data).toEqual([[0.0036, 0]]);
+    expect(s.option.series[1].data).toEqual([[0.0027, 0]]);
   });
 
   it("names the counts that it does not draw", () => {

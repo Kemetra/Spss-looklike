@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Link2, Minus, Plus } from "lucide-react";
+import { Check, CircleHelp, Link2, Minus, Plus } from "lucide-react";
 import { loadAiSettings, type AiSettingsValue } from "../ai";
 import { ChapterNeeds, countNeeds } from "../components/ChapterNeeds";
 import { ChapterPart, partId } from "../components/ChapterPart";
@@ -157,7 +157,7 @@ export const ChapterView: React.FC<{
         ))}
         {text && (
           <span className={isYes(e.decision) ? "cw-yes" : undefined}>
-            {e.linked.length > 0 && (isYes(e.decision) ? <Check size={14} aria-hidden="true" /> : <Minus size={14} aria-hidden="true" />)}
+            {e.linked.length > 0 && (isYes(e.decision) ? <Check size={14} aria-hidden="true" /> : e.decision.kind === "unsettled" ? <CircleHelp size={14} aria-hidden="true" /> : <Minus size={14} aria-hidden="true" />)}
             {text}
           </span>
         )}

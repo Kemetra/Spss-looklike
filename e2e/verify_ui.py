@@ -57,12 +57,12 @@ def main() -> int:
     SANDBOX.mkdir(parents=True, exist_ok=True)
     SHOTS.mkdir(parents=True, exist_ok=True)
 
-    v38_copy = SANDBOX / "v38_fictional"
+    garden_copy = SANDBOX / "garden_fictional"
     ew_copy = SANDBOX / "eduwell_fictional"
     custom_copy = SANDBOX / "custom_study_fictional"
     exports_dir = SANDBOX / "exports"
     relocated_dir = SANDBOX / "relocated"
-    shutil.copytree(REPO / "fixtures" / "v38_fictional", v38_copy)
+    shutil.copytree(REPO / "fixtures" / "garden_fictional", garden_copy)
     shutil.copytree(REPO / "fixtures" / "eduwell_fictional", ew_copy)
     shutil.copytree(REPO / "fixtures" / "custom_study_fictional", custom_copy)
     exports_dir.mkdir(parents=True, exist_ok=True)
@@ -80,7 +80,7 @@ def main() -> int:
     env["THESIS_STUDIO_BRIDGE_PORT"] = str(BRIDGE_PORT)
     env["THESIS_STUDIO_DB_PATH"] = str(db_path)
     env["THESIS_STUDIO_DEMO_FIXTURES"] = (
-        f"Demo: V38 Fictional={v38_copy};Demo: EduWell-2026={ew_copy};Demo: Custom R Study={custom_copy}"
+        f"Demo: Home Gardening={garden_copy};Demo: EduWell-2026={ew_copy};Demo: Custom R Study={custom_copy}"
     )
 
     bridge_proc = subprocess.Popen([str(bridge_bin)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -138,23 +138,23 @@ def main() -> int:
             t_step = time.time()
             page.goto(f"http://127.0.0.1:{WEB_PORT}/", wait_until="domcontentloaded")
             nav("دراسة في مجلد")
-            page.locator('[data-demo="Demo: V38 Fictional"]').wait_for(timeout=10000)
+            page.locator('[data-demo="Demo: Home Gardening"]').wait_for(timeout=10000)
             assert page.evaluate("() => document.documentElement.dir") == "rtl", "First launch must be Arabic"
             page.locator("[data-language-switch]").click()
             page.reload(wait_until="domcontentloaded")
             nav("Study")
-            page.locator('[data-demo="Demo: V38 Fictional"]').wait_for(timeout=10000)
+            page.locator('[data-demo="Demo: Home Gardening"]').wait_for(timeout=10000)
             assert page.evaluate("() => document.documentElement.lang") == "en", "Language choice must be remembered"
             report["checks"]["arabic_first_and_language_remembered"] = True
 
-            page.locator('[data-demo="Demo: V38 Fictional"]').click()
+            page.locator('[data-demo="Demo: Home Gardening"]').click()
             page.locator(".track").wait_for(timeout=10000)
             page.wait_for_timeout(400)
-            report["timings_ms"]["open_v38_overview"] = round((time.time() - t_step) * 1000)
+            report["timings_ms"]["open_first_overview"] = round((time.time() - t_step) * 1000)
             report["overflow"]["1366x840_overview"] = has_horiz_overflow(page)
             shot("01_study_en.png")
             expand("Study files and integrity")
-            page.get_by_text("FRZ-SYNTH-2026-12-01").first.wait_for(timeout=5000)
+            page.get_by_text("FRZ-GARDEN-2026-05").first.wait_for(timeout=5000)
 
             expand("Search the study")
             search_box = page.get_by_placeholder("A scale, hypothesis, warning or file")
@@ -162,13 +162,13 @@ def main() -> int:
             page.locator(".search-hit").first.wait_for(timeout=5000)
             report["checks"]["quick_evidence_search"] = True
 
-            # Stage 06 stays blocked
+            # The main model stays blocked
             nav("Analyses")
             page.locator(".data-table").get_by_role("button", name="Primary model", exact=True).click()
-            page.get_by_text("approval_stage06").first.wait_for(timeout=5000)
-            assert page.get_by_role("button", name="Cannot run yet").is_disabled(), "Stage 06 must be blocked!"
-            report["checks"]["stage_06_blocked_no_bypass"] = True
-            shot("02_gate_blocked_stage06.png")
+            page.get_by_text("approval_main_model").first.wait_for(timeout=5000)
+            assert page.get_by_role("button", name="Cannot run yet").is_disabled(), "The main model must be blocked!"
+            report["checks"]["main_model_blocked_no_bypass"] = True
+            shot("02_gate_blocked_main_model.png")
 
             # 2. Run the permitted smoke job, leave the page, come back through the banner
             t_step = time.time()
@@ -203,7 +203,7 @@ def main() -> int:
             nav("Results")
             page.locator(".forest-plot").wait_for(timeout=8000)
             page.get_by_text("not reviewed yet").first.wait_for(timeout=5000)
-            assert page.locator(".forest-plot circle").count() == 4
+            assert page.locator(".forest-plot circle").count() == 5
             assert page.locator(".forest-plot circle").first.get_attribute("fill") == "var(--surface-paper)", "Unreviewed estimates stay hollow"
             page.wait_for_timeout(300)
             shot("05_results_figure.png")
@@ -218,21 +218,21 @@ def main() -> int:
             report["checks"]["saved_figure_states_review"] = True
             page.get_by_role("tab", name="Table View").click()
             page.get_by_role("button", name="Display: 4 decimals").click()
-            page.get_by_text("0.2841920144").first.wait_for(timeout=5000)
+            page.get_by_text("0.1763402218").first.wait_for(timeout=5000)
             assert page.get_by_text("NA", exact=True).first.is_visible()
             report["checks"]["precision_toggle_and_na_preserved"] = True
 
-            page.locator(".outline-item", has_text="Alternative models").click()
+            page.locator(".outline-item", has_text="Shorter models").click()
             page.get_by_text("scaled and robust shown apart").wait_for(timeout=6000)
             page.wait_for_timeout(300)
             shot("06_results_fit_chart.png")
             page.locator(".outline-item", has_text="Original factor model").click()
             page.get_by_text("Not acceptable: do not build on these numbers.").wait_for(timeout=6000)
-            report["checks"]["stage05_inadmissible_visible"] = True
-            shot("06b_stage05_inadmissible_cfa.png")
+            report["checks"]["inadmissible_model_visible"] = True
+            shot("06b_inadmissible_cfa.png")
 
             tab("All files")
-            page.get_by_role("button", name="branch_influence_cv_RESTRICTED.csv").click()
+            page.get_by_role("button", name="person_weeks_RESTRICTED.csv").click()
             page.get_by_role("button", name="Reveal restricted file").wait_for(timeout=5000)
             assert page.locator(".data-table").count() == 0
             report["checks"]["restricted_hidden_by_default"] = True
@@ -269,9 +269,9 @@ def main() -> int:
             page.locator("#lin-type").select_option("artifact")
             s06_opt = page.evaluate(
                 """() => Array.from(document.querySelector('#lin-id').options)
-                    .find((o) => o.text.includes('stage06_seq') && o.text.endsWith('.csv'))?.value ?? ''"""
+                    .find((o) => o.text.includes('_main_seq') && o.text.endsWith('.csv'))?.value ?? ''"""
             )
-            assert s06_opt, "The Stage 06 table must be traceable"
+            assert s06_opt, "The main model table must be traceable"
             page.locator("#lin-id").select_option(s06_opt)
             upstream = page.locator(".grid-wide > div").first
             upstream.get_by_text("H1").first.wait_for(timeout=5000)
@@ -284,7 +284,7 @@ def main() -> int:
 
             tab("Report")
             preview = page.frame_locator("#printable-preview-frame")
-            preview.get_by_text("Synthetic Logistics Service Quality Study").first.wait_for(timeout=6000)
+            preview.get_by_text("Home Gardening and Evening Calm").first.wait_for(timeout=6000)
             assert preview.locator(".print-btn").count() == 0
             report["checks"]["printable_preview"] = True
             assert page.locator("#report-state").is_disabled(), "Unreviewed results keep the report a draft"
@@ -328,7 +328,7 @@ def main() -> int:
             shot("16_explainer_ar.png")
 
             tab("Backup or move")
-            zip_out = exports_dir / "v38_fictional_bundle.zip"
+            zip_out = exports_dir / "garden_fictional_bundle.zip"
             page.locator("#archive-dest").fill(str(zip_out))
             page.get_by_role("button", name="Save a compressed copy").click()
             page.get_by_text("Saved. Files in the copy:").wait_for(timeout=5000)
@@ -391,7 +391,7 @@ def main() -> int:
                 expand("Hypotheses, scales and research plan")
                 page.get_by_text(marker, exact=True).first.wait_for(timeout=10000)
                 expand("Study files and integrity")
-                assert page.get_by_text("FRZ-SYNTH-2026-12-01").count() == 0
+                assert page.get_by_text("FRZ-GARDEN-2026-05").count() == 0
 
             # 7. Second study type stays separate from the first
             open_demo("Demo: EduWell-2026", "EW-H1")
@@ -402,7 +402,7 @@ def main() -> int:
             expand("Methods this study does not use yet")
             page.get_by_text("Multilevel model", exact=True).first.wait_for(timeout=6000)
             assert page.get_by_text("Primary model", exact=True).count() == 0
-            report["checks"]["eduwell_catalog_no_v38_leak"] = True
+            report["checks"]["eduwell_catalog_no_leak"] = True
             shot("12_eduwell_catalog.png")
 
             # 8. Generic study: diagnostics chart, then preparing a new folder

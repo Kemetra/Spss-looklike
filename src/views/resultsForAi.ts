@@ -108,7 +108,7 @@ export function studyWithoutRare(chapter: Chapter | null, items: OutputItem[], l
   const files = [...new Set(items.flatMap((i) => (i.kind === "analysis" ? [i.result, ...(i.result.joined?.sources ?? []).map((s) => s.result)] : [])).filter((r) => r.fileName).map(fileOf))];
   const hidden = privateIn(items, locale, names);
   const plain = (all: DataAnalysisResult, made: AnalysisItem["made"]): DataAnalysisResult => {
-    const of = withoutLoneDoubts(all);
+    const of = withoutLoneDoubts(all, true);
     const { result } = withoutRareAnswers({ result: other ? withOtherNumbers(of) : of, made }, instead, true);
     const file = files.indexOf(fileOf(of));
     // The results behind a table that was put together, whose notes the chapter tells.

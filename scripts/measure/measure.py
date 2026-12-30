@@ -492,7 +492,7 @@ def trouble(work):
         # A backup of a study, and the same study with more in it.
         study = work / "study"
         shutil.rmtree(study, ignore_errors=True)
-        shutil.copytree(ROOT / "fixtures/v38_fictional", study)
+        shutil.copytree(ROOT / "fixtures/garden_fictional", study)
         workspace = app.call("register_workspace", rootPath=str(study))["workspace"]["id"]
         backup = disk.place / "backup.zip"
         app.call("export_archive", workspaceId=workspace, destZip=str(backup))

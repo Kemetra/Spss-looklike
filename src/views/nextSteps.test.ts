@@ -91,7 +91,7 @@ describe("next steps", () => {
   });
 
   it("have a text for every step, and use every text", () => {
-    const used = new Set<StepId>(["doubt", "unclear", "limit", "chapter", "prior", "method", "sample", "rows", ...Object.values(RULES).flatMap((r) => r.steps)]);
+    const used = new Set<StepId>(["doubt", "unsettled", "unclear", "limit", "chapter", "prior", "method", "sample", "rows", ...Object.values(RULES).flatMap((r) => r.steps)]);
     expect(Object.keys(nextStepsText.en.steps).sort()).toEqual([...used].sort());
     expect(Object.keys(nextStepsText.ar.steps).sort()).toEqual([...used].sort());
   });

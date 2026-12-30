@@ -11,6 +11,7 @@ import { ownersIn } from "./numbersInAiText";
 import type { AnalysisItem } from "./outputs";
 import { doubtText } from "../i18n/viva";
 import { noEvidence } from "./findings";
+import { isInPart } from "./textEvidence";
 import type { VivaQuestion } from "./viva";
 import "../styles/assistant.css";
 
@@ -37,7 +38,7 @@ export const ExaminerPanel: React.FC<{
       language: locale,
       question: question.ask,
       cover: question.cover,
-      evidence: question.evidence.flatMap((e) => e.texts.map((x) => `${e.source ? `${e.source.title}: ` : ""}${x}${e.doubt ? ` (${e.doubt === "part" ? doubtText("part", locale) : noEvidence(e.doubt, locale)})` : ""}`)),
+      evidence: question.evidence.flatMap((e) => e.texts.map((x) => `${e.source ? `${e.source.title}: ` : ""}${x}${e.doubt ? ` (${isInPart(e.doubt) ? doubtText(e.doubt, locale) : noEvidence(e.doubt, locale)})` : ""}`)),
       turns: [...before, turn],
     });
   const receive = (reply: AiReply) => {

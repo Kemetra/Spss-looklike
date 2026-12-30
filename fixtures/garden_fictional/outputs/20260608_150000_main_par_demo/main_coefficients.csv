@@ -1,0 +1,7 @@
+model_id,term_id,term_label,se_type,estimator,estimate,std_error,ci_lower,ci_upper,p_value,p_holm,n_obs,unit,scale,ci_level,warning
+GD_MAIN,HOURS,Weekly gardening hours,conventional_OLS,OLS,0.1763402220,0.0284115307,0.1206546446,0.2320257994,0.00000000,0.00000000,1184,std_beta,standardized,0.95,fictional_demo_only
+GD_MAIN,KNOWHOW,Growing know-how,conventional_OLS,OLS,0.0925117403,0.0291730264,0.0353336588,0.1496898218,0.00151842,0.00455526,1184,std_beta,standardized,0.95,fictional_demo_only
+GD_MAIN,SHARING,Sharing the harvest,conventional_OLS,OLS,0.1312650947,0.0287902115,0.0748373166,0.1876928728,0.00000513,0.00002052,1184,std_beta,standardized,0.95,fictional_demo_only
+GD_MAIN,SPACE,Size of the growing space,conventional_OLS,OLS,-0.0230341160,0.0279446038,-0.0778045334,0.0317363014,0.40978174,0.40978174,1184,std_beta,standardized,0.95,deliberate_drift_0.0057_test
+GD_MAIN,HOURS_X_KNOWHOW,Hours x know-how,conventional_OLS,OLS,0.0614208852,0.0276631490,0.0072021090,0.1156396614,0.02639744,0.05279488,1184,std_beta,standardized,0.95,fictional_demo_only
+GD_MAIN,RENTED_HOME,Rented home,conventional_OLS,OLS,NA,NA,NA,NA,NA,NA,1184,std_beta,standardized,0.95,missing_in_fictional_spec

@@ -1,0 +1,11 @@
+batch,term_id,samples,percentile_2_5,percentile_97_5,status,warning
+1,HOURS,1000,0.11520000,0.23710000,completed,none
+1,SHARING,1000,0.07250000,0.19080000,completed,none
+2,HOURS,1000,0.11740000,0.23490000,completed,none
+2,SHARING,1000,0.07410000,0.18870000,completed,none
+3,HOURS,1000,0.11610000,0.23580000,completed,none
+3,SHARING,1000,0.07330000,0.18990000,completed,none
+4,HOURS,0,NA,NA,NOT_RUN,Stopped before this batch in this fictional run
+4,SHARING,0,NA,NA,NOT_RUN,Stopped before this batch in this fictional run
+5,HOURS,0,NA,NA,NOT_RUN,Stopped before this batch in this fictional run
+5,SHARING,0,NA,NA,NOT_RUN,Stopped before this batch in this fictional run

@@ -205,7 +205,7 @@ def main():
                     whole("6-en-whole")
                 page.locator("[data-language-switch]").click()
 
-            # 7. One person decides a regression: the decision says so where it stands, on the page, in the editor, in the table and in Word.
+            # 7. One person decides a regression: nothing is settled, and the decision says why where it stands, on the page, in the editor, in the table and in Word.
             draft = rpc("load_outputs_draft")
             regression = one_person_decides(work)
             assert "one_person_turns" in [n["code"] for n in regression["notes"]], regression["notes"]
@@ -219,9 +219,10 @@ def main():
             page.evaluate(DESKTOP, [f"http://127.0.0.1:{BRIDGE}", str(saved)])
             shell.go(page, "outputs")
             shell.thesis(page, "اكتب فصل النتائج")
-            reason = "لكن يحسم هذه الإجابة شخص واحد وحده"
+            reason = "يحسم هذه الإجابة شخص واحد وحده"
             expect(shell.part(page, 0).get_by_role("status")).to_contain_text(reason)
-            expect(page.locator(".publish-page")).to_contain_text(f"، {reason}.")
+            expect(page.locator(".publish-page")).to_contain_text(f"السبب: {reason}.")
+            expect(page.locator(".publish-page")).to_contain_text("فلا يصح القول إنه مدعوم ولا إنه غير مدعوم")
             whole("7-one-person")
             os.remove(saved)
             button("احفظه في Word").click()
@@ -230,8 +231,18 @@ def main():
                     break
                 page.wait_for_timeout(200)
             word = Document(saved)
-            assert MARKS.sub("", decisions(word).rows[1].cells[3].text).replace("\u00a0", " ") == f"مدعوم، {reason} *"
+            assert MARKS.sub("", decisions(word).rows[1].cells[3].text).replace("\u00a0", " ") == f"لم يُحسم: {reason} *"
             assert any(reason in x.text and "القرار: " in x.text for x in word.paragraphs)
+            # The same result, saved by the rules of before: its verdict stays, and beside it stands what the newer rules would give.
+            older = {**item, "result": {**regression, "engine": 14}}
+            page.goto(f"http://127.0.0.1:{BRIDGE}/health")
+            rpc("save_outputs_draft", draft={**draft, "items": [older], "chapter": {**draft["chapter"], "hypotheses": [asked]}})
+            page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
+            shell.go(page, "outputs")
+            shell.thesis(page, "اكتب فصل النتائج")
+            expect(page.locator(".publish-page")).to_contain_text(f"، لكن {reason}.")
+            expect(page.locator(".publish-page")).to_contain_text("وحسب القواعد الأحدث يكون القرار: لم يُحسم")
+            whole("8-older-rules")
             assert not errors, errors
         print("Chapter: all checks passed. Screenshots:", SHOTS)
     finally:

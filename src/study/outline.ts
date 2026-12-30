@@ -167,13 +167,19 @@ export function approvalAfter(
   return waiting.find((w) => w.item.definition.dependencies.includes(analysisId)) ?? waiting[0] ?? null;
 }
 
-/** Results with a run whose outcome nobody has settled yet. Technical checks do not count. */
+/**
+ * Results with a run whose outcome nobody has settled yet. Technical checks do not count.
+ * A study without a list of analyses has nothing that could be reviewed one by one, and a run outside the list counts too.
+ */
 export function hasPendingReview(overview: WorkspaceOverview): boolean {
+  if (overview.catalog.length === 0) return true;
+  const listed = new Set(overview.catalog.map((c) => c.definition.id));
+  const settled = (status: string) => status === "verified" || status === "inadmissible";
+  if (overview.runs.some((r) => !listed.has(r.analysisId) && !settled(r.scientificStatus))) return true;
   return overview.catalog.some(
     (c) =>
       Boolean(c.latestRunId) &&
       groupOf(c) !== "tools" &&
-      c.scientificStatus !== "verified" &&
-      c.scientificStatus !== "inadmissible",
+      !settled(c.scientificStatus),
   );
 }

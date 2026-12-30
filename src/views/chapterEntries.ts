@@ -30,10 +30,11 @@ export const isYes = ({ kind, against }: Decision) => !against && (kind === "sup
 export function verdictOf({ decision, linked }: ChapterEntry, feminine: boolean, locale: "ar" | "en"): { yes: boolean; text: string } {
   const t = thesisMapText[locale].results;
   const yes = isYes(decision);
-  const found = linked.flatMap((l) => (l.item.result.analysis === "correlation" ? l.chosen : []));
-  if (decision.kind === "supported" && found.length === 1) return { yes, text: found[0].sign < 0 ? t.negative : t.positive };
-  if (decision.kind === "supported") return { yes, text: t.supported };
-  return { yes, text: documentText(locale, feminine).short(decision) };
+  const d = documentText(locale, feminine);
+  if (decision.kind !== "supported") return { yes, text: d.short(decision) };
+  // A result that is no evidence gives no direction.
+  const found = linked.flatMap((l) => (l.item.result.analysis === "correlation" ? l.chosen : [])).filter((f) => !f.withheld);
+  return { yes, text: d.withBeside(found.length === 1 ? (found[0].sign < 0 ? t.negative : t.positive) : t.supported, decision) };
 }
 
 /** A part of the chapter: its blocks from its heading to the next one. */

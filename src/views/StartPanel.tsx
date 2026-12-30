@@ -8,7 +8,7 @@ import { ManifestWizard } from "./ManifestWizard";
 import "../styles/home.css";
 
 const DEMO_LABELS: Record<string, { en: string; ar: string }> = {
-  "Demo: V38 Fictional": { en: "Logistics service quality", ar: "جودة الخدمات اللوجستية" },
+  "Demo: Home Gardening": { en: "Home gardening and evening calm", ar: "الزراعة المنزلية وهدوء المساء" },
   "Demo: EduWell-2026": { en: "Advising and retention", ar: "الإرشاد واستبقاء الطلاب" },
   "Demo: Custom R Study": { en: "Sleep and burnout", ar: "النوم والإرهاق الوظيفي" },
 };

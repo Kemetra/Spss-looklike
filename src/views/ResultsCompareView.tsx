@@ -37,7 +37,7 @@ import { ReliabilityProfileChart } from "../components/charts/ReliabilityProfile
 
 type Tab = "explorer" | "files" | "compare";
 
-/** Scale codes (LSQ_TIME) as the study names them in the reader's language. */
+/** Scale codes (HOURS) as the study names them in the reader's language. */
 function useScaleName(overview: WorkspaceOverview): (code: string) => string {
   const { locale } = useI18n();
   return useCallback(
@@ -168,7 +168,10 @@ const ResultPage: React.FC<ViewProps & { focusTarget: FocusTarget | null }> = ({
 
   const run = overview.runs.find((r) => r.id === artifact.runId) ?? null;
   const status = run?.scientificStatus;
-  const state = (status && STATE_OF[status]) ?? "review";
+  // A table without a run still says itself that none of its models can be used.
+  const admissible = table?.headers.findIndex((h) => h.toLowerCase() === "admissible") ?? -1;
+  const refused = !run && admissible >= 0 && table!.rows.length > 0 && table!.rows.every((r) => /^(false|f|0)$/i.test(r[admissible]?.raw.trim() ?? ""));
+  const state = refused ? "inadmissible" : ((status && STATE_OF[status]) ?? "review");
   const pageName = (run && shortNameById(run.analysisId, locale)) ?? fileLabel(artifact.relativePath, locale);
   const hyp = table?.schemaKind === "coefficients" ? readHypotheses(table, overview, locale) : null;
   const headline = hyp && hyp.rows.length > 0 ? intervalHeadline(hyp, locale) : "";
@@ -312,8 +315,8 @@ const ResultPage: React.FC<ViewProps & { focusTarget: FocusTarget | null }> = ({
         open={revealOpen}
         title={tx("Show the restricted file?", "إظهار الملف السري؟")}
         description={tx(
-          "It holds records about individual branches. It stays out of reports and saved copies.",
-          "يحتوي على بيانات فروع بعينها، ولن يدخل في التقارير أو النسخ المحفوظة.",
+          "It holds records about single people or places. It stays out of reports and saved copies.",
+          "يحتوي على بيانات أشخاص أو أماكن بعينها، ولن يدخل في التقارير أو النسخ المحفوظة.",
         )}
         confirmLabel={tx("Show it now", "أظهره الآن")}
         requireAckLabel={tx(
@@ -477,12 +480,12 @@ const ComparePage: React.FC<{ overview: WorkspaceOverview; onRefresh: () => Prom
   );
   const tables = publicTables(overview).filter((a) => a.schemaKind === "coefficients" || a.schemaKind === "cfa_fit");
   const find = (part: string) => tables.find((a) => a.relativePath.includes(part));
-  const seq = find("stage06_seq");
+  const seq = find("_seq_");
   const spss = find("spss");
   const pls = find("smartpls");
 
   const [leftId, setLeftId] = useState((seq ?? tables[0])?.id ?? "");
-  const [rightId, setRightId] = useState((find("stage06_par") ?? tables[1] ?? tables[0])?.id ?? "");
+  const [rightId, setRightId] = useState((find("_par_") ?? tables[1] ?? tables[0])?.id ?? "");
   const [leftSe, setLeftSe] = useState("conventional_OLS");
   const [rightSe, setRightSe] = useState("conventional_OLS");
   const [tolerance, setTolerance] = useState("1e-8");
@@ -544,7 +547,7 @@ const ComparePage: React.FC<{ overview: WorkspaceOverview; onRefresh: () => Prom
     ? [
         spss && {
           label: tx("R against SPSS", "R مقابل SPSS"),
-          run: () => applyPreset(spss, "conventional_OLS", "R conventional OLS vs external SPSS 20 OLS"),
+          run: () => applyPreset(spss, "conventional_OLS", "R conventional OLS vs external SPSS OLS"),
         },
         pls && {
           label: tx("R against SmartPLS", "R مقابل SmartPLS"),

@@ -31,12 +31,12 @@ describe("EvidenceTable", () => {
     headers: ["term_id", "estimate", "warning"],
     rows: [
       [
-        { raw: "LSQ_DISC", numeric: null, isNa: false },
-        { raw: "-0.0418203315", numeric: -0.0418203315, isNa: false },
+        { raw: "SPACE", numeric: null, isNa: false },
+        { raw: "-0.0287341160", numeric: -0.0287341160, isNa: false },
         { raw: "negative_nonsig", numeric: null, isNa: false },
       ],
       [
-        { raw: "CONTROL_AGE", numeric: null, isNa: false },
+        { raw: "RENTED_HOME", numeric: null, isNa: false },
         { raw: "NA", numeric: null, isNa: true },
         { raw: "missing_in_spec", numeric: null, isNa: false },
       ],
@@ -46,7 +46,7 @@ describe("EvidenceTable", () => {
     warnings: ["Sample warning preserved"],
     malformedRows: 0,
     estimatorSummary: "OLS",
-    sampleNSummary: "362",
+    sampleNSummary: "1184",
   };
 
   it("preserves NA as NA (never zero), keeps negative rows, and toggles full stored precision", () => {
@@ -56,11 +56,11 @@ describe("EvidenceTable", () => {
       </I18nProvider>,
     );
     expect(screen.getAllByText("NA").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("-0.0418")).toBeInTheDocument();
+    expect(screen.getByText("-0.0287")).toBeInTheDocument();
     expect(screen.getByText("Sample warning preserved")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Display: 4 decimals/i }));
-    expect(screen.getByText("-0.0418203315")).toBeInTheDocument();
+    expect(screen.getByText("-0.0287341160")).toBeInTheDocument();
     expect(screen.getAllByText("NA").length).toBeGreaterThanOrEqual(1);
   });
 });
@@ -72,16 +72,16 @@ describe("GateCard", () => {
         check={{
           category: "academic_approval",
           status: "blocked",
-          title: "Missing documented approval (approval_stage06=false)",
+          title: "Missing documented approval (approval_main_model=false)",
           detail: "Flag is false in R/config.R.",
-          blockingSource: "approval:approval_stage06",
+          blockingSource: "approval:approval_main_model",
           nextSafeAction: "Obtain supervisor approval externally.",
           responsibleHuman: "Supervisor / Researcher",
         }}
       />,
     );
     expect(screen.getByText("Supervisor approval is not recorded")).toBeInTheDocument();
-    expect(screen.getByTitle("approval:approval_stage06")).toBeInTheDocument();
+    expect(screen.getByTitle("approval:approval_main_model")).toBeInTheDocument();
     expect(screen.getByText(/Supervisor \/ Researcher/)).toBeInTheDocument();
   });
 });
@@ -123,12 +123,12 @@ describe("EvidenceTable filtering", () => {
     headers: ["term_id", "estimate", "warning"],
     rows: [
       [
-        { raw: "LSQ_TIME", numeric: null, isNa: false },
-        { raw: "0.2841", numeric: 0.2841, isNa: false },
+        { raw: "HOURS", numeric: null, isNa: false },
+        { raw: "0.1763", numeric: 0.1763, isNa: false },
         { raw: "none", numeric: null, isNa: false },
       ],
       [
-        { raw: "CONTROL_AGE", numeric: null, isNa: false },
+        { raw: "RENTED_HOME", numeric: null, isNa: false },
         { raw: "NA", numeric: null, isNa: true },
         { raw: "missing_in_spec", numeric: null, isNa: false },
       ],
@@ -146,13 +146,13 @@ describe("EvidenceTable filtering", () => {
       </I18nProvider>,
     );
     const input = screen.getByPlaceholderText(/Filter rows/i);
-    fireEvent.change(input, { target: { value: "CONTROL_AGE" } });
+    fireEvent.change(input, { target: { value: "RENTED_HOME" } });
     expect(screen.getByText("1 / 2 rows")).toBeInTheDocument();
-    expect(screen.queryByText("LSQ_TIME")).not.toBeInTheDocument();
+    expect(screen.queryByText("HOURS")).not.toBeInTheDocument();
     expect(screen.getAllByText("NA").length).toBeGreaterThanOrEqual(1);
 
     fireEvent.change(input, { target: { value: "" } });
-    expect(screen.getByText("LSQ_TIME")).toBeInTheDocument();
+    expect(screen.getByText("HOURS")).toBeInTheDocument();
     expect(screen.getByText("2 rows")).toBeInTheDocument();
   });
 });

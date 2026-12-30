@@ -315,8 +315,9 @@ export function withOtherNumbers(result: DataAnalysisResult): DataAnalysisResult
 /**
  * The result without the notes that one person decides a relationship whose coefficient stays here (`besideLone`): they would say whose number that is. They go before anything is
  * written, because a sentence can be about several relationships. That one person holds one is never told: where the others have gaps, nothing else in the result says so.
+ * `decided`: for texts about decisions. There a note stays that leaves the question open and does not say why, or the assistant would read "supported" where the app says "not settled".
  */
-export function withoutLoneDoubts(result: DataAnalysisResult): DataAnalysisResult {
+export function withoutLoneDoubts(result: DataAnalysisResult, decided = false): DataAnalysisResult {
   const pairs = result.analysis === "correlation" ? result.tables.find((t) => t.id === "correlation_pairs") : undefined;
   if (!pairs) return result;
   const isLone = besideLone(result);
@@ -325,7 +326,9 @@ export function withoutLoneDoubts(result: DataAnalysisResult): DataAnalysisResul
     const row = pairs.rows.find((r) => r.label.key === detail.key);
     return code !== "one_person_holds" && row !== undefined && !isLone?.(pairs, row, "r");
   };
-  return result.notes.every(isTold) ? result : { ...result, notes: result.notes.filter(isTold) };
+  if (result.notes.every(isTold)) return result;
+  const instead = (n: DataAnalysisResult["notes"][number]) => (decided && ["one_person_holds", "one_person_turns"].includes(n.code) ? [{ ...n, code: "doubt_kept_here" }] : []);
+  return { ...result, notes: result.notes.flatMap((n) => (isTold(n) ? [n] : instead(n))) };
 }
 
 const sentencesOf = (text: string) => text.split(/(?<=[.!?؟])\s+/);

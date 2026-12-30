@@ -258,11 +258,21 @@ export function explain(result: DataAnalysisResult, locale: Locale): Plain {
   }
   // Nothing is left, or what the sentences above are about is no evidence.
   if (all.length > 0 && (sound.length === 0 || (main.some((f) => f.withheld) && analysis !== "regression"))) {
+    if (all.every((f) => !f.withheld || f.withheld === "unsettled")) {
+      say.splice(0, say.length, L("This result does not settle the question. The numbers are right, but they show nothing for sure here, and the details in the thesis give the reason. So it is neither a yes nor a no.", "هذه النتيجة لا تحسم السؤال. فالأرقام صحيحة، لكنها لا تُثبت شيئًا هنا، والسبب مذكور مع التفاصيل في الرسالة. فهي لا تعني نعم ولا تعني لا."));
+      return { ask, bars: null, say, clear: null, silent: false };
+    }
     say.splice(0, say.length, L("This result cannot answer the question. Some of these people belong together, and the calculation took them for people who have nothing to do with each other.", "لا تستطيع هذه النتيجة أن تجيب عن السؤال. فبعض هؤلاء الأشخاص مرتبطون ببعضهم، والحساب اعتبرهم أشخاصًا لا علاقة بينهم."));
     return { ask, bars, say, clear: null, silent: false };
   }
   const places = placeColumns(result).map(quote).join(comma);
   if (places) say.push(L(`Nothing can be said here about ${places}, because everybody in one place has the same value there.`, `ولا يمكن قول شيء هنا عن ${places}، لأن كل أفراد المكان الواحد لهم القيمة نفسها فيه.`));
+  const open = all.filter((f) => f.withheld === "unsettled");
+  if (open.length > 0) {
+    const more = open.length - MOST;
+    const list = [...open.slice(0, MOST).map((f) => f.label), ...(more > 0 ? [L(`${more} more`, `وغيرها: ${more}`)] : [])].join(L("; ", "؛ "));
+    say.push(L(`Not settled, which means neither a yes nor a no: ${list}. The details in the thesis give the reason.`, `لم يُحسم، أي لا نعم ولا لا: ${list}. والسبب مذكور مع التفاصيل في الرسالة.`));
+  }
   const { only } = result;
   if (only) {
     if (!ask.endsWith(apartName(result))) ask += apartName(result);

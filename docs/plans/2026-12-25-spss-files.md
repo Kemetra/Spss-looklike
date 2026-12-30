@@ -30,7 +30,7 @@ Written from the description of the format in the manual of PSPP; no code was ta
 
 ## Checked
 
-- The reader against `pspp-output` on real files of SPSS 20: every displayed number was the same. Those files are private and not in the repository.
+- The reader against `pspp-output` on real files of SPSS: every displayed number was the same. Those files are private and not in the repository.
 - The fixtures in `src-tauri/crates/core/tests/spv/` were made by PSPP from our own data. A table cut or changed at many places never stops the app.
 - The commands ran in PSPP where it knows them, about half of the questions. Every number there that PSPP can show agreed with the app, except one: the standard error of kappa, where a separate calculation in Python (Fleiss, Cohen and Everitt, 1969) gives the app's number.
 
