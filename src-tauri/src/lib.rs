@@ -302,11 +302,11 @@ fn list_demo_fixtures(app: tauri::AppHandle) -> Vec<serde_json::Value> {
         return vec![];
     };
     match demo::ensure_demo_copy(
-        &resources.join("demo").join("v38_fictional"),
-        &app_data.join("demo").join("v38_fictional"),
+        &resources.join("demo").join("garden_fictional"),
+        &app_data.join("demo").join("garden_fictional"),
     ) {
         Ok(path) => vec![serde_json::json!({
-            "label": "Demo: V38 Fictional",
+            "label": "Demo: Home Gardening",
             "path": path.to_string_lossy(),
         })],
         Err(_) => vec![],

@@ -102,7 +102,7 @@ async function describeCommand(page) {
   await page.locator(".app-shell").waitFor();
   await page.screenshot({ path: `${out}/0-start.png` });
   await page.locator('[data-menu="study"]').click();
-  await page.locator('[data-demo="Demo: V38 Fictional"]').click();
+  await page.locator('[data-demo="Demo: Home Gardening"]').click();
   await page.locator(".track").waitFor({ timeout: 60000 });
   // The app opens in Arabic.
   // What each page exists to show. A page that opens without it is a failure, not a slow success.

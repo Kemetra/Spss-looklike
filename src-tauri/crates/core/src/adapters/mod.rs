@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 pub mod eduwell;
+pub mod garden;
 pub mod generic;
-pub mod v38;
 
 pub type LogMarkerResult = (Option<String>, Option<(String, String)>, Option<(u32, u32)>);
 pub type SmokeScript = (String, Vec<String>, Vec<(String, String)>);
@@ -19,7 +19,7 @@ pub type KnowledgeSeed = (
 );
 
 /// Versioned contract for a study-specific adapter.
-/// Keeps all study constants (V38, EduWell, future studies) out of the generic core.
+/// Keeps all study constants (the examples, future studies) out of the generic core.
 pub trait StudyAdapter: Send + Sync {
     fn adapter_id(&self) -> &'static str;
     fn adapter_version(&self) -> &'static str;
@@ -141,14 +141,25 @@ impl AdapterRegistry {
     pub fn new() -> Self {
         Self {
             adapters: vec![
-                Box::new(v38::V38Adapter),
+                Box::new(garden::GardenAdapter),
                 Box::new(eduwell::EduWellAdapter),
                 Box::new(generic::GenericStudyAdapter),
             ],
         }
     }
 
+    /// A folder prepared with an earlier version can name an adapter `thesis_…` that is no longer part of
+    /// the app. It opens with the general one, which reads the study from `study_config.json`.
+    pub fn is_retired(adapter_id: &str) -> bool {
+        adapter_id.starts_with("thesis_")
+    }
+
     pub fn get(&self, adapter_id: &str) -> Option<&dyn StudyAdapter> {
+        let adapter_id = if Self::is_retired(adapter_id) {
+            generic::GenericStudyAdapter.adapter_id()
+        } else {
+            adapter_id
+        };
         self.adapters
             .iter()
             .find(|a| a.adapter_id() == adapter_id)

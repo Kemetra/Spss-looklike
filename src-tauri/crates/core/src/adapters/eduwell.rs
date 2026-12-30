@@ -156,7 +156,9 @@ impl StudyAdapter for EduWellAdapter {
             title: "EduWell-2026 Synthetic Analysis Plan".into(),
             source_ref: "docs/EduWell_SAP_v1.md".into(),
             source_sha256: manifest_sha256.map(|s| s.into()),
-            notes: "Distinct second-study plan proving zero V38 coupling in core.".into(),
+            notes:
+                "Distinct second-study plan showing that the core holds no constants of any study."
+                    .into(),
             created_at: "2026-12-10T08:00:00Z".into(),
             created_by: "adapter_seed".into(),
             supersedes_id: None,

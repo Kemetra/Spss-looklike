@@ -1,0 +1,4 @@
+stage,label,process_status,scientific_status,n_people,warnings
+invited,Invitations,finished,verified,2400,none
+eligible,Eligibility Screening,finished,verified,2150,250 fictional people without a growing space excluded
+answered,Completed Questionnaires,finished,verified,1184,140 of them answered again after two weeks

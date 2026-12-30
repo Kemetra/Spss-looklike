@@ -1,0 +1,3 @@
+model_id,term_id,term_label,se_type,estimator,estimate,std_error,ci_lower,ci_upper,p_value,p_holm,n_obs,unit,scale,ci_level,warning
+GD_PLS,HOURS,Weekly gardening hours,bootstrap_BCA,PLS-SEM,0.1894000000,0.0301000000,0.1304050836,0.2483949164,0.00000000,NA,1102,pls_path,composite,0.95,external_pls_different_estimand_and_N
+GD_PLS,SHARING,Sharing the harvest,bootstrap_BCA,PLS-SEM,0.1477000000,0.0316000000,0.0857651376,0.2096348624,0.00000295,NA,1102,pls_path,composite,0.95,external_pls_different_estimand_and_N

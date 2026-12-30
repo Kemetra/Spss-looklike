@@ -52,7 +52,7 @@ export const en = {
     precisionRounded: "Display: 4 decimals",
     precisionFull: "Display: Full source precision",
     showRestricted: "Reveal restricted file",
-    restrictedNotice: "This file is restricted because it holds data about individual branches. It stays hidden here and out of every report.",
+    restrictedNotice: "This file is restricted because it holds data about single people or places. It stays hidden here and out of every report.",
     artifactsList: "Result files",
     chartToggle: "Chart View",
     tableToggle: "Table View",

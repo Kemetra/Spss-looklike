@@ -1256,6 +1256,14 @@ impl AppService {
         if missing {
             notes.push("One or more manifest files are missing.".into());
         }
+        if parsed
+            .get("adapter_id")
+            .and_then(|v| v.as_str())
+            .is_some_and(AdapterRegistry::is_retired)
+            && !root.join("study_config.json").exists()
+        {
+            notes.push("Prepared with an earlier version. The files and tables open as they are; study_config.json can list the analyses again.".into());
+        }
         if let Some(error) = configuration_error {
             notes.push(format!("CONFIGURATION HOLD: {error}"));
         }
@@ -1305,7 +1313,7 @@ impl AppService {
         let adapter_id = manifest_opt
             .as_ref()
             .and_then(|m| m.get("adapter_id").and_then(|v| v.as_str()))
-            .unwrap_or("thesis_v38")
+            .unwrap_or("custom_r_study")
             .to_string();
 
         let adapter = self.registry.get(&adapter_id).ok_or_else(|| {
@@ -1355,7 +1363,13 @@ impl AppService {
                 }
             }
         }
-        let observed_counts = adapter.read_observed_counts(&canon);
+        let mut observed_counts = adapter.read_observed_counts(&canon);
+        // The general adapter knows only counts named in study_config.json: without any, those of an earlier version stay.
+        if observed_counts.is_empty() && adapter.adapter_id() == "custom_r_study" {
+            if let Some(saved) = &existing {
+                observed_counts = saved.observed_counts.clone();
+            }
+        }
         let now = chrono::Utc::now().to_rfc3339();
 
         let ws = Workspace {
@@ -1384,11 +1398,12 @@ impl AppService {
 
         // Discover historical outputs cleanly (preserving original directories verbatim).
         // Folders written by runs launched here stay with those runs and are never re-imported.
-        let mut dir_to_run: BTreeMap<String, String> = self
+        let saved_runs = self
             .db
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .list_runs(&ws_id)?
+            .list_runs(&ws_id)?;
+        let mut dir_to_run: BTreeMap<String, String> = saved_runs
             .iter()
             .filter(|r| r.origin != "imported_historical")
             .flat_map(|r| owned_output_dirs(r).into_iter().map(|d| (d, r.id.clone())))
@@ -1456,7 +1471,26 @@ impl AppService {
                         cancellation_note: "Historical run — not active.".into(),
                         error_message: None,
                     });
+                } else if saved_runs.iter().any(|r| r.id == run_id) {
+                    // Imported by an earlier version whose adapter is gone: its files stay with their run.
+                    dir_to_run.insert(rel_dir, run_id);
                 }
+            }
+        }
+
+        // A run that was saved before keeps its status and warnings, also in its links and passport. In the
+        // general adapter it joins the list of analyses under the name that study_config.json gives it now.
+        for run in &mut historical_runs {
+            if let Some(saved) = saved_runs.iter().find(|s| s.id == run.id) {
+                let analysis_id = if adapter.adapter_id() == "custom_r_study" {
+                    run.analysis_id.clone()
+                } else {
+                    saved.analysis_id.clone()
+                };
+                *run = RunRecord {
+                    analysis_id,
+                    ..saved.clone()
+                };
             }
         }
 
@@ -1483,7 +1517,10 @@ impl AppService {
                 db.upsert_approval(&a)?;
             }
             for r in &historical_runs {
-                if db.get_run(&r.id)?.is_none() {
+                if db
+                    .get_run(&r.id)?
+                    .is_none_or(|saved| saved.analysis_id != r.analysis_id)
+                {
                     db.upsert_run(r)?;
                 }
             }

@@ -57,14 +57,14 @@ fn snapshot_hashes(root: &Path, rels: &[&str]) -> BTreeMap<String, String> {
 #[test]
 fn t01_scientific_integrity_gates_and_source_immutability() {
     let tmp = tempdir().unwrap();
-    let ws_dir = tmp.path().join("v38_copy");
-    copy_dir_all(&fixture_root("v38_fictional"), &ws_dir);
+    let ws_dir = tmp.path().join("garden_copy");
+    copy_dir_all(&fixture_root("garden_fictional"), &ws_dir);
 
     let tracked = [
         "R/config.R",
-        "R/run_parallel.R",
-        "docs/Fictional_SAP_v1.md",
-        "docs/Fictional_Freeze_Record.md",
+        "R/run_garden.R",
+        "docs/Garden_Plan_v1.md",
+        "docs/Garden_Freeze_Record.md",
         "manifest.json",
     ];
     let before = snapshot_hashes(&ws_dir, &tracked);
@@ -72,18 +72,18 @@ fn t01_scientific_integrity_gates_and_source_immutability() {
     let svc = AppService::open_in_memory(None).unwrap();
     let ov = svc.register_workspace(ws_dir.to_str().unwrap()).unwrap();
     assert_eq!(ov.workspace.health, WorkspaceHealth::Ready);
-    // Fictional fixture counts must come from metadata, NOT hardcoded real thesis values.
+    // Fictional fixture counts must come from metadata, NOT from the program.
     assert_eq!(
-        ov.workspace.observed_counts.get("matched_pairs"),
-        Some(&248)
+        ov.workspace.observed_counts.get("retest_people"),
+        Some(&140)
     );
     assert_eq!(
-        ov.workspace.observed_counts.get("total_branches"),
-        Some(&410)
+        ov.workspace.observed_counts.get("invited_people"),
+        Some(&2400)
     );
 
-    // Stage 06, 07, 08 MUST be blocked when approval flags are FALSE.
-    for blocked_id in ["stage_06", "stage_07", "stage_08", "mi01_resume"] {
+    // Everything with an approval MUST be blocked when approval flags are FALSE.
+    for blocked_id in ["gd_main", "gd_main_resume", "gd_season", "gd_resample"] {
         let item = ov
             .catalog
             .iter()
@@ -104,11 +104,11 @@ fn t01_scientific_integrity_gates_and_source_immutability() {
 
     // Disabled conditional methods remain disabled.
     for dis in [
-        "ipw_sensitivity",
-        "cluster_inference",
-        "multiple_imputation",
-        "optional_pls",
-        "prediction_cv",
+        "gd_imputation",
+        "gd_diary",
+        "gd_pls",
+        "gd_forecast",
+        "gd_factors",
     ] {
         let item = ov.catalog.iter().find(|c| c.definition.id == dis).unwrap();
         assert!(item.definition.disabled_permanent);
@@ -119,7 +119,7 @@ fn t01_scientific_integrity_gates_and_source_immutability() {
     assert!(svc
         .launch_run(RunRequest {
             workspace_id: ov.workspace.id.clone(),
-            analysis_id: "parallel_preflight".into(),
+            analysis_id: "garden_ready".into(),
             workers: 2,
             resume_from: None,
             purpose: "Missing confirmation".into(),
@@ -141,7 +141,7 @@ fn t01_scientific_integrity_gates_and_source_immutability() {
 fn t02_command_boundary_injection_traversal_symlink_and_unicode_paths() {
     let tmp = tempdir().unwrap();
     let ws_dir = tmp.path().join("دراسة بحثية space test");
-    copy_dir_all(&fixture_root("v38_fictional"), &ws_dir);
+    copy_dir_all(&fixture_root("garden_fictional"), &ws_dir);
 
     let outside = tmp.path().join("secret_outside.txt");
     fs::write(&outside, "top-secret").unwrap();
@@ -165,15 +165,15 @@ fn t02_command_boundary_injection_traversal_symlink_and_unicode_paths() {
         .preview_command(&ov.workspace.id, "06; system('id')", 1, None)
         .is_err());
     assert!(svc
-        .preview_command(&ov.workspace.id, "parallel_preflight", 0, None)
+        .preview_command(&ov.workspace.id, "garden_ready", 0, None)
         .is_err());
     assert!(svc
-        .preview_command(&ov.workspace.id, "parallel_preflight", 99, None)
+        .preview_command(&ov.workspace.id, "garden_ready", 99, None)
         .is_err());
     assert!(svc
         .preview_command(
             &ov.workspace.id,
-            "mi01_resume",
+            "gd_resample",
             2,
             Some("../../secret_outside.txt")
         )
@@ -183,8 +183,8 @@ fn t02_command_boundary_injection_traversal_symlink_and_unicode_paths() {
 #[test]
 fn t03_smoke_job_lifecycle_competing_run_and_orphan_recovery() {
     let tmp = tempdir().unwrap();
-    let ws_dir = tmp.path().join("v38_smoke");
-    copy_dir_all(&fixture_root("v38_fictional"), &ws_dir);
+    let ws_dir = tmp.path().join("garden_smoke");
+    copy_dir_all(&fixture_root("garden_fictional"), &ws_dir);
 
     let mut svc = AppService::open_in_memory(None).unwrap();
     svc.set_smoke_step_delay(Duration::from_millis(25));
@@ -194,7 +194,7 @@ fn t03_smoke_job_lifecycle_competing_run_and_orphan_recovery() {
     let run = svc
         .launch_run(RunRequest {
             workspace_id: ov.workspace.id.clone(),
-            analysis_id: "parallel_preflight".into(),
+            analysis_id: "garden_ready".into(),
             workers: 3,
             resume_from: None,
             purpose: "Automated smoke proof".into(),
@@ -206,7 +206,7 @@ fn t03_smoke_job_lifecycle_competing_run_and_orphan_recovery() {
     // Competing run denied immediately while active.
     let competing = svc.launch_run(RunRequest {
         workspace_id: ov.workspace.id.clone(),
-        analysis_id: "parallel_preflight".into(),
+        analysis_id: "garden_ready".into(),
         workers: 1,
         resume_from: None,
         purpose: "Should fail competing".into(),
@@ -233,12 +233,12 @@ fn t03_smoke_job_lifecycle_competing_run_and_orphan_recovery() {
     assert!(ov_after
         .artifacts
         .iter()
-        .any(|a| a.relative_path.ends_with("preflight_smoke_summary.csv")));
+        .any(|a| a.relative_path.ends_with("garden_smoke_summary.csv")));
 
     let logs = svc.get_run_logs(&run.id).unwrap();
-    assert!(logs.lines.iter().any(|l| l.contains("JOINT6")));
-    assert!(logs.lines.iter().any(|l| l.contains("LSQ5")));
-    assert!(logs.lines.iter().any(|l| l.contains("OP1")));
+    assert!(logs.lines.iter().any(|l| l.contains("KNOWHOW")));
+    assert!(logs.lines.iter().any(|l| l.contains("SHARING")));
+    assert!(logs.lines.iter().any(|l| l.contains("CALM")));
 
     // Output association stays ambiguous if multiple new dirs appear.
     let (assoc, state) =
@@ -250,7 +250,7 @@ fn t03_smoke_job_lifecycle_competing_run_and_orphan_recovery() {
     let fake_orphan = RunRecord {
         id: "run:stale_pid".into(),
         workspace_id: ov.workspace.id.clone(),
-        analysis_id: "stage_06".into(),
+        analysis_id: "gd_main".into(),
         adapter_version: "1.0.0".into(),
         origin: "launched".into(),
         process_status: ProcessStatus::Running,
@@ -313,8 +313,8 @@ fn t03b_unix_verified_process_group_cancellation_and_pid_guard() {
 #[test]
 fn t04_resume_fingerprint_validation() {
     let tmp = tempdir().unwrap();
-    let ws_dir = tmp.path().join("v38_resume");
-    copy_dir_all(&fixture_root("v38_fictional"), &ws_dir);
+    let ws_dir = tmp.path().join("garden_resume");
+    copy_dir_all(&fixture_root("garden_fictional"), &ws_dir);
 
     let svc = AppService::open_in_memory(None).unwrap();
     let ov = svc.register_workspace(ws_dir.to_str().unwrap()).unwrap();
@@ -323,9 +323,9 @@ fn t04_resume_fingerprint_validation() {
     let prev_ok = svc
         .preview_command(
             &ov.workspace.id,
-            "mi01_resume",
+            "gd_resample",
             3,
-            Some("outputs/20261206_093000_mi01_partial"),
+            Some("outputs/20260609_180000_resample_partial"),
         )
         .unwrap();
     let prov_ok = prev_ok
@@ -335,10 +335,13 @@ fn t04_resume_fingerprint_validation() {
         .find(|c| format!("{:?}", c.category) == "Provenance")
         .unwrap();
     assert_eq!(format!("{:?}", prov_ok.status), "Pass");
-    assert!(!prev_ok.can_launch, "Approval gate still blocks MI01");
+    assert!(
+        !prev_ok.can_launch,
+        "Approval gate still blocks the repeated samples"
+    );
 
     // Mutate checkpoint source_config_sha256 -> Provenance MUST fail closed!
-    let cp_path = ws_dir.join("outputs/20261206_093000_mi01_partial/checkpoint_manifest.json");
+    let cp_path = ws_dir.join("outputs/20260609_180000_resample_partial/checkpoint_manifest.json");
     let raw = fs::read_to_string(&cp_path).unwrap();
     let mut json: serde_json::Value = serde_json::from_str(&raw).unwrap();
     json["source_config_sha256"] = serde_json::json!("deadbeef00000000");
@@ -347,9 +350,9 @@ fn t04_resume_fingerprint_validation() {
     let prev_bad = svc
         .preview_command(
             &ov.workspace.id,
-            "mi01_resume",
+            "gd_resample",
             3,
-            Some("outputs/20261206_093000_mi01_partial"),
+            Some("outputs/20260609_180000_resample_partial"),
         )
         .unwrap();
     let prov_bad = prev_bad
@@ -364,8 +367,8 @@ fn t04_resume_fingerprint_validation() {
 #[test]
 fn t05_and_t06_result_integrity_restricted_hidden_rds_metadata_only_and_sqlite_privacy() {
     let tmp = tempdir().unwrap();
-    let ws_dir = tmp.path().join("v38_results");
-    copy_dir_all(&fixture_root("v38_fictional"), &ws_dir);
+    let ws_dir = tmp.path().join("garden_results");
+    copy_dir_all(&fixture_root("garden_fictional"), &ws_dir);
 
     // Add malformed CSV and dummy .rds attachment inside outputs
     let bad_dir = ws_dir.join("outputs/20261209_090000_bad_csv");
@@ -390,7 +393,7 @@ fn t05_and_t06_result_integrity_restricted_hidden_rds_metadata_only_and_sqlite_p
     assert_eq!(rds.parser_status, "metadata_only");
     assert!(svc.read_artifact_table(&rds.id, true).is_err());
 
-    // Restricted branch-level artifact blocked by default.
+    // Restricted artifact about single people blocked by default.
     let sens = ov
         .artifacts
         .iter()
@@ -413,11 +416,11 @@ fn t05_and_t06_result_integrity_restricted_hidden_rds_metadata_only_and_sqlite_p
     let tables = svc.db_table_names().unwrap();
     assert!(!tables
         .iter()
-        .any(|t| t.contains("raw") || t.contains("observation") || t.contains("branch")));
+        .any(|t| t.contains("raw") || t.contains("observation") || t.contains("person")));
 
     // Report excludes restricted confidential rows.
     let rpt = svc.generate_report(&ov.workspace.id, "draft").unwrap();
-    assert!(!rpt.markdown.contains("SYNTH_B001"));
+    assert!(!rpt.markdown.contains("SYNTH_P0001"));
     assert!(rpt.markdown.contains("RESTRICTED_ARTIFACT_EXCLUDED"));
     // Deterministic regeneration matches content_sha256 identically.
     let rpt2 = svc.generate_report(&ov.workspace.id, "draft").unwrap();
@@ -450,7 +453,7 @@ fn t07_generalization_second_study_eduwell_end_to_end() {
     assert!(ml.definition.disabled_permanent);
     assert!(!ml.gate.can_launch);
 
-    // Lineage works on EduWell EW-H1 without V38 constants.
+    // Lineage works on EduWell EW-H1 without constants of the first study.
     let h1 = ov.hypotheses.iter().find(|h| h.code == "EW-H1").unwrap();
     let trace = svc
         .get_lineage(&ov.workspace.id, "hypothesis", &h1.id)
@@ -523,8 +526,8 @@ fn t09_bounded_log_tailer_and_truncation_handling() {
 #[test]
 fn t11_t12_lineage_append_only_revision_and_passport_diff() {
     let tmp = tempdir().unwrap();
-    let ws_dir = tmp.path().join("v38_lin");
-    copy_dir_all(&fixture_root("v38_fictional"), &ws_dir);
+    let ws_dir = tmp.path().join("garden_lin");
+    copy_dir_all(&fixture_root("garden_fictional"), &ws_dir);
 
     let svc = AppService::open_in_memory(None).unwrap();
     let ov = svc.register_workspace(ws_dir.to_str().unwrap()).unwrap();
@@ -533,17 +536,17 @@ fn t11_t12_lineage_append_only_revision_and_passport_diff() {
     let fwd = svc
         .get_lineage(&ov.workspace.id, "hypothesis", &h1.id)
         .unwrap();
-    assert!(fwd.downstream.iter().any(|n| n.entity_id == "stage_06"));
+    assert!(fwd.downstream.iter().any(|n| n.entity_id == "gd_main"));
     assert!(fwd
         .upstream
         .iter()
         .any(|n| n.entity_type == "plan_revision"));
 
-    // Reverse trace from stage_06 artifact reaches H1-H3 and plan_revision, never H4 (mi01_resume).
+    // Reverse trace from a gd_main artifact reaches H1-H3 and plan_revision, never H4 (gd_scales).
     let s06_art = ov
         .artifacts
         .iter()
-        .find(|a| a.relative_path.contains("stage06_seq") && a.artifact_type == "csv_table")
+        .find(|a| a.relative_path.contains("_main_seq") && a.artifact_type == "csv_table")
         .unwrap();
     let rev = svc
         .get_lineage(&ov.workspace.id, "artifact", &s06_art.id)
@@ -559,7 +562,7 @@ fn t11_t12_lineage_append_only_revision_and_passport_diff() {
         .any(|n| n.entity_type == "plan_revision"));
     assert!(
         !rev.upstream.iter().any(|n| n.label == "H4"),
-        "H4 (mi01_resume) must NOT leak into stage_06 reverse lineage"
+        "H4 (gd_scales) must NOT leak into the reverse lineage"
     );
 
     // Append-only plan revision v2 does NOT mutate v1 links.
@@ -567,7 +570,7 @@ fn t11_t12_lineage_append_only_revision_and_passport_diff() {
         .add_plan_revision(
             &ov.workspace.id,
             "v2.0",
-            "Post-MD01 Amendment",
+            "Amendment after the factor models",
             "Appended revision",
         )
         .unwrap();
@@ -588,8 +591,8 @@ fn t11_t12_lineage_append_only_revision_and_passport_diff() {
 #[test]
 fn t13_reconciliation_parity_drift_hc3_and_smartpls_incompatible() {
     let tmp = tempdir().unwrap();
-    let ws_dir = tmp.path().join("v38_cmp");
-    copy_dir_all(&fixture_root("v38_fictional"), &ws_dir);
+    let ws_dir = tmp.path().join("garden_cmp");
+    copy_dir_all(&fixture_root("garden_fictional"), &ws_dir);
 
     let svc = AppService::open_in_memory(None).unwrap();
     let ov = svc.register_workspace(ws_dir.to_str().unwrap()).unwrap();
@@ -603,12 +606,12 @@ fn t13_reconciliation_parity_drift_hc3_and_smartpls_incompatible() {
             .clone()
     };
 
-    let seq = find("stage06_seq");
-    let par = find("stage06_par");
-    let spss = find("spss20_ols");
+    let seq = find("_main_seq");
+    let par = find("_main_par");
+    let spss = find("spss_ols");
     let pls = find("smartpls_path");
 
-    // 1. Seq vs Par: DirectlyComparable; 3 pass within 1e-8, LSQ_CONT intentionally drifts by 0.0042!
+    // 1. Seq vs Par: DirectlyComparable; 4 pass within 1e-8, SPACE intentionally drifts by 0.0057!
     let c_par = svc
         .run_comparison(ComparisonSpec {
             workspace_id: ov.workspace.id.clone(),
@@ -621,20 +624,20 @@ fn t13_reconciliation_parity_drift_hc3_and_smartpls_incompatible() {
         })
         .unwrap();
     assert_eq!(c_par.category, ComparabilityCategory::DirectlyComparable);
-    let cont_row = c_par
+    let space_row = c_par
         .rows
         .iter()
-        .find(|r| r.term_id == "LSQ_CONT" && r.statistic_key == "estimate")
+        .find(|r| r.term_id == "SPACE" && r.statistic_key == "estimate")
         .unwrap();
-    assert_eq!(cont_row.match_status, "out_of_tolerance");
-    let time_row = c_par
+    assert_eq!(space_row.match_status, "out_of_tolerance");
+    let hours_row = c_par
         .rows
         .iter()
-        .find(|r| r.term_id == "LSQ_TIME" && r.statistic_key == "estimate")
+        .find(|r| r.term_id == "HOURS" && r.statistic_key == "estimate")
         .unwrap();
-    assert_eq!(time_row.match_status, "within_tolerance");
+    assert_eq!(hours_row.match_status, "within_tolerance");
 
-    // 2. R OLS vs SPSS 20 OLS: all 4 terms match within 1e-8.
+    // 2. R OLS vs SPSS OLS: all 5 terms match within 1e-8.
     let c_spss = svc
         .run_comparison(ComparisonSpec {
             workspace_id: ov.workspace.id.clone(),
@@ -647,7 +650,7 @@ fn t13_reconciliation_parity_drift_hc3_and_smartpls_incompatible() {
         })
         .unwrap();
     assert_eq!(c_spss.category, ComparabilityCategory::DirectlyComparable);
-    for term in ["LSQ_TIME", "LSQ_INFO", "LSQ_DISC", "LSQ_CONT"] {
+    for term in ["HOURS", "KNOWHOW", "SHARING", "SPACE", "HOURS_X_KNOWHOW"] {
         let r = c_spss
             .rows
             .iter()
@@ -661,7 +664,7 @@ fn t13_reconciliation_parity_drift_hc3_and_smartpls_incompatible() {
     let ctrl = c_spss
         .rows
         .iter()
-        .find(|row| row.term_id == "CONTROL_AGE" && row.statistic_key == "estimate")
+        .find(|row| row.term_id == "RENTED_HOME" && row.statistic_key == "estimate")
         .unwrap();
     assert_eq!(ctrl.match_status, "missing_right");
 
@@ -704,8 +707,8 @@ fn t13_reconciliation_parity_drift_hc3_and_smartpls_incompatible() {
 #[test]
 fn t14_archive_export_import_tamper_zipslip_executable_and_collision_rejection() {
     let tmp = tempdir().unwrap();
-    let ws_dir = tmp.path().join("v38_arch");
-    copy_dir_all(&fixture_root("v38_fictional"), &ws_dir);
+    let ws_dir = tmp.path().join("garden_arch");
+    copy_dir_all(&fixture_root("garden_fictional"), &ws_dir);
 
     let svc = AppService::open_in_memory(None).unwrap();
     let ov = svc.register_workspace(ws_dir.to_str().unwrap()).unwrap();
@@ -789,7 +792,7 @@ fn t14_archive_export_import_tamper_zipslip_executable_and_collision_rejection()
             "exportId": "exp:bad",
             "workspaceId": "ws:1",
             "studyId": "s",
-            "adapterId": "thesis_v38",
+            "adapterId": "garden_2026",
             "adapterVersion": "1.0.0",
             "confidentiality": "aggregate_non_sensitive",
             "createdAt": "2026-12-24T00:00:00Z",
@@ -814,8 +817,8 @@ fn t14_archive_export_import_tamper_zipslip_executable_and_collision_rejection()
 fn t15_reopen_persistence_and_altered_manifest_hold() {
     let tmp = tempdir().unwrap();
     let db_path = tmp.path().join("persist_meta.sqlite");
-    let ws_dir = tmp.path().join("v38_persist");
-    copy_dir_all(&fixture_root("v38_fictional"), &ws_dir);
+    let ws_dir = tmp.path().join("garden_persist");
+    copy_dir_all(&fixture_root("garden_fictional"), &ws_dir);
 
     let ws_id;
     let pass_count_before;
@@ -829,7 +832,7 @@ fn t15_reopen_persistence_and_altered_manifest_hold() {
         let run = svc
             .launch_run(RunRequest {
                 workspace_id: ws_id.clone(),
-                analysis_id: "parallel_preflight".into(),
+                analysis_id: "garden_ready".into(),
                 workers: 2,
                 resume_from: None,
                 purpose: "Persistence check".into(),
@@ -856,10 +859,10 @@ fn t15_reopen_persistence_and_altered_manifest_hold() {
         assert!(ov2
             .artifacts
             .iter()
-            .any(|a| a.relative_path.ends_with("preflight_smoke_summary.csv")));
+            .any(|a| a.relative_path.ends_with("garden_smoke_summary.csv")));
         let h1 = ov2.hypotheses.iter().find(|h| h.code == "H1").unwrap();
         let trace = svc2.get_lineage(&ws_id, "hypothesis", &h1.id).unwrap();
-        assert!(trace.downstream.iter().any(|n| n.entity_id == "stage_06"));
+        assert!(trace.downstream.iter().any(|n| n.entity_id == "gd_main"));
 
         // Mutate R/config.R -> Provenance gate MUST enter HOLD and block even smoke run.
         let cfg = ws_dir.join("R/config.R");
@@ -872,7 +875,7 @@ fn t15_reopen_persistence_and_altered_manifest_hold() {
         let smoke = ov_hold
             .catalog
             .iter()
-            .find(|c| c.definition.id == "parallel_preflight")
+            .find(|c| c.definition.id == "garden_ready")
             .unwrap();
         assert!(
             !smoke.gate.can_launch,
@@ -941,9 +944,9 @@ fn t16_real_subprocess_nonzero_exit_and_performance_metrics() {
 fn t17_academic_docx_and_printable_html_export() {
     use std::io::Read;
     let tmp = tempdir().unwrap();
-    let ws_dir = tmp.path().join("v38_docx");
+    let ws_dir = tmp.path().join("garden_docx");
     let out_dir = tmp.path().join("exports");
-    copy_dir_all(&fixture_root("v38_fictional"), &ws_dir);
+    copy_dir_all(&fixture_root("garden_fictional"), &ws_dir);
 
     let svc = AppService::open_in_memory(None).unwrap();
     let ov = svc.register_workspace(ws_dir.to_str().unwrap()).unwrap();
@@ -998,7 +1001,7 @@ fn t17_academic_docx_and_printable_html_export() {
             "Expected<",
             "Scientific Status",
             "Rows shown",
-            "Weak inter-rater ICC agreement observed; review required",
+            "Evening calm changed between",
             "ReviewRequired",
         ] {
             assert!(
@@ -1125,8 +1128,8 @@ fn t18_onboarding_manifest_wizard_and_custom_generic_adapter() {
 #[test]
 fn t19_renv_environment_doctor_and_passport_audit() {
     let tmp = tempdir().unwrap();
-    let ws_dir = tmp.path().join("v38_renv");
-    copy_dir_all(&fixture_root("v38_fictional"), &ws_dir);
+    let ws_dir = tmp.path().join("garden_renv");
+    copy_dir_all(&fixture_root("garden_fictional"), &ws_dir);
 
     let svc = AppService::open_in_memory(None).unwrap();
     use_smoke_runner(&svc);
@@ -1157,8 +1160,8 @@ fn t19_renv_environment_doctor_and_passport_audit() {
 #[test]
 fn t20_lineage_graph_and_global_evidence_search() {
     let tmp = tempdir().unwrap();
-    let ws_dir = tmp.path().join("v38_search");
-    copy_dir_all(&fixture_root("v38_fictional"), &ws_dir);
+    let ws_dir = tmp.path().join("garden_search");
+    copy_dir_all(&fixture_root("garden_fictional"), &ws_dir);
 
     let svc = AppService::open_in_memory(None).unwrap();
     let ov = svc.register_workspace(ws_dir.to_str().unwrap()).unwrap();
@@ -1173,7 +1176,7 @@ fn t20_lineage_graph_and_global_evidence_search() {
     assert!(!graph.edges.is_empty());
 
     let h_hits = svc
-        .search_workspace_evidence(&ov.workspace.id, "LSQ_TIME", Some("hypothesis"), None)
+        .search_workspace_evidence(&ov.workspace.id, "HOURS", Some("hypothesis"), None)
         .unwrap();
     assert!(!h_hits.is_empty());
 
@@ -1183,7 +1186,7 @@ fn t20_lineage_graph_and_global_evidence_search() {
     assert!(!warn_hits.is_empty());
 
     let sens_hits = svc
-        .search_workspace_evidence(&ov.workspace.id, "SYNTH_B001", None, None)
+        .search_workspace_evidence(&ov.workspace.id, "SYNTH_P0001", None, None)
         .unwrap();
     assert!(
         sens_hits.is_empty(),
@@ -1196,8 +1199,8 @@ fn t21_advisory_explainer_offline_en_ar_and_privacy_guard() {
     use thesis_studio_core::models::ExplainerRequest;
 
     let tmp = tempdir().unwrap();
-    let ws_dir = tmp.path().join("v38_exp");
-    copy_dir_all(&fixture_root("v38_fictional"), &ws_dir);
+    let ws_dir = tmp.path().join("garden_exp");
+    copy_dir_all(&fixture_root("garden_fictional"), &ws_dir);
 
     let svc = AppService::open_in_memory(None).unwrap();
     let ov = svc.register_workspace(ws_dir.to_str().unwrap()).unwrap();
@@ -1205,7 +1208,7 @@ fn t21_advisory_explainer_offline_en_ar_and_privacy_guard() {
     let seq_art = ov
         .artifacts
         .iter()
-        .find(|a| a.relative_path.contains("stage06_seq_demo") && a.relative_path.ends_with(".csv"))
+        .find(|a| a.relative_path.contains("main_seq_demo") && a.relative_path.ends_with(".csv"))
         .unwrap();
     let restricted_art = ov
         .artifacts
@@ -1442,11 +1445,11 @@ fn docx_part(path: &str, part: &str) -> String {
 #[test]
 fn t24_academic_export_includes_every_public_table_and_names_unreadable_ones() {
     let tmp = tempdir().unwrap();
-    let root = tmp.path().join("v38");
-    copy_dir_all(&fixture_root("v38_fictional"), &root);
+    let root = tmp.path().join("garden");
+    copy_dir_all(&fixture_root("garden_fictional"), &root);
     // Not valid UTF-8, so it cannot be shown as a table.
     fs::write(
-        root.join("outputs/20261202_101500_stage03_agreement/latin1.csv"),
+        root.join("outputs/20260602_100000_scales/latin1.csv"),
         b"name\ncaf\xe9\n",
     )
     .unwrap();
@@ -1469,8 +1472,8 @@ fn t24_academic_export_includes_every_public_table_and_names_unreadable_ones() {
         .filter(|a| a.artifact_type == "csv_table" && !a.relative_path.contains("RESTRICTED"))
         .map(|a| a.relative_path.as_str())
         .collect();
-    assert_eq!(public.len(), 14);
-    assert_eq!(out.included_table_count, 13);
+    assert_eq!(public.len(), 12);
+    assert_eq!(out.included_table_count, 11);
     for path in public {
         assert!(docx.contains(path), "missing from DOCX: {path}");
         assert!(html.contains(path), "missing from HTML: {path}");
@@ -1483,8 +1486,8 @@ fn t24_academic_export_includes_every_public_table_and_names_unreadable_ones() {
 #[test]
 fn t25_docx_follows_open_xml_element_order() {
     let tmp = tempdir().unwrap();
-    let root = tmp.path().join("v38");
-    copy_dir_all(&fixture_root("v38_fictional"), &root);
+    let root = tmp.path().join("garden");
+    copy_dir_all(&fixture_root("garden_fictional"), &root);
     let svc = AppService::open_in_memory(None).unwrap();
     let ov = svc.register_workspace(root.to_str().unwrap()).unwrap();
     let out = svc
@@ -1640,4 +1643,141 @@ fn the_place_of_r_that_the_person_chose_survives_a_restart() {
         .unwrap();
     fs::remove_dir_all(&home).unwrap();
     assert_ne!(place(), found);
+}
+
+/// What an earlier version saved about a study stays with its files when the folder is chosen again.
+#[test]
+fn t28_saved_work_of_a_retired_adapter_keeps_its_runs_statuses_and_counts() {
+    use thesis_studio_core::models::{ScientificStatus, WorkspaceOverview};
+    let tmp = tempdir().unwrap();
+    let root = tmp.path().join("older");
+    copy_dir_all(&fixture_root("garden_fictional"), &root);
+    let db = tmp.path().join("saved.sqlite");
+    let path = root.to_str().unwrap();
+    let runs_of = |ov: &WorkspaceOverview| -> std::collections::BTreeMap<String, Option<String>> {
+        (ov.artifacts.iter())
+            .map(|a| (a.relative_path.clone(), a.run_id.clone()))
+            .collect()
+    };
+    let refused = |ov: &WorkspaceOverview| {
+        let table = (ov.artifacts.iter())
+            .find(|a| a.relative_path.ends_with("cfa_fit_summary.csv"))
+            .unwrap();
+        let run = (ov.runs.iter())
+            .find(|r| Some(&r.id) == table.run_id.as_ref())
+            .unwrap();
+        assert_eq!(run.scientific_status, ScientificStatus::Inadmissible);
+        assert_eq!(run.warnings.len(), 1);
+        run.analysis_id.clone()
+    };
+
+    // Saved with the adapter it had, which is then gone.
+    let before = AppService::open(&db, None)
+        .unwrap()
+        .register_workspace(path)
+        .unwrap();
+    assert!(runs_of(&before).values().filter(|r| r.is_some()).count() > 10);
+    assert_eq!(before.workspace.observed_counts.len(), 4);
+    let manifest_path = root.join("manifest.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&manifest_path).unwrap()).unwrap();
+    manifest["adapter_id"] = "thesis_older".into();
+    fs::write(&manifest_path, manifest.to_string()).unwrap();
+
+    let svc = AppService::open(&db, None).unwrap();
+    for _ in 0..2 {
+        let ov = svc.register_workspace(path).unwrap();
+        assert!(ov.catalog.is_empty());
+        assert_eq!(runs_of(&ov), runs_of(&before));
+        assert_eq!(ov.runs.len(), before.runs.len());
+        assert_eq!(
+            ov.workspace.observed_counts,
+            before.workspace.observed_counts
+        );
+        assert_eq!(ov.hypotheses.len(), before.hypotheses.len());
+        refused(&ov);
+        let again = svc.get_workspace_overview(&ov.workspace.id).unwrap();
+        assert_eq!(runs_of(&again), runs_of(&before));
+    }
+
+    // A list of analyses takes the saved runs in, and none of them loses its status.
+    fs::write(
+        root.join("study_config.json"),
+        r#"{"analyses": [{"id": "factors", "title": "Factor model", "r_script_rel": "R/run_garden.R", "function_name": "garden_stage", "approval_flag": "approval_main_model"}],
+            "historical_dir_rules": [{"contains": "_original_factors", "analysis_id": "factors", "scientific_status": "verified"}]}"#,
+    )
+    .unwrap();
+    let ov = svc.register_workspace(path).unwrap();
+    assert_eq!(ov.catalog.len(), 1);
+    assert_eq!(refused(&ov), "factors");
+    assert_eq!(
+        ov.workspace.observed_counts,
+        before.workspace.observed_counts
+    );
+    // The rule calls that folder verified, but the saved run was refused: its link may not say more than the run.
+    let link = (ov.evidence_links.iter())
+        .find(|l| l.source_id == "factors")
+        .unwrap();
+    assert_ne!(link.verification_state, "verified");
+}
+
+/// A folder whose manifest names an adapter of an earlier version opens with the general one.
+#[test]
+fn t27_a_study_of_a_retired_adapter_still_opens() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path().join("older");
+    copy_dir_all(&fixture_root("garden_fictional"), &root);
+    let manifest_path = root.join("manifest.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&manifest_path).unwrap()).unwrap();
+    manifest["adapter_id"] = "thesis_older".into();
+    fs::write(&manifest_path, manifest.to_string()).unwrap();
+
+    let svc = AppService::open_in_memory(None).unwrap();
+    use_smoke_runner(&svc);
+    let ov = svc.register_workspace(root.to_str().unwrap()).unwrap();
+    assert_eq!(ov.workspace.adapter_id, "custom_r_study");
+    assert_eq!(ov.workspace.health, WorkspaceHealth::Ready);
+    assert!(ov.hypotheses.is_empty() && ov.catalog.is_empty());
+    let says = |ov: &thesis_studio_core::models::WorkspaceOverview| {
+        (ov.integrity.notes.iter()).any(|n| n.starts_with("Prepared with an earlier version."))
+    };
+    assert!(says(&ov), "{:?}", ov.integrity.notes);
+
+    // Its tables can still be read, and a restricted one stays closed.
+    let of = |ending: &str| {
+        (ov.artifacts.iter())
+            .find(|a| a.relative_path.ends_with(ending))
+            .unwrap()
+            .id
+            .clone()
+    };
+    let table = svc
+        .read_artifact_table(&of("main_coefficients.csv"), false)
+        .unwrap();
+    assert_eq!(table.schema_kind, "coefficients");
+    assert!(svc
+        .read_artifact_table(&of("RESTRICTED.csv"), false)
+        .is_err());
+
+    // With a study_config.json the analyses are back, and the note is gone.
+    fs::write(
+        root.join("study_config.json"),
+        r#"{"analyses": [{"id": "main", "title": "Main model", "r_script_rel": "R/run_garden.R", "function_name": "garden_stage", "approval_flag": "approval_main_model"}],
+            "historical_dir_rules": [{"contains": "_main_", "analysis_id": "main"}]}"#,
+    )
+    .unwrap();
+    let ov = svc.register_workspace(root.to_str().unwrap()).unwrap();
+    assert!(!says(&ov));
+    assert_eq!(ov.catalog.len(), 1);
+    assert!(!ov.catalog[0].gate.can_launch);
+    assert_eq!(
+        ov.runs.iter().filter(|r| r.analysis_id == "main").count(),
+        2
+    );
+
+    // Any other unknown name is still refused.
+    manifest["adapter_id"] = "something_else".into();
+    fs::write(&manifest_path, manifest.to_string()).unwrap();
+    assert!(svc.register_workspace(root.to_str().unwrap()).is_err());
 }

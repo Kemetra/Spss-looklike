@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "adapter_id": "garden_2026",
+  "adapter_version": "1.0.0",
+  "study_id": "garden_fictional_people",
+  "title": "Home Gardening and Evening Calm (Synthetic Study)",
+  "title_ar": "الزراعة المنزلية وهدوء المساء (دراسة افتراضية)",
+  "synthetic_fixture": true,
+  "freeze_id": "FRZ-GARDEN-2026-05",
+  "frozen_files_sha256": {
+    "R/config.R": "cce0be95683f333f4180097f8feb0cffd947a3ae1c39fafe6846581f1874996e",
+    "R/run_garden.R": "292a596daec911b8fc990d431b7ce7d46224c04c32ea5bdbed03ed91f57fb0d0",
+    "docs/Garden_Plan_v1.md": "97894baf263f843620a5dfd9b3e7490564c60fd49c5c717f1e19337754bfaf88",
+    "docs/Garden_Freeze_Record.md": "7f2014e9f21e2650538b608402e4110cb8d6a01a24c4a2e0252782c15edf48ea",
+    "renv.lock": "f7abb88dd6bdca1fa7f81b80d70dd33a5b56163172b003191b5bc29ccc072dce"
+  },
+  "expected_counts": {
+    "invited_people": 2400,
+    "eligible_people": 2150,
+    "participating_people": 1184,
+    "retest_people": 140
+  },
+  "fieldwork_window": "2026-04-06 to 2026-05-17 (fictional)"
+}

@@ -1,0 +1,5 @@
+metric,expected_count,observed_count,unit,source_note
+invited_people,2400,2400,people,fictional metadata
+eligible_people,2150,2150,people,fictional metadata
+participating_people,1184,1184,people,fictional metadata
+retest_people,140,140,people,fictional metadata
