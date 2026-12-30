@@ -409,6 +409,8 @@ const KINDS: &[Kind] = &[
     ("2 axes of 3 items in words, 2 means, total", |c| { let r = answers(c, 3, 2, 0.8, 5.0); let m = vec![cents(mean(&r[..3])), cents(mean(&r[3..])), cents(mean(&r))]; [in_words(&r), m].concat() }),
     ("5 choices to tick", |c| (0..5).map(|_| if c.even() < 0.3 { 1.0 } else { f64::NAN }).collect()),
     ("sex, class, a score of 3 digits", |c| vec![c.whole(1, 2), c.whole(1, 4), two_amounts(c, 1)[0][0]]),
+    ("sex, age, 3 means of 4 items", |c| { let r = answers(c, 4, 3, 0.8, 5.0); vec![c.whole(1, 2), c.whole(18, 64), mean(&r[..4]), mean(&r[4..8]), mean(&r[8..])] }),
+    ("10 items in words and their mean", |c| { let r = answers(c, 10, 1, 0.8, 5.0); let m = cents(mean(&r)); [in_words(&r), vec![m]].concat() }),
     ("age, income with cents, satisfaction", |c| vec![c.whole(18, 64), cents((8.0 + 0.6 * c.bell()).exp()), c.whole(1, 5)]),
 ];
 
@@ -425,8 +427,10 @@ const COPIED: &[(usize, f64, usize)] = &[
     (0, 1.0, 2),
     (27, 0.2, 2),
     (69, 0.4, 2),
+    (72, 0.1, 2),
+    (72, 0.8, 2),
     (70, 0.1, 2),
-    (70, 0.8, 2),
+    (71, 0.1, 2),
     (42, 1.0, 2),
     (42, 0.2, 2),
 ];

@@ -441,19 +441,27 @@ fn copies(data: &Dataset) -> Option<Copies> {
 /// So many of the rows that come back, and so many people beside them, are enough to look at.
 const GROUPS_ASKED: usize = 100;
 const PEOPLE_ASKED: usize = 20_000;
+/// So many times fewer people in one column than expected mean that the columns depend on each other.
+const TOO_FEW: f64 = 2.0;
 
-/// Whether many of the rows that come back have people beside them who differ in two columns, and hardly
-/// anybody who differs in one.
+/// Whether many of the rows that come back have people beside them who differ in two columns, and far fewer
+/// who differ in one than columns bring that do not depend on each other.
 fn in_twos(data: &Dataset, columns: &[usize], people: &[usize], copied: &[&Vec<usize>]) -> bool {
     let value = |i: usize, row: usize| data.columns[i].values[row].map(bits);
     let people = &people[..people.len().min(PEOPLE_ASKED)];
+    let alike = |i: &usize| {
+        let mut cells = people.iter().map(|row| mix(value(*i, *row), 0));
+        equal_pairs(&mut cells) / pairs(people.len())
+    };
+    let alike: Vec<f64> = columns.iter().map(alike).collect();
     // Two people with other amounts are far from each other.
-    let amounts: Vec<bool> = (columns.iter())
-        .map(|i| {
-            let mut cells = people.iter().map(|row| mix(value(*i, *row), 0));
-            equal_pairs(&mut cells) < AN_AMOUNT * pairs(people.len())
-        })
-        .collect();
+    let amounts: Vec<bool> = alike.iter().map(|a| *a < AN_AMOUNT).collect();
+    // For each pair that is equal by chance, so many differ in one column, and so many in two.
+    let (mut one, mut two) = (0.0, 0.0);
+    for a in alike.iter().filter(|a| **a >= AN_AMOUNT) {
+        two += one * (1.0 - a) / a;
+        one += (1.0 - a) / a;
+    }
     let step = copied.len().div_ceil(GROUPS_ASKED);
     let (mut asked, mut dense, mut ones, mut twos) = (0, 0, 0, 0);
     for group in copied.iter().step_by(step) {
@@ -475,7 +483,7 @@ fn in_twos(data: &Dataset, columns: &[usize], people: &[usize], copied: &[&Vec<u
         dense += usize::from(here > 0);
         twos += here;
     }
-    dense * 2 > asked && ones * 10 < twos
+    dense * 2 > asked && ones as f64 * TOO_FEW * two < twos as f64 * one
 }
 
 fn pairs(n: usize) -> f64 {
