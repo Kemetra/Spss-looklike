@@ -7,7 +7,7 @@ When a file was put into itself, or a part of it was entered twice, every test t
 `copies` in `data_check.rs` compares whole rows, in every column that could tell people apart. Left out are:
 
 - the columns that the app made, and those with one answer in every row;
-- a number that only counts the rows, such as 1, 2, 3, also after somebody was left out;
+- a number that only counts the rows, such as 1, 2, 3, upwards or downwards, also after somebody was left out;
 - what a survey program notes of a reply, such as its time or how long it took. A name, an address or a number of a person stays, because it does tell people apart: where everybody has another one, no two rows are equal and nothing is said.
 
 A choice that was ticked or left empty counts as an answer. At least two columns are needed, and a row with half of them empty is not compared.
@@ -15,15 +15,17 @@ A choice that was ticked or left empty counts as an answer. At least two columns
 Equal rows are said in two cases:
 
 1. **The whole file was multiplied.** There are 10 different rows or more, and at least 90% of them stand there equally often, twice or more.
-2. **A part was entered twice.** At least 5 different rows come back and their copies are 5% of all rows or more. Rows with one answer to nearly everything do not count. Then two questions keep short scales quiet:
+2. **A part was entered twice.** At least 5 different rows come back and their copies are 5% of all rows or more. Rows with one answer to nearly everything do not count. Then three questions keep short scales quiet:
    - **Would chance bring as many?** Pairs that differ in one column only show how many equal pairs to expect. At least three times as many have to be there.
    - **Do the equal rows have neighbours?** Where many people give the same answers by chance, others give nearly the same. At most a third of the rows that come back may have such a neighbour. A column of amounts is not asked, because hardly anybody shares an amount.
 
-In both questions a column that follows from others is left out: a mean, a sum or a percentage beside what it was calculated from, a grade beside the mark, the price of a product. With it nobody would differ in one column alone, and chance would look like copies.
+   - **Do they have neighbours in two columns, but none in one?** Then the columns depend on each other: in a ranking two places change together, and a mean changes with an answer in words. If more than half of the rows that come back have such a neighbour, and people who differ in one column are fewer than a tenth of those, nothing is said.
+
+In the first two questions a column that follows from others is left out: a mean, a sum or a percentage beside what it was calculated from, a grade beside the mark, the price of a product. With it nobody would differ in one column alone, and chance would look like copies.
 
 It is only a note (`rows_repeat`), at the result and as a reason beside a decision: how many rows repeat an earlier one, what that would mean, and that "My data" shows them. The answer stays, no number changes, and nobody is left out by the app. It is said where the analysis takes every row for another person. Whoever said that the rows are the same people at another time, or two of a pair, is told of that instead.
 
-"My data" shows as many rows as the note counts. A group that already stands under "Repeated answers" or "One person in the file twice" is not listed again.
+"My data" shows at least the rows that the note counts. It can show more, because in a file with 8 columns of choices or more it also lists people who are equal in those alone. A group that already stands under "Repeated answers" or "One person in the file twice" is not listed again.
 
 ## How often it speaks
 
@@ -32,25 +34,25 @@ The share of 1,000 files (200 with 2,000 people) of 40 / 120 / 400 / 2,000 rows.
 | Files without any copy | Said, though wrong |
 | --- | --- |
 | A mark and its grade, nothing else | .047 / .000 / .000 / .000 |
-| 4 items after their own mean | .002 / .000 / .000 / .000 |
-| 10 easy questions and the mark | .001 / .000 / .000 / .000 |
 | Weight, height and body mass index | .000 / .001 / .000 / .000 |
-| 54 other kinds: 3 to 25 items, yes or no, ticks, means, sums, turned items, products, age and sex, marks, amounts, one answer to everything, people who left early, empty cells | .000 everywhere |
+| Two axes of 3 items in words, 2 means and the total | .000 / .001 / .000 / .000 |
+| 68 other kinds: 3 to 25 items in numbers or words, yes or no, ticks and their number, means, sums, turned items, rankings, products, age and sex, marks, amounts, one answer to everything, people who left early, empty cells | .000 everywhere |
 
 | Files with copies | Said |
 | --- | --- |
 | Two amounts, everybody twice | 1 / 1 / 1 / 1 |
 | Two amounts, everybody four times | .999 / 1 / 1 / 1 |
-| Two amounts, 20% of the people twice | .958 / 1 / 1 / 1 |
+| Two amounts, 20% of the people twice | .953 / 1 / 1 / 1 |
 | Three axes of 4 items, everybody twice | 1 / 1 / 1 / 1 |
-| The same, 10% of the people twice | .003 / 1 / 1 / .970 |
-| The same with three means and the total, everybody or 20% twice | 1 / 1 / 1 / 1 |
+| The same, 10% of the people twice | .003 / 1 / 1 / .895 |
+| The same with three means and the total, everybody twice | 1 / 1 / 1 / 1 |
+| The same with three means and the total, 20% of the people twice | 1 / 1 / 1 / .905 |
 | Five axes of 5 items, 6% of the people twice | .000 / 1 / 1 / 1 |
 | Age, income with cents, satisfaction, 10% or 80% twice | .000 / 1 / 1 / 1 |
 | Age, sex and 3 items, everybody twice | .999 / 1 / 1 / .000 |
-| Two means of 4 items, everybody four times | .726 / .431 / .000 / .000 |
-| Sex, class and a score, 40% of the people twice | .181 / .719 / .000 / .000 |
-| 3 items alone, everybody twice | .049 / .000 / .000 / .000 |
+| Two means of 4 items, everybody four times | .730 / .452 / .000 / .000 |
+| Sex, class and a score, 40% of the people twice | .190 / .739 / .000 / .000 |
+| 3 items alone, everybody twice | .061 / .000 / .000 / .000 |
 | 3 items alone, 30% of the people four times | .000 / .000 / .000 / .000 |
 
 ## Limits
@@ -58,7 +60,8 @@ The share of 1,000 files (200 with 2,000 people) of 40 / 120 / 400 / 2,000 rows.
 - On short scales alone copies cannot be told from chance, so nothing is said, as the last rows show.
 - In a file of about 40 rows with only a mark and its grade, the note is wrong about once in 21 files.
 - Fewer than 5 people entered twice are not said at the result. "My data" still lists them where a file has 8 columns of choices.
-- A copy that got another number, name or address is another row, unless the number only counts the rows.
+- A copy that got another number, name or address is another row, unless the number only counts the rows. A code of 16 or more letters and digits that a program could have written counts only under a name that says it is a person's.
 - The note is about the whole file, also where a result uses one group of it.
-- Whether a column follows from others is seen in the first 2,000 rows, and only for sums and means of numbers and for columns that go together one to one.
+- Whether a column follows from others is seen in the first 2,000 rows, and only for sums and means of numbers and for columns that go together one to one. Other dependence is seen only by the question about two columns, so a file where one answer always changes three columns or more, and nothing else, can still be told wrongly.
+- Two readings that agree almost perfectly count as one column. A file with nothing else says nothing.
 - Real twins of data, such as a machine that measures the same things in the same steps, would be said too. So the sentence says "if".

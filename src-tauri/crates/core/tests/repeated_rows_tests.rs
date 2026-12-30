@@ -65,6 +65,7 @@ fn named(names: &str, rows: &[Row]) -> Dataset {
     for row in rows {
         let cells = row.iter().map(|v| match v.is_nan() {
             true => String::new(),
+            false if *v >= WORD => format!("w{}", v - WORD),
             false => v.to_string(),
         });
         text += &format!("{}\n", cells.collect::<Vec<_>>().join(","));
@@ -205,6 +206,22 @@ fn each_part_of_the_rule_holds() {
     assert_eq!(copied_rows(&file(&four.collect::<Vec<_>>())), 0);
 }
 
+/// A code from the researcher tells people apart, however much it looks like one from a program.
+#[test]
+fn a_code_of_a_person_is_no_mark_of_the_program_and_a_list_can_count_down() {
+    let rows = with_copies(two_amounts(&mut Chance(10), 30), 1.0, 2);
+    let code = |i: usize| format!("{:032x}", (i as u128 + 1) * 0x9e37_79b9_7f4a_7c15_f39c);
+    assert_eq!(
+        copied_rows(&with_words("Participant code,a,b", &rows, code)),
+        0
+    );
+    assert_eq!(copied_rows(&with_words("uuid,a,b", &rows, code)), 30);
+    let down = std::sync::Arc::new(named("no,a,b", &beside(&rows, |i| 60.0 - i as f64)));
+    let out = json!({ "excluded": [{ "type": "rows", "rows": [5] }] });
+    let left = prepare(&down, &serde_json::from_value(out).unwrap()).unwrap();
+    assert_eq!(copied_rows(&left), 29);
+}
+
 /// Two people whose amounts are equal but whose ticks are not are two people.
 #[test]
 fn a_choice_that_was_ticked_tells_people_apart() {
@@ -295,6 +312,20 @@ fn a_result_tells_of_copies_and_its_numbers_stay() {
     assert!(told(&run(&four, shares)).is_empty());
 }
 
+/// An answer in words is written as a number of its own that `file` turns into a word.
+const WORD: f64 = 1e6;
+
+fn in_words(row: &[f64]) -> Row {
+    row.iter().map(|v| v + WORD).collect()
+}
+
+/// The places that somebody gave to `of` things.
+fn in_order(c: &mut Chance, of: usize) -> Row {
+    let mut left: Row = (1..=of).map(|i| i as f64).collect();
+    let pick = |i: usize| left.remove((c.even() * i as f64) as usize);
+    (1..=of).rev().map(pick).collect()
+}
+
 type Kind = (&'static str, fn(&mut Chance) -> Row);
 
 fn part_empty(mut row: Row, c: &mut Chance, from: usize, share: f64) -> Row {
@@ -363,6 +394,19 @@ const KINDS: &[Kind] = &[
     ("mark and grade", |c| { let m = (70.0 + 12.0 * c.bell()).round().min(100.0); vec![m, ((m - 45.0) / 10.0).floor().clamp(0.0, 5.0)] }),
     ("weight, height, body mass index", |c| { let h = (170.0 + 8.0 * c.bell()).round(); let w = (24.0 * h * h / 1e4 * (1.0 + 0.15 * c.bell())).round(); vec![w, h, cents(w / h / h * 1e4)] }),
     ("sex, 3 items and their mean", |c| { let r = answers(c, 3, 1, 0.8, 5.0); let m = cents(mean(&r)); [vec![c.whole(1, 2)], r, vec![m]].concat() }),
+    ("4 items, their sum, a number 97% empty", |c| { let r = answers(c, 4, 1, 0.8, 5.0); let m = r.iter().sum(); let few = if c.even() < 0.03 { c.whole(1, 4) } else { f64::NAN }; [r, vec![m, few]].concat() }),
+    ("4 items in words and their mean", |c| { let r = answers(c, 4, 1, 0.8, 5.0); let m = cents(mean(&r)); [in_words(&r), vec![m]].concat() }),
+    ("5 items in words and their sum", |c| { let r = answers(c, 5, 1, 0.8, 5.0); let m = r.iter().sum(); [in_words(&r), vec![m]].concat() }),
+    ("8 yes or no in words and how many yes", |c| { let m = c.bell(); let r: Row = (0..8).map(|_| f64::from(m + c.bell() > 0.0)).collect(); let s = r.iter().sum(); [in_words(&r), vec![s]].concat() }),
+    ("6 choices to tick and how many", |c| { let r: Row = (0..6).map(|_| if c.even() < 0.3 { 1.0 } else { f64::NAN }).collect(); let s = r.iter().filter(|v| !v.is_nan()).count() as f64; [r, vec![s]].concat() }),
+    ("4 things in order", |c| in_order(c, 4)),
+    ("4 things in order, in words", |c| in_words(&in_order(c, 4))),
+    ("5 things in order, in words", |c| in_words(&in_order(c, 5))),
+    ("likelihood, impact and the risk", |c| { let (a, b) = (c.whole(1, 5), c.whole(1, 5)); vec![a, b, a * b] }),
+    ("2 choices of 5, each in 5 columns of words", |c| { let (a, b) = (c.whole(0, 4), c.whole(0, 4)); in_words(&(0..10).map(|i| f64::from(if i < 5 { f64::from(i) == a } else { f64::from(i - 5) == b })).collect::<Row>()) }),
+    ("sex (9 of 10 women), 4 items in words, mean", |c| { let r = answers(c, 4, 1, 0.8, 5.0); let m = cents(mean(&r)); [vec![f64::from(c.even() < 0.1)], in_words(&r), vec![m]].concat() }),
+    ("sex (9 of 10 women), 4 things in order, in words", |c| [vec![f64::from(c.even() < 0.1)], in_words(&in_order(c, 4))].concat()),
+    ("2 axes of 3 items in words, 2 means, total", |c| { let r = answers(c, 3, 2, 0.8, 5.0); let m = vec![cents(mean(&r[..3])), cents(mean(&r[3..])), cents(mean(&r))]; [in_words(&r), m].concat() }),
     ("5 choices to tick", |c| (0..5).map(|_| if c.even() < 0.3 { 1.0 } else { f64::NAN }).collect()),
     ("sex, class, a score of 3 digits", |c| vec![c.whole(1, 2), c.whole(1, 4), two_amounts(c, 1)[0][0]]),
     ("age, income with cents, satisfaction", |c| vec![c.whole(18, 64), cents((8.0 + 0.6 * c.bell()).exp()), c.whole(1, 5)]),
@@ -380,9 +424,9 @@ const COPIED: &[(usize, f64, usize)] = &[
     (25, 1.0, 2),
     (0, 1.0, 2),
     (27, 0.2, 2),
-    (56, 0.4, 2),
-    (57, 0.1, 2),
-    (57, 0.8, 2),
+    (69, 0.4, 2),
+    (70, 0.1, 2),
+    (70, 0.8, 2),
     (42, 1.0, 2),
     (42, 0.2, 2),
 ];

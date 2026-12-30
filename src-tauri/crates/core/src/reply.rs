@@ -30,7 +30,9 @@ const NUMBERS: &str =
 const PEOPLE: &str =
     "recipientlastname recipientfirstname recipientemail externalreference username \
     email emailaddress mail name firstname lastname fullname phone البريدالالكتروني \
-    عنوانالبريدالالكتروني الايميل الاسم الاسمالاول الاسمالاخير اسمالمستخدم";
+    عنوانالبريدالالكتروني الايميل الاسم الاسمالاول الاسمالاخير اسمالمستخدم \
+    participantcode respondentcode subjectcode studentcode patientcode personcode \
+    كودالمشارك كودالمبحوث كودالطالب كودالمريض";
 
 /// Whether a column with this name says who somebody is. A number that only counts the rows can have such a
 /// name too, so look at its numbers first.

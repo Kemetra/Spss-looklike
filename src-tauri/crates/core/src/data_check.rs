@@ -430,7 +430,52 @@ fn copies(data: &Dataset) -> Option<Copies> {
             return None;
         }
     }
+    // Where columns depend on each other in a way that is not seen above, such as a ranking, or a mean of
+    // answers in words, nobody differs in one column alone, but many differ in two.
+    if in_twos(data, &columns, &people, &copied) || in_twos(data, &own, &people, &copied) {
+        return None;
+    }
     found(copied)
+}
+
+/// So many of the rows that come back, and so many people beside them, are enough to look at.
+const GROUPS_ASKED: usize = 100;
+const PEOPLE_ASKED: usize = 20_000;
+
+/// Whether many of the rows that come back have people beside them who differ in two columns, and hardly
+/// anybody who differs in one.
+fn in_twos(data: &Dataset, columns: &[usize], people: &[usize], copied: &[&Vec<usize>]) -> bool {
+    let value = |i: usize, row: usize| data.columns[i].values[row].map(bits);
+    let people = &people[..people.len().min(PEOPLE_ASKED)];
+    // Two people with other amounts are far from each other.
+    let amounts: Vec<bool> = (columns.iter())
+        .map(|i| {
+            let mut cells = people.iter().map(|row| mix(value(*i, *row), 0));
+            equal_pairs(&mut cells) < AN_AMOUNT * pairs(people.len())
+        })
+        .collect();
+    let step = copied.len().div_ceil(GROUPS_ASKED);
+    let (mut asked, mut dense, mut ones, mut twos) = (0, 0, 0, 0);
+    for group in copied.iter().step_by(step) {
+        let mut here = 0;
+        for other in people {
+            let mut apart = 0;
+            for (i, amount) in columns.iter().zip(&amounts) {
+                if value(*i, group[0]) != value(*i, *other) {
+                    apart += if *amount { 3 } else { 1 };
+                    if apart > 2 {
+                        break;
+                    }
+                }
+            }
+            ones += usize::from(apart == 1);
+            here += usize::from(apart == 2);
+        }
+        asked += 1;
+        dense += usize::from(here > 0);
+        twos += here;
+    }
+    dense * 2 > asked && ones * 10 < twos
 }
 
 fn pairs(n: usize) -> f64 {
@@ -470,9 +515,12 @@ fn counts_rows(values: &[Option<f64>], rows: &[usize]) -> bool {
     let Some(mut all) = values.iter().copied().collect::<Option<Vec<f64>>>() else {
         return false;
     };
-    let ahead = |(v, row): (&f64, &usize)| v - *row as f64;
-    let first = all.iter().zip(rows).next().map(ahead);
-    if all.iter().zip(rows).all(|pair| Some(ahead(pair)) == first) {
+    let keeps = |way: f64| {
+        let mut far = all.iter().zip(rows).map(|(v, row)| v - way * *row as f64);
+        let first = far.next();
+        far.all(|f| Some(f) == first)
+    };
+    if keeps(1.0) || keeps(-1.0) {
         return true;
     }
     all.sort_by(f64::total_cmp);
@@ -495,7 +543,10 @@ fn without_followers(
     let value = |i: usize, row: usize| data.columns[i].values[row];
     let numeric = |i: &usize| {
         let about = &data.summary.columns[*i];
-        about.kind == ColumnKind::Numeric && about.distinct > 1
+        // A number that hardly anybody has would leave nobody to look at.
+        about.kind == ColumnKind::Numeric
+            && about.distinct > 1
+            && about.valid * 2 > data.row_numbers.len()
     };
     let numbers: Vec<usize> = columns.iter().copied().filter(numeric).collect();
     let complete: Vec<usize> = (people.iter().copied())
@@ -645,9 +696,20 @@ pub fn check(data: &Dataset) -> DataCheck {
     // Whole rows can say it where the columns of choices do not, or not of all of them.
     let mut repeated_in = 0;
     if let Some(mut found) = copies(data) {
+        let mut lists: HashMap<usize, Vec<usize>> = HashMap::new();
+        let all = repeated.iter().chain(twice.iter().map(|t| &t.rows));
+        for (list, row) in all
+            .enumerate()
+            .flat_map(|(i, l)| l.iter().map(move |r| (i, r)))
+        {
+            lists.entry(*row).or_default().push(list);
+        }
         let listed = |g: &Vec<usize>| {
-            let mut lists = repeated.iter().chain(twice.iter().map(|t| &t.rows));
-            lists.any(|list| g.iter().all(|row| list.contains(row)))
+            let holds = |list: &usize| {
+                g.iter()
+                    .all(|r| lists.get(r).is_some_and(|l| l.contains(list)))
+            };
+            lists.get(&g[0]).is_some_and(|l| l.iter().any(holds))
         };
         found.groups.retain(|g| !listed(g));
         if repeated.is_empty() && !found.groups.is_empty() {
