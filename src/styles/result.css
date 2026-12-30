@@ -15,6 +15,10 @@
 .rw-name { flex: 1 1 22rem; min-width: 0; }
 .rw .an-result-title { font-size: 1.1875rem; font-weight: 700; line-height: 1.5; }
 .rw-about { color: var(--text-secondary); font-family: var(--font-read); }
+/* With room, what the result is about stands beside its name, and the answer comes sooner. */
+@container result (min-width: 52rem) {
+  .rw-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; }
+}
 .rw-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .rw-actions .btn { min-height: 32px; }
 
@@ -40,7 +44,7 @@
 
 /* Summary */
 .summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
-.summary-lead { max-width: 60ch; color: var(--text-primary); font-family: var(--font-say); font-size: calc(1.75rem * var(--say-scale)); font-weight: 600; line-height: 1.4; text-wrap: pretty; }
+.summary-lead { max-width: 60ch; color: var(--text-primary); font-family: var(--font-say); font-size: calc(clamp(1.25rem, 3cqi, 1.75rem) * var(--say-scale)); font-weight: 600; line-height: 1.4; text-wrap: pretty; }
 .rw .look-app .summary-claim { margin: -18px -24px 0; padding: 18px 24px 22px; background: var(--surface-paper); }
 .claim-mark { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 10px; }
 .claim-mark svg { flex: none; width: 16.25rem; max-width: 100%; height: auto; }

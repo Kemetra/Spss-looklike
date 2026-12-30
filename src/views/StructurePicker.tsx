@@ -126,6 +126,8 @@ export const StructurePicker: React.FC<{
   const room = MAX_CONSTRUCTS - constructs.length;
   const put = (list: Ready[]) => change({ constructs: [...constructs, ...list.map(({ name, items, range }) => ({ name, items, range, formative: false }))].slice(0, MAX_CONSTRUCTS) });
   const places = useRef<(HTMLDivElement | null)[]>([]);
+  /** The axis that is chosen on the drawing, marked in the list beside it. */
+  const [onDrawing, setOnDrawing] = useState<number | null>(null);
   const toItems = (i: number) => {
     const own = places.current[i];
     const list = own?.querySelector("details");
@@ -148,233 +150,235 @@ export const StructurePicker: React.FC<{
   };
 
   return (
-    <>
-      <fieldset className="da-field stack">
-        <legend className="field-label">{s.constructs}</legend>
-        <p className="sheet-meta">{s.constructsHint}</p>
-        {form.sem && <p className="sheet-meta">{form.bias ? s.biasItems : form.fair ? s.fairItems : s.itemsNeeded}</p>}
-        {constructs.map((c, i) => {
-          const items = form.constructs[i].items;
-          return (
-            <div key={i} className="da-construct" ref={(el) => void (places.current[i] = el)}>
-              <div className="row-wrap">
-                {/* Saved when the person leaves the box: every letter would otherwise be a new model. */}
-                <input
-                  key={c.name}
-                  className="input"
-                  aria-label={s.name(i + 1)}
-                  placeholder={s.name(i + 1)}
-                  defaultValue={c.name}
-                  maxLength={60}
-                  onBlur={(e) => e.target.value.trim() !== c.name && edit(i, { name: e.target.value.trim() })}
-                  onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                />
-                <button type="button" className="btn btn-sm" aria-label={s.remove(nameOf(i))} title={s.remove(nameOf(i))} onClick={() => change(withoutConstruct(choices, i))}>
-                  <Trash2 size={14} aria-hidden="true" />
-                </button>
-              </div>
-              {c.parts && form.ofAxes ? (
-                <div className="da-role" role="group" aria-label={`${s.parts}: ${nameOf(i)}`}>
-                  <span>{s.parts}</span>
-                  <p className="sheet-meta">{s.partsHint}</p>
-                  {simple
-                    .filter((j) => !form.inner.has(j) || c.parts!.includes(j))
-                    .map((j) => (
-                      <label key={j} className="da-check">
-                        <input
-                          type="checkbox"
-                          checked={c.parts!.includes(j)}
-                          onChange={() => {
-                            const parts = c.parts!.includes(j) ? c.parts!.filter((k) => k !== j) : [...c.parts!, j];
-                            // The arrows of a part go: the axis around it has arrows of its own.
-                            change({ constructs: constructs.map((x, k) => (k === i ? { ...x, parts } : x)), paths: choices.paths.filter((p) => !p.some((k) => parts.includes(k))) });
-                          }}
-                        />
-                        <Mixed>{nameOf(j)}</Mixed>
-                      </label>
-                    ))}
-                  {!form.sem && <label className="da-check">
-                    <input type="checkbox" checked={c.formative} onChange={(e) => edit(i, { formative: e.target.checked })} />
-                    <span>
-                      {s.partsMake}
-                      <span className="sheet-meta"> {s.partsMakeHint}</span>
-                    </span>
-                  </label>}
-                </div>
-              ) : (
-              <ItemList empty={items.length === 0} summary={`${s.items} (${t.selected(items.length)})`}>
-                <div className="da-columns">
-                  {form.options
-                    .filter((o) => owner(o.key) < 0 || owner(o.key) === i)
-                    .map((o) => (
-                      <label key={o.key} className="da-check">
-                        <input
-                          type="checkbox"
-                          checked={items.includes(o.key)}
-                          onChange={() => edit(i, { items: items.includes(o.key) ? items.filter((k) => k !== o.key) : [...items, o.key], ...(c.parts && { parts: undefined }) })}
-                        />
-                        <span>
-                          <Mixed>{o.name}</Mixed>
-                          {" "}
-                          <Mixed className="sheet-meta">{besideName(o)}</Mixed>
-                        </span>
-                      </label>
-                    ))}
-                </div>
-                {!form.sem && (
-                  <label className="da-check">
-                    <input type="checkbox" checked={c.formative} onChange={(e) => edit(i, { formative: e.target.checked })} />
-                    <span>
-                      {s.formative}
-                      <span className="sheet-meta"> {s.formativeHint}</span>
-                    </span>
-                  </label>
-                )}
-                {!form.sem && <RangeInputs key={String(c.range)} name={nameOf(i)} range={c.range} onChange={(range) => edit(i, { range })} />}
-              </ItemList>
-              )}
-            </div>
-          );
-        })}
-        <div className="row-wrap">
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={constructs.length >= MAX_CONSTRUCTS}
-            onClick={() => change({ constructs: [...constructs, { name: "", items: [], formative: false }] })}
-          >
-            <Plus size={14} aria-hidden="true" />
-            {s.add}
-          </button>
-          {form.ofAxes && simple.filter((i) => !form.inner.has(i)).length > 1 && (
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={constructs.length >= MAX_CONSTRUCTS}
-              onClick={() => change({ constructs: [...constructs, { name: "", items: [], formative: false, parts: [] }] })}
-            >
-              <Plus size={14} aria-hidden="true" />
-              {s.addOfAxes}
-            </button>
-          )}
-          {missingAxes.length > 0 && (
-            <button type="button" className="btn btn-sm" onClick={() => put(missingAxes)}>
-              {s.useAxes(missingAxes.length)}
-            </button>
-          )}
-          {suggested.length > 0 && room > 0 && (
-            <button type="button" className="btn btn-sm" aria-describedby="da-found-axes" onClick={() => put(suggested)}>
-              {s.findAxes(Math.min(suggested.length, room))}
-            </button>
-          )}
-        </div>
-        {suggested.length > 0 && room > 0 && (
-          <p id="da-found-axes" className="sheet-meta">
-            {s.findAxesHint(suggested.slice(0, room).map((a) => a.name).join(comma))}
-          </p>
-        )}
-      </fieldset>
-
+    <div className="model-room">
       {!form.fair && !form.bias && ends.length > 1 && (
-        <fieldset className="da-field stack">
-          <legend className="field-label">{s.arrows}</legend>
-          <p className="sheet-meta">{form.sem ? s.arrowsOptional : s.arrowsHint}</p>
-          {ends.map((to) => (
-            <Leading key={to} name={s.leadsTo(nameOf(to))} folded={constructs.length > MOST_OPEN} chosen={sources(to).join(comma) || s.noArrow}>
-              {ends.map((from) => {
-                if (from === to) return null;
-                const at = paths.findIndex(([a, b]) => a === from && b === to);
-                // An arrow back to where a route started would make a circle.
-                const circle = at < 0 && leadsTo(paths, to, from);
-                return (
-                  <label key={from} className="da-check" title={circle ? s.circle : undefined}>
-                    <input
-                      type="checkbox"
-                      checked={at >= 0}
-                      disabled={circle}
-                      onChange={() => setPaths(at >= 0 ? paths.filter((_, i) => i !== at) : [...paths, [from, to]])}
-                    />
-                    <Mixed>{nameOf(from)}</Mixed>
-                  </label>
-                );
-              })}
-            </Leading>
-          ))}
-        </fieldset>
-      )}
-      {!form.fair && !form.bias && ends.length > 1 && (
-        <figure className="da-figure" aria-label={t.model.preview}>
+        <figure className="da-figure model-canvas" aria-label={t.model.preview}>
           <ModelEditor
-            axes={ends.map((i) => ({ name: nameOf(i), needs: needsOf(i) }))}
+            axes={ends.map((i) => ({ name: nameOf(i), madeOf: form.constructs[i].parts ? "axes" : "items", needs: needsOf(i) }))}
             paths={paths.map(([from, to]) => [shown(from), shown(to)])}
             moderations={form.moderations.map(([from, by, to]) => ({ from: shown(from), by: shown(by), to: shown(to), text: "", clear: true }))}
             label={t.model.preview}
             onChange={(next) => setPaths(next.map(([from, to]) => [ends[from], ends[to]]))}
             onUndo={history.past.length > 0 ? undo : undefined}
             onItems={(i) => toItems(ends[i])}
+            onAxis={(i) => setOnDrawing(i === null ? null : ends[i])}
           />
         </figure>
       )}
-
-      {!form.sem && <Moderators form={form} change={change} ends={ends} nameOf={nameOf} />}
-
-      {form.sem && !form.bias && <ItemPairs form={form} change={(errors) => change({ errors })} />}
-
-      {form.fair && (
-        <div className="da-field stack">
-          <label className="field-label" htmlFor="da-fair-group">
-            {s.fairGroup}
-          </label>
-          <select id="da-fair-group" className="select" value={form.group} onChange={(e) => tell({ modelGroup: e.target.value })}>
-            <option value="">{t.choose}</option>
-            {form.groups.map((c) => (
-              <NameOption key={c.key} value={c.key}>{c.name}</NameOption>
-            ))}
-          </select>
-          <p className="sheet-meta">{form.groups.length > 0 ? s.fairGroupHint : s.fairNoGroups}</p>
-        </div>
-      )}
-      {form.fair && form.constructs.some((c) => c.items.length > 2) && (
-        <details className="da-preview" open={form.released.length > 0 || undefined}>
-          <summary>{s.released}</summary>
-          <p className="sheet-meta">{s.releasedHint}</p>
-          <div className="da-columns">
-            {form.constructs.flatMap((c) => c.items).flatMap((k) => form.options.filter((o) => o.key === k)).map((o) => (
-              <label key={o.key} className="da-check">
-                <input
-                  type="checkbox"
-                  checked={form.released.includes(o.key)}
-                  onChange={() => change({ released: form.released.includes(o.key) ? form.released.filter((k) => k !== o.key) : [...form.released, o.key] })}
-                />
-                <Mixed>{o.name}</Mixed>
-              </label>
-            ))}
+      <div className="stack model-parts">
+        <fieldset className="da-field stack">
+          <legend className="field-label">{s.constructs}</legend>
+          <p className="sheet-meta">{s.constructsHint}</p>
+          {form.sem && <p className="sheet-meta">{form.bias ? s.biasItems : form.fair ? s.fairItems : s.itemsNeeded}</p>}
+          {constructs.map((c, i) => {
+            const items = form.constructs[i].items;
+            return (
+              <div key={i} className={onDrawing === i ? "da-construct is-on" : "da-construct"} ref={(el) => void (places.current[i] = el)}>
+                <div className="row-wrap">
+                  {/* Saved when the person leaves the box: every letter would otherwise be a new model. */}
+                  <input
+                    key={c.name}
+                    className="input"
+                    aria-label={s.name(i + 1)}
+                    placeholder={s.name(i + 1)}
+                    defaultValue={c.name}
+                    maxLength={60}
+                    onBlur={(e) => e.target.value.trim() !== c.name && edit(i, { name: e.target.value.trim() })}
+                    onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                  />
+                  <button type="button" className="btn btn-sm" aria-label={s.remove(nameOf(i))} title={s.remove(nameOf(i))} onClick={() => change(withoutConstruct(choices, i))}>
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
+                </div>
+                {c.parts && form.ofAxes ? (
+                  <div className="da-role" role="group" aria-label={`${s.parts}: ${nameOf(i)}`}>
+                    <span>{s.parts}</span>
+                    <p className="sheet-meta">{s.partsHint}</p>
+                    {simple
+                      .filter((j) => !form.inner.has(j) || c.parts!.includes(j))
+                      .map((j) => (
+                        <label key={j} className="da-check">
+                          <input
+                            type="checkbox"
+                            checked={c.parts!.includes(j)}
+                            onChange={() => {
+                              const parts = c.parts!.includes(j) ? c.parts!.filter((k) => k !== j) : [...c.parts!, j];
+                              // The arrows of a part go: the axis around it has arrows of its own.
+                              change({ constructs: constructs.map((x, k) => (k === i ? { ...x, parts } : x)), paths: choices.paths.filter((p) => !p.some((k) => parts.includes(k))) });
+                            }}
+                          />
+                          <Mixed>{nameOf(j)}</Mixed>
+                        </label>
+                      ))}
+                    {!form.sem && <label className="da-check">
+                      <input type="checkbox" checked={c.formative} onChange={(e) => edit(i, { formative: e.target.checked })} />
+                      <span>
+                        {s.partsMake}
+                        <span className="sheet-meta"> {s.partsMakeHint}</span>
+                      </span>
+                    </label>}
+                  </div>
+                ) : (
+                <ItemList empty={items.length === 0} summary={`${s.items} (${t.selected(items.length)})`}>
+                  <div className="da-columns">
+                    {form.options
+                      .filter((o) => owner(o.key) < 0 || owner(o.key) === i)
+                      .map((o) => (
+                        <label key={o.key} className="da-check">
+                          <input
+                            type="checkbox"
+                            checked={items.includes(o.key)}
+                            onChange={() => edit(i, { items: items.includes(o.key) ? items.filter((k) => k !== o.key) : [...items, o.key], ...(c.parts && { parts: undefined }) })}
+                          />
+                          <span>
+                            <Mixed>{o.name}</Mixed>
+                            {" "}
+                            <Mixed className="sheet-meta">{besideName(o)}</Mixed>
+                          </span>
+                        </label>
+                      ))}
+                  </div>
+                  {!form.sem && (
+                    <label className="da-check">
+                      <input type="checkbox" checked={c.formative} onChange={(e) => edit(i, { formative: e.target.checked })} />
+                      <span>
+                        {s.formative}
+                        <span className="sheet-meta"> {s.formativeHint}</span>
+                      </span>
+                    </label>
+                  )}
+                  {!form.sem && <RangeInputs key={String(c.range)} name={nameOf(i)} range={c.range} onChange={(range) => edit(i, { range })} />}
+                </ItemList>
+                )}
+              </div>
+            );
+          })}
+          <div className="row-wrap">
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={constructs.length >= MAX_CONSTRUCTS}
+              onClick={() => change({ constructs: [...constructs, { name: "", items: [], formative: false }] })}
+            >
+              <Plus size={14} aria-hidden="true" />
+              {s.add}
+            </button>
+            {form.ofAxes && simple.filter((i) => !form.inner.has(i)).length > 1 && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={constructs.length >= MAX_CONSTRUCTS}
+                onClick={() => change({ constructs: [...constructs, { name: "", items: [], formative: false, parts: [] }] })}
+              >
+                <Plus size={14} aria-hidden="true" />
+                {s.addOfAxes}
+              </button>
+            )}
+            {missingAxes.length > 0 && (
+              <button type="button" className="btn btn-sm" onClick={() => put(missingAxes)}>
+                {s.useAxes(missingAxes.length)}
+              </button>
+            )}
+            {suggested.length > 0 && room > 0 && (
+              <button type="button" className="btn btn-sm" aria-describedby="da-found-axes" onClick={() => put(suggested)}>
+                {s.findAxes(Math.min(suggested.length, room))}
+              </button>
+            )}
           </div>
-        </details>
-      )}
-      {form.fewEqual.length > 0 && !form.unfinished && <p className="callout callout-warn">{s.fewEqual(form.fewEqual.join(comma))}</p>}
+          {suggested.length > 0 && room > 0 && (
+            <p id="da-found-axes" className="sheet-meta">
+              {s.findAxesHint(suggested.slice(0, room).map((a) => a.name).join(comma))}
+            </p>
+          )}
+        </fieldset>
 
-      {form.single && form.groups.length > 0 && <p className="sheet-meta">{s.compareNot}</p>}
-      {!form.sem && !form.single && paths.length > 0 && form.groups.length > 0 && (
-        <div className="da-field stack">
-          <label className="field-label" htmlFor="da-model-group">
-            {s.compare}
-          </label>
-          <select id="da-model-group" className="select" value={form.group} onChange={(e) => tell({ modelGroup: e.target.value })}>
-            <option value="">{s.compareNone}</option>
-            {form.groups.map((c) => (
-              <NameOption key={c.key} value={c.key}>{c.name}</NameOption>
+        {!form.fair && !form.bias && ends.length > 1 && (
+          <fieldset className="da-field stack">
+            <legend className="field-label">{s.arrows}</legend>
+            <p className="sheet-meta">{form.sem ? s.arrowsOptional : s.arrowsHint}</p>
+            {ends.map((to) => (
+              <Leading key={to} name={s.leadsTo(nameOf(to))} folded={constructs.length > MOST_OPEN} chosen={sources(to).join(comma) || s.noArrow}>
+                {ends.map((from) => {
+                  if (from === to) return null;
+                  const at = paths.findIndex(([a, b]) => a === from && b === to);
+                  // An arrow back to where a route started would make a circle.
+                  const circle = at < 0 && leadsTo(paths, to, from);
+                  return (
+                    <label key={from} className="da-check" title={circle ? s.circle : undefined}>
+                      <input
+                        type="checkbox"
+                        checked={at >= 0}
+                        disabled={circle}
+                        onChange={() => setPaths(at >= 0 ? paths.filter((_, i) => i !== at) : [...paths, [from, to]])}
+                      />
+                      <Mixed>{nameOf(from)}</Mixed>
+                    </label>
+                  );
+                })}
+              </Leading>
             ))}
-          </select>
-          <p className="sheet-meta">{s.compareHint}</p>
-        </div>
-      )}
+          </fieldset>
+        )}
+        {!form.sem && <Moderators form={form} change={change} ends={ends} nameOf={nameOf} />}
 
-      {(form.sem || constructs.length > 1) && constructs.length > 0 && form.unfinished && <p className="sheet-meta">{form.layered ? s.partsUnfinished : s.unfinished}</p>}
-      {form.twoAlone && !form.unfinished && <p className="callout callout-warn">{s.twoAlone(form.twoAlone)}</p>}
-      {form.noOrder && <p className="callout callout-warn">{t.errors.parts_with_order}</p>}
-      {form.sameName && !form.unfinished && <p className="callout callout-warn">{s.sameName}</p>}
-      {!form.sem && paths.length > 0 && form.alone.length > 0 && !form.unfinished && <p className="sheet-meta">{s.alone(form.alone.join(comma))}</p>}
-    </>
+        {form.sem && !form.bias && <ItemPairs form={form} change={(errors) => change({ errors })} />}
+
+        {form.fair && (
+          <div className="da-field stack">
+            <label className="field-label" htmlFor="da-fair-group">
+              {s.fairGroup}
+            </label>
+            <select id="da-fair-group" className="select" value={form.group} onChange={(e) => tell({ modelGroup: e.target.value })}>
+              <option value="">{t.choose}</option>
+              {form.groups.map((c) => (
+                <NameOption key={c.key} value={c.key}>{c.name}</NameOption>
+              ))}
+            </select>
+            <p className="sheet-meta">{form.groups.length > 0 ? s.fairGroupHint : s.fairNoGroups}</p>
+          </div>
+        )}
+        {form.fair && form.constructs.some((c) => c.items.length > 2) && (
+          <details className="da-preview" open={form.released.length > 0 || undefined}>
+            <summary>{s.released}</summary>
+            <p className="sheet-meta">{s.releasedHint}</p>
+            <div className="da-columns">
+              {form.constructs.flatMap((c) => c.items).flatMap((k) => form.options.filter((o) => o.key === k)).map((o) => (
+                <label key={o.key} className="da-check">
+                  <input
+                    type="checkbox"
+                    checked={form.released.includes(o.key)}
+                    onChange={() => change({ released: form.released.includes(o.key) ? form.released.filter((k) => k !== o.key) : [...form.released, o.key] })}
+                  />
+                  <Mixed>{o.name}</Mixed>
+                </label>
+              ))}
+            </div>
+          </details>
+        )}
+        {form.fewEqual.length > 0 && !form.unfinished && <p className="callout callout-warn">{s.fewEqual(form.fewEqual.join(comma))}</p>}
+
+        {form.single && form.groups.length > 0 && <p className="sheet-meta">{s.compareNot}</p>}
+        {!form.sem && !form.single && paths.length > 0 && form.groups.length > 0 && (
+          <div className="da-field stack">
+            <label className="field-label" htmlFor="da-model-group">
+              {s.compare}
+            </label>
+            <select id="da-model-group" className="select" value={form.group} onChange={(e) => tell({ modelGroup: e.target.value })}>
+              <option value="">{s.compareNone}</option>
+              {form.groups.map((c) => (
+                <NameOption key={c.key} value={c.key}>{c.name}</NameOption>
+              ))}
+            </select>
+            <p className="sheet-meta">{s.compareHint}</p>
+          </div>
+        )}
+
+        {(form.sem || constructs.length > 1) && constructs.length > 0 && form.unfinished && <p className="sheet-meta">{form.layered ? s.partsUnfinished : s.unfinished}</p>}
+        {form.twoAlone && !form.unfinished && <p className="callout callout-warn">{s.twoAlone(form.twoAlone)}</p>}
+        {form.noOrder && <p className="callout callout-warn">{t.errors.parts_with_order}</p>}
+        {form.sameName && !form.unfinished && <p className="callout callout-warn">{s.sameName}</p>}
+        {!form.sem && paths.length > 0 && form.alone.length > 0 && !form.unfinished && <p className="sheet-meta">{s.alone(form.alone.join(comma))}</p>}
+      </div>
+    </div>
   );
 };
