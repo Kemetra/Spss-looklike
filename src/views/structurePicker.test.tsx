@@ -89,8 +89,26 @@ describe("the model on its drawing", () => {
     const list = container.querySelector<HTMLDetailsElement>(".da-construct.is-on details")!;
     expect(list.open).toBe(true);
     expect(list.contains(document.activeElement)).toBe(true);
-    // The axis is gone from the model, so nothing is marked in its place.
+  });
+
+  it("marks what the drawing shows as chosen after the axes have changed, and nothing without a drawing", () => {
+    const whole = { name: "Whole", items: [], formative: false, parts: [] as number[] };
+    const three = model([], AXES.slice(0, 3));
+    const { container } = render(<Page start={{ ...three, constructs: [...three.constructs!, whole] }} />);
+    const marked = () => [...container.querySelectorAll(".da-construct.is-on input:not([type])")].map((e) => (e as HTMLInputElement).value);
+    const chosen = () => [...container.querySelectorAll(".model-axis[aria-pressed=true]")].map((e) => /“(.+)”/.exec(e.getAttribute("aria-label")!)![1]);
+    fireEvent.click(axis("Trust"));
+    expect(marked()).toEqual(["Trust"]);
+    // Two axes go inside another one, and the drawing has fewer.
+    act(() => put({ constructs: [...three.constructs!, { ...whole, parts: [0, 2] }] }));
+    expect(chosen()).toHaveLength(1);
+    expect(marked()).toEqual(chosen());
+    // One axis is no drawing.
+    act(() => put(model([], AXES.slice(0, 2))));
+    fireEvent.click(axis("Support"));
+    expect(marked()).toEqual(["Support"]);
     act(() => put(model([], AXES.slice(0, 1))));
+    expect(container.querySelector(".model-canvas")).toBeNull();
     expect(marked()).toEqual([]);
   });
 

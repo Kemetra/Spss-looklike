@@ -126,7 +126,7 @@ export const StructurePicker: React.FC<{
   const room = MAX_CONSTRUCTS - constructs.length;
   const put = (list: Ready[]) => change({ constructs: [...constructs, ...list.map(({ name, items, range }) => ({ name, items, range, formative: false }))].slice(0, MAX_CONSTRUCTS) });
   const places = useRef<(HTMLDivElement | null)[]>([]);
-  /** The axis that is chosen on the drawing, marked in the list beside it. */
+  /** The place, among the axes of the drawing, of the one that is chosen there. The list beside it marks the same one. */
   const [onDrawing, setOnDrawing] = useState<number | null>(null);
   const toItems = (i: number) => {
     const own = places.current[i];
@@ -139,6 +139,8 @@ export const StructurePicker: React.FC<{
   const comma = locale === "ar" ? "، " : ", ";
   // Arrows join the axes that stand in the model themselves.
   const ends = constructs.flatMap((_, i) => (form.inner.has(i) ? [] : [i]));
+  const drawn = !form.fair && !form.bias && ends.length > 1;
+  const marked = drawn && onDrawing !== null ? ends[onDrawing] : undefined;
   const simple = constructs.flatMap((c, i) => (c.parts ? [] : [i]));
   const sources = (to: number) => paths.filter(([, b]) => b === to).map(([from]) => nameOf(from));
   /** The place among `ends`, which are all that the drawing shows. */
@@ -151,7 +153,7 @@ export const StructurePicker: React.FC<{
 
   return (
     <div className="model-room">
-      {!form.fair && !form.bias && ends.length > 1 && (
+      {drawn && (
         <figure className="da-figure model-canvas" aria-label={t.model.preview}>
           <ModelEditor
             axes={ends.map((i) => ({ name: nameOf(i), madeOf: form.constructs[i].parts ? "axes" : "items", needs: needsOf(i) }))}
@@ -161,7 +163,7 @@ export const StructurePicker: React.FC<{
             onChange={(next) => setPaths(next.map(([from, to]) => [ends[from], ends[to]]))}
             onUndo={history.past.length > 0 ? undo : undefined}
             onItems={(i) => toItems(ends[i])}
-            onAxis={(i) => setOnDrawing(i === null ? null : ends[i])}
+            onAxis={setOnDrawing}
           />
         </figure>
       )}
@@ -173,7 +175,7 @@ export const StructurePicker: React.FC<{
           {constructs.map((c, i) => {
             const items = form.constructs[i].items;
             return (
-              <div key={i} className={onDrawing === i ? "da-construct is-on" : "da-construct"} ref={(el) => void (places.current[i] = el)}>
+              <div key={i} className={marked === i ? "da-construct is-on" : "da-construct"} ref={(el) => void (places.current[i] = el)}>
                 <div className="row-wrap">
                   {/* Saved when the person leaves the box: every letter would otherwise be a new model. */}
                   <input
@@ -292,7 +294,7 @@ export const StructurePicker: React.FC<{
           )}
         </fieldset>
 
-        {!form.fair && !form.bias && ends.length > 1 && (
+        {drawn && (
           <fieldset className="da-field stack">
             <legend className="field-label">{s.arrows}</legend>
             <p className="sheet-meta">{form.sem ? s.arrowsOptional : s.arrowsHint}</p>
