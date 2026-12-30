@@ -123,7 +123,7 @@ describe("the reason beside a decision", () => {
   });
 
   it("is silent where there is no decision", () => {
-    const rows = told(withNotes("welch", note("rows_not_apart", "V1", "Branch"), note("tiny_groups", "x", "x")), null);
+    const rows = told(withNotes("welch", note("rows_not_apart", "V1", "Family"), note("tiny_groups", "x", "x")), null);
     expect(rows.decision.kind).toBe("withheld");
     expect(rows.reasons.said).toEqual([]);
   });
@@ -251,7 +251,7 @@ describe("the reason beside a decision", () => {
   });
 
   it("does not speak of the limits of a result that the decision does not rest on", () => {
-    const rows = item(withNotes("welch", note("rows_not_apart", "V1", "Branch")));
+    const rows = item(withNotes("welch", note("rows_not_apart", "V1", "Family")));
     const fine = { ...item(results.welch), id: "b" };
     const linked = resolve([link(null), { ...link(null), itemId: "b" }], [rows, fine], "x", "en", "research");
     const decision = decide("research", linked, "x");

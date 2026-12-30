@@ -22,7 +22,7 @@ fn study(arabic: bool) -> Value {
     json!({
         "format": "thesis-studio-dictionary", "v": 1, "noAnswer": 99,
         "columns": [
-            { "name": w("رقم الفرع", "family"), "holds": "pair" },
+            { "name": w("رقم الأسرة", "family"), "holds": "pair" },
             { "name": w("الدور", "role"), "holds": "role", "answers": [{ "text": w("أم", "mother") }, { "text": w("أب", "father") }] },
             { "name": w("النوع", "sex"), "holds": "group", "answers": [{ "text": w("ذكر", "male") }, { "text": w("أنثى", "female") }] },
             { "name": w("أ1: أثق في زميلي", "A1: I trust my colleague"), "holds": "item", "answers": agree, "reversed": false },
@@ -152,11 +152,11 @@ fn the_empty_sheet_opens_again_with_its_columns_and_names() {
 fn what_does_not_fit_is_named_and_nothing_is_taken_for_something_else() {
     let study = study(false);
     let text = "family,role,sex,A1: I trust my colleague,A2: I doubted them\n\
-        001,mother,male,4,2\n001,father,female,opinion 4,2\n\
+        001,mother,female,4,2\n001,father,female,opinion 4,2\n\
         002,mother,man,7,2\n\
-        003,mother,male,99,2\n003,mother,,3,2\n\
-        P-04,mother,male,3,2\np4,father,female,3,2\n\
-        005,mother,male,3,2\n005,aunt,male,3,2\n\
+        003,mother,female,99,2\n003,mother,,3,2\n\
+        P-04,mother,female,3,2\np4,father,female,3,2\n\
+        005,mother,female,3,2\n005,aunt,male,3,2\n\
         ,father,female,3,2\n";
     let found = filled("answers.csv", text, &study);
     // A column under another name is missing. It is not used in silence, however alike it looks.

@@ -486,21 +486,21 @@ describe("rank tests, repeated measures and categories", () => {
   });
 
   it("says before anything else that rows go together, and gives no advice in a file", () => {
-    const result = { ...tTest(0.001, -0.9), notes: [{ code: "matched_rows", detail: { key: "V1", names: ["Branch"] } }] };
+    const result = { ...tTest(0.001, -0.9), notes: [{ code: "matched_rows", detail: { key: "V1", names: ["Family"] } }] };
     for (const locale of ["en", "ar"] as const) {
       const report = buildReport(result, locale);
       expect(report.cautions).toContain(report.paragraphs[0]);
-      expect(report.paragraphs[0]).toMatch(locale === "en" ? /“Branch”.*not independent.*Prepare the questionnaire/ : /«Branch».*ليست مستقلة.*جهّز الاستبيان/);
+      expect(report.paragraphs[0]).toMatch(locale === "en" ? /“Family”.*not independent.*Prepare the questionnaire/ : /«Family».*ليست مستقلة.*جهّز الاستبيان/);
       expect(asHandedIn(report).paragraphs[0]).toMatch(locale === "en" ? /does not allow for that\.$/ : /لا يراعي ذلك\.$/);
     }
   });
 
   it("sends the mother and the children of one family to the analysis of places, not of pairs", () => {
-    const result = { ...tTest(0.001, -0.9), notes: [{ code: "one_and_many", detail: { key: "V1", names: ["Branch"] } }] };
+    const result = { ...tTest(0.001, -0.9), notes: [{ code: "one_and_many", detail: { key: "V1", names: ["Family"] } }] };
     for (const locale of ["en", "ar"] as const) {
       const report = buildReport(result, locale);
       expect(report.cautions).toContain(report.paragraphs[0]);
-      expect(report.paragraphs[0]).toMatch(locale === "en" ? /“Branch” are alike.*“People inside places \(multilevel\)” instead/ : /«Branch» الواحد متشابهون.*«أشخاص داخل أماكن/);
+      expect(report.paragraphs[0]).toMatch(locale === "en" ? /“Family” are alike.*“People inside places \(multilevel\)” instead/ : /«Family» الواحد متشابهون.*«أشخاص داخل أماكن/);
       expect(asHandedIn(report).paragraphs[0]).toMatch(locale === "en" ? /does not allow for that\.$/ : /لا يراعي ذلك\.$/);
     }
   });

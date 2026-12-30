@@ -27,7 +27,7 @@ const STUDY: Record<string, Asked> = {
   trustSupport: { analysis: "correlation", variables: ["S1", "S2"] },
   yearsWork: { analysis: "correlation", variables: [YEARS, "S3"] },
   effect: { analysis: "regression", outcome: "S3", variables: ["S1", "S2"] },
-  byBranch: { analysis: "compare_groups", outcome: "S2", group: FAMILY },
+  byFamily: { analysis: "compare_groups", outcome: "S2", group: FAMILY },
   total: { analysis: "compare_groups", outcome: "S4", group: FAMILY },
   through: { analysis: "mediation", outcome: "S3", model: { focal: "S1", mediators: ["S2"], moderator: null, serial: false } },
   model: { analysis: "pls", structure: { constructs: [construct("Trust", [T1, T2, T3]), construct("Work", [W1, W2])], paths: [[0, 1]] } as unknown as DataAnalysisRequest["structure"] },
@@ -38,15 +38,15 @@ const EMPTY = { outcome: null, group: null, variables: [], categories: [], missi
 const result = (id: string, asked: Asked, made: SavedSession = work()): AnalysisItem => ({ id, kind: "analysis", title: null, addedAt: "x", aiDraft: null, result: {}, made: { work: made, request: { ...EMPTY, ...asked }, followUp: null } }) as unknown as AnalysisItem;
 const items = Object.entries(STUDY).map(([id, asked]) => result(id, asked));
 const ALL_IDS = Object.keys(STUDY);
-const chapter: Chapter = { ...NEW_CHAPTER, hypotheses: ["trustSupport", "effect", "byBranch", "yearsWork"].map((id) => ({ id, text: id, kind: "research", results: [newLink(id)], comment: "" })) };
+const chapter: Chapter = { ...NEW_CHAPTER, hypotheses: ["trustSupport", "effect", "byFamily", "yearsWork"].map((id) => ({ id, text: id, kind: "research", results: [newLink(id)], comment: "" })) };
 const ids = (now: SavedSession) => touchedBy(items, () => now).map((t) => t.step.id);
 
 const axes = (...changed: Axis[]): Preparation => ({ ...START, axes: START.axes.map((a) => changed.find((c) => c.key === a.key) ?? a) });
-const group: Mend = { type: "same", column: FAMILY, texts: ["north", "east"], to: "others", grouped: true };
+const group: Mend = { type: "same", column: FAMILY, texts: ["first", "second"], to: "others", grouped: true };
 // The check of the answers to an axis, and a model with it, name only its items, but they speak for the axis.
 const BY_ITEMS = ["alphaTrust", "model"];
 const ON_TRUST = ["itemsTrust", "trustSupport", "effect", "total", "through", ...BY_ITEMS];
-const ON_BRANCH = ["families", "byBranch", "total", "theory"];
+const ON_FAMILY = ["families", "byFamily", "total", "theory"];
 
 describe("what a change of the data reaches in a study with 15 results", () => {
   const cases: [string, SavedSession, string[], number[]][] = [
@@ -56,12 +56,12 @@ describe("what a change of the data reaches in a study with 15 results", () => {
     ["another name of an axis, which changes no number", work(axes({ ...TRUST, name: "Trust in the team" })), [], []],
     ["another axis for the total", work(axes({ ...ALL, items: ["S1", "S3"] })), ["total"], []],
     ["a number that means no answer, in a question about the person", work({ ...START, missing: [{ column: YEARS, value: 99 }] }), ["years", "yearsWork", "distance"], [4]],
-    ["a number that means no answer, in one item", work({ ...START, missing: [{ column: S2, value: 9 }] }), ["alphaSupport", "trustSupport", "effect", "byBranch", "total", "through"], [1, 2, 3]],
+    ["a number that means no answer, in one item", work({ ...START, missing: [{ column: S2, value: 9 }] }), ["alphaSupport", "trustSupport", "effect", "byFamily", "total", "through"], [1, 2, 3]],
     ["the same said on the form", work(START, { noAnswer: { [`${YEARS}:99`]: true } }), ["years", "yearsWork", "distance"], [4]],
-    ["answers put together in one group", work({ ...START, mends: [group] }), ON_BRANCH, [3]],
-    ["another order of the answers", work({ ...START, orders: [{ column: FAMILY, answers: ["east", "north"] }] }), ON_BRANCH, [3]],
+    ["answers put together in one group", work({ ...START, mends: [group] }), ON_FAMILY, [3]],
+    ["another order of the answers", work({ ...START, orders: [{ column: FAMILY, answers: ["second", "first"] }] }), ON_FAMILY, [3]],
     ["a person left out", work({ ...START, excluded: [{ type: "rows", rows: [7] }] }), ALL_IDS, [1, 2, 3, 4]],
-    ["people left out by an answer", work({ ...START, excluded: [{ type: "answer", column: FAMILY, text: "north" }] }), ALL_IDS, [1, 2, 3, 4]],
+    ["people left out by an answer", work({ ...START, excluded: [{ type: "answer", column: FAMILY, text: "first" }] }), ALL_IDS, [1, 2, 3, 4]],
     ["a new axis that no result uses", work({ ...START, axes: [...START.axes, axis("S5", "Way", [DISTANCE, YEARS])] }), [], []],
     ["nothing", work(), [], []],
   ];
@@ -236,7 +236,7 @@ describe("what a change of the data reaches in a study with 15 results", () => {
   it("says before a change what it would reach, without what is old already", () => {
     const now = work({ ...START, mends: [group] });
     const next = { ...axes({ ...TRUST, reversed: [T3] }), mends: [group] };
-    expect(wouldTouch(items, () => now, next).map((t) => t.step.id).sort()).toEqual(ON_TRUST.filter((id) => !ON_BRANCH.includes(id)).sort());
+    expect(wouldTouch(items, () => now, next).map((t) => t.step.id).sort()).toEqual(ON_TRUST.filter((id) => !ON_FAMILY.includes(id)).sort());
     expect(wouldTouch(items, () => null, next)).toEqual([]);
     expect(wouldTouch(items, () => now, now.preparation!)).toEqual([]);
   });

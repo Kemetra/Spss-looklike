@@ -117,7 +117,7 @@ describe("a hypothesis that the data have no measure of", () => {
 describe("what limits a result", () => {
   const note = (code: string, ...names: string[]): Change => (r) => void r.notes.push({ code, detail: { key: names[0], names } });
   // The rows of the two groups are pairs, such as the mother and the father of one family.
-  const pairs = item("pairs", changed("welch", cell("t_test", "p", 0.01), note("matched_rows", "Branch")));
+  const pairs = item("pairs", changed("welch", cell("t_test", "p", 0.01), note("matched_rows", "Family")));
   const h = hypothesis(DIFFER, [link("pairs")]);
 
   it("is found for every kind of warning, in both languages", () => {
@@ -156,7 +156,7 @@ describe("what limits a result", () => {
       const { slides } = buildDeck(items, NO_PAPERS, locale, { chapter, items });
       const limits = slides.filter((s) => /^(What limits the results|ما يحد من النتائج)$/.test(s.title));
       expect(limits.map((s) => s.lines.length)).toEqual([1]);
-      expect(limits[0].lines[0]).toContain("Branch");
+      expect(limits[0].lines[0]).toContain("Family");
       expect(limits[0].lines[0]).toMatch(/^(Hypothesis 1: |الفرض الأول: )/);
       expect(limits[0].lines[0]).not.toMatch(TO_THE_PERSON);
       const plain = buildPlain(items, "", locale).blocks!.flatMap((b) => (b.type === "text" ? [b.text] : []));

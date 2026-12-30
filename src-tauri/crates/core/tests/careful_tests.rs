@@ -562,7 +562,7 @@ fn told_together(rows: Vec<[u32; 2]>) -> Vec<String> {
 }
 
 #[test]
-fn rows_of_one_branch_are_found_when_the_pairs_are_not_perfect() {
+fn rows_of_one_family_are_found_when_the_pairs_are_not_perfect() {
     if !has_r() {
         return;
     }

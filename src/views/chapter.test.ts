@@ -205,6 +205,8 @@ describe("suggesting results", () => {
     expect(ids("Mothers and fathers differ in trust")).toEqual(["paired"]);
     expect(ids("A mother and a father differ in trust")).toEqual(["paired"]);
     expect(ids("Mothers and teachers differ in trust")).toEqual([]);
+    const nannies = item("nannies", { result: JSON.parse(JSON.stringify(paired.result).replaceAll("(Father)", "(Nanny)")) });
+    expect(suggest("Mothers and nannies differ in trust", [], [nannies])).toEqual([nannies]);
     const hours = item("hours", { result: JSON.parse(JSON.stringify(results.correlation).replaceAll("Mean ease", "Study hours").replaceAll("Mean satisfaction", "Stress")) });
     expect(suggest("Studies show that stress is related to sleep", [], [hours])).toEqual([]);
     expect(suggest("Stress is related to study hours", [], [hours])).toEqual([hours]);

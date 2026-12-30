@@ -73,7 +73,7 @@ fn families() -> Dataset {
     });
     let names = [
         "family", "role", "a1", "a2", "a3", "b1", "b2", "b3", "age", "stayed", "size", "code",
-        "row", "family",
+        "row", "place",
     ];
     csv(&names, rows)
 }
