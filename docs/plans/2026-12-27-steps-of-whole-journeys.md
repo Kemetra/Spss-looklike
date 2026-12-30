@@ -12,7 +12,7 @@ table here. A repair that changes the way itself needs a script that walks the n
 | Journey | What the person does |
 | --- | --- |
 | questionnaire | 160 students, answers in words, two axes, one question worded in reverse, one age of 230. Three analyses, three hypotheses, the chapter in Word, the thesis saved and opened again |
-| pairs | A manager and a deputy in each of 60 branches, one under the other. Two axes, both people in one row, a comparison and a correlation, two hypotheses, then as above |
+| pairs | A mother and a father in each of 60 families, one under the other. Two axes, both people in one row, a comparison and a correlation, two hypotheses, then as above |
 | supervisor | The finished questionnaire comes back: leave out everybody below 20. By hand, without the assistant |
 | model | 12 axes, 18 arrows (PLS), a hypothesis for each arrow, then as above |
 | empty | From eight pages of an app without a file, to the window that opens one |
@@ -80,7 +80,7 @@ First what can mislead, then what costs steps. All were seen in both languages, 
 - **1.** Each analysis has only the columns of its own places, also when the app looks whether it was run already. An
   analysis that no plan can name, such as PLS, is called as its result is. "supervisor" fails if a foreign name comes back.
 - **2.** The button before the questionnaire leads to "How were these answers collected?" while nobody has answered it.
-- **3.** "Check the data" says when several rows have the same branch, person or place, with a button to that question.
+- **3.** "Check the data" says when several rows have the same family, person or place, with a button to that question.
 - **4.** Once a question has its answer, the next one from the list, the chooser or the search begins without its columns.
   One press takes them again. "pairs" has no press on "Clear".
 - **5.** The page says how many columns or axes are still missing, and which axes have no arrow. "Missing thing not named" is 0 in every journey.
@@ -88,7 +88,7 @@ First what can mislead, then what costs steps. All were seen in both languages, 
   item goes against the others or hardly goes with them, when R cannot tell, when the answers do not show where the scale
   begins and ends, when a 99 stands among them, or when the name is a whole question.
 - **7.** Where two people or two times stand in one row, the comparison offers the two halves of each axis: one press for two ticks.
-- **8.** "Deputies" and "deputy" are one word. "pairs" matches 2 of 2 in English too.
+- **8.** "Fathers" and "father" are one word. "pairs" matches 2 of 2 in English too.
 - **9.** The notice names the missing file, and "Show where it is" opens the file window. Whoever closes the window stays
   where they were, with the notice. Not repaired: whoever chooses another file gets a warning, but that file has then taken
   the place of the missing one in the list of data files. "wrong" has one data file and always chooses the right one, so it
@@ -98,13 +98,13 @@ First what can mislead, then what costs steps. All were seen in both languages, 
 | | Repair | What happens now | Where | How to see that it worked |
 | --- | --- | --- | --- | --- |
 | 1 | Name an analysis by its own columns | After the supervisor's change, a correlation of two axes is called "Satisfaction, Year, Satisfaction, Ease of use". Two of the names are left from the comparison before. The numbers are right, and Output names the result rightly. The wrong name is on the page that lists what was changed | `partsOf` in `src/views/assistantPlan.ts` gives the outcome and the group of any kind | The journey "supervisor" finds no such name |
-| 2 | Lead to "How were these answers collected?" | The page says that the right analysis depends on this question, and the button before it jumps past it to the axes. Whoever goes on from there can miss it. For rows that share a branch, a correlation says only beside its result that it looks surer than it is | `goPrepare` in `src/views/DataAnalysisView.tsx` | The question is in view after the button; one "out of view" fewer in "questionnaire" and in "pairs" |
-| 3 | Say on "Check the data" that rows belong together | "We found nothing unusual" for the file of pairs, while the next page has noticed that branches repeat | The findings of "Check the data" | The file of pairs shows it there, with a button to the question |
+| 2 | Lead to "How were these answers collected?" | The page says that the right analysis depends on this question, and the button before it jumps past it to the axes. Whoever goes on from there can miss it. For rows that share a family, a correlation says only beside its result that it looks surer than it is | `goPrepare` in `src/views/DataAnalysisView.tsx` | The question is in view after the button; one "out of view" fewer in "questionnaire" and in "pairs" |
+| 3 | Say on "Check the data" that rows belong together | "We found nothing unusual" for the file of pairs, while the next page has noticed that families repeat | The findings of "Check the data" | The file of pairs shows it there, with a button to the question |
 | 4 | Begin a new question without the columns of the last one, or say that they are there | After the paired comparison its two columns are still chosen in the correlation. Adding two gives a table of four, and the app then offers this table for the wrong hypothesis | The choices kept from one kind of analysis to another | No press on "Clear" in "pairs": 38 steps |
 | 5 | Name what is missing beside "Run the analysis" | "Complete the choices above this button first." for correlation, for the same people measured more than once and for PLS. Other analyses do name it | `still.rest` in `src/i18n/dataAnalysis.ts` | "Missing thing not named" is 0 |
 | 6 | Make all the suggested axes with one press on My data, and lead on from there | The page offers 12 axes one by one, two presses each, and the button at the end of the page to the analyses is gone until they are made. The one that is left stands far up, out of view. The PLS page makes all 12 with one press, but nothing on My data says so | The suggested axes in `src/views/PreparePanel.tsx` | One "out of view" fewer in "model". A person who follows the page saves more than 20 presses, which the journey does not count, because it takes the short way |
 | 7 | Offer the two columns that belong together | Right after two people are put in one row, the comparison lists 31 columns, and the person looks for the two halves of one axis | "Same people measured more than once" | Two ticks become one press |
-| 8 | Know a word in another form when results are matched with hypotheses | "Managers and deputies differ in trust" is not matched with "Trust (Manager), Trust (Deputy)". In Arabic the same hypothesis is | The matching of hypotheses in the Thesis page | "pairs" matches 2 of 2 in English too |
+| 8 | Know a word in another form when results are matched with hypotheses | "Mothers and fathers differ in trust" is not matched with "Trust (Mother), Trust (Father)". In Arabic the same hypothesis is | The matching of hypotheses in the Thesis page | "pairs" matches 2 of 2 in English too |
 | 9 | Let "Show where it is" open the file window | It opens the Analysis page, which says "The file was not found" and has a second button with the same meaning | `src/components/ThesisNotices.tsx` | 2 steps, and one error fewer in "wrong" |
 | 10 | Keep a passing notice off an open box | "survey is open now." lies over the lower half of "Ask or change" for up to 12 seconds | `.thesis-notice` in `src/styles/ease.css` and `.rq-pop` in `src/styles/thesis-map.css` have the same height | The box is whole when it is opened right after a thesis |
 

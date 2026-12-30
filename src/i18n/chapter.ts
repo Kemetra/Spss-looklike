@@ -376,6 +376,11 @@ export function documentText(locale: "ar" | "en", f: boolean) {
       ),
     lacks: (what: string) => L(`[The data have no measure of this: ${what}]`, `[ليس في البيانات ما يقيس هذا: ${what}]`),
     oldNumbers: L("[These numbers are from before the data, the decisions about them or the rules of the calculation changed. Calculate this result again]", "[هذه الأرقام من قبل أن تتغير البيانات أو القرارات فيها أو قواعد الحساب. أعد حساب هذه النتيجة]"),
+    /** The numbers stay, and only what is said about them can become another. */
+    oldOnly: {
+      check: L("[The check of this model is old, and its numbers are not. Calculate this result again]", "[فحص هذا النموذج قديم، أما أرقامه فلا تتغيّر. أعد حساب هذه النتيجة]"),
+      rule: L("[The rule for what may be concluded from this result is newer than the result, and its numbers stay. Calculate it again]", "[القاعدة التي تحدد ما يمكن استنتاجه من هذه النتيجة أحدث منها، أما أرقامها فلا تتغيّر. أعد حسابها]"),
+    },
     olderWords: L("[The words below were written before the numbers above changed. Read them again]", "[كُتب التفسير التالي قبل أن تتغير الأرقام أعلاه. راجعه]"),
     toWrite: L("[Your interpretation and comparison with earlier studies go here]", "[اكتب هنا تفسيرك ومقارنة النتيجة بالدراسات السابقة]"),
     toTest: L("[No result is linked to this hypothesis yet]", "[لم تُربط نتيجة بهذا الجزء بعد]"),

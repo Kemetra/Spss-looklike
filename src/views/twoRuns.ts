@@ -7,7 +7,7 @@ import { canProveImpossible, numbersCanDiffer, rulesOf } from "./engineRules";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { columnsToday, differencesOf, labelIn, withAxesOf, withoutToken, type Difference, type LockedPlan } from "./planRecord";
 import { followUpBy, isStep, keysOf, numberOf, renamed, type Renames, type Step } from "./repeat";
-import { hasImpossibleSolution, withCheckOf } from "./semReport";
+import { hasImpossibleSolution, impossiblePart, withCheckOf } from "./semReport";
 import { evidenceIn } from "./textEvidence";
 import { touchedBy } from "./versions";
 
@@ -50,7 +50,8 @@ export type Cause =
   | { what: "typed" }
   | { what: "code" }
   /** The numbers are the same, and only the version that calculated one of them noticed that they cannot be right together. */
-  | { what: "check" }
+  /** `part`: only of the measures, or of the step with equal errors. */
+  | { what: "check"; part?: "measures" | "errors" }
   /** The numbers are the same, and only by the newer rules is a relationship in them not settled. */
   | { what: "open" }
   /** What only the words of a result say, such as the name of a group. */
@@ -70,13 +71,15 @@ export interface Pair {
   isMore: boolean;
   /** The data files differ, nobody could look at both, and the numbers are the same all the same. */
   isUnseen: boolean;
+  /** The numbers differ, and the answers in words of the one file were put in order by another way. Nothing says whether this result uses such a column, or whether the two orders are one, so it is no cause. */
+  isReordered: boolean;
   /** Columns, axes and the like that have another name now. */
   names: Renames;
   /** The versions of R, where they differ. */
   r: [string, string] | null;
 }
 /** Differences that change no result. */
-export type Form = "order" | "titles" | "notes" | "columns" | "names" | "saved" | "rows" | "moved" | "digits" | "rules" | "r" | "drafts";
+export type Form = "order" | "titles" | "notes" | "columns" | "names" | "saved" | "rows" | "moved" | "digits" | "rules" | "r" | "drafts" | "wordOrder";
 export interface HypothesisPair {
   /** The words of the hypothesis as they are now. */
   text: string;
@@ -482,7 +485,7 @@ function choicesOf(before: Step, after: Step, renames: Renames): Choices | null 
 
 /* ---- one result beside the other ---- */
 
-const NOTHING = { isUnexplained: false, isUnknown: false, isMore: false, isUnseen: false, names: {}, r: null } as const;
+const NOTHING = { isUnexplained: false, isUnknown: false, isMore: false, isUnseen: false, isReordered: false, names: {}, r: null } as const;
 const changesFor = (before: AnalysisItem, after: AnalysisItem, all: VersionChanges[]) =>
   all.find((c) => c.old.sha256 === before.result.fileSha256 && c.old.sheet === before.result.sheet && c.new.sha256 === after.result.fileSha256 && c.new.sheet === after.result.sheet);
 const renamesIn = (changes: VersionChanges | undefined): Renames => Object.fromEntries((changes?.columnsRenamed ?? []).map((r) => [r.from, r.to]));
@@ -492,6 +495,16 @@ function isNewlyImpossible(a: DataAnalysisResult, b: DataAnalysisResult): boolea
   const [older, newer] = [a, b].sort((x, y) => rulesOf(x) - rulesOf(y));
   return rulesOf(newer) >= 14 && canProveImpossible(older) && !hasImpossibleSolution(older) && hasImpossibleSolution(newer);
 }
+/** The same of a part of a model, whose other numbers still hold. */
+function partNewlyImpossible(a: DataAnalysisResult, b: DataAnalysisResult): "measures" | "errors" | null {
+  const [older, newer] = [a, b].sort((x, y) => rulesOf(x) - rulesOf(y));
+  return rulesOf(newer) >= 14 && canProveImpossible(older) && !hasImpossibleSolution(older) && impossiblePart(older) === null ? impossiblePart(newer) : null;
+}
+/** Whether the answers in words of one file were put in order by another way. Two ways can still give one order, such as that of ages in bands. */
+const isOtherOrder = (a: AnalysisItem, b: AnalysisItem) => {
+  const [x, y] = [a.made?.work.reading, b.made?.work.reading].map((r) => r?.answerOrder ?? 0);
+  return Boolean(a.made && b.made) && x !== y && sameContents(contentsOf(a), contentsOf(b));
+};
 /** Whether only the newer rules leave open what the older result still answers. */
 function isNewlyOpen(a: DataAnalysisResult, b: DataAnalysisResult): boolean {
   const [older, newer] = [a, b].sort((x, y) => rulesOf(x) - rulesOf(y));
@@ -616,10 +629,12 @@ function pairAnalyses(before: AnalysisItem, after: AnalysisItem, all: VersionCha
   // Another word for the same people is no other number, and still not the same result.
   if (causes.length === 0 && names.length > 0) causes.push({ what: "names", pairs: names });
   if (numbers !== "other" && isNewlyImpossible(a, b)) causes.push({ what: "check" });
+  const part = numbers === "other" ? null : partNewlyImpossible(a, b);
+  if (part) causes.push({ what: "check", part });
   if (numbers !== "other" && isNewlyOpen(a, b)) causes.push({ what: "open" });
   const isUnexplained = numbers === "other" && causes.every((c) => c.what === "names");
   const isLeft = choices.isFlipped && [a, b].some((x) => x.tables.some((t) => t.id === "share_difference"));
-  return { ...base, causes, numbers, isMore: isMore || isLeft, names: choices.renames, isUnknown: !isKnown, isUnseen: isUnseen && numbers !== "other", isUnexplained };
+  return { ...base, causes, numbers, isMore: isMore || isLeft, names: choices.renames, isUnknown: !isKnown, isUnseen: isUnseen && numbers !== "other", isReordered: numbers === "other" && isOtherOrder(before, after), isUnexplained };
 }
 
 function pairItems(before: OutputItem, after: OutputItem, changes: VersionChanges[], links: Links): Pair | null {
@@ -650,7 +665,7 @@ const plain = (words: string) => words.normalize("NFKC").replace(/\s+/g, " ").tr
 function hypothesesOf(before: Run, after: Run, pairs: Pair[], locale: "ar" | "en"): HypothesisPair[] {
   const [was, is] = [before, after].map(({ chapter, items }) => (chapter ? entriesOf(chapter, items, locale) : []));
   // What the open thesis would decide if the check had found in its models what it found in those of the earlier run, and by the rules of then.
-  const having = (what: "check" | "open") => new Map(pairs.flatMap(({ before: b, after: a, causes }) => (isAnalysis(b) && causes.some((c) => c.what === what) ? [[a.id, b.result] as const] : [])));
+  const having = (what: "check" | "open") => new Map(pairs.flatMap(({ before: b, after: a, causes }) => (isAnalysis(b) && causes.some((c) => c.what === what && !("part" in c)) ? [[a.id, b.result] as const] : [])));
   const [checked, open] = [having("check"), having("open")];
   const farOf = (h: Chapter["hypotheses"][number], some: typeof checked): HypothesisPair["byCheck"] => {
     const mine = pairs.filter(({ after: a }) => some.has(a.id) && h.results.some((l) => l.itemId === a.id));
@@ -712,6 +727,7 @@ export function compareRuns(before: Run, after: Run, changes: VersionChanges[], 
     if (numbers === "digits") form.add("digits");
     if (numbers !== "other" && a.result.rVersion !== b.result.rVersion) form.add("r");
     if (numbers !== "other" && rulesOf(a.result) !== rulesOf(b.result) && !causes.some((c) => c.what === "check" || c.what === "open")) form.add("rules");
+    if (numbers !== "other" && isOtherOrder(b, a)) form.add("wordOrder");
     const [x, y] = [b.made?.work, a.made?.work];
     if (!x || !y) continue;
     const seen = changesFor(b, a, changes);

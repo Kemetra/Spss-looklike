@@ -18,26 +18,26 @@ from responses import DESKTOP
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
 BRIDGE, UI = 15931, 15932
-HEAD = ["طابع زمني", "عنوان البريد الإلكتروني", "كود الزوج", "الدور", "الفرع", "س1", "س2", "س3"]
-BOSS, WORKER = "مدير", "موظف"
+HEAD = ["طابع زمني", "عنوان البريد الإلكتروني", "كود الزوج", "الدور", "المدينة", "س1", "س2", "س3"]
+MOTHER, FATHER = "أم", "أب"
 PLACES = ["شمال", "جنوب"]
 
 
 def rows():
-    """20 whole pairs, 3 where only the manager answered and 2 where only the employee did, then the mistakes."""
+    """20 whole pairs, 3 where only the mother answered and 2 where only the father did, then the mistakes."""
     out = []
     add = lambda pair, role, place: out.append([f"2026-12-{10 + len(out) // 12:02} 10:{len(out) % 60:02}:00", f"secret{len(out)}@example.org", pair, role, place, len(out) % 5 + 1, len(out) // 5 % 5 + 1, len(out) // 25 + 1])
     for n in range(25):
         code, place = f"ZQ-{n + 1:02}", PLACES[n % 2]
         if n < 23:
-            add(code, BOSS, place)
+            add(code, MOTHER, place)
         if n < 20 or n >= 23:
-            add(code, WORKER, place)
+            add(code, FATHER, place)
     good = len(out)
-    add("ZQ-60", BOSS, PLACES[0]), add("ZQ-60", BOSS, PLACES[0])  # one role twice
-    add("ZQ-61", BOSS, PLACES[0]), add("ZQ-61", WORKER, PLACES[1])  # two places
-    add("zq21", WORKER, PLACES[0])  # the other half of ZQ-21, written in another way
-    add("", WORKER, PLACES[1])  # no code
+    add("ZQ-60", MOTHER, PLACES[0]), add("ZQ-60", MOTHER, PLACES[0])  # one role twice
+    add("ZQ-61", MOTHER, PLACES[0]), add("ZQ-61", FATHER, PLACES[1])  # two places
+    add("zq21", FATHER, PLACES[0])  # the other half of ZQ-21, written in another way
+    add("", FATHER, PLACES[1])  # no code
     return out[:good], out
 
 
@@ -99,22 +99,22 @@ def main():
 
             # 2. A column of addresses is not offered for places.
             offered = who.get_by_label("الأماكن أو المجموعات، مثل الفروع").locator("option").all_inner_texts()
-            assert "الفرع" in offered and HEAD[1] not in offered and "كود الزوج" not in offered, offered
+            assert "المدينة" in offered and HEAD[1] not in offered and "كود الزوج" not in offered, offered
 
-            # 3. The pairs: 20 whole, 3 with the manager only, 2 with the employee only.
+            # 3. The pairs: 20 whole, 3 with the mother only, 2 with the father only.
             who.get_by_label("العمود الذي فيه كود الزوج").select_option("كود الزوج")
             line("unknown", "الدوران غير معروفين")
             who.get_by_label("العمود الذي يبين من أجاب من الاثنين").select_option("الدور")
             who.get_by_role("button", name="خذ").click()
             line("fits", "كل الأدوار معروفة")
             expect(row("أجاب الاثنان").locator("td")).to_have_text("20")
-            expect(who.locator("tr").filter(has_text="أجاب واحد فقط").filter(has_text=BOSS).locator("td")).to_have_text("3")
-            expect(who.locator("tr").filter(has_text="أجاب واحد فقط").filter(has_text=WORKER).locator("td")).to_have_text("2")
+            expect(who.locator("tr").filter(has_text="أجاب واحد فقط").filter(has_text=MOTHER).locator("td")).to_have_text("3")
+            expect(who.locator("tr").filter(has_text="أجاب واحد فقط").filter(has_text=FATHER).locator("td")).to_have_text("2")
             field("عدد الأزواج الكاملة الذي تحتاجه").fill("٣٠")
             line("look", "ما زالت مطلوبة: 10 من 30")
 
             # 4. The numbers of pairs that were asked, by place, with one place that is silent.
-            who.get_by_label("الأماكن أو المجموعات، مثل الفروع").select_option("الفرع")
+            who.get_by_label("الأماكن أو المجموعات، مثل الفروع").select_option("المدينة")
             field("في القائمة: الكل").fill("100")
             field("وصلهم الاستبيان: الكل").fill("50")
             line("fits", "إلى 50 زوجًا: أجاب شخص على الأقل في 25 منها (50%)، وأجاب الاثنان في 20")

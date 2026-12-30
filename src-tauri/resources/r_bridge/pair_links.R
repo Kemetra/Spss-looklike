@@ -1,5 +1,5 @@
 # Thesis Studio: whether a link is stronger for one of the two people of a pair than for the other. Read by analyze_data.R after
-# models.R. Every row is one pair, and the two people have different roles, such as the manager and the deputy of a branch.
+# models.R. Every row is one pair, and the two people have different roles, such as the mother and the father of a family.
 #
 # One model holds both people at once (the actor-partner model for people who can be told apart; Kenny, Kashy and Cook, 2006):
 # the result of each person on what both of them answered. The two errors of a pair may go together, and each role has its own

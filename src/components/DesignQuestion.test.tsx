@@ -8,7 +8,7 @@ import { DesignFit, DesignQuestion } from "./DesignQuestion";
 
 const column = (key: string, name: string, distinct: number) => ({ key, name, kind: "text", valid: 120, missing: 0, distinct, answers: [], suspectCodes: [] });
 const file = (design?: Omit<DesignRecord, "units" | "shared">, shared = 120, patch = {}) =>
-  ({ rows: 120, fileName: "f.csv", columns: [column("V1", "Branch", 60), column("V2", "Role", 2), column("V3", "Number", 120), column("V4", "Lesson", 2)], joined: null, ...(design ? { design: { ...design, units: 60, shared } } : { designSign: { unit: "V1", role: "V2" } }), ...patch }) as unknown as DatasetSummary;
+  ({ rows: 120, fileName: "f.csv", columns: [column("V1", "Family", 60), column("V2", "Role", 2), column("V3", "Number", 120), column("V4", "Lesson", 2)], joined: null, ...(design ? { design: { ...design, units: 60, shared } } : { designSign: { unit: "V1", role: "V2" } }), ...patch }) as unknown as DatasetSummary;
 const show = (data: DatasetSummary, design?: Design, onJoin?: () => void) => {
   const save = vi.fn(async (_: Design | undefined): Promise<unknown> => null);
   render(
@@ -22,7 +22,7 @@ const press = (name: RegExp | string) => fireEvent.click(screen.getByRole("butto
 
 it("offers what the file shows, and saves only what the person says", async () => {
   const save = show(file());
-  expect(screen.getByText(/Several rows have the same “Branch”\. Do they go together/)).toBeTruthy();
+  expect(screen.getByText(/Several rows have the same “Family”\. Do they go together/)).toBeTruthy();
   // The sign is no answer: nothing is chosen, and nothing can be saved.
   screen.getAllByRole("radio").forEach((r) => expect((r as HTMLInputElement).checked).toBe(false));
   expect((screen.getByRole("button", { name: "Save the answer" }) as HTMLButtonElement).disabled).toBe(true);
@@ -30,7 +30,7 @@ it("offers what the file shows, and saves only what the person says", async () =
   const list = screen.getByRole("combobox") as HTMLSelectElement;
   expect(list.value).toBe("V1");
   // A column with another value in every row names no pair.
-  expect([...list.options].map((o) => o.text)).toEqual(["Choose...", "Branch", "Role", "Lesson", "No column says it"]);
+  expect([...list.options].map((o) => o.text)).toEqual(["Choose...", "Family", "Role", "Lesson", "No column says it"]);
   expect(save).not.toHaveBeenCalled();
   press("Save the answer");
   await waitFor(() => expect(save).toHaveBeenCalledWith({ rows: "pairs", unit: "V1" }));
@@ -47,8 +47,8 @@ it("takes that every row is another person, and that no column names the places"
 
 it("shows a saved answer, changes it, and takes it back", async () => {
   const onJoin = vi.fn();
-  const save = show(file({ rows: "pairs", unit: "Branch" }), { rows: "pairs", unit: "V1" }, onJoin);
-  expect(screen.getByText(/The answers were collected in pairs, by “Branch” \(60 in all\)/)).toBeTruthy();
+  const save = show(file({ rows: "pairs", unit: "Family" }), { rows: "pairs", unit: "V1" }, onJoin);
+  expect(screen.getByText(/The answers were collected in pairs, by “Family” \(60 in all\)/)).toBeTruthy();
   expect(screen.getByText("120 of 120 rows share theirs with another row. Different ones: 60.")).toBeTruthy();
   expect(screen.queryByRole("radio")).toBeNull();
   press("Put them in one row (step 3)");
@@ -129,17 +129,17 @@ it("says that nobody has said it yet, and knows the column where two people stan
   expect(screen.getByText("Not said yet: whether chance decided who came into which group.")).toBeTruthy();
   cleanup();
   const pairs = { rows: "pairs" as const, unit: "V1" };
-  const joined = { unit: "Branch", fileColumns: ["Branch", "Role", "Number", "Lesson"] };
-  show(file({ ...pairs, unit: "Branch" }, 0, { joined, columns: [column("V1", "Branch", 60), column("V4a", "Lesson (a)", 2)] }), { ...pairs, chance: { decided: true, groups: ["V4"] } });
+  const joined = { unit: "Family", fileColumns: ["Family", "Role", "Number", "Lesson"] };
+  show(file({ ...pairs, unit: "Family" }, 0, { joined, columns: [column("V1", "Family", 60), column("V4a", "Lesson (a)", 2)] }), { ...pairs, chance: { decided: true, groups: ["V4"] } });
   expect(screen.getByText("Chance decided who came into which group of “Lesson” (random assignment).")).toBeTruthy();
 });
 
 it("can be answered while two people stand in one row, by the columns of the file", async () => {
   const pairs = { rows: "pairs" as const, unit: "V1" };
-  const joined = { unit: "Branch", fileColumns: ["Branch", "Role", "Number", "Lesson"] };
-  const columns = [column("V1", "Branch", 60), column("V4a", "Lesson (a)", 2), column("V4b", "Lesson (b)", 2)];
-  const before = [column("V1", "Branch", 60), column("V2", "Role", 2), column("V3", "Number", 120), column("V4", "Lesson", 2)];
-  const save = show(file({ ...pairs, unit: "Branch" }, 0, { joined: { ...joined, before }, columns }), pairs);
+  const joined = { unit: "Family", fileColumns: ["Family", "Role", "Number", "Lesson"] };
+  const columns = [column("V1", "Family", 60), column("V4a", "Lesson (a)", 2), column("V4b", "Lesson (b)", 2)];
+  const before = [column("V1", "Family", 60), column("V2", "Role", 2), column("V3", "Number", 120), column("V4", "Lesson", 2)];
+  const save = show(file({ ...pairs, unit: "Family" }, 0, { joined: { ...joined, before }, columns }), pairs);
   press("Say whether chance decided the groups");
   // How the rows go together is settled until they are taken apart.
   expect(screen.queryByRole("radio", { name: /Every row is another person/ })).toBeNull();
@@ -167,26 +167,26 @@ it("warns before a run that does not suit the rows, and leads to what does", () 
     </I18nProvider>
   );
   const inPairs: Design = { rows: "pairs", unit: "V1" };
-  const { rerender } = render(fit("compare_groups", file({ rows: "pairs", unit: "Branch" }), inPairs));
+  const { rerender } = render(fit("compare_groups", file({ rows: "pairs", unit: "Family" }), inPairs));
   expect(screen.getByRole("status").textContent).toMatch(/will not count for or against a hypothesis.*Then use “Same people measured more than once”/);
   expect(screen.getByRole("button", { name: "Put them in one row (step 3)" })).toBeTruthy();
   press("Use “People inside places”");
   expect(onNested).toHaveBeenCalledWith("V1");
   // Nobody said anything, every row is another person, or the analysis only counts.
-  for (const quiet of [fit("compare_groups", file()), fit("compare_groups", file({ rows: "apart", unit: null }, 0), { rows: "apart", unit: null }), fit("descriptives", file({ rows: "pairs", unit: "Branch" }), inPairs)]) {
+  for (const quiet of [fit("compare_groups", file()), fit("compare_groups", file({ rows: "apart", unit: null }, 0), { rows: "apart", unit: null }), fit("descriptives", file({ rows: "pairs", unit: "Family" }), inPairs)]) {
     rerender(quiet);
     expect(screen.queryByRole("status")).toBeNull();
   }
-  rerender(fit("regression", file({ rows: "places", unit: "Branch" }), { rows: "places", unit: "V1" }));
+  rerender(fit("regression", file({ rows: "places", unit: "Family" }), { rows: "places", unit: "V1" }));
   expect(screen.getByRole("status").textContent).toMatch(/does not allow for people of one place being alike/);
 });
 
-const told = (patch: Partial<SheetSays> = {}): SheetSays => ({ offers: [{ rows: "pairs", unit: "V1", name: "Branch" }], role: { key: "V2", name: "Role", people: ["manager", "deputy"] }, conflicts: [], ...patch });
+const told = (patch: Partial<SheetSays> = {}): SheetSays => ({ offers: [{ rows: "pairs", unit: "V1", name: "Family" }], role: { key: "V2", name: "Role", people: ["mother", "father"] }, conflicts: [], ...patch });
 const withSheet = (says: SheetSays, design?: Design) => {
   const save = vi.fn(async (_: Design | undefined): Promise<unknown> => null);
   render(
     <I18nProvider initialLocale="en">
-      <DesignQuestion data={design ? file({ rows: design.rows, unit: "Branch" }) : file()} preparation={{ ...NO_PREPARATION, design }} busy={false} onSave={save} says={says} />
+      <DesignQuestion data={design ? file({ rows: design.rows, unit: "Family" }) : file()} preparation={{ ...NO_PREPARATION, design }} busy={false} onSave={save} says={says} />
     </I18nProvider>,
   );
   return save;
@@ -194,7 +194,7 @@ const withSheet = (says: SheetSays, design?: Design) => {
 
 it("offers what the sheet for the answers said, and takes it only when it is pressed", async () => {
   const save = withSheet(told());
-  expect(screen.getByText(/People answer in pairs, by “Branch”\. “Role” tells who of the two answered: first “manager”, then “deputy”\./)).toBeTruthy();
+  expect(screen.getByText(/People answer in pairs, by “Family”\. “Role” tells who of the two answered: first “mother”, then “father”\./)).toBeTruthy();
   screen.getAllByRole("radio").forEach((r) => expect((r as HTMLInputElement).checked).toBe(false));
   expect(save).not.toHaveBeenCalled();
   press("Yes, some rows are pairs");
@@ -215,7 +215,7 @@ it("shows what does not fit the sheet, before and after the answer", () => {
   expect(screen.queryByRole("button", { name: /^Yes/ })).toBeNull();
   cleanup();
   withSheet(told(), { rows: "places", unit: "V1" });
-  expect(screen.getByText(/says something else: People answer in pairs, by “Branch”\./)).toBeTruthy();
+  expect(screen.getByText(/says something else: People answer in pairs, by “Family”\./)).toBeTruthy();
   cleanup();
   withSheet(told(), { rows: "pairs", unit: "V1" });
   expect(screen.queryByText(/says something else/)).toBeNull();

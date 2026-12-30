@@ -1,5 +1,5 @@
 //! What the rows of a file have to do with each other: other people each time, the two people of one
-//! branch, one person at several times, or people of the same school. Only the person knows it, so the
+//! family, one person at several times, or people of the same school. Only the person knows it, so the
 //! app asks once and keeps the answer with the data. What the file itself shows is a sign, and is never
 //! taken for the answer.
 
@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub enum Rows {
     /// Every row is another person, and no two of them belong together.
     Apart,
-    /// Two people or more who answered about one thing, such as a manager and the deputy.
+    /// Two people or more who answered about one thing, such as a mother and the father.
     Pairs,
     /// The same people again at another time.
     Times,
@@ -81,17 +81,22 @@ fn takes(req: &DataAnalysisRequest, unit: Option<&String>) -> Takes {
     }
 }
 
+/// Whether an analysis takes every row for another person, as long as nobody said more.
+pub(crate) fn takes_rows_apart(req: &DataAnalysisRequest) -> bool {
+    takes(req, None) == Takes::Apart
+}
+
 /// Adding zero turns -0 into 0.
 fn id(value: f64) -> u64 {
     (value + 0.0).to_bits()
 }
 
-/// How the rows of one unit, such as a branch, are spread over the groups that are compared.
+/// How the rows of one unit, such as a family, are spread over the groups that are compared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Together {
-    /// One row of the unit in each group, such as its manager and its deputy.
+    /// One row of the unit in each group, such as its mother and its father.
     Pairs,
-    /// One row of the unit in one group and several in another, such as its manager and its employees.
+    /// One row of the unit in one group and several in another, such as its mother and its children.
     OneAndMany,
 }
 
@@ -167,8 +172,8 @@ fn across_groups(data: &Dataset, req: &DataAnalysisRequest) -> Option<(usize, To
 }
 
 /// A column by which the rows seem to go together, whatever is asked about them: nearly every one of its
-/// values stands in several rows that differ in another column, such as the manager and the deputy of a
-/// branch or the first and the second time of a person. Without such a column, nearly all of its values stand
+/// values stands in several rows that differ in another column, such as the mother and the father of a
+/// family or the first and the second time of a person. Without such a column, nearly all of its values stand
 /// in the same small number of rows, such as a family code with two rows each.
 pub(crate) fn sign_of(data: &Dataset) -> Option<DesignSign> {
     let columns = &data.summary.columns;
@@ -351,7 +356,7 @@ pub fn told_of_rows(data: &Dataset, req: &DataAnalysisRequest) -> Vec<(&'static 
     let key = unit.map_or(String::new(), |i| data.summary.columns[i].key.clone());
     let one = |code: &'static str| vec![(code, key.clone())];
     let shared = unit.map(|i| shared_by(&data.columns[i]).1);
-    // Every one of them may stand in one row of this run, as when it looks at the managers alone.
+    // Every one of them may stand in one row of this run, as when it looks at the mothers alone.
     if shared == Some(0) {
         return vec![];
     }

@@ -525,15 +525,15 @@ fn rows_that_go_together_are_not_called_independent_people() {
     if !has_r() {
         return;
     }
-    // One manager (1) and one deputy (2) of each of 40 branches, and a deputy who is missing in two more.
+    // One mother (1) and one father (2) of each of 40 families, and a father who is missing in two more.
     let mut chance = chance();
-    let rows = (0..42).flat_map(|branch| {
+    let rows = (0..42).flat_map(|family| {
         let level = (chance() * 3.0).round();
-        let both = if branch < 40 { 2 } else { 1 };
+        let both = if family < 40 { 2 } else { 1 };
         (1..=both)
             .map(|role| {
                 vec![
-                    f64::from(branch + 100),
+                    f64::from(family + 100),
                     f64::from(role),
                     level + (chance() * 2.0).round(),
                     (chance() * 40.0).round(),
@@ -541,14 +541,14 @@ fn rows_that_go_together_are_not_called_independent_people() {
             })
             .collect::<Vec<_>>()
     });
-    let names = ["branch", "role", "freedom", "age"];
+    let names = ["family", "role", "freedom", "age"];
     let long = csv(&names, rows);
     let ask = |data: &Dataset| {
         let compare = json!({ "analysis": "compare_groups", "outcome": "V3", "group": "V2" });
         notes(&run(data, compare), "matched_rows")
     };
     assert_eq!(ask(&long), ["V1"]);
-    // The branch is then a group of many people, and nobody has a partner.
+    // The family is then a group of many people, and nobody has a partner.
     let ordinary = csv(
         &names,
         (0..80).map(|i| {
@@ -563,15 +563,15 @@ fn rows_that_go_together_are_not_called_independent_people() {
     assert!(ask(&ordinary).is_empty());
 }
 
-/// Which caution a comparison of the roles gives, and for which column. Every row is `[branch, role]`.
+/// Which caution a comparison of the roles gives, and for which column. Every row is `[family, role]`.
 fn told_together(rows: Vec<[u32; 2]>) -> Vec<String> {
     let mut chance = chance();
     let data = csv(
-        &["branch", "role", "freedom", "age"],
-        rows.into_iter().map(|[branch, role]| {
+        &["family", "role", "freedom", "age"],
+        rows.into_iter().map(|[family, role]| {
             let freedom = (chance() * 9.0).round();
             vec![
-                branch.into(),
+                family.into(),
                 role.into(),
                 freedom,
                 (chance() * 40.0).round(),
@@ -586,25 +586,25 @@ fn told_together(rows: Vec<[u32; 2]>) -> Vec<String> {
 }
 
 #[test]
-fn rows_of_one_branch_are_found_when_the_pairs_are_not_perfect() {
+fn rows_of_one_family_are_found_when_the_pairs_are_not_perfect() {
     if !has_r() {
         return;
     }
     let pairs = |n: u32| (0..n).flat_map(|b| [[b, 1], [b, 2]]);
     let alone = |from: u32, to: u32, role: u32| (from..to).map(move |b| [b, role]);
-    // Every second deputy is missing: 40 managers and 20 deputies.
+    // Every second father is missing: 40 mothers and 20 fathers.
     let missing = pairs(20).chain(alone(20, 40, 1)).collect();
     assert_eq!(told_together(missing), ["matched_rows V1"]);
-    // One of 40 branches sent its deputy twice.
+    // One of 40 families sent its father twice.
     let twice: Vec<_> = pairs(40).chain([[7, 2]]).collect();
     assert_eq!(told_together(twice), ["matched_rows V1"]);
-    // First all managers, then all deputies in the other direction.
+    // First all mothers, then all fathers in the other direction.
     let turned = alone(0, 30, 1).chain(alone(0, 30, 2).rev()).collect();
     assert_eq!(told_together(turned), ["matched_rows V1"]);
-    // Three people of each branch, each in another role.
+    // Three people of each family, each in another role.
     let three = (0..20).flat_map(|b| [[b, 3], [b, 1], [b, 2]]).collect();
     assert_eq!(told_together(three), ["matched_rows V1"]);
-    // One manager and three employees are no pair, but they go together too.
+    // One mother and three children are no pair, but they go together too.
     let team = (0..25)
         .flat_map(|b| [[b, 1], [b, 2], [b, 2], [b, 2]])
         .collect();

@@ -582,8 +582,10 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
   const quoted = (names: string[]) => names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`));
   /** A doubt about two columns beside each other, neither of which is the result. */
   const ofPair = (code: string) => code === "uneven_pair" || (result.analysis === "correlation" && code.startsWith("one_person_"));
+  /** Older versions warned of a very late time too, although only the order of the times counts. */
+  const ofOrder = (n: DataAnalysisResult["notes"][number]) => result.analysis === "waiting" && n.code === "far_value" && n.detail.names[0] === result.outcome;
   const noteNames = (code: string) =>
-    result.notes.filter((n) => n.code === code).map((n) => (MODEL_DOUBTS.includes(code) && !ofPair(code) && (!["curve_or_interaction", "end_of_scale"].includes(code) || n.detail.names.length > 2) ? doubtAbout(n.detail, ["mediation", "pls"].includes(result.analysis) ? arrow : null) : code === "few_places_behind" ? (furtherLabel(result, "nested_by_place", n.detail, "row", locale) ?? "") : code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "held_shares", "twin_items", "bent_pair", "uneven_pair", "pair_left_out", "curve_or_interaction", "end_of_scale"].includes(code) || ofPair(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
+    result.notes.filter((n) => n.code === code && !ofOrder(n)).map((n) => (MODEL_DOUBTS.includes(code) && !ofPair(code) && (!["curve_or_interaction", "end_of_scale"].includes(code) || n.detail.names.length > 2) ? doubtAbout(n.detail, ["mediation", "pls"].includes(result.analysis) ? arrow : null) : code === "few_places_behind" ? (furtherLabel(result, "nested_by_place", n.detail, "row", locale) ?? "") : code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "held_shares", "twin_items", "bent_pair", "uneven_pair", "pair_left_out", "curve_or_interaction", "end_of_scale"].includes(code) || ofPair(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
   const paragraphs: string[] = [];
   const outcome = result.outcome ?? "";
 
@@ -1319,19 +1321,23 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       `What was held constant shares answers with a column that was asked about: ${x}. Holding it constant takes a part of that column itself away, so the relationship can become weaker, stronger or turn round for that reason alone.`,
       `ما تم تثبيته يشترك في بعض الإجابات مع عمود تسأل عنه: ${x}. وتثبيته يزيل جزءًا من هذا العمود نفسه، فقد تضعف العلاقة أو تقوى أو ينعكس اتجاهها لهذا السبب وحده.`,
     ],
+    rows_repeat: (x) => [
+      `Rows that repeat an earlier row in every column that could tell people apart: ${x}. If the same people were entered more than once, this result looks surer than it is. The page “My data” shows these rows.`,
+      `عدد الصفوف التي تكرر صفًا سابقًا في كل الأعمدة التي تميز شخصًا عن آخر: ${ltr(x, locale)}. إذا كان الأشخاص أنفسهم قد أُدخلوا أكثر من مرة، فهذه النتيجة تبدو مؤكدة أكثر من حقيقتها. وتعرض صفحة «بياناتي» هذه الصفوف.`,
+    ],
     matched_rows: (x) => result.analysis === "fairness" || result.analysis === "pls" ? [
-      `These rows go together by “${x}”: the same “${x}” stands in more than one group, with one row in each. This analysis takes the groups for different people. If they are pairs, such as the manager and the deputy of one branch or one person at two times, its tests and its measures of fit are not right for them. The app has no form of this analysis for pairs.`,
-      `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه يظهر في أكثر من مجموعة، وله صف واحد في كل منها. وهذا التحليل يعتبر المجموعات أشخاصًا مختلفين. إذا كانت أزواجًا، مثل مدير الفرع ونائبه أو الشخص نفسه في مرتين، فاختباراته ومؤشرات المطابقة فيه غير صحيحة لها. ولا توجد في التطبيق صورة من هذا التحليل للأزواج.`,
+      `These rows go together by “${x}”: the same “${x}” stands in more than one group, with one row in each. This analysis takes the groups for different people. If they are pairs, such as the mother and the father of one family or one person at two times, its tests and its measures of fit are not right for them. The app has no form of this analysis for pairs.`,
+      `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه يظهر في أكثر من مجموعة، وله صف واحد في كل منها. وهذا التحليل يعتبر المجموعات أشخاصًا مختلفين. إذا كانت أزواجًا، مثل الأم والأب في الأسرة الواحدة أو الشخص نفسه في مرتين، فاختباراته ومؤشرات المطابقة فيه غير صحيحة لها. ولا توجد في التطبيق صورة من هذا التحليل للأزواج.`,
     ] : [
-      `These rows go together by “${x}”: the same “${x}” stands in more than one group, with one row in each. If they are pairs, such as the manager and the deputy of one branch or one person at two times, they are not independent, and this test does not allow for that. Put each “${x}” in one row first, in step 3 of “Prepare the questionnaire”. Then compare its columns with “Same people measured more than once”.`,
-      `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه يظهر في أكثر من مجموعة، وله صف واحد في كل منها. إذا كانت أزواجًا، مثل مدير الفرع ونائبه أو الشخص نفسه في مرتين، فهي ليست مستقلة، وهذا الاختبار لا يراعي ذلك. اجعل كل «${x}» في صف واحد أولًا من الخطوة 3 في «جهّز الاستبيان». ثم قارن أعمدته بتحليل «نفس الأشخاص أكثر من مرة».`,
+      `These rows go together by “${x}”: the same “${x}” stands in more than one group, with one row in each. If they are pairs, such as the mother and the father of one family or one person at two times, they are not independent, and this test does not allow for that. Put each “${x}” in one row first, in step 3 of “Prepare the questionnaire”. Then compare its columns with “Same people measured more than once”.`,
+      `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه يظهر في أكثر من مجموعة، وله صف واحد في كل منها. إذا كانت أزواجًا، مثل الأم والأب في الأسرة الواحدة أو الشخص نفسه في مرتين، فهي ليست مستقلة، وهذا الاختبار لا يراعي ذلك. اجعل كل «${x}» في صف واحد أولًا من الخطوة 3 في «جهّز الاستبيان». ثم قارن أعمدته بتحليل «نفس الأشخاص أكثر من مرة».`,
     ],
     one_and_many: (x) => result.analysis === "fairness" || result.analysis === "pls" ? [
-      `These rows go together by “${x}”: the same “${x}” has one row in one group and several rows in another, such as the manager and the employees of one branch. People of one “${x}” are alike, and this analysis takes them for people who have nothing to do with each other, so its tests are surer than they should be.`,
-      `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه له صف واحد في مجموعة وعدة صفوف في مجموعة أخرى، مثل مدير الفرع وموظفيه. وأفراد «${x}» الواحد متشابهون، بينما يعتبرهم هذا التحليل أشخاصًا لا علاقة بينهم، لذلك تبدو اختباراته مؤكدة أكثر من حقيقتها.`,
+      `These rows go together by “${x}”: the same “${x}” has one row in one group and several rows in another, such as the mother and the children of one family. People of one “${x}” are alike, and this analysis takes them for people who have nothing to do with each other, so its tests are surer than they should be.`,
+      `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه له صف واحد في مجموعة وعدة صفوف في مجموعة أخرى، مثل الأم وأطفالها. وأفراد «${x}» الواحد متشابهون، بينما يعتبرهم هذا التحليل أشخاصًا لا علاقة بينهم، لذلك تبدو اختباراته مؤكدة أكثر من حقيقتها.`,
     ] : [
-      `These rows go together by “${x}”: the same “${x}” has one row in one group and several rows in another, such as the manager and the employees of one branch. People of one “${x}” are alike, and this test does not allow for that. Use “People inside places (multilevel)” instead, with “${x}” as the place and the groups as a factor.`,
-      `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه له صف واحد في مجموعة وعدة صفوف في مجموعة أخرى، مثل مدير الفرع وموظفيه. وأفراد «${x}» الواحد متشابهون، وهذا الاختبار لا يراعي ذلك. استخدم بدلًا منه «أشخاص داخل أماكن (متعدد المستويات)»، واجعل «${x}» هو المكان والمجموعات عاملًا.`,
+      `These rows go together by “${x}”: the same “${x}” has one row in one group and several rows in another, such as the mother and the children of one family. People of one “${x}” are alike, and this test does not allow for that. Use “People inside places (multilevel)” instead, with “${x}” as the place and the groups as a factor.`,
+      `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه له صف واحد في مجموعة وعدة صفوف في مجموعة أخرى، مثل الأم وأطفالها. وأفراد «${x}» الواحد متشابهون، وهذا الاختبار لا يراعي ذلك. استخدم بدلًا منه «أشخاص داخل أماكن (متعدد المستويات)»، واجعل «${x}» هو المكان والمجموعات عاملًا.`,
     ],
     few_people_used: (x) => [`Only ${x} people were used. One person can change a result this small, so use it as a description only.`, `عدد الأشخاص المستخدم ${x} فقط، وشخص واحد يمكن أن يغيّر النتيجة. استخدمها للوصف فقط.`],
     many_left_out: (x) => [`${x}% of the people were left out because an answer is missing. If they differ from the rest, this result does not describe everyone.${result.analysis === "who_missing" ? "" : " For people who left a whole part empty, such as the second time, “Who is missing?” can compare them with the others."}`, `تم استبعاد ${ltr(`${x}%`, locale)} من الأشخاص لنقص إجابة عندهم. إذا كانوا مختلفين عن الباقي، فهذه النتيجة لا تصف الجميع.${result.analysis === "who_missing" ? "" : " ومن ترك جزءًا كاملًا فارغًا، مثل القياس الثاني، يمكن لتحليل «من الغائب؟» أن يقارنه بالباقين."}`],
@@ -1442,7 +1448,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       return texts;
     });
   // These say how to read everything after them.
-  const before = ["file_weight", "rows_not_apart", "same_for_place", "matched_rows", "one_and_many", "part_of_whole", "same_answers", "held_shares"];
+  const before = ["file_weight", "rows_not_apart", "same_for_place", "rows_repeat", "matched_rows", "one_and_many", "part_of_whole", "same_answers", "held_shares"];
   const oneGroup = apartLimit(result, (s) => ltr(s, locale));
   if (oneGroup) {
     // The finding stays the first sentence; the title has the group.

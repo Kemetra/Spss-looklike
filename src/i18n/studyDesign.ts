@@ -6,12 +6,12 @@ const en = {
   hint: "The right analysis depends on this. Only you know it: the app can see a sign in the file, but it takes nothing for granted.",
   rows: {
     apart: ["Every row is another person, and they have nothing to do with each other", "Such as a form that many people filled in, each on their own."],
-    pairs: ["Some rows are pairs", "Such as the manager and the deputy of one branch, or the mother and the father of one family."],
+    pairs: ["Some rows are pairs", "Such as the mother and the father of one family, or two people who look after one patient."],
     times: ["The same people stand in several rows, once for each time", "Such as before and after a programme."],
     places: ["The people come from places that were chosen", "Such as 20 schools, and then the students of each."],
   } satisfies Record<Rows, [string, string]>,
   unit: {
-    pairs: "The column that names the pair, such as the branch",
+    pairs: "The column that names the pair, such as the family",
     times: "The column that names the person",
     places: "The column that names the place",
   } satisfies Record<Exclude<Rows, "apart">, string>,
@@ -56,12 +56,12 @@ const ar: typeof en = {
   hint: "التحليل المناسب يعتمد على ذلك. وأنت وحدك تعرف الإجابة: قد يرى البرنامج علامة في الملف، لكنه لا يفترض شيئًا.",
   rows: {
     apart: ["كل صف لشخص مختلف، ولا علاقة بين الأشخاص", "مثل نموذج ملأه عدد كبير من الناس، كل واحد وحده."],
-    pairs: ["بعض الصفوف أزواج", "مثل مدير الفرع ونائبه، أو الأم والأب في الأسرة الواحدة."],
+    pairs: ["بعض الصفوف أزواج", "مثل الأم والأب في الأسرة الواحدة، أو شخصين يرعيان مريضًا واحدًا."],
     times: ["نفس الأشخاص في عدة صفوف، صف عن كل مرة", "مثل قبل البرنامج وبعده."],
     places: ["الأشخاص من أماكن تم اختيارها", "مثل اختيار 20 مدرسة، ثم سؤال طلاب كل مدرسة."],
   },
   unit: {
-    pairs: "العمود الذي يحدد الزوج، مثل الفرع",
+    pairs: "العمود الذي يحدد الزوج، مثل الأسرة",
     times: "العمود الذي يحدد الشخص",
     places: "العمود الذي يحدد المكان",
   },

@@ -57,7 +57,7 @@ export function pairsState(data: DatasetSummary, design: Design | undefined): Pa
   return design?.rows !== "pairs" ? "none" : design.unit ? "apart" : "nameless";
 }
 
-/** Whom the answers are about: each person about themselves, both about one thing such as their branch, or some of each. */
+/** Whom the answers are about: each person about themselves, both about one thing such as their home, or some of each. */
 export type About = "own" | "same" | "mixed";
 /** Measures by the key of the first person. */
 export interface PairAnswers {

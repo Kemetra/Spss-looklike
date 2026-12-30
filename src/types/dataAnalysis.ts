@@ -310,6 +310,8 @@ export interface DataCheck {
   repeated: number[][];
   repeatedTotal: number;
   comparedColumns: number;
+  /** How many columns the rows in `repeated` are equal in, where these are all that could tell people apart; 0 when they were compared in the columns of choices. */
+  repeatedIn: number;
   /** Rows that seem to be one person, apart from those in `repeated`; `mail`: the column with the same address, or null when all cells are the same. */
   twice: { rows: number[]; mail: string | null }[];
   /** Columns of words where some cells hold several choices from one list. */

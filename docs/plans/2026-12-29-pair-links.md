@@ -1,7 +1,7 @@
 # Is a relationship stronger for one of the two people of a pair?
 
-A manager and the deputy of each branch answered the same questions. "Climate goes with stress for the deputies (p = .001) and not
-for the managers (p = .20)" is what the two regressions of the ready plan can show, and it is no evidence that the two differ. The app
+A mother and the father of each family answered the same questions. "Climate goes with stress for the fathers (p = .001) and not
+for the mothers (p = .20)" is what the two regressions of the ready plan can show, and it is no evidence that the two differ. The app
 said so, and had no test for it. `pair_links` is that test. It stands **beside** the two regressions, which stay as they are.
 
 ## What it does
@@ -62,7 +62,7 @@ chance of the trial itself is about 0.7. `scripts/pair_links_trials.R` repeats t
 ## What it does not do
 
 - It does not check whether the questions mean the same to both people. The page says so beside the result.
-- Pairs inside one place, such as branches of one company, are taken as independent of each other. The page says so.
+- Pairs inside one place, such as families of one street, are taken as independent of each other. The page says so.
 - Two people without different roles (twins, friends) need another method: "People inside places".
 - Only complete pairs are used.
 - At most ten factors, because a table holds twenty columns. With more, the ready plan leaves the question out, and says so before.

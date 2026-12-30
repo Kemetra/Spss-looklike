@@ -20,20 +20,20 @@ const judge = (of: DataAnalysisResult, text: string, patch = {}, kind: Hypothesi
   const linked = resolve([{ ...newLink("i"), ...patch }], [item(of)], text, "en", kind);
   return { asks: needsDirection(linked[0], text), decision: decide(kind, linked, text), keys: linked[0].chosen.map((f) => f.key) };
 };
-/** The link of the deputy is clear, and no difference is. */
+/** The link of the father is clear, and no difference is. */
 const alike = result.tables.find((t) => t.id === "pair_differences")!.rows.reduce((of, r) => put(of, "pair_differences", r.label.key, { p: 0.2, p_holm: 0.6 }), result);
 
 const TEXTS = [
-  "The relationship of climate with stress is stronger for the deputy",
-  "Climate matters for stress above all for the deputy",
-  "The relationship of climate with stress differs between manager and deputy",
-  "The climate of the deputy is related to the stress of the deputy",
-  "Climate is related to stress for both the manager and the deputy",
-  "The higher the climate of the deputy, the lower the stress of the deputy",
-  "There is a significant difference in stress between manager and deputy",
-  "علاقة climate مع stress أقوى عند manager منها عند deputy",
-  "توجد علاقة ذات دلالة إحصائية بين climate (deputy) و stress (deputy)",
-  "Is the relationship of climate with stress stronger for the deputy?",
+  "The relationship of climate with stress is stronger for the father",
+  "Climate matters for stress above all for the father",
+  "The relationship of climate with stress differs between mother and father",
+  "The climate of the father is related to the stress of the father",
+  "Climate is related to stress for both the mother and the father",
+  "The higher the climate of the father, the lower the stress of the father",
+  "There is a significant difference in stress between mother and father",
+  "علاقة climate مع stress أقوى عند mother منها عند father",
+  "توجد علاقة ذات دلالة إحصائية بين climate (father) و stress (father)",
+  "Is the relationship of climate with stress stronger for the father?",
   "",
 ];
 const DIFFERENCE = "difference:own|V3a|V3b";
@@ -62,7 +62,7 @@ describe("a hypothesis about the two people of a pair", () => {
   it.each(TEXTS)("asks for whom it should be stronger where a difference decides: %s", (text) => {
     const own = { findings: [DIFFERENCE] };
     expect(judge(result, text, own)).toMatchObject({ asks: true, decision: { kind: "undecided", stronger: true } });
-    // It is stronger for the deputy, which is the negative direction.
+    // It is stronger for the father, which is the negative direction.
     expect(judge(result, text, { ...own, expected: -1 }).decision.kind).toBe("supported");
     expect(judge(result, text, { ...own, expected: 1 }).decision.kind).toBe("opposite");
     expect(judge(result, text, { ...own, expected: 0 }).decision.kind).toBe("supported");
@@ -70,9 +70,9 @@ describe("a hypothesis about the two people of a pair", () => {
   });
 
   it("goes by the link of one person where the person says so, and names the difference that was left out", () => {
-    const text = "The climate of the deputy is related to the stress of the deputy";
+    const text = "The climate of the father is related to the stress of the father";
     expect(judge(alike, text, { findings: [LINK] })).toMatchObject({ asks: false, decision: { kind: "supported", good: 1, total: 1 } });
-    for (const said of [text, STRONGER, "Climate matters above all for the deputy"]) {
+    for (const said of [text, STRONGER, "Climate matters above all for the father"]) {
       const linked = resolve([{ ...newLink("i"), findings: [LINK] }], [item(alike)], said, "en", "research");
       expect(leftOut(linked, said).map((f) => f.key)).toEqual([DIFFERENCE]);
       const h = { id: "h", kind: "research" as const, text: said, results: [], comment: "" };
@@ -107,10 +107,10 @@ describe("a hypothesis about the two people of a pair", () => {
   });
 
   it("still shows the numbers beside a question and in a reply to a comment", () => {
-    expect(judge(result, "What goes with stress above all for the deputy, climate or trust?", {}, "question").keys.length).toBeGreaterThan(0);
+    expect(judge(result, "What goes with stress above all for the father, climate or trust?", {}, "question").keys.length).toBeGreaterThan(0);
     // The kind that the person chose counts, and not how the words look.
-    expect(judge(result, "The climate of the deputy is related to the stress of the deputy", {}, "question").keys.length).toBeGreaterThan(0);
-    expect(findingsFor(findingsOf(result, "en"), "Please report the B of climate for the deputy").length).toBeGreaterThan(0);
+    expect(judge(result, "The climate of the father is related to the stress of the father", {}, "question").keys.length).toBeGreaterThan(0);
+    expect(findingsFor(findingsOf(result, "en"), "Please report the B of climate for the father").length).toBeGreaterThan(0);
   });
 
   it("says nothing of a pair whose names are gone from the file", () => {

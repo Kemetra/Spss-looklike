@@ -122,4 +122,15 @@ describe("the interval of the same mark", () => {
     expect(notes(low, sound, "ar")).toEqual([expect.stringMatching(/^الجميع \(\d+\): لا توجد فترة ثقة/)]);
     expect(notes(low, put("raters_amounts", REVERSED), "en").map((x) => x.split(" (")[0])).toEqual(["Everyone", "Without them"]);
   });
+
+  it.each(["raters_amounts", "steady_twice"] as const)("is missing in the drawing, which names the row (%s)", (name) => {
+    for (const [i, locale] of (["en", "ar"] as const).entries()) {
+      const captionOf = (r: DataAnalysisResult) => buildReport(r, locale).figures?.flatMap((f) => (f.type === "forest" ? [f.caption] : [])).join(" ") ?? "";
+      const said = ["Not drawn, because the table gives no interval: “", "بلا فترة ثقة في الجدول، لذلك لا يظهر في الرسم: «"][i];
+      expect(captionOf(samples[name] as unknown as DataAnalysisResult)).not.toContain(said);
+      const one = captionOf(put(name, { exact_single: { ci_low: null, ci_high: null } }));
+      expect(one).toContain(said);
+      expect(one.split(said)[1]).toMatch(/^[^”»]+[”»]\./);
+    }
+  });
 });

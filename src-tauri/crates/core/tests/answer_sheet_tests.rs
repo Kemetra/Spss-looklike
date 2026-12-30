@@ -22,8 +22,8 @@ fn study(arabic: bool) -> Value {
     json!({
         "format": "thesis-studio-dictionary", "v": 1, "noAnswer": 99,
         "columns": [
-            { "name": w("رقم الفرع", "branch"), "holds": "pair" },
-            { "name": w("الدور", "role"), "holds": "role", "answers": [{ "text": w("مدير", "manager") }, { "text": w("نائب", "deputy") }] },
+            { "name": w("رقم الأسرة", "family"), "holds": "pair" },
+            { "name": w("الدور", "role"), "holds": "role", "answers": [{ "text": w("أم", "mother") }, { "text": w("أب", "father") }] },
             { "name": w("النوع", "sex"), "holds": "group", "answers": [{ "text": w("ذكر", "male") }, { "text": w("أنثى", "female") }] },
             { "name": w("أ1: أثق في زميلي", "A1: I trust my colleague"), "holds": "item", "answers": agree, "reversed": false },
             { "name": w("أ2: أشك فيه", "A2: I doubt them"), "holds": "item", "answers": agree, "reversed": true }
@@ -48,7 +48,7 @@ fn sheet_of(dictionary: Value) -> Sheet {
         .collect();
     serde_json::from_value(json!({
         "dictionary": dictionary, "titles": ["Answers", "Meanings"], "rtl": true, "rows": rows,
-        "meanings": [["Column", "Answers"], ["branch", ""]],
+        "meanings": [["Column", "Answers"], ["family", ""]],
     }))
     .unwrap()
 }
@@ -151,13 +151,13 @@ fn the_empty_sheet_opens_again_with_its_columns_and_names() {
 #[test]
 fn what_does_not_fit_is_named_and_nothing_is_taken_for_something_else() {
     let study = study(false);
-    let text = "branch,role,sex,A1: I trust my colleague,A2: I doubted them\n\
-        001,manager,male,4,2\n001,deputy,female,opinion 4,2\n\
-        002,manager,man,7,2\n\
-        003,manager,male,99,2\n003,manager,,3,2\n\
-        P-04,manager,male,3,2\np4,deputy,female,3,2\n\
-        005,manager,male,3,2\n005,boss,male,3,2\n\
-        ,deputy,female,3,2\n";
+    let text = "family,role,sex,A1: I trust my colleague,A2: I doubted them\n\
+        001,mother,female,4,2\n001,father,female,opinion 4,2\n\
+        002,mother,man,7,2\n\
+        003,mother,female,99,2\n003,mother,,3,2\n\
+        P-04,mother,female,3,2\np4,father,female,3,2\n\
+        005,mother,female,3,2\n005,aunt,male,3,2\n\
+        ,father,female,3,2\n";
     let found = filled("answers.csv", text, &study);
     // A column under another name is missing. It is not used in silence, however alike it looks.
     assert_eq!(found.missing, ["A2: I doubt them"]);
@@ -173,7 +173,7 @@ fn what_does_not_fit_is_named_and_nothing_is_taken_for_something_else() {
         (item.unknown[0].text.as_str(), item.no_answer, item.mixed),
         ("7", 1, true)
     );
-    assert_eq!(of("role").unknown[0].text, "boss");
+    assert_eq!(of("role").unknown[0].text, "aunt");
     let pairs = |problem: PairProblem| {
         let of = found
             .pair_problems
@@ -299,7 +299,7 @@ fn a_pair_whose_second_person_only_has_a_code_is_a_half() {
     let study = study(false);
     let mut text = whole(&study);
     let line = text.lines().nth(2).unwrap().to_string();
-    text = text.replace(&line, "001,deputy,,,");
+    text = text.replace(&line, "001,father,,,");
     let found = filled("answers.csv", &text, &study);
     assert_eq!((found.rows, found.waiting, found.pairs), (5, 1, Some(3)));
     assert_eq!(found.pair_problems.len(), 1);
@@ -451,7 +451,7 @@ fn a_column_of_the_researcher_does_not_hide_who_did_not_answer() {
     let study = study(false);
     let line = |(i, l): (usize, &str)| match i {
         0 => format!("{l},class\n"),
-        2 => "001,deputy,,,,5a\n".to_string(),
+        2 => "001,father,,,,5a\n".to_string(),
         _ => format!("{l},5a\n"),
     };
     let text: String = whole(&study).lines().enumerate().map(line).collect();
@@ -467,9 +467,9 @@ fn questions_without_a_list_and_places_are_looked_at_too() {
     let columns = study["columns"].as_array_mut().unwrap();
     columns.insert(2, json!({ "name": "school", "holds": "place" }));
     columns.insert(3, json!({ "name": "age", "holds": "group" }));
-    let text = "branch,role,school,age,sex,A1: I trust my colleague,A2: I doubt them\n\
-        001,Manager,X,,Male,4,2\n001,deputy,Y,,99,4,2\n\
-        002,manager,,,male,4,2\n002,deputy,X,,male,4,2\n";
+    let text = "family,role,school,age,sex,A1: I trust my colleague,A2: I doubt them\n\
+        001,Mother,X,,Male,4,2\n001,father,Y,,99,4,2\n\
+        002,mother,,,male,4,2\n002,father,X,,male,4,2\n";
     let found = filled("answers.csv", text, &study);
     let of = |name: &str| found.columns.iter().find(|c| c.name == name).unwrap();
     assert_eq!((of("age").empty, of("age").unknown_total), (4, 0));

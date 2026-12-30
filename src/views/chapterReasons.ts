@@ -80,6 +80,7 @@ const REASONS: readonly (readonly [code: string, reaches: Reaches, words: Pair |
   ["arrow_from_weights", exactly, ["this arrow may be only chance: it is not significant when every item counts the same", "قد يكون هذا السهم مجرد صدفة: فهو غير دال عندما يكون لكل الفقرات الوزن نفسه"]],
   ["impossible_table", all, ["the correlations of one study cannot all be true together", "ارتباطات إحدى الدراسات لا يمكن أن تكون كلها صحيحة معًا"]],
   ["scales_look_different", all, ["the two columns do not seem to use the same scale", "يبدو أن العمودين ليسا على مقياس واحد"]],
+  ["rows_repeat", all, ["some rows are exact copies of others, so the same people may be counted more than once", "بعض الصفوف نسخة مطابقة من صفوف أخرى، فقد يكون الأشخاص أنفسهم محسوبين أكثر من مرة"]],
   ["matched_rows", all, MAY_BELONG],
   ["one_and_many", all, ALIKE_IN_PLACES],
   ["places_ignored", all, ALIKE_IN_PLACES],

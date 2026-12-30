@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { documentText } from "../i18n/chapter";
 import { sayCause, sayHypothesis } from "../i18n/twoRuns";
+import { oldOnlyIn } from "../components/OldNumbers";
 import { DEFAULT_LOOK } from "../look";
 import type { DataAnalysisResult, DatasetSummary, PlanLine } from "../types/dataAnalysis";
 import { NEW_CHAPTER, decide, resolve, type Chapter, type HypothesisKind, type LinkedResult } from "./chapter";
@@ -8,6 +9,7 @@ import { entriesOf, isYes, verdictOf } from "./chapterEntries";
 import { yoursIn } from "./chapterNeeds";
 import { decisionWithReasons, reasonsOf } from "./chapterReasons";
 import { buildChapter } from "./chapterReport";
+import { NOT_BESIDE } from "./chapterPlan";
 import { claimInterval } from "./claim";
 import { buildReport } from "./analysisReport";
 import { ENGINE, OPEN_NOTES, canDiffer, canLeaveOpen, numbersCanDiffer } from "./engineRules";
@@ -296,6 +298,24 @@ describe("every place that speaks of a decision", () => {
 });
 
 describe("a result by older rules", () => {
+  it("is not called old for its numbers on a slide, where only the check or the rule is", () => {
+    const today = { files: () => null, old: [], preparedNow: () => null, again: null };
+    const sem = having("sem", 13);
+    const checked = { ...sem, structure: { ...sem.structure!, constructs: [...sem.structure!.constructs, ...sem.structure!.constructs].slice(0, 3) } } as DataAnalysisResult;
+    const [rule, check, numbers] = [item(having("regression", 14, note("one_person_turns", "V17", "Mean ease")), "rule"), item(checked, "check"), item(having("regression", 1), "numbers")];
+    const only = oldOnlyIn(today, null);
+    expect([rule, check, numbers].map(only)).toEqual(["rule", "check", null]);
+    // A file that changed since makes the numbers old, whatever else is.
+    expect(oldOnlyIn({ ...today, old: [rule as never] }, null)(rule)).toBeNull();
+    for (const [i, locale] of LOCALES.entries()) {
+      const said = (one: AnalysisItem) => JSON.stringify(buildDeck([one], NO_PAPERS, locale, undefined, { ...NOT_BESIDE, stale: new Set([one.id]), oldOnly: only }).slides);
+      const [old, words] = [["Old numbers", "أرقام قديمة"][i], [["Old rule, same numbers", "القاعدة قديمة والأرقام كما هي"][i], ["Old check, same numbers", "الفحص قديم والأرقام كما هي"][i]]];
+      expect([said(rule).includes(old), said(rule).includes(words[0]), said(check).includes(old), said(check).includes(words[1])], locale).toEqual([false, true, false, true]);
+      expect(said(numbers)).toContain(old);
+      expect(said(rule)).not.toContain(["These numbers are from before", "هذه الأرقام من قبل"][i]);
+    }
+  });
+
   it("is called old only where it can carry such a note, or was never looked through for one person", () => {
     const bare = (name: string) => having(name, 14);
     for (const name of ["regression", "moderation", "pls", "correlations", "kendall"]) expect(canDiffer(bare(name)), name).toBe(false);

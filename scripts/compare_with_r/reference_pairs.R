@@ -1,4 +1,4 @@
-# Reference values for the same people measured more than once, for the two people of one branch and for raters.
+# Reference values for the same people measured more than once, for the two people of one family and for raters.
 # Read by reference.R and reference_files.R. `X` holds the complete rows, one column for each measurement.
 # effectsize gives the effect sizes and their intervals, coin the exact chance of the signed ranks, psych the agreement.
 

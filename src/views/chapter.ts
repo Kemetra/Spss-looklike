@@ -281,7 +281,7 @@ export const orderIn = (f: Finding, order: LinkedResult["order"]) =>
  * clear for one person is no proof that it is stronger there, and words tell the one from the other too seldom to go by them.
  */
 export const isOpen = ({ link, all, chosen }: Linked) => ofPair(all) && (link.findings === null || chosen.length === 0);
-/** The link with other tests ticked. A direction that was said of one test of a pair means something else for another: "stronger for the deputy" is no "they move in opposite directions". */
+/** The link with other tests ticked. A direction that was said of one test of a pair means something else for another: "stronger for the father" is no "they move in opposite directions". */
 export const withTests = (link: LinkedResult, all: Finding[], findings: string[]): LinkedResult => ({ ...link, findings, ...(ofPair(all) && { expected: null, order: null }) });
 const ofPair = (all: Finding[]) => all.some((f) => f.between);
 /** Whether a difference between the two people of a pair decides: the person then says for whom the hypothesis expects the stronger relationship, if it does. */

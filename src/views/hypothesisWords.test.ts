@@ -111,9 +111,9 @@ const SOMETHING = [
 ];
 const COMPARES = [
   "Satisfaction is higher among women",
-  "The relationship of climate with stress is stronger for the deputy",
-  "Climate has a stronger effect on stress among managers",
-  "علاقة المناخ بالضغوط أقوى عند المديرين منها عند نوابهم",
+  "The relationship of climate with stress is stronger for the father",
+  "Climate has a stronger effect on stress among mothers",
+  "علاقة المناخ بالضغوط أقوى عند الأمهات منها عند الآباء",
   "أثر الدعم أقوى لدى الإناث",
   "الرضا أعلى في المدارس الخاصة",
 ];

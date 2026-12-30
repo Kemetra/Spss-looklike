@@ -145,8 +145,8 @@ export const ArchivePanel: React.FC<{ overview: WorkspaceOverview }> = ({ overvi
         open={confirmOpen}
         title={tx("Include restricted files?", "تضمين الملفات السرية؟")}
         description={tx(
-          "The copy will hold data about individual branches. Keep it on your own computer.",
-          "ستحتوي النسخة على بيانات فروع بعينها، فاحتفظ بها على جهازك فقط.",
+          "The copy will hold data about single people. Keep it on your own computer.",
+          "ستحتوي النسخة على بيانات أشخاص بعينهم، فاحتفظ بها على جهازك فقط.",
         )}
         confirmLabel={tx("Save with restricted files", "احفظ مع الملفات السرية")}
         tone="danger"

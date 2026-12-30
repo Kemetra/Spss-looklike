@@ -172,10 +172,10 @@ describe("the papers of a thesis", () => {
   it("puts what questions a result beside its answer, and in the words of a thesis", { timeout: 60_000 }, () => {
     const welch = items[results.findIndex(([n]) => n === "welch")];
     const detail = (names: string[]) => ({ key: "", names });
-    const pairs = { ...welch, result: { ...welch.result, notes: [...welch.result.notes, { code: "matched_rows", detail: detail(["Branch"]) }, { code: "small_groups", detail: detail([]) }] } } as AnalysisItem;
+    const pairs = { ...welch, result: { ...welch.result, notes: [...welch.result.notes, { code: "matched_rows", detail: detail(["Family"]) }, { code: "small_groups", detail: detail([]) }] } } as AnalysisItem;
     const lines = (i: AnalysisItem, locale: "ar" | "en") => buildDeck([i], NO_PAPERS, locale).slides[2].lines;
-    expect(lines(pairs, "en")).toEqual([expect.stringMatching(/^These rows go together by “Branch”.*this test does not allow for that\.$/), ...lines(welch, "en")]);
-    expect(lines(pairs, "ar")).toEqual([expect.stringMatching(/^هذه الصفوف مرتبطة ببعضها حسب «Branch».*وهذا الاختبار لا يراعي ذلك\.$/), ...lines(welch, "ar")]);
+    expect(lines(pairs, "en")).toEqual([expect.stringMatching(/^These rows go together by “Family”.*this test does not allow for that\.$/), ...lines(welch, "en")]);
+    expect(lines(pairs, "ar")).toEqual([expect.stringMatching(/^هذه الصفوف مرتبطة ببعضها حسب «Family».*وهذا الاختبار لا يراعي ذلك\.$/), ...lines(welch, "ar")]);
     // A result with a table of numbers has it over the table, or under it where nothing is drawn. The slide still has room for both.
     for (const locale of LOCALES)
       for (const i of items) {

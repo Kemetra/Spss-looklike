@@ -39,7 +39,7 @@ import { trialIn } from "./wideClaims";
 /** Real results of the app's own sample questionnaire, which holds invented answers. */
 const results = sample as unknown as Record<string, DataAnalysisResult>;
 const KINDS = Object.keys(NEEDS) as AnalysisKind[];
-const PAIRS: DesignRecord = { rows: "pairs", unit: "Branch", units: 60, shared: 120 };
+const PAIRS: DesignRecord = { rows: "pairs", unit: "Family", units: 60, shared: 120 };
 const PLACES: DesignRecord = { rows: "places", unit: "School", units: 12, shared: 120 };
 const told = (name: string, design: DesignRecord | undefined, ...notes: [code: string, ...names: string[]][]): DataAnalysisResult => ({
   ...results[name],
@@ -53,7 +53,7 @@ const plain = (texts: string[]) => texts.join("\n").replace(/[\u200e\u200f]/g, "
 const file = (patch: Partial<DatasetSummary> = {}) => ({ rows: 120, columns: [], joined: null, excluded: null, ...patch }) as unknown as DatasetSummary;
 
 const DIFFER = "Men and women differ in satisfaction";
-const pairs = told("welch", PAIRS, ["rows_not_apart", "Branch"]);
+const pairs = told("welch", PAIRS, ["rows_not_apart", "Family"]);
 
 describe("the register of what each analysis needs", () => {
   it("points only to analyses that suit the rows it sends there", () => {
@@ -87,7 +87,7 @@ describe("the register of what each analysis needs", () => {
     expect(fitOf(file({ design: PLACES }), { rows: "places", unit: "V1" }, { kind: "reliability" })).toBe("places");
     // Four of 120 rows do not turn a result, and two people in one row are no two rows.
     expect(fitOf(file({ design: { ...PAIRS, shared: 4 } }), unit, { kind: "correlation" })).toBe("fits");
-    const joined = { joined: { unit: "Branch" } } as unknown as Partial<DatasetSummary>;
+    const joined = { joined: { unit: "Family" } } as unknown as Partial<DatasetSummary>;
     expect(fitOf(file({ design: PAIRS, ...joined }), unit, { kind: "correlation" })).toBe("fits");
     expect(sharedRows(file({ design: PLACES, ...joined }))).toEqual(PLACES);
   });
@@ -100,10 +100,10 @@ describe("a result whose rows go together", () => {
         for (const code of ROW_NOTES) {
           // Without an answer there is only the guess, and only a column can hold the same for a whole place.
           if (design ? code === "same_for_place" && design.unit === null : code !== "rows_may_share") continue;
-          const r = { ...told("correlation", design, [code, "Branch"]), analysis: kind };
+          const r = { ...told("correlation", design, [code, "Family"]), analysis: kind };
           for (const text of rowNotes(r, analysisName)[code]()) expect(text, `${kind}, ${code}`).not.toMatch(/undefined|null\b|“”|«»| {2}/);
         }
-    expect(plain(buildReport(pairs, "en").paragraphs)).toMatch(/^This result is no evidence for or against a hypothesis, because rows that go together were taken for people who have nothing to do with each other\.\nThe rows of this file are pairs: people of one “Branch”/);
+    expect(plain(buildReport(pairs, "en").paragraphs)).toMatch(/^This result is no evidence for or against a hypothesis, because rows that go together were taken for people who have nothing to do with each other\.\nThe rows of this file are pairs: people of one “Family”/);
     expect(plain(buildReport(pairs, "ar").paragraphs)).toMatch(/^هذه النتيجة ليست دليلًا مع أي فرضية أو ضدها، .*\nصفوف هذا الملف أزواج/);
   });
 
@@ -112,7 +112,7 @@ describe("a result whose rows go together", () => {
       for (const name of ["welch", "correlation", "regression", "pls", "association"])
         for (const code of ROW_NOTES) {
           if (design ? code === "same_for_place" && design.unit === null : code !== "rows_may_share") continue;
-          for (const locale of ["en", "ar"] as const) for (const text of buildReport(told(name, design, [code, "Branch"]), locale).paragraphs) expect(inThesisVoice(text, locale), `${name} ${code}`).not.toMatch(TO_THE_PERSON);
+          for (const locale of ["en", "ar"] as const) for (const text of buildReport(told(name, design, [code, "Family"]), locale).paragraphs) expect(inThesisVoice(text, locale), `${name} ${code}`).not.toMatch(TO_THE_PERSON);
         }
   });
 
@@ -177,7 +177,7 @@ describe("a result whose rows go together", () => {
   it("gives both reasons where a model has both, and where two results have one each", () => {
     const TEXT = "Ease raises satisfaction";
     const failed = { ...results.sem, notes: [...results.sem.notes, { code: "negative_variance", detail: { key: "", names: ["Ease"] } }] };
-    const rows = told("sem", PAIRS, ["rows_not_apart", "Branch"]);
+    const rows = told("sem", PAIRS, ["rows_not_apart", "Family"]);
     const both = { ...rows, notes: [...rows.notes, ...failed.notes] };
     expect(new Set(findingsOf(both, "en").map((f) => f.withheld))).toEqual(new Set(["both"]));
     for (const locale of ["en", "ar"] as const) expect(explain(both, locale).say).toEqual(explain(rows, locale).say);
@@ -257,7 +257,7 @@ describe("a result whose rows go together", () => {
 
   it("says so wherever its numbers go", () => {
     const summary = (r: DataAnalysisResult) => plain(buildPlain([item("t", r)], "", "en").blocks!.flatMap((b) => (b.type === "text" ? [b.text] : [])));
-    for (const name of ["welch", "regression", "correlation"]) expect(summary(told(name, PAIRS, ["rows_not_apart", "Branch"])), name).toContain("This result cannot answer the question.");
+    for (const name of ["welch", "regression", "correlation"]) expect(summary(told(name, PAIRS, ["rows_not_apart", "Family"])), name).toContain("This result cannot answer the question.");
     // The chapter puts what limits an answer beside the decision.
     for (const code of ROW_NOTES) for (const locale of ["en", "ar"] as const) expect(limitsOf(told("welch", code === "rows_may_share" ? undefined : PLACES, [code, "School"]), locale), code).not.toEqual([]);
     const [reply] = numbersFor(typedCards("Do men and women differ in satisfaction?", "")[0], item("t", pairs), "en");
@@ -282,7 +282,7 @@ describe("a result whose rows go together", () => {
   });
 
   it("changes nothing where only the file looks so", () => {
-    const guess = told("welch", undefined, ["matched_rows", "Branch"]);
+    const guess = told("welch", undefined, ["matched_rows", "Family"]);
     expect(isWithheld(guess)).toBe(false);
     expect(findingsOf(guess, "en").map((f) => f.withheld)).toEqual(findingsOf(results.welch, "en").map(() => undefined));
   });
@@ -296,8 +296,8 @@ describe("the saved answer", () => {
   });
 
   const columns = [
-    { key: "V1", name: "Branch", kind: "text", valid: 120, distinct: 60, answers: [] },
-    { key: "V2", name: "Role", kind: "text", valid: 120, distinct: 2, answers: [{ value: 1, text: "manager", count: 60 }, { value: 2, text: "deputy", count: 60 }] },
+    { key: "V1", name: "Family", kind: "text", valid: 120, distinct: 60, answers: [] },
+    { key: "V2", name: "Role", kind: "text", valid: 120, distinct: 2, answers: [{ value: 1, text: "mother", count: 60 }, { value: 2, text: "father", count: 60 }] },
     { key: "V3", name: "Trust", kind: "numeric", valid: 120, distinct: 30, answers: [], suspectCodes: [] },
   ].map((c) => ({ missing: 0, suspectCodes: [], ...c }));
   const data = file({ columns } as unknown as Partial<DatasetSummary>);
@@ -366,9 +366,9 @@ describe("the saved answer", () => {
 
   it("stands in the method, in the plan and in what the assistant reads", () => {
     const method = (r: DataAnalysisResult, locale: "ar" | "en" = "en") => plain(buildMethod([item("t", r)], locale).blocks!.flatMap((b) => (b.type === "text" ? [b.text] : [])));
-    expect(method(pairs)).toContain("The answers were collected in pairs, by “Branch” (60 in all)");
+    expect(method(pairs)).toContain("The answers were collected in pairs, by “Family” (60 in all)");
     expect(method(pairs, "ar")).toContain("جُمعت الإجابات في أزواج");
-    expect(method(told("welch", undefined, ["matched_rows", "Branch"]))).toContain("[Whether some of these answers belong together");
+    expect(method(told("welch", undefined, ["matched_rows", "Family"]))).toContain("[Whether some of these answers belong together");
     expect(method(results.welch)).not.toMatch(/belong together/);
 
     const plan = (d: DatasetSummary, ...kinds: string[]) => groundOf(d, 1, new Set(kinds), "en").join("\n");
@@ -377,7 +377,7 @@ describe("the saved answer", () => {
     expect(plan(file({ design: PAIRS }), "correlation", "descriptives")).toMatch(/collected in pairs[\s\S]*will not count for or against a hypothesis: “[^”]*”\./);
 
     const offered = (d: DatasetSummary) => Object.fromEntries(analysesForAi(d, dataAnalysisText.en.kinds).map((a) => [a.id, a.purpose]));
-    expect(offered({ ...data, design: PAIRS }).correlation).toContain("NOT SUITED TO THIS FILE: rows go together by the column “Branch” (pairs)");
+    expect(offered({ ...data, design: PAIRS }).correlation).toContain("NOT SUITED TO THIS FILE: rows go together by the column “Family” (pairs)");
     expect(offered({ ...data, design: PAIRS }).descriptives).not.toContain("NOT SUITED");
     expect(offered({ ...data, design: PLACES }).regression).toContain("LIMIT IN THIS FILE");
     expect(JSON.stringify(offered(data))).not.toMatch(/NOT SUITED|LIMIT IN/);

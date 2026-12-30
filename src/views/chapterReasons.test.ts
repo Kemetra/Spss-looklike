@@ -190,7 +190,7 @@ describe("the reason beside a decision", () => {
   });
 
   it("is silent where there is no decision", () => {
-    const rows = told(withNotes("welch", note("rows_not_apart", "V1", "Branch"), note("tiny_groups", "x", "x")), null);
+    const rows = told(withNotes("welch", note("rows_not_apart", "V1", "Family"), note("tiny_groups", "x", "x")), null);
     expect(rows.decision.kind).toBe("withheld");
     expect(rows.reasons.said).toEqual([]);
   });
@@ -310,15 +310,24 @@ describe("the reason beside a decision", () => {
 
   it("blames no far value where only the order of the values counts", () => {
     const far = (name: string, column: string, key: string | null) => told(withNotes(name, note("far_value", "V9|V9=900", column, "900")), key ? [key] : null).reasons;
-    expect(far("waiting_groups", results.waiting_groups.outcome!, "groups")).toEqual({ said: [], more: true });
+    expect(far("waiting_groups", results.waiting_groups.outcome!, "groups")).toEqual({ said: [], more: false });
     const [f] = findingsOf(results.correlations, "en");
     expect(far("correlations", f.names[0], f.key).said).toEqual([]);
     const [g] = findingsOf(results.correlation, "en");
     expect(far("correlation", g.names[0], g.key).said).toHaveLength(1);
   });
 
+  it("says of rows that stand there twice what it may mean, and the answer stays", () => {
+    const [f] = findingsOf(results.correlation, "en");
+    const copied = withNotes("correlation", { code: "rows_repeat", detail: { key: "90", names: [] } });
+    const { reasons } = told(copied, [f.key]);
+    expect(reasons.said).toEqual(["some rows are exact copies of others, so the same people may be counted more than once"]);
+    const kind = (result: DataAnalysisResult) => decide("research", resolve([link([f.key])], [item(result)], "x", "en", "research"), "x").kind;
+    expect(kind(copied)).toBe(kind(results.correlation));
+  });
+
   it("does not speak of the limits of a result that the decision does not rest on", () => {
-    const rows = item(withNotes("welch", note("rows_not_apart", "V1", "Branch")));
+    const rows = item(withNotes("welch", note("rows_not_apart", "V1", "Family")));
     const fine = { ...item(results.welch), id: "b" };
     const linked = resolve([link(null), { ...link(null), itemId: "b" }], [rows, fine], "x", "en", "research");
     const decision = decide("research", linked, "x");

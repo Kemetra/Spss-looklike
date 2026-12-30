@@ -37,7 +37,7 @@ describe("what both people have a number for", () => {
 describe("whether the ready plan can be offered", () => {
   it("goes by what the person said, and never by a guess", () => {
     expect(pairsState(people, undefined)).toBe("none");
-    expect(pairsState({ ...people, designSign: { unit: "branch" } }, undefined)).toBe("none");
+    expect(pairsState({ ...people, designSign: { unit: "family" } }, undefined)).toBe("none");
     expect(pairsState(people, { rows: "apart", unit: null })).toBe("none");
     expect(pairsState(people, { rows: "places", unit: "V1" })).toBe("none");
     expect(pairsState(people, { rows: "pairs", unit: "V1" })).toBe("apart");
@@ -102,7 +102,7 @@ describe("the proposed plan", () => {
       "2 repeated  S2a,S2b",
       "3 correlation  S1a,S1b,S2a,S2b",
     ]);
-    expect(p.hypotheses.map((h) => h.text)).toEqual(["Do “manager” and “deputy” differ in “climate”?", "Do “manager” and “deputy” differ in “trust”?", "What goes together, for each person and between “manager” and “deputy”?"]);
+    expect(p.hypotheses.map((h) => h.text)).toEqual(["Do “mother” and “father” differ in “climate”?", "Do “mother” and “father” differ in “trust”?", "What goes together, for each person and between “mother” and “father”?"]);
   });
 
   it("asks about agreement only where both answered about the same thing", () => {
@@ -116,7 +116,7 @@ describe("the proposed plan", () => {
   it("explains a result for each role by itself, from the answers of both people", () => {
     const p = plan({ chosen: ["S1a", "S2a", "V8a"], outcome: "S2a", by: ["S1a", "V8a", "S3a"] });
     expect(steps(p).slice(-3)).toEqual(["5 regression S2a S1a,V8a,S1b,V8b", "6 regression S2b S1b,V8b,S1a,V8a", "7 pair_links S2a S1a,V8a"]);
-    expect(p.hypotheses.slice(-3).map((h) => h.text)).toEqual(["Does “trust” of “manager” go with “climate” and “years” of “manager” and of “deputy”?", "Does “trust” of “deputy” go with “climate” and “years” of “deputy” and of “manager”?", "Does what goes with “trust” differ between “manager” and “deputy”, for “climate” and “years”?"]);
+    expect(p.hypotheses.slice(-3).map((h) => h.text)).toEqual(["Does “trust” of “mother” go with “climate” and “years” of “mother” and of “father”?", "Does “trust” of “father” go with “climate” and “years” of “father” and of “mother”?", "Does what goes with “trust” differ between “mother” and “father”, for “climate” and “years”?"]);
     // Two results are no test of the difference between them.
     for (const s of p.steps.slice(-3, -1)) expect(s.reason).toMatch(/that is no proof that the two roles differ/);
     expect(p.steps.at(-1)!.reason).toMatch(/compares each relationship of one with the same relationship of the other/);
@@ -155,7 +155,7 @@ describe("the proposed plan", () => {
   });
 
   it("asks one plain question about one measure", () => {
-    expect(plan({ chosen: ["S1a"] }).hypotheses.map((h) => h.text)).toEqual(["Do “manager” and “deputy” differ in “climate”?", "Does “climate” of “manager” go with “climate” of “deputy”?"]);
+    expect(plan({ chosen: ["S1a"] }).hypotheses.map((h) => h.text)).toEqual(["Do “mother” and “father” differ in “climate”?", "Does “climate” of “mother” go with “climate” of “father”?"]);
   });
 
   it("is not made for one person in each row", () => {

@@ -221,6 +221,25 @@ describe("a person who stands alone", () => {
       const said = (...keys: string[]) => resultForAi({ result: { ...many, notes: [...many.notes, ...keys.map(pair)] }, made: null }, locale).notes;
       expect(said("V5|V4", "V5|V23", "V4|V23")).toEqual(said("V5|V4"));
       expect(said("V5|V23")).toEqual(said());
+      // A chapter and the questions are written from the whole study. There a hidden pair keeps that its question is open, or the assistant would read a decision that the app does
+      // not take, and nothing that says why or whose number it is.
+      const study = (engine: number, ...notes: ReturnType<typeof pair>[]) => {
+        const items = itemsOf({ many: { ...many, engine, notes: [...many.notes, ...notes] } as DataAnalysisResult });
+        const added = (studyWithoutRare(null, items, locale).items[0] as AnalysisItem).result.notes.slice(many.notes.length);
+        const text = [paragraphsOf(chapterForAi(chapterOf(items), items, WORDS, DEFAULT_LOOK, locale, BESIDE)), questionsForAi(chapterOf(items), items, locale)];
+        return { codes: added.map((n) => `${n.code} ${n.detail.key}`), text: plain(JSON.stringify(text)) };
+      };
+      const noted = (key: string, code: string) => ({ ...pair(key), code });
+      for (const engine of [14, 15]) {
+        expect(study(engine, pair("V5|V4"), pair("V5|V23"), pair("V4|V23")).codes).toEqual(["one_person_turns V5|V4", "doubt_kept_here V5|V23", "doubt_kept_here V4|V23"]);
+        const [none, turns, holds, pulls] = [study(engine), ...["one_person_turns", "one_person_holds", "one_person_pulls"].map((code) => study(engine, noted("V5|V23", code)))];
+        // Which of the two notes it was cannot be told, and the third leaves nothing open.
+        expect(holds).toEqual(turns);
+        expect(pulls).toEqual(none);
+        expect(turns.text).not.toBe(none.text);
+        const ofOne = (text: string) => text.match(/one person|شخص واحد/gi)?.length ?? 0;
+        expect(ofOne(turns.text)).toBeLessThanOrEqual(ofOne(none.text));
+      }
     }
     // One person can hold a pair alone where the others have gaps, which nothing else in the result says.
     const { correlation } = sample as unknown as Record<string, DataAnalysisResult>;

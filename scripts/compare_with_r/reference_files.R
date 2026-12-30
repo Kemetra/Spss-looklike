@@ -102,19 +102,19 @@ period <- function() try1("period", {
   first <- X; first[, 3:4] <- 0; for (i in seq_len(nrow(X))) put("period", "trend_points", paste0("period", i), time = D$period[i], value = d$y[i], fitted = sum(X[i, ] * b), expected = if (t[i] >= 0) sum(first[i, ] * b) else NA)
 })
 
-# R's merge puts the two people of a branch in one row. A branch with nobody or with two people in one role stays out.
+# R's merge puts the two people of a family in one row. A family with nobody or with two people in one role stays out.
 couple <- function() {
-  one <- function(role) { d <- D[D$role == role, ]; d[!(d$branch %in% d$branch[duplicated(d$branch)]), ] }; both <- merge(one("head"), one("deputy"), by = "branch", suffixes = c("a", "b"))
+  one <- function(role) { d <- D[D$role == role, ]; d[!(d$family %in% d$family[duplicated(d$family)]), ] }; both <- merge(one("mother"), one("father"), by = "family", suffixes = c("a", "b"))
   # merge() sorts; the app keeps the order of the file, and the samples of the ICC are drawn from the rows in that order.
-  both <- both[order(match(both$branch, D$branch[D$role %in% c("head", "deputy")])), ]
-  two <- function(v) { X <- both[paste0(v, c("a", "b"))]; X <- X[complete.cases(X), ]; names(X) <- paste0(v, c(" (head)", " (deputy)")); X }
+  both <- both[order(match(both$family, D$family[D$role %in% c("mother", "father")])), ]
+  two <- function(v) { X <- both[paste0(v, c("a", "b"))]; X <- X[complete.cases(X), ]; names(X) <- paste0(v, c(" (mother)", " (father)")); X }
   try1("cpair", two_times("cpair", two("amount"))); try1("cwil", two_times_by_ranks("cwil", two("trust"))); try1("cicc", raters("cicc", two("amount"))); try1("clinks", links(both))
 }
 # nlme::gls holds both people of a pair in one model: one line for every person, errors that go together inside a pair, a spread
 # for each role, restricted likelihood. The degrees of freedom of a difference (Satterthwaite) come from numDeriv on the same
 # likelihood, written out here. What gls says by itself is 2n - 2q, which counts the two people of a pair as strangers.
 links <- function(both) {
-  asked <- c("trust", if (number > 3) "care"); xs <- c(outer(c("a", "b"), asked, function(s, v) paste0(v, s))); role <- c(a = " (head)", b = " (deputy)"); named <- function(v) paste0(sub("[ab]$", "", v), role[sub(".*(?=[ab]$)", "", v, perl = TRUE)])
+  asked <- c("trust", if (number > 3) "care"); xs <- c(outer(c("a", "b"), asked, function(s, v) paste0(v, s))); role <- c(a = " (mother)", b = " (father)"); named <- function(v) paste0(sub("[ab]$", "", v), role[sub(".*(?=[ab]$)", "", v, perl = TRUE)])
   d <- both[c("amounta", "amountb", xs)]; d <- d[complete.cases(d), ]; n <- nrow(d); q <- length(xs) + 1; X <- cbind(1, as.matrix(d[xs])); L <- data.frame(y = c(d$amounta, d$amountb), pair = rep(seq_len(n), 2), who = rep(c("a", "b"), each = n)); L$X <- unname(kronecker(diag(2), X))
   g <- gls(y ~ X - 1, L, correlation = corSymm(form = ~1 | pair), weights = varIdent(form = ~1 | who), method = "REML", control = glsControl(tolerance = 1e-12, msTol = 1e-14, maxIter = 500, msMaxIter = 500)); b <- unname(coef(g))
   # The parameters are the two spreads as logarithms and the correlation.

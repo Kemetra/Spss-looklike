@@ -13,9 +13,9 @@ import { TO_THE_PERSON, inThesisVoice } from "./thesisVoice";
 
 const results = sample as unknown as Record<string, DataAnalysisResult>;
 const work = (design?: Design, together?: SavedSession["together"], patch: Partial<SavedSession> = {}): SavedSession =>
-  ({ v: 1, columns: ["Gender", "Branch", "Satisfaction"], choices: NO_CHOICES, preparation: { ...NO_PREPARATION, design }, rows: 120, ...(together && { together }), ...patch }) as SavedSession;
+  ({ v: 1, columns: ["Gender", "Family", "Satisfaction"], choices: NO_CHOICES, preparation: { ...NO_PREPARATION, design }, rows: 120, ...(together && { together }), ...patch }) as SavedSession;
 const step = (name: string, request: Partial<DataAnalysisRequest>, before = work(), notes: string[] = []): Step => {
-  const result = { ...results[name], notes: [...notes.map((code) => ({ code, detail: { key: "V2", names: ["Branch"] } })), ...results[name].notes] };
+  const result = { ...results[name], notes: [...notes.map((code) => ({ code, detail: { key: "V2", names: ["Family"] } })), ...results[name].notes] };
   return { id: name, kind: "analysis", title: null, addedAt: "x", aiDraft: null, result, made: { work: before, request: { analysis: result.analysis, variables: [], categories: [], missingCodes: [], theories: [], ...request } as unknown as DataAnalysisRequest, followUp: null } as Made } as Step;
 };
 const welch = (before?: SavedSession, notes?: string[], patch: Partial<DataAnalysisRequest> = {}) => step("welch", { outcome: "V3", group: "V1", ...patch }, before, notes);
@@ -31,7 +31,7 @@ describe("a result from before the person said how the answers were collected", 
     expect(codes(read)).toEqual(["rows_not_apart"]);
     expect(findingsOf(read.result, "en").every((f) => f.withheld)).toBe(true);
     expect(read.result.tables).toBe(before.result.tables);
-    expect(read.result.preparation.design).toEqual({ rows: "pairs", unit: "Branch", units: 60, shared: 120, later: true });
+    expect(read.result.preparation.design).toEqual({ rows: "pairs", unit: "Family", units: 60, shared: 120, later: true });
     // The list keeps what was calculated, and so does the way to calculate it again.
     expect(codes(before)).toEqual([]);
     expect(read.made).toBe(before.made);
@@ -70,15 +70,15 @@ describe("a result from before the person said how the answers were collected", 
     expect(findingsOf(read.result, "en").every((f) => f.withheld)).toBe(true);
     expect(codes(readToday(step("descriptives", { variables: ["V3"] }), joined))).toEqual(["rows_counted"]);
     // The same where the two people come from schools: the separate rows were pairs all the same.
-    const columns = ["Gender", "Branch", "Satisfaction", "School"];
+    const columns = ["Gender", "Family", "Satisfaction", "School"];
     const design: Design = { rows: "places", unit: "V4" };
     const inSchools = work(design, { units: 12, shared: 60, same: [] }, { columns, rows: 60, preparation: { ...NO_PREPARATION, design, joined: { unit: "V2", role: "V1", first: "a", second: "b" } } });
     for (const before of [work(undefined, undefined, { columns }), work(design, undefined, { columns })]) {
       const was = readToday(welch(before), inSchools);
       expect(codes(was)).toEqual(["rows_not_apart"]);
       // Twelve is the number of the schools.
-      expect(was.result.preparation.design).toMatchObject({ rows: "pairs", unit: "Branch", units: 0 });
-      expect(buildReport(was.result, "en").paragraphs.join("\n")).toContain("The rows of this file are pairs: people of one “Branch”");
+      expect(was.result.preparation.design).toMatchObject({ rows: "pairs", unit: "Family", units: 0 });
+      expect(buildReport(was.result, "en").paragraphs.join("\n")).toContain("The rows of this file are pairs: people of one “Family”");
       // A result that allows for the pairs is left with the schools.
       expect(codes(readToday(step("welch", { analysis: "nested", outcome: "V3", group: "V2" }, before), inSchools))).toEqual(["places_ignored"]);
     }
@@ -89,7 +89,7 @@ describe("a result from before the person said how the answers were collected", 
     const read = readToday(welch(), work(PLACES, type));
     expect(read.result.notes.slice(0, 2)).toEqual([
       { code: "same_for_place", detail: { key: "V1", names: ["Gender"] } },
-      { code: "places_ignored", detail: { key: "V2", names: ["Branch"] } },
+      { code: "places_ignored", detail: { key: "V2", names: ["Family"] } },
     ]);
     expect(findingsOf(read.result, "en").every((f) => f.withheld)).toBe(true);
     // What counts as no answer, and the shares to weigh by, do not make a column a part of the question.
@@ -139,12 +139,12 @@ describe("a result from before the person said how the answers were collected", 
   it("says nothing of chance where a column can be the same under a new name", () => {
     const lots = (chance: Chance, columns: string[]) => readToday(welch(), work({ rows: "apart", unit: null, chance }, undefined, { columns })).result.preparation.chance;
     const [first, both] = [{ decided: true, groups: ["V1"] }, { decided: true, groups: ["V1", "V2"] }];
-    expect(lots(first, ["Sex", "Branch", "Satisfaction"])).toBeUndefined();
+    expect(lots(first, ["Sex", "Family", "Satisfaction"])).toBeUndefined();
     // Of two columns that chance filled, the one of this result has gone since.
-    expect(lots({ decided: true, groups: ["V1"] }, ["Branch", "Satisfaction"])).toBeUndefined();
-    expect(lots(both, ["Gender", "Branch", "Satisfaction"])).toMatchObject({ here: ["Gender"] });
+    expect(lots({ decided: true, groups: ["V1"] }, ["Family", "Satisfaction"])).toBeUndefined();
+    expect(lots(both, ["Gender", "Family", "Satisfaction"])).toMatchObject({ here: ["Gender"] });
     // A column that came to the file later is not one of this result.
-    expect(lots({ decided: true, groups: ["V4"] }, ["Gender", "Branch", "Satisfaction", "Course"])).toMatchObject({ decided: true, groups: ["Course"], here: [] });
+    expect(lots({ decided: true, groups: ["V4"] }, ["Gender", "Family", "Satisfaction", "Course"])).toMatchObject({ decided: true, groups: ["Course"], here: [] });
     // A column that this result does not use can go, and without names there is nothing to compare.
     expect(lots(first, ["Gender", "Satisfaction"])).toMatchObject({ here: ["Gender"] });
     expect(lots({ decided: true, groups: null }, ["Sex", "Satisfaction"])).toMatchObject({ decided: true, groups: null, here: [] });
@@ -181,7 +181,7 @@ describe("a result from before the person said how the answers were collected", 
   });
 
   it("finds the column of the groups under another number, and under its long name", () => {
-    const now = work({ rows: "apart", unit: null, chance: { decided: true, groups: ["V2"] } }, undefined, { columns: ["Branch", "Gender", "Satisfaction"] });
+    const now = work({ rows: "apart", unit: null, chance: { decided: true, groups: ["V2"] } }, undefined, { columns: ["Family", "Gender", "Satisfaction"] });
     const old = welch();
     const read = readToday({ ...old, result: { ...old.result, group: "Are you a man or a woman?" } } as Step, now);
     expect(read.result.preparation.chance).toEqual({ decided: true, groups: ["Gender"], here: ["Are you a man or a woman?"], keys: { V1: "Are you a man or a woman?" } });
@@ -218,11 +218,11 @@ describe("a result from before the person said how the answers were collected", 
   });
 
   it("warns about one group of the file, whose rows only a new calculation can count", () => {
-    const managers = () => welch(undefined, undefined, { only: { column: "V1", text: "Male", groups: 2 } } as Partial<DataAnalysisRequest>);
-    const read = readToday(managers(), work(PAIRS, ALL));
+    const men = () => welch(undefined, undefined, { only: { column: "V1", text: "Male", groups: 2 } } as Partial<DataAnalysisRequest>);
+    const read = readToday(men(), work(PAIRS, ALL));
     expect(codes(read)).toEqual(["rows_may_share"]);
     expect(buildReport(read.result, "en").paragraphs.join("\n")).toContain("This result looks at one group of them, and two rows that go together may stand in it.");
-    expect(codes(readToday(managers(), work(PLACES, ALL)))).toEqual(["places_ignored"]);
+    expect(codes(readToday(men(), work(PLACES, ALL)))).toEqual(["places_ignored"]);
     for (const locale of ["en", "ar"] as const) for (const text of buildReport(read.result, locale).paragraphs) expect(inThesisVoice(text, locale)).not.toMatch(TO_THE_PERSON);
   });
 
