@@ -14,6 +14,7 @@ done. The person decides.
 | Regression, regression in steps, moderation, "ask" | yes | yes | yes |
 | Mediation, with a moderator too | yes, by arrow | yes, by arrow | yes, by arrow |
 | Logistic, ordered answers, choices, counts | no such errors | yes | yes |
+| Correlation of two columns | yes, by pair | yes, by pair | Pearson: yes, by pair |
 
 - **Far from the others** means here: such a place would come up in fewer than 1 of 100 files of this size, if the values
   had the shape of a bell. It can be the place in the factors or the distance of the result from the line of the others.
@@ -128,7 +129,7 @@ looked for in these data, for example with too few people. Analyses without one 
 - **Interactions and indirect relationships** in PLS-SEM are not looked at for the weights of the items.
 - **Ordered answers in a model of axes** (WLSMV) say one thing more: that nobody looked whether the opinions behind the
   answers have the shape of a bell, which that way takes for granted.
-- **No one person**: correlation (Pearson), comparisons of averages between groups, over time or with a known number, several results between
+- **No one person**: comparisons of averages between groups, over time or with a known number, several results between
   groups, two or more groupings with no number held, the axes of a scale alone (CFA), weighted answers, groups over time,
   averages of another column between hidden groups, fairness of a scale, choice experiments.
 
@@ -161,6 +162,41 @@ the two shapes:
 | Counts | bent .00 / .01 / .00, one person .03 / .00 / .00 | bent .01 / .00 / .00, one person .15 / .09 / .03 |
 
 With very skewed factors somebody really does stand far from all the others, so some of these warnings are true.
+
+**One person in a correlation (Pearson).** Neither column is the result, and there is no slope to look at, so the rule of the
+models is put into words about r itself, from 6 people on. The person is far from the others, in one of the columns or from
+the line of one on the other, and without them r moves by an error on Fisher's scale at least. Then:
+
+- `one_person_turns`: the answer that the table shows is another one without them. That is the p of the table: to one side
+  where that was asked for, and with several pairs Holm's, for which the whole table is calculated again.
+- `one_person_pulls`: r is another one by .10 at least, and by a third of its size or by two errors.
+- `one_person_holds`: all the others gave one answer in one of the columns.
+
+The note names the two columns and never the person. In 700 made-up files, with everybody left out in turn, all 470 notes
+of the first kind were true of the shown answer, and r moved by .10 or more in all 532 of the second kind.
+
+The share of 1,000 files with each, with 40 / 100 / 300 people:
+
+| Columns | One person turns the answer | One person pulls r |
+| --- | --- | --- |
+| Nothing between them | .001 / .000 / .000 | .001 / .000 / .000 |
+| A line between them | .001 / .000 / .000 | .003 / .000 / .000 |
+| Two items with five answers, or two means of four items | .000 / .000 / .000 | .000 / .000 / .000 |
+| Two skewed scores, such as satisfaction | .027 / .001 / .000 | .028 / .001 / .000 |
+| Nothing between two columns like income | .066 / .037 / .032 | .095 / .123 / .012 |
+| A line between two columns like income | .185 / .038 / .000 | .145 / .203 / .140 |
+| Nothing, spread unevenly (named as such too) | .078 / .077 / .032 | .153 / .138 / .001 |
+| A curve (named as such too) | .138 / .184 / .097 | .173 / .269 / .016 |
+| Nothing, but one person stands 5 standard deviations out in both | .783 / .559 / .255 | .216 / .441 / .000 |
+| Nothing, but one person stands 8 out in both | .979 / .975 / .904 | .021 / .025 / .096 |
+| A line, and one person stands 8 out against it | 1 / 1 / .004 | .000 / .000 / .996 |
+| Ten pairs of five columns, nothing between them: any of them | .002 / .001 / .000 | .031 / .001 / .000 |
+| Ten pairs of five columns like income, nothing between them: any of them | .240 / .179 / .122 | .742 / .739 / .190 |
+
+Where one person stands 5 or 8 out in both, p is below .05 in .784 / .557 / .251 and 1 / .998 / .900 of the files, although
+nothing is there: the first note comes about as often as the false answer does. Between columns like income the notes are
+common, because the few with the most income carry much of such a coefficient. Ranks (Spearman and Kendall) give a far
+value no more weight than any other, so nobody is looked for there. On a perfect line nobody is named.
 
 **Awkward data where the model is still right.** What the factors leave over can be skewed or have heavy tails (three
 degrees of freedom). Then the warning of one person comes far more often in small files, because one far result really can
@@ -346,7 +382,9 @@ An item that measures nothing goes by chance with the others or against them, so
 - **A real interaction can be doubted** when it is weak, the file is small and many people stand at the end of the scale: in
   the review 20 of 100 weak ones with 120 people of whom 30% stood there, and 9 of 100 with 300. The warning says "may".
 - **Time**: 50,000 people and 8 factors take 0.6 seconds more in a regression, 2.5 in a logistic one, 4 with choices, 7 with
-  ordered answers and 8 with counts. The pairs of a correlation take about as long as before.
+  ordered answers and 8 with counts. In a table of 50 columns
+  (1,225 pairs) looking for one person adds 0.1 to 0.4 seconds to 0.9 to 1.9 with five answers and 100 to 2,000 people, and
+  0.3 to 0.8 to 1.1 to 2.3 with very skewed columns.
 
 ## A solution that cannot be (2026-12-29)
 

@@ -581,8 +581,10 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
   };
   const say = (enText: string, arText: string) => paragraphs.push(locale === "ar" ? arText : enText);
   const quoted = (names: string[]) => names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`));
+  /** A doubt about two columns beside each other, neither of which is the result. */
+  const ofPair = (code: string) => code === "uneven_pair" || (result.analysis === "correlation" && code.startsWith("one_person_"));
   const noteNames = (code: string) =>
-    result.notes.filter((n) => n.code === code).map((n) => (MODEL_DOUBTS.includes(code) && code !== "uneven_pair" && (!["curve_or_interaction", "end_of_scale"].includes(code) || n.detail.names.length > 2) ? doubtAbout(n.detail, ["mediation", "pls"].includes(result.analysis) ? arrow : null) : code === "few_places_behind" ? (furtherLabel(result, "nested_by_place", n.detail, "row", locale) ?? "") : code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "twin_items", "bent_pair", "uneven_pair", "pair_left_out", "curve_or_interaction", "end_of_scale"].includes(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
+    result.notes.filter((n) => n.code === code).map((n) => (MODEL_DOUBTS.includes(code) && !ofPair(code) && (!["curve_or_interaction", "end_of_scale"].includes(code) || n.detail.names.length > 2) ? doubtAbout(n.detail, ["mediation", "pls"].includes(result.analysis) ? arrow : null) : code === "few_places_behind" ? (furtherLabel(result, "nested_by_place", n.detail, "row", locale) ?? "") : code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "twin_items", "bent_pair", "uneven_pair", "pair_left_out", "curve_or_interaction", "end_of_scale"].includes(code) || ofPair(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
   const paragraphs: string[] = [];
   const outcome = result.outcome ?? "";
 
