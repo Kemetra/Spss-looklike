@@ -12,7 +12,7 @@ const noted = (name: string, code: string, key: string, names: string[] = []) =>
 it("tells how many rows repeat an earlier one before the numbers, and where they are", () => {
   const copied = noted("correlation", "rows_repeat", "90");
   const [en, ar] = (["en", "ar"] as const).map((locale) => plain(buildReport(copied, locale).paragraphs[0]));
-  expect(en).toBe("Rows that repeat an earlier row in every column that could tell people apart: 90. If the same people were entered more than once, this result looks surer than it is. The page “My data” shows these rows under “Repeated answers”.");
+  expect(en).toBe("Rows that repeat an earlier row in every column that could tell people apart: 90. If the same people were entered more than once, this result looks surer than it is. The page “My data” shows these rows.");
   expect(ar).toContain("التي تميز شخصًا عن آخر: 90. ");
   // The way to a page of the app is nothing for a thesis.
   expect(plain(inThesisVoice(en, "en"))).toMatch(/looks surer than it is\.$/);

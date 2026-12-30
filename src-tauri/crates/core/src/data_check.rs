@@ -322,93 +322,238 @@ const FEWEST_COPIED: usize = 5;
 const COPIED_SHARE: f64 = 0.05;
 /// So many different rows make a file that was put into itself once or more.
 const FEWEST_IN_WHOLE: usize = 10;
+/// So many times more equal rows than chance would bring.
+const BEYOND_CHANCE: f64 = 3.0;
+/// Two rows have the same in a column as seldom as this where it holds an amount.
+const AN_AMOUNT: f64 = 0.015;
 
 /// Whether rows were entered twice, although no column names the people. On short scales equal answers are
-/// usual, and the answers next to them are then common too: somebody else gave the same but for one. Copies
-/// have no such neighbours. How often this is wrong was counted in `repeated_rows_tests.rs`.
+/// usual, and then many others gave the same but for one answer. How many equal rows chance would bring is
+/// seen from those neighbours. How often this is wrong was counted in `repeated_rows_tests.rs`.
 fn copies(data: &Dataset) -> Option<Copies> {
+    let all = data.row_numbers.len();
+    let value = |i: usize, row: usize| data.columns[i].values[row];
     let columns: Vec<usize> = (0..data.columns.len())
         .filter(|i| {
             let about = &data.summary.columns[*i];
-            about.origin.is_none()
-                && about.distinct > 1
-                && !about.about_reply
-                && !counts_rows(&data.columns[*i].values)
+            // An empty cell beside one answer is a choice that was not ticked.
+            let says = about.distinct > 1 || (about.distinct == 1 && about.valid < all);
+            about.origin.is_none() && says && !says_nothing_of_people(data, *i)
         })
         .collect();
-    let k = columns.len();
-    if k < 2 {
+    if columns.len() < 2 {
         return None;
     }
-    let bits = |i: usize, row: usize| data.columns[i].values[row].map(|v| (v + 0.0).to_bits());
-    let mixed = |j: usize, row: usize| mix(bits(columns[j], row), j);
+    let ticks = |i: usize| data.summary.columns[i].distinct == 1;
+    let asked: Vec<usize> = columns.iter().copied().filter(|i| !ticks(*i)).collect();
+    let empty = |row: usize| asked.iter().filter(|i| value(**i, row).is_none()).count();
+    // Whoever left half of it empty is often equal to others who did.
+    let rows: Vec<usize> = (0..all)
+        .filter(|row| asked.is_empty() || empty(*row) * 2 < asked.len())
+        .collect();
+    let mixed = |i: usize, row: usize| mix(value(i, row).map(bits), i);
     // The sum of the mixed cells, so that a cell can be taken out again.
+    let whole = |of: &[usize], row: usize| {
+        (of.iter()).fold(0u64, |sum, i| sum.wrapping_add(mixed(*i, row)))
+    };
     let mut same: HashMap<u64, Vec<usize>> = HashMap::new();
-    let mut rows = 0;
-    for row in 0..data.row_numbers.len() {
-        // Whoever left half of it empty is often equal to others who did.
-        if columns.iter().filter(|i| bits(**i, row).is_none()).count() * 2 >= k {
-            continue;
-        }
-        rows += 1;
-        let whole = (0..k).fold(0u64, |sum, j| sum.wrapping_add(mixed(j, row)));
-        same.entry(whole).or_default().push(row);
+    for row in &rows {
+        same.entry(whole(&columns, *row)).or_default().push(*row);
     }
-    if same.len() == rows {
+    if same.len() == rows.len() {
         return None;
     }
-    let numbers = |groups: Vec<&Vec<usize>>| {
-        let mut groups: Vec<Vec<usize>> = (groups.into_iter())
+    let mut same: Vec<Vec<usize>> = same.into_values().collect();
+    same.sort();
+    let found = |groups: Vec<&Vec<usize>>| {
+        let groups = (groups.into_iter())
             .map(|g| g.iter().map(|row| data.row_numbers[*row]).collect())
             .collect();
-        groups.sort();
-        Some(Copies { groups, columns: k })
+        let columns = columns.len();
+        Some(Copies { groups, columns })
     };
     let mut times: BTreeMap<usize, usize> = BTreeMap::new();
-    for group in same.values() {
+    for group in &same {
         *times.entry(group.len()).or_default() += 1;
     }
     let equally_often = times
         .iter()
         .any(|(n, groups)| *n > 1 && groups * 10 >= same.len() * 9);
     if same.len() >= FEWEST_IN_WHOLE && equally_often {
-        return numbers(same.values().filter(|g| g.len() > 1).collect());
+        return found(same.iter().filter(|g| g.len() > 1).collect());
     }
     // One answer to everything is a way of answering that several people can have.
     let one_answer = |row: usize| {
         let next = columns.windows(2);
-        k > 2 && next.filter(|w| bits(w[0], row) == bits(w[1], row)).count() * 4 >= (k - 1) * 3
+        let equal = |w: &&[usize]| value(w[0], row).map(bits) == value(w[1], row).map(bits);
+        columns.len() > 2 && next.filter(equal).count() * 4 >= (columns.len() - 1) * 3
     };
-    let copied: Vec<(&u64, &Vec<usize>)> = (same.iter())
-        .filter(|(_, g)| g.len() > 1 && !one_answer(g[0]))
+    let copied: Vec<&Vec<usize>> = (same.iter())
+        .filter(|g| g.len() > 1 && !one_answer(g[0]))
         .collect();
-    let extra: usize = copied.iter().map(|(_, g)| g.len() - 1).sum();
-    if copied.len() < FEWEST_COPIED || (extra as f64) < COPIED_SHARE * rows as f64 {
+    let extra: usize = copied.iter().map(|g| g.len() - 1).sum();
+    if copied.len() < FEWEST_COPIED || (extra as f64) < COPIED_SHARE * rows.len() as f64 {
         return None;
     }
+    // A mean changes with each of its items, so beside it nobody differs in one column alone.
+    let people: Vec<usize> = same.iter().map(|g| g[0]).collect();
+    let own = without_followers(data, &columns, &rows, &people);
+    if own.len() < 2 {
+        return None;
+    }
+    let seen: f64 = copied.iter().map(|g| pairs(g.len())).sum();
+    let in_all = equal_pairs(&mut rows.iter().map(|row| whole(&own, *row)));
+    let mut by_chance = 0.0;
     let mut beside = vec![false; copied.len()];
-    for j in 0..k {
-        let mut without: HashMap<u64, usize> = HashMap::with_capacity(same.len());
-        for (whole, group) in &same {
-            *(without.entry(whole.wrapping_sub(mixed(j, group[0])))).or_default() += 1;
+    for i in &own {
+        let rest = |row: &usize| whole(&own, *row).wrapping_sub(mixed(*i, *row));
+        let alike = equal_pairs(&mut people.iter().map(|row| mixed(*i, *row)));
+        let alike = alike / pairs(people.len());
+        // Who differs in this column alone could have had the same in it too.
+        let differ = equal_pairs(&mut rows.iter().map(rest)) - in_all;
+        by_chance += differ * alike / (1.0 - alike).max(0.01);
+        if seen < BEYOND_CHANCE * by_chance {
+            return None;
         }
-        for (near, (whole, group)) in beside.iter_mut().zip(&copied) {
-            *near |= without[&whole.wrapping_sub(mixed(j, group[0]))] > 1;
+        if equal_pairs(&mut rows.iter().map(|row| mixed(*i, *row))) < AN_AMOUNT * pairs(rows.len())
+        {
+            continue;
         }
-        if beside.iter().filter(|near| **near).count() * 3 > copied.len() {
+        let mut near: HashMap<u64, usize> = HashMap::with_capacity(people.len());
+        for row in &people {
+            *near.entry(rest(row)).or_default() += 1;
+        }
+        for (beside, group) in beside.iter_mut().zip(&copied) {
+            *beside |= near[&rest(&group[0])] > 1;
+        }
+        if beside.iter().filter(|b| **b).count() * 3 > copied.len() {
             return None;
         }
     }
-    numbers(copied.into_iter().map(|(_, g)| g).collect())
+    found(copied)
 }
 
-/// Whether these are the numbers 1, 2, 3 of a list, in any order and from any start.
-fn counts_rows(values: &[Option<f64>]) -> bool {
+fn pairs(n: usize) -> f64 {
+    (n * n.saturating_sub(1) / 2) as f64
+}
+
+/// How many pairs have the same key.
+fn equal_pairs(keys: &mut dyn Iterator<Item = u64>) -> f64 {
+    let mut sizes: HashMap<u64, usize> = HashMap::new();
+    keys.for_each(|key| *sizes.entry(key).or_default() += 1);
+    sizes.into_values().map(pairs).sum()
+}
+
+/// Adding zero turns -0 into 0.
+fn bits(value: f64) -> u64 {
+    (value + 0.0).to_bits()
+}
+
+/// A number that only counts the rows, and what a survey program notes of a reply, such as its time. The
+/// name, the address or the number of a person does tell people apart.
+fn says_nothing_of_people(data: &Dataset, i: usize) -> bool {
+    let about = &data.summary.columns[i];
+    if about.kind == ColumnKind::Numeric && counts_rows(&data.columns[i].values, &data.row_numbers)
+    {
+        return true;
+    }
+    let mail = || {
+        let texts = data.columns[i].labels.values();
+        about.kind == ColumnKind::Text && texts.clone().any(|t| t.contains('@'))
+    };
+    about.about_reply && !crate::reply::names_people(&about.name) && !mail()
+}
+
+/// Whether these are the numbers 1, 2, 3 of a list, in any order and from any start. Where somebody was left
+/// out, the others still keep their distance to the rows of the file.
+fn counts_rows(values: &[Option<f64>], rows: &[usize]) -> bool {
     let Some(mut all) = values.iter().copied().collect::<Option<Vec<f64>>>() else {
         return false;
     };
+    let ahead = |(v, row): (&f64, &usize)| v - *row as f64;
+    let first = all.iter().zip(rows).next().map(ahead);
+    if all.iter().zip(rows).all(|pair| Some(ahead(pair)) == first) {
+        return true;
+    }
     all.sort_by(f64::total_cmp);
     all.windows(2).all(|w| w[1] - w[0] == 1.0)
+}
+
+/// So many people are enough to see that a column follows from others.
+const LOOKED_AT: usize = 2_000;
+/// What a mean of rounded numbers, or a body mass index, leaves unexplained by its parts.
+const FOLLOWS: f64 = 0.02;
+
+/// The columns without those that follow from the others: a mean or a sum beside its items, a percentage
+/// beside the mark, a word beside its code, the price of a product. `people`: one row of each kind.
+fn without_followers(
+    data: &Dataset,
+    columns: &[usize],
+    rows: &[usize],
+    people: &[usize],
+) -> Vec<usize> {
+    let value = |i: usize, row: usize| data.columns[i].values[row];
+    let numeric = |i: &usize| {
+        let about = &data.summary.columns[*i];
+        about.kind == ColumnKind::Numeric && about.distinct > 1
+    };
+    let numbers: Vec<usize> = columns.iter().copied().filter(numeric).collect();
+    let complete: Vec<usize> = (people.iter().copied())
+        .filter(|row| numbers.iter().all(|i| value(*i, *row).is_some()))
+        .take(LOOKED_AT)
+        .collect();
+    let mut followers: BTreeSet<usize> = BTreeSet::new();
+    // What is left of each number after a regression on those before it (Gram and Schmidt).
+    let mut before: Vec<Vec<f64>> = vec![];
+    for i in &numbers {
+        let free = complete.len() as f64 - before.len() as f64 - 1.0;
+        if free < 10.0 {
+            break;
+        }
+        let mut left: Vec<f64> = complete.iter().filter_map(|row| value(*i, *row)).collect();
+        let mean = left.iter().sum::<f64>() / left.len() as f64;
+        left.iter_mut().for_each(|v| *v -= mean);
+        let size = |of: &[f64]| of.iter().map(|v| v * v).sum::<f64>();
+        let own = size(&left);
+        for one in &before {
+            let along: f64 = one.iter().zip(&left).map(|(a, b)| a * b).sum();
+            left.iter_mut().zip(one).for_each(|(v, a)| *v -= along * a);
+        }
+        let rest = size(&left);
+        if rest * (complete.len() as f64 - 1.0) <= FOLLOWS * own * free {
+            followers.insert(*i);
+        } else {
+            left.iter_mut().for_each(|v| *v /= rest.sqrt());
+            before.push(left);
+        }
+    }
+    // One value of the first column always comes with the same value of the second. That says something
+    // only where many rows share a value of the first: copies of two amounts look the same in this.
+    let some: Vec<usize> = rows.iter().copied().take(LOOKED_AT).collect();
+    let brings = |first: usize, second: usize| {
+        let mut with: HashMap<Option<u64>, Option<u64>> = HashMap::new();
+        let mut one_to_one = (some.iter()).map(|row| {
+            let its = value(second, *row).map(bits);
+            *(with.entry(value(first, *row).map(bits))).or_insert(its) == its
+        });
+        if !one_to_one.all(|fits| fits) || with.len() * 4 > some.len() * 3 {
+            return false;
+        }
+        let mut cells = some.iter().map(|row| mix(value(first, *row).map(bits), 0));
+        with.len() * 2 <= some.len() || equal_pairs(&mut cells) >= AN_AMOUNT * pairs(some.len())
+    };
+    for second in columns {
+        let others = columns.iter().filter(|i| *i != second);
+        if others
+            .clone()
+            .any(|first| !followers.contains(first) && brings(*first, *second))
+        {
+            followers.insert(*second);
+        }
+    }
+    let mut own = columns.to_vec();
+    own.retain(|i| !followers.contains(i));
+    own
 }
 
 /// A number that looks like chance, for one cell in its place.
@@ -497,18 +642,19 @@ pub fn check(data: &Dataset) -> DataCheck {
         repeated.sort();
     }
     let mut twice = twice(data, columns);
-    // With fewer columns of choices, or with amounts alone, the whole rows can still say it.
+    // Whole rows can say it where the columns of choices do not, or not of all of them.
     let mut repeated_in = 0;
-    if repeated.is_empty() {
-        if let Some(found) = copies(data) {
-            repeated = found.groups;
-            repeated.retain(|rows| !twice.iter().any(|t| t.rows == *rows));
-            repeated_in = if repeated.is_empty() {
-                0
-            } else {
-                found.columns
-            };
+    if let Some(mut found) = copies(data) {
+        let listed = |g: &Vec<usize>| {
+            let mut lists = repeated.iter().chain(twice.iter().map(|t| &t.rows));
+            lists.any(|list| g.iter().all(|row| list.contains(row)))
+        };
+        found.groups.retain(|g| !listed(g));
+        if repeated.is_empty() && !found.groups.is_empty() {
+            repeated_in = found.columns;
         }
+        repeated.extend(found.groups);
+        repeated.sort();
     }
     let repeated_total = repeated.len();
     twice.retain(|t| !repeated.contains(&t.rows));

@@ -1304,6 +1304,28 @@ fn a_correlation_that_hardly_moves_is_not_pulled() {
     assert!(about_one(&result).is_empty());
 }
 
+/// Clear both with and without one person, but in opposite directions.
+#[test]
+fn a_correlation_whose_sign_hangs_on_one_person_is_told() {
+    let Some(r) = rscript() else { return };
+    let falling = file("x,y", 40, |i, bell| {
+        let x = bell.next();
+        match i {
+            39 => vec![15.0, 15.0],
+            _ => vec![x, -0.8 * x + 0.5 * bell.next()],
+        }
+    });
+    let ask = json!({"analysis": "correlation", "variables": ["V1", "V2"]});
+    let result = run(&falling, &r, ask);
+    assert!(cell(&result, "correlation_pairs", "V1|V2", "r") > 0.5);
+    assert!(cell(&result, "correlation_pairs", "V1|V2", "p") < 0.001);
+    let said = about_one(&result);
+    assert!(
+        said.contains(&"one_person_turns V1|V2".to_string()),
+        "{said:?}"
+    );
+}
+
 /// A code such as 999999999 in two columns leaves nothing of the other answers in a sum of squares.
 #[test]
 fn a_code_of_many_digits_does_not_blur_the_others() {

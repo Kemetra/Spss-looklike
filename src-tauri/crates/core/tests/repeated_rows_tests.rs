@@ -1,11 +1,12 @@
 //! Rows that stand in a file more than once, although no column names the people. The first tests need no R.
-//! `counts_how_often` shows how often the rule speaks on 46 kinds of made-up files; it takes minutes, so it
+//! `counts_how_often` shows how often the rule speaks on the kinds of made-up files in `KINDS`; it takes minutes, so it
 //! runs only when asked for: `cargo test --release --test repeated_rows_tests -- --ignored --nocapture`.
 
 use serde_json::json;
 use thesis_studio_core::data_analysis::{run_analysis, DataAnalysisRequest, DataAnalysisResult};
 use thesis_studio_core::data_check::{check, copied_rows};
 use thesis_studio_core::dataset::{load_built_in_csv, Dataset};
+use thesis_studio_core::prepare::prepare;
 use thesis_studio_core::runtime::find_rscript_executable;
 
 /// Numbers that look like chance and are the same in every run (SplitMix64).
@@ -49,10 +50,18 @@ fn mean(cells: &[f64]) -> f64 {
     cells.iter().sum::<f64>() / cells.len() as f64
 }
 
+fn cents(v: f64) -> f64 {
+    (v * 100.0).round() / 100.0
+}
+
 /// NaN is an empty cell.
 fn file(rows: &[Row]) -> Dataset {
     let names: Vec<String> = (0..rows[0].len()).map(|i| format!("q{i}")).collect();
-    let mut text = format!("{}\n", names.join(","));
+    named(&names.join(","), rows)
+}
+
+fn named(names: &str, rows: &[Row]) -> Dataset {
+    let mut text = format!("{names}\n");
     for row in rows {
         let cells = row.iter().map(|v| match v.is_nan() {
             true => String::new(),
@@ -109,6 +118,125 @@ fn a_running_number_hides_no_copies_and_another_number_for_everybody_does() {
     assert_eq!(check(&file(&numbered(|i| (i * i) as f64))).repeated_in, 0);
 }
 
+/// Each row with a cell more in front of it.
+fn beside(rows: &[Row], cell: impl Fn(usize) -> f64) -> Vec<Row> {
+    let more = |(i, row): (usize, &Row)| [vec![cell(i)], row.clone()].concat();
+    rows.iter().enumerate().map(more).collect()
+}
+
+fn with_words(head: &str, rows: &[Row], word: impl Fn(usize) -> String) -> Dataset {
+    let mut text = format!("{head}\n");
+    for (i, row) in rows.iter().enumerate() {
+        text += &format!("{},{},{}\n", word(i), row[0], row[1]);
+    }
+    load_built_in_csv("data.csv", text.as_bytes()).unwrap()
+}
+
+#[test]
+fn what_names_a_person_tells_people_apart_and_what_a_program_noted_does_not() {
+    let rows = with_copies(two_amounts(&mut Chance(5), 30), 1.0, 2);
+    // Another name, address or word in every row: other people.
+    for (head, end) in [
+        ("Name,a,b", ""),
+        ("Email,a,b", "@example.org"),
+        ("Where to write,a,b", "@example.org"),
+        ("Remark,a,b", ""),
+    ] {
+        let other = with_words(head, &rows, |i| format!("w{}x{end}", (i * 7919) % 6007));
+        assert_eq!(copied_rows(&other), 0, "{head}");
+    }
+    let numbers: Vec<Row> = beside(&rows, |i| ((i * 7919) % 6007) as f64);
+    assert_eq!(copied_rows(&named("ID,a,b", &numbers)), 0);
+    // The same person under the same name.
+    let same = with_words("Name,a,b", &rows, |i| format!("w{}x", i % 30));
+    assert_eq!(copied_rows(&same), 30);
+    // How long a reply took is no person.
+    let took = named("Duration (in seconds),a,b", &numbers);
+    assert!(took.summary.columns[0].about_reply);
+    assert_eq!(copied_rows(&took), 30);
+}
+
+#[test]
+fn a_running_number_stays_one_after_somebody_was_left_out() {
+    let rows = with_copies(two_amounts(&mut Chance(6), 30), 1.0, 2);
+    let base = std::sync::Arc::new(named("no,a,b", &beside(&rows, |i| i as f64 + 1.0)));
+    let out = json!({ "excluded": [{ "type": "rows", "rows": [5, 17] }] });
+    let left = prepare(&base, &serde_json::from_value(out).unwrap()).unwrap();
+    assert_eq!(left.summary.rows, 58);
+    assert_eq!(copied_rows(&left), 28);
+}
+
+#[test]
+fn each_part_of_the_rule_holds() {
+    let mut c = Chance(7);
+    // Twice the whole file: ten different rows are enough.
+    let few = two_amounts(&mut c, 10);
+    assert_eq!(copied_rows(&file(&with_copies(few.clone(), 1.0, 2))), 10);
+    assert_eq!(
+        copied_rows(&file(&with_copies(few[..4].to_vec(), 1.0, 2))),
+        0
+    );
+    // Five of 200 are under 5% of the rows, twelve are over it.
+    let many = two_amounts(&mut c, 200);
+    assert_eq!(copied_rows(&file(&with_copies(many.clone(), 0.025, 2))), 0);
+    assert_eq!(copied_rows(&file(&with_copies(many.clone(), 0.06, 2))), 12);
+
+    // Twelve people of 200 who gave one answer to all 12 questions are no copies.
+    let mut rows: Vec<Row> = (0..200).map(|_| answers(&mut c, 4, 3, 0.8, 5.0)).collect();
+    rows.iter_mut()
+        .take(24)
+        .enumerate()
+        .for_each(|(i, row)| row.fill((i % 5 + 1) as f64));
+    let other = |row: &Row| row.iter().any(|v| *v != row[0]);
+    assert!(rows.iter().skip(24).all(other));
+    assert_eq!(copied_rows(&file(&rows)), 0);
+
+    // Who left half of it empty is not compared.
+    let half = |(i, mut row): (usize, Row)| {
+        if i < 40 {
+            row = vec![(i % 20) as f64, f64::NAN, f64::NAN, f64::NAN];
+        }
+        row
+    };
+    let four = two_amounts(&mut c, 200)
+        .into_iter()
+        .zip(two_amounts(&mut c, 200));
+    let four = four.map(|(a, b)| [a, b].concat()).enumerate().map(half);
+    assert_eq!(copied_rows(&file(&four.collect::<Vec<_>>())), 0);
+}
+
+/// Two people whose amounts are equal but whose ticks are not are two people.
+#[test]
+fn a_choice_that_was_ticked_tells_people_apart() {
+    let rows = with_copies(two_amounts(&mut Chance(8), 30), 1.0, 2);
+    assert_eq!(copied_rows(&file(&rows)), 30);
+    let ticked = beside(&rows, |i| if i < 30 { 1.0 } else { f64::NAN });
+    assert_eq!(copied_rows(&file(&ticked)), 0);
+}
+
+/// The result sends the reader to the card, so the card has to show as many rows as the result counts.
+#[test]
+fn the_card_shows_every_row_that_a_result_counts() {
+    let mut c = Chance(9);
+    let shown = |data: &Dataset| -> usize {
+        let found = check(data);
+        let twice = found.twice.iter().map(|t| &t.rows);
+        let lists = found.repeated.iter().chain(twice);
+        lists.map(|rows| rows.len() - 1).sum()
+    };
+    let axes: Vec<Row> = (0..60).map(|_| answers(&mut c, 4, 3, 0.8, 5.0)).collect();
+    // Nearly everybody has another amount, so the card calls these one person in the file twice.
+    let amounts = two_amounts(&mut c, 100);
+    for rows in [axes, amounts] {
+        for (share, times) in [(1.0, 2), (0.1, 2), (0.3, 3)] {
+            let data = file(&with_copies(rows.clone(), share, times));
+            let counted = copied_rows(&data);
+            assert!(counted > 0, "{share} {times}");
+            assert_eq!(shown(&data), counted, "{share} {times}");
+        }
+    }
+}
+
 #[test]
 fn equal_answers_on_short_scales_are_no_copies() {
     let mut c = Chance(3);
@@ -150,6 +278,18 @@ fn a_result_tells_of_copies_and_its_numbers_stay() {
     // Nobody is left out by the app.
     assert_eq!(result.rows_used, 120);
     assert!(told(&run(&file(&people), related())).is_empty());
+    // Whoever said that these are the same people again hears of that instead.
+    let base = std::sync::Arc::new(file(&with_copies(people.clone(), 1.0, 4)));
+    for (rows, says) in [
+        ("times", false),
+        ("pairs", false),
+        ("apart", true),
+        ("places", true),
+    ] {
+        let design = json!({ "design": { "rows": rows, "unit": null } });
+        let known = prepare(&base, &serde_json::from_value(design).unwrap()).unwrap();
+        assert_eq!(!told(&run(&known, related())).is_empty(), says, "{rows}");
+    }
     // It describes the rows, and takes nobody for another person.
     let shares = json!({ "analysis": "descriptives", "variables": ["V1", "V2"] });
     assert!(told(&run(&four, shares)).is_empty());
@@ -204,6 +344,28 @@ const KINDS: &[Kind] = &[
     ("3 axes of 4, a third leave early", |c| { let r = answers(c, 4, 3, 0.8, 5.0); part_empty(r, c, 1, 0.33) }),
     ("age, sex, 2 axes of 4, half leave early", |c| { let r = [vec![c.whole(18, 64), c.whole(1, 2)], answers(c, 4, 2, 0.8, 5.0)].concat(); part_empty(r, c, 2, 0.5) }),
     ("3 axes of 4, one cell in ten empty", |c| { let r = answers(c, 4, 3, 0.8, 5.0); r.into_iter().map(|v| if c.even() < 0.1 { f64::NAN } else { v }).collect() }),
+    // Files that hold what follows from their own columns.
+    ("3 items and their mean", |c| { let r = answers(c, 3, 1, 0.8, 5.0); let m = cents(mean(&r)); [r, vec![m]].concat() }),
+    ("4 items and their sum", |c| { let r = answers(c, 4, 1, 0.8, 5.0); let m = r.iter().sum(); [r, vec![m]].concat() }),
+    ("5 items and their mean", |c| { let r = answers(c, 5, 1, 0.8, 5.0); let m = cents(mean(&r)); [r, vec![m]].concat() }),
+    ("the mean of 4 items before them", |c| { let r = answers(c, 4, 1, 0.8, 5.0); [vec![cents(mean(&r))], r].concat() }),
+    ("2 axes of 3 items and 2 means", |c| { let r = answers(c, 3, 2, 0.8, 5.0); let m = vec![cents(mean(&r[..3])), cents(mean(&r[3..]))]; [r, m].concat() }),
+    ("3 axes of 4 items, 3 means and the total", |c| { let r = answers(c, 4, 3, 0.8, 5.0); let m = vec![mean(&r[..4]), mean(&r[4..8]), mean(&r[8..]), cents(mean(&r))]; [r, m].concat() }),
+    ("8 items and their sum", |c| { let r = answers(c, 8, 1, 0.9, 5.0); let m = r.iter().sum(); [r, vec![m]].concat() }),
+    ("8 yes or no and their sum", |c| { let m = c.bell(); let r: Row = (0..8).map(|_| f64::from(m + c.bell() > 0.0)).collect(); let s = r.iter().sum(); [r, vec![s]].concat() }),
+    ("10 easy questions and the mark", |c| { let m = c.bell(); let r: Row = (0..10).map(|_| f64::from(m + c.bell() < 1.0)).collect(); let s = r.iter().sum(); [r, vec![s]].concat() }),
+    ("2 means and their total", |c| { let r = answers(c, 4, 2, 0.8, 5.0); vec![mean(&r[..4]), mean(&r[4..]), mean(&r)] }),
+    ("before, after and the change", |c| { let b = (10.0 + 3.0 * c.bell()).round(); let a = (b + 1.0 + 2.0 * c.bell()).round(); vec![b, a, a - b] }),
+    ("mark of 40 and percentage", |c| { let m = (28.0 + 5.0 * c.bell()).round().min(40.0); vec![m, (m * 2.5).round()] }),
+    ("age and year of birth", |c| { let a = c.whole(18, 64); vec![a, 2026.0 - a] }),
+    ("4 items and the same turned round", |c| { let r = answers(c, 4, 1, 0.8, 5.0); let t: Row = r.iter().map(|v| 6.0 - v).collect(); [r, t].concat() }),
+    ("one of 30 products, price and weight", |c| { let p = c.whole(1, 30); vec![p, (p * 37.0) % 101.0, (p * p) % 53.0] }),
+    ("mark and grade", |c| { let m = (70.0 + 12.0 * c.bell()).round().min(100.0); vec![m, ((m - 45.0) / 10.0).floor().clamp(0.0, 5.0)] }),
+    ("weight, height, body mass index", |c| { let h = (170.0 + 8.0 * c.bell()).round(); let w = (24.0 * h * h / 1e4 * (1.0 + 0.15 * c.bell())).round(); vec![w, h, cents(w / h / h * 1e4)] }),
+    ("sex, 3 items and their mean", |c| { let r = answers(c, 3, 1, 0.8, 5.0); let m = cents(mean(&r)); [vec![c.whole(1, 2)], r, vec![m]].concat() }),
+    ("5 choices to tick", |c| (0..5).map(|_| if c.even() < 0.3 { 1.0 } else { f64::NAN }).collect()),
+    ("sex, class, a score of 3 digits", |c| vec![c.whole(1, 2), c.whole(1, 4), two_amounts(c, 1)[0][0]]),
+    ("age, income with cents, satisfaction", |c| vec![c.whole(18, 64), cents((8.0 + 0.6 * c.bell()).exp()), c.whole(1, 5)]),
 ];
 
 /// People, how many of them are copied, and how many times each then stands there.
@@ -217,7 +379,35 @@ const COPIED: &[(usize, f64, usize)] = &[
     (20, 1.0, 4),
     (25, 1.0, 2),
     (0, 1.0, 2),
+    (27, 0.2, 2),
+    (56, 0.4, 2),
+    (57, 0.1, 2),
+    (57, 0.8, 2),
+    (42, 1.0, 2),
+    (42, 0.2, 2),
 ];
+
+/// In how many of `files` files of about `n` rows the rule speaks. Every way and size has its own chance.
+fn speaks(at: usize, n: usize, files: u64, (person, share, times): (&Kind, f64, usize)) -> usize {
+    let said = (0..files).filter(|seed| {
+        let mut c = Chance((at * 10_007 + n) as u64 * 1_000_003 + seed);
+        let people = (n as f64 / (1.0 + share * (times as f64 - 1.0))).round();
+        let people = (0..people as usize).map(|_| person.1(&mut c)).collect();
+        copied_rows(&file(&with_copies(people, share, times))) > 0
+    });
+    said.count()
+}
+
+/// A small part of the count below, so that no change of the rule brings false alarms unseen.
+#[test]
+fn files_without_copies_stay_quiet() {
+    let wrong: Vec<(&str, usize, usize)> = (KINDS.iter().enumerate())
+        .flat_map(|(at, kind)| [40, 120].map(|n| (kind.0, n, speaks(at, n, 40, (kind, 0.0, 1)))))
+        .filter(|(_, _, said)| *said > 0)
+        .collect();
+    let in_all: usize = wrong.iter().map(|(_, _, said)| said).sum();
+    assert!(in_all <= 4, "{wrong:?}");
+}
 
 #[test]
 #[ignore = "takes minutes"]
@@ -235,24 +425,20 @@ fn counts_how_often() {
         for _ in 0..std::thread::available_parallelism().map_or(4, |n| n.get()) {
             s.spawn(|| loop {
                 let at = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let Some(((name, person), share, times)) = ways.get(at) else {
+                let Some(way) = ways.get(at) else {
                     return;
                 };
+                let (kind, share, times) = way;
                 let found = sizes.map(|n| {
                     let files = if n < 1000 { 1000 } else { 200 };
-                    let said = (0..files).filter(|seed| {
-                        let mut c = Chance((at * 10_007 + n) as u64 * 1_000_003 + *seed as u64);
-                        let people = (n as f64 / (1.0 + share * (*times as f64 - 1.0))).round();
-                        let people = (0..people as usize).map(|_| person(&mut c)).collect();
-                        copied_rows(&file(&with_copies(people, *share, *times))) > 0
-                    });
-                    format!("{:.3}", said.count() as f64 / f64::from(files))
+                    format!("{:.3}", speaks(at, n, files, *way) as f64 / files as f64)
                 });
                 let copies = match times {
                     1 => String::new(),
                     _ => format!(" ({:.0}% of the people {times} times)", share * 100.0),
                 };
-                lines.lock().unwrap()[at] = format!("| {name}{copies} | {} |", found.join(" / "));
+                lines.lock().unwrap()[at] =
+                    format!("| {}{copies} | {} |", kind.0, found.join(" / "));
             });
         }
     });

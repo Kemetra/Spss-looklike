@@ -1320,8 +1320,8 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       `بعض الإجابات نفسها داخلة في الاثنين: ${x}. وجزء من العلاقة بينهما يأتي من ذلك وحده.`,
     ],
     rows_repeat: (x) => [
-      `Rows that repeat an earlier row in every column that could tell people apart: ${x}. If the same people were entered more than once, this result looks surer than it is. The page “My data” shows these rows under “Repeated answers”.`,
-      `عدد الصفوف التي تكرر صفًا سابقًا في كل الأعمدة التي تميز شخصًا عن آخر: ${ltr(x, locale)}. إذا كان الأشخاص أنفسهم قد أُدخلوا أكثر من مرة، فهذه النتيجة تبدو مؤكدة أكثر من حقيقتها. وتعرض صفحة «بياناتي» هذه الصفوف تحت «إجابات مكررة».`,
+      `Rows that repeat an earlier row in every column that could tell people apart: ${x}. If the same people were entered more than once, this result looks surer than it is. The page “My data” shows these rows.`,
+      `عدد الصفوف التي تكرر صفًا سابقًا في كل الأعمدة التي تميز شخصًا عن آخر: ${ltr(x, locale)}. إذا كان الأشخاص أنفسهم قد أُدخلوا أكثر من مرة، فهذه النتيجة تبدو مؤكدة أكثر من حقيقتها. وتعرض صفحة «بياناتي» هذه الصفوف.`,
     ],
     matched_rows: (x) => result.analysis === "fairness" || result.analysis === "pls" ? [
       `These rows go together by “${x}”: the same “${x}” stands in more than one group, with one row in each. This analysis takes the groups for different people. If they are pairs, such as the manager and the deputy of one branch or one person at two times, its tests and its measures of fit are not right for them. The app has no form of this analysis for pairs.`,

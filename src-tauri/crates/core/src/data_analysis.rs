@@ -4,7 +4,7 @@
 use crate::analysis_run::{run_script, WorkDir, RUN_PREFIX, SEM_TIME_LIMIT, TIME_LIMIT};
 use crate::apart::{rows_outside, OnlyGroup};
 use crate::dataset::{ColumnKind, Dataset};
-use crate::design::{has_level, takes_rows_apart, told_of_rows};
+use crate::design::{has_level, takes_rows_apart, told_of_rows, Rows};
 use crate::error::{CoreError, CoreResult};
 use crate::file_scores::FoundScore;
 use crate::more::{self, More};
@@ -2428,9 +2428,12 @@ fn rows_together(data: &Dataset, req: &DataAnalysisRequest) -> Vec<ResultNote> {
         .collect()
 }
 
-/// Rows that stand in the file more than once, where the tests take every row for another person.
+/// Rows that stand in the file more than once, where the tests take every row for another person. Whoever said
+/// that rows are the same people again, or two of a pair, is told of that instead.
 fn rows_repeat(data: &Dataset, req: &DataAnalysisRequest) -> Option<ResultNote> {
-    let copied = match takes_rows_apart(req) {
+    let known = data.preparation.design.as_ref().map(|d| d.rows);
+    let known = matches!(known, Some(Rows::Times | Rows::Pairs));
+    let copied = match takes_rows_apart(req) && !known {
         true => crate::data_check::copied_rows(data),
         false => 0,
     };

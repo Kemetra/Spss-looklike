@@ -26,6 +26,19 @@ const NUMBERS: &str =
     subjectid studentid م رقم الرقم مسلسل المسلسل المعرف كود الكود الرقمالمسلسل رقمالاستمارة \
     رقمالاستبيان رقمالمبحوث رقمالمشارك رقمالطالب";
 
+/// Under these stands who somebody is, and not what the program noted of the reply.
+const PEOPLE: &str =
+    "recipientlastname recipientfirstname recipientemail externalreference username \
+    email emailaddress mail name firstname lastname fullname phone البريدالالكتروني \
+    عنوانالبريدالالكتروني الايميل الاسم الاسمالاول الاسمالاخير اسمالمستخدم";
+
+/// Whether a column with this name says who somebody is. A number that only counts the rows can have such a
+/// name too, so look at its numbers first.
+pub(crate) fn names_people(name: &str) -> bool {
+    let name = plain(name);
+    among(PEOPLE, &name) || among(NUMBERS, &name)
+}
+
 fn among(names: &str, name: &str) -> bool {
     names.split_whitespace().any(|n| plain(n) == name)
 }

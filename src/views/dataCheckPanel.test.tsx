@@ -62,7 +62,7 @@ it("shows rows that stand there twice in a file with a few columns", async () =>
     </I18nProvider>,
   );
   await screen.findByText("Repeated answers");
-  expect(screen.getByText(/the same in all 2 columns that could tell people apart/)).toBeTruthy();
+  expect(screen.getByText(/the same in both columns that could tell people apart/)).toBeTruthy();
   expect(screen.queryByText(/Not checked: repeated answers/)).toBeNull();
   expect(screen.getByText(/Not checked: one answer to every item/)).toBeTruthy();
 });
