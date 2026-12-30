@@ -13,7 +13,7 @@ This page says where things stand, what must not break, and what to do next. It 
 | **Completed** | 15 of the 20 items: A1 to A5, A7, B1, B3 to B6, C2, C4, C5, C6, with the limits in the ledger |
 | **Verified** in a named scope | 5 items: A6, B2, B7, C1, C3 |
 | **Deferred or blocked** | The tutor (B7); a public release and a certificate, and a real assistant service, which need the owner |
-| **Pending** | Nothing of the 20 items, R3.0, R4.0 or R4.1 for engineering; the candidates in section 3 are optional. R3.0, the pieces of R4.0 and R4.1, and the changes that the last critique of the whole asked for are in, with their limits in the ledger |
+| **Pending** | The new interface, by order of the owner: its foundation is in, three pieces follow (number 1 in section 3). Nothing of the 20 items, R3.0, R4.0 or R4.1 for engineering; the candidates in section 3 are optional. R3.0, the pieces of R4.0 and R4.1, and the changes that the last critique of the whole asked for are in, with their limits in the ledger |
 | **`NOT RUN`** | A real assistant service, a person's own Windows computer, Microsoft Office, SPSS, AMOS and SmartPLS, a screen reader, a trial with a person who did not build the app, the whole way with the network cut off, speed on an ordinary laptop |
 
 1. Read this page, then the ledger rows of the items you touch, then the page in `docs/plans/` that the row links to.
