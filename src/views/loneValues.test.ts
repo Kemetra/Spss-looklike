@@ -354,6 +354,28 @@ describe("a person who stands alone", () => {
     expect(chances[0].filter((r, i) => r.cells[1] === chances[1][i].cells[1]).map((r) => r.label.key)).toEqual(["V4|p16", "V4|p84"]);
   });
 
+  it("is hidden in a shaken correlation together with the p, which gives the coefficient back", () => {
+    const { shake_first } = results;
+    const [t, ...rest] = shake_first.tables;
+    const rows = t.rows.slice(0, 1).map((r) => ({ ...r, label: { key: "pearson|all", names: [] } }));
+    const shaken = (base: "correlation" | "regression", keys: string[]) =>
+      ({ ...shake_first, notes: [], outcome: null, shake: { ...shake_first.shake!, base, focal: ["In office", "Visits"] }, tables: [{ ...t, rows }, ...rest], saidByOne: keys.map((key) => ({ key, names: [] })) }) as DataAnalysisResult;
+    const changed = (result: DataAnalysisResult) => {
+      const [other] = withOtherNumbers(result).tables;
+      return t.columns.map((c) => c.key).filter((_, i) => other.rows[0].cells[i] !== rows[0].cells[i]);
+    };
+    expect(changed(shaken("correlation", ["|", "V24|"]))).toEqual(["estimate", "ci_low", "ci_high", "p", "same"]);
+    // Nobody stands alone, so all of it can be read.
+    expect(changed(shaken("correlation", ["|"]))).toEqual([]);
+    // In a model with other columns the p alone does not give the coefficient.
+    expect(changed(shaken("regression", ["|", "V24|"]))).toEqual(["estimate", "ci_low", "ci_high", "same"]);
+    for (const locale of LOCALES) {
+      const text = JSON.stringify(resultForAi({ result: shaken("correlation", ["|", "V24|"]), made: null }, locale));
+      expect(text).toContain("81");
+      expect(text).not.toMatch(/p [<=]|< ?\.?0?\.001/);
+    }
+  });
+
   it("is hidden in a shaken result that names no groups, when it ties the columns together", () => {
     const { shake_first } = results;
     const without = (keys: string[]) => ({ ...shake_first, notes: [], shake: { ...shake_first.shake!, focal: ["In office"] }, saidByOne: keys.map((key) => ({ key, names: [] })) }) as DataAnalysisResult;

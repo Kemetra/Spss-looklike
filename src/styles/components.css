@@ -2198,6 +2198,11 @@ ul.prose {
   }
 }
 
+/* The number of a table, such as (4-14). */
+.table-number {
+  white-space: nowrap;
+}
+
 /* Numbers behind an Arabic word stay at its left side on an English page. The mark is no part of the text, so nobody copies it. */
 .from-right::after {
   content: "\200f";

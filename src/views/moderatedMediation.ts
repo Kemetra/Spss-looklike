@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import { midSentence } from "./effectWords";
 
 /** Mediation whose strength changes with a moderator (conditional process analysis). */
 type Pair = readonly [en: string, ar: string];
@@ -44,7 +45,7 @@ export function describeRoutes(result: DataAnalysisResult, { locale, label, num,
   const grouped = places.some((t) => t.rows.some((r) => r.label.names.length > 0));
   const place = (t: ResultTable, i: number) => {
     const value = at(t, i, "w_value");
-    return `${label(t.rows[i].label)}${value === null ? "" : ` (${num("b", value)})`}`;
+    return `${midSentence(t.rows[i].label, label(t.rows[i].label))}${value === null ? "" : ` (${num("b", value)})`}`;
   };
 
   if (result.notes.some((n) => n.code === "one_place")) {

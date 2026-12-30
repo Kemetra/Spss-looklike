@@ -596,6 +596,51 @@ fn numbers_of(table: &SimpleTable, column: usize, wide: bool) -> Option<Numbers>
     (column > 0 && found * 2 > cells.len()).then_some(all)
 }
 
+/// The number of a table or a drawing in a chapter, such as "(4-14)", "Table 4-14" or both of
+/// "Tables 4-14 to 4-16", apart from the rest of its line: a line that ends after "(4-" sends its reader to another table.
+pub(crate) fn chapter_numbers(text: &str) -> Vec<(&str, bool)> {
+    let digits = |s: &str| s.chars().take_while(char::is_ascii_digit).count();
+    let number = |s: &str| {
+        let first = digits(s);
+        let second = digits(s[first..].strip_prefix('-')?);
+        let is_one = (1..=3).contains(&first) && (1..=3).contains(&second);
+        is_one.then_some(first + 1 + second)
+    };
+    let mut parts = vec![];
+    let (mut done, mut at) = (0, 0);
+    let mut listed = false;
+    while let Some(step) = text[at..].find('-') {
+        let dash = at + step;
+        at = dash + 1;
+        let start = text[..dash]
+            .trim_end_matches(|c: char| c.is_ascii_digit())
+            .len();
+        let before = &text[..start];
+        let Some(length) = number(&text[start..]) else {
+            continue;
+        };
+        let end = start + length;
+        let bracketed = before.ends_with('(') && text[end..].starts_with(')');
+        let named = ["Table ", "Tables ", "Figure ", "Figures "]
+            .iter()
+            .any(|word| before.ends_with(word))
+            || (listed && matches!(text.get(done..start), Some(" to " | " and " | ", ")));
+        let after = text[end..].chars().next();
+        if !bracketed && (!named || after == Some('-')) {
+            continue;
+        }
+        let around = usize::from(bracketed);
+        parts.push((&text[done..start - around], false));
+        parts.push((&text[start - around..end + around], true));
+        done = end + around;
+        at = done;
+        listed = !bracketed;
+    }
+    parts.push((&text[done..], false));
+    parts.retain(|(part, _)| !part.is_empty());
+    parts
+}
+
 /// The same words with "r = 0.44" and "p < .001" in one piece: at the end of a line the sign would
 /// stand without its number.
 pub(crate) fn unbroken(text: &str) -> String {
@@ -962,6 +1007,40 @@ mod tests {
         );
         let same = "R²\u{a0}=\u{a0}0.29 of it ";
         assert_eq!(unbroken(same), same);
+    }
+
+    #[test]
+    fn the_number_of_a_table_is_found_and_nothing_else() {
+        let found = |text: &str| -> Vec<String> {
+            let parts = chapter_numbers(text);
+            assert_eq!(parts.iter().map(|p| p.0).collect::<String>(), text);
+            (parts.iter())
+                .filter(|p| p.1)
+                .map(|p| p.0.to_string())
+                .collect()
+        };
+        assert_eq!(found("جدول \u{200e}(4-14)\u{200e}: العمر"), ["(4-14)"]);
+        assert_eq!(
+            found("Tables 4-14 to 4-16 and 4-20, 18-25 to 4-1"),
+            ["4-14", "4-16", "4-20", "18-25", "4-1"]
+        );
+        assert_eq!(found("(4-1) to 4-3"), ["(4-1)"]);
+        assert_eq!(
+            found("(4-1) and Figure 4-2, Table 12-103."),
+            ["(4-1)", "4-2", "12-103"]
+        );
+        for other in [
+            "العمر 18-25",
+            "2026-12-29",
+            "(2026-12)",
+            "Table 4-",
+            "(4-14",
+            "-",
+            "(1-2-3)",
+            "",
+        ] {
+            assert_eq!(found(other), Vec::<String>::new(), "{other}");
+        }
     }
 
     fn left(text: &str) -> Vec<String> {

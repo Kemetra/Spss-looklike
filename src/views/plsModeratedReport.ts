@@ -1,4 +1,5 @@
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
+import { midSentence } from "./effectWords";
 
 /** Axes that change the strength of an arrow in a PLS-SEM model: the test, the slopes and their lines. */
 type Pair = readonly [en: string, ar: string];
@@ -58,7 +59,7 @@ export function describeModerated(result: DataAnalysisResult, { locale, label, n
         ]),
       );
       if (slopes && values.length > 1) {
-        const each = slopes.rows.map((r, n) => `${label(r.label)}: ${num("b", values[n])}`);
+        const each = slopes.rows.map((r, n) => `${midSentence(r.label, label(r.label))}: ${num("b", values[n])}`);
         paragraphs.push(L([`Its strength by the value of ${quote(by)}: ${each.join("; ")}.`, `قوة العلاقة حسب قيمة ${quote(by)}: ${each.join("؛ ")}.`]));
       }
     } else {

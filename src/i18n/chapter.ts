@@ -315,6 +315,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
     /** Reasons beside a decision, in one sentence with it. */
     butLong: (decision: string, reasons: string[]) => L(`${decision.replace(/\.$/, "")}, but ${reasons.join("; ")}.`, `${decision.replace(/\.$/, "")}، لكن ${reasons.join("؛ ")}.`),
     butShort: (decision: string, reasons: string[]) => L(`${decision}, but ${reasons.join("; ")}`, `${decision}، لكن ${reasons.join("؛ ")}`),
+    besideIt: (words: string[]) => L(`Beside this, ${words.join("; ")}.`, `وإلى جانب ذلك، ${words.join("؛ ")}.`),
     limitedBy: (reasons: string[]) => L(`What limits this answer: ${reasons.join("; ")}.`, `ما يحد من هذه الإجابة: ${reasons.join("؛ ")}.`),
     otherLimits: L("Its other limits are named above.", "وحدودها الأخرى مذكورة أعلاه."),
     limitsAbove: L("The limits of the result behind it are named above.", "وحدود النتيجة التي يستند إليها مذكورة أعلاه."),

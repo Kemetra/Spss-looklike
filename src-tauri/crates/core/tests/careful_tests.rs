@@ -268,6 +268,30 @@ fn a_score_that_came_with_the_file_shares_the_answers_of_its_items() {
 }
 
 #[test]
+fn a_column_held_constant_that_shares_items_is_named() {
+    if !has_r() {
+        return;
+    }
+    let data = file_with_scores(200);
+    let held = |variables: Value, others: Value| {
+        let parts = json!({ "analysis": "partial", "variables": variables, "further": { "others": others } });
+        notes(&run(&data, parts), "held_shares")
+    };
+    // V14 is made of V10 and V11, and item 9 is in neither.
+    assert_eq!(held(json!(["V10", "V9"]), json!(["V14"])), ["V10|V14"]);
+    assert_eq!(
+        held(json!(["V10", "V11"]), json!(["V9", "V13"])),
+        ["V10|V13", "V11|V13"]
+    );
+    assert!(held(json!(["V10", "V9"]), json!(["V11"])).is_empty());
+    // What the two themselves share is said as before, and no other analysis says this.
+    let both = json!({ "analysis": "partial", "variables": ["V1", "V10"], "further": { "others": ["V11"] } });
+    let result = run(&data, both);
+    assert_eq!(notes(&result, "part_of_whole"), ["V1|V10"]);
+    assert!(notes(&result, "held_shares").is_empty());
+}
+
+#[test]
 fn scores_that_fit_each_other_in_a_circle_end() {
     if !has_r() {
         return;

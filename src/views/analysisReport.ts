@@ -3,6 +3,7 @@ import { pairCounts, peopleOf } from "./findings";
 import { whoIsOut } from "../i18n/questionnaire";
 import { formatChance, formatRatio, theoryNames, theoryReport } from "./theoryReport";
 import { OTHERS, columnOf, describeFactors } from "./factorWords";
+import { SMALL_D, intervalBesideP, isVeryWeak, midSentence } from "./effectWords";
 import { describePairs, pairsOf } from "./pairs";
 import { forScale, scaleOf } from "./scaleName";
 import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigure, ResultLabel, ResultTable } from "../types/dataAnalysis";
@@ -54,8 +55,6 @@ type Locale = "ar" | "en";
 type Pair = readonly [en: string, ar: string];
 
 /** Guidance limits agreed by the statistics council; conventions, not laws. */
-const SMALL_D = 0.2;
-const SMALL_R = 0.1;
 const LOW_ALPHA = 0.7;
 const HIGH_ALPHA = 0.95;
 const MANY_EXCLUDED = 0.05;
@@ -584,7 +583,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
   /** A doubt about two columns beside each other, neither of which is the result. */
   const ofPair = (code: string) => code === "uneven_pair" || (result.analysis === "correlation" && code.startsWith("one_person_"));
   const noteNames = (code: string) =>
-    result.notes.filter((n) => n.code === code).map((n) => (MODEL_DOUBTS.includes(code) && !ofPair(code) && (!["curve_or_interaction", "end_of_scale"].includes(code) || n.detail.names.length > 2) ? doubtAbout(n.detail, ["mediation", "pls"].includes(result.analysis) ? arrow : null) : code === "few_places_behind" ? (furtherLabel(result, "nested_by_place", n.detail, "row", locale) ?? "") : code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "twin_items", "bent_pair", "uneven_pair", "pair_left_out", "curve_or_interaction", "end_of_scale"].includes(code) || ofPair(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
+    result.notes.filter((n) => n.code === code).map((n) => (MODEL_DOUBTS.includes(code) && !ofPair(code) && (!["curve_or_interaction", "end_of_scale"].includes(code) || n.detail.names.length > 2) ? doubtAbout(n.detail, ["mediation", "pls"].includes(result.analysis) ? arrow : null) : code === "few_places_behind" ? (furtherLabel(result, "nested_by_place", n.detail, "row", locale) ?? "") : code === "far_value" ? n.detail.names.join(": ") : code === "other_first_item" ? quoted(n.detail.names).join(locale === "ar" ? "، " : ", ") : ["part_of_whole", "same_answers", "held_shares", "twin_items", "bent_pair", "uneven_pair", "pair_left_out", "curve_or_interaction", "end_of_scale"].includes(code) || ofPair(code) ? quoted(n.detail.names).join(locale === "ar" ? " مع " : " with ") : n.detail.names[0]) || n.detail.key);
   const paragraphs: string[] = [];
   const outcome = result.outcome ?? "";
 
@@ -711,8 +710,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
     const found = strong.filter((x) => x.p < 0.05);
     found.slice(0, 8).forEach(({ row, r, p }) => {
       const [a, b] = row.label.names;
-      // Kendall's number is smaller for the same strength: for a normal pair, r = sin(π τ / 2).
-      const small = Math.abs(kendall ? Math.sin((Math.PI * r) / 2) : r) < SMALL_R;
+      const small = isVeryWeak(r, result.method);
       say(
         `“${a}” and “${b}” ${r > 0 ? "tend to go up together" : "tend to move in opposite directions"} (${symbol} = ${num("r", r)}, ${pText(p)}).${small ? " The relationship is very weak." : ""}`,
         `«${a}» و«${b}» ${r > 0 ? "يميلان إلى الزيادة معًا" : "يميل أحدهما إلى الزيادة كلما نقص الآخر"} (${ltr(`${symbol} = ${formatNumber("r", r)}`, locale)}، ${pText(p)}).${small ? " لكن العلاقة ضعيفة جدًا." : ""}`,
@@ -900,7 +898,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
     conditional?.rows.slice(0, 5).forEach((row, i) => {
       const [b, rowP, value] = [at(conditional, i, "b"), at(conditional, i, "p"), at(conditional, i, "w_value")];
       if (b === null || rowP === null) return;
-      const place = `${label(row.label)}${value === null ? "" : ` (${num("b", value)})`}`;
+      const place = `${midSentence(row.label, label(row.label))}${value === null ? "" : ` (${num("b", value)})`}`;
       const direction = L(DIRECTIONS[String(rowP < 0.05 ? Math.sign(b) : 0)]);
       say(
         `When “${w}” is ${place}, the relationship is ${direction} (B = ${num("b", b)}, ${pText(rowP)}).`,
@@ -1317,6 +1315,10 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       `Some of the same answers stand in both of these: ${x}. Part of their relationship comes from that alone.`,
       `بعض الإجابات نفسها داخلة في الاثنين: ${x}. وجزء من العلاقة بينهما يأتي من ذلك وحده.`,
     ],
+    held_shares: (x) => [
+      `What was held constant shares answers with a column that was asked about: ${x}. Holding it constant takes a part of that column itself away, so the relationship can become weaker, stronger or turn round for that reason alone.`,
+      `ما تم تثبيته يشترك في بعض الإجابات مع عمود تسأل عنه: ${x}. وتثبيته يزيل جزءًا من هذا العمود نفسه، فقد تضعف العلاقة أو تقوى أو ينعكس اتجاهها لهذا السبب وحده.`,
+    ],
     matched_rows: (x) => result.analysis === "fairness" || result.analysis === "pls" ? [
       `These rows go together by “${x}”: the same “${x}” stands in more than one group, with one row in each. This analysis takes the groups for different people. If they are pairs, such as the manager and the deputy of one branch or one person at two times, its tests and its measures of fit are not right for them. The app has no form of this analysis for pairs.`,
       `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه يظهر في أكثر من مجموعة، وله صف واحد في كل منها. وهذا التحليل يعتبر المجموعات أشخاصًا مختلفين. إذا كانت أزواجًا، مثل مدير الفرع ونائبه أو الشخص نفسه في مرتين، فاختباراته ومؤشرات المطابقة فيه غير صحيحة لها. ولا توجد في التطبيق صورة من هذا التحليل للأزواج.`,
@@ -1440,7 +1442,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       return texts;
     });
   // These say how to read everything after them.
-  const before = ["file_weight", "rows_not_apart", "same_for_place", "matched_rows", "one_and_many", "part_of_whole", "same_answers"];
+  const before = ["file_weight", "rows_not_apart", "same_for_place", "matched_rows", "one_and_many", "part_of_whole", "same_answers", "held_shares"];
   const oneGroup = apartLimit(result, (s) => ltr(s, locale));
   if (oneGroup) {
     // The finding stays the first sentence; the title has the group.
@@ -1966,6 +1968,8 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
   ];
   const judged = inSpssOrder(result).some((t) => t.columns.some((c) => PROBABILITIES.has(c.format)) || t.rows.some((r) => PROBABILITIES.has(r.format ?? "")));
   const intervals = [...new Set(tables.flatMap((t) => [...t.headers, ...t.rows.map((r) => r[0])].flatMap((h) => /فترة الثقة (\d+%)|(\d+%) CI/.exec(h)?.slice(1).filter(Boolean) ?? [])))];
+  const aside = intervalBesideP(result);
+  if (aside) footnotes.push(L(aside));
   const [[drawnTimes], [drawnFrom]] = ["boot_samples", "boot_seed"].map(noteNames);
   const how: [string, string][] = [
     ...(judged ? [[L(["Significance level", "مستوى الدلالة"]), L(result.details?.oneSided ? ["0.05, one-sided", "0.05 من طرف واحد"] : ["0.05, two-sided", "0.05 من طرفين"])] as [string, string]] : []),
