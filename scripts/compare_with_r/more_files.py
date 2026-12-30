@@ -178,18 +178,18 @@ def change_of(rows, i):
     return (2015 + at // 12) * 100 + at % 12 + 1 if i % 3 == 0 else at + 1
 
 
-# The head and the deputy of each branch, one row for each person, in no order. Some branches miss one of them, some
-# have two people in one role, and other people of the branch stand between them.
+# The mother and the father of each family, one row for each person, in no order. Some families miss one of them, some
+# have two people in one role, and other people of the family stand between them.
 def make_couple(r, i):
     rows = []
     for b in range([8, 12, 20, 35, 60, 61, 150, 400][i - 1]):
         shared = r.normal(size=2)
-        for role, chance, twice in (("head", .92, .04), ("deputy", .85, .06), ("clerk", .3, .3)):
+        for role, chance, twice in (("mother", .92, .04), ("father", .85, .06), ("child", .3, .3)):
             for _ in range(int(r.random() < chance) + int(r.random() < twice)):
                 trust, care = (int(np.clip(np.rint(3 + v + r.normal()), 1, 5)) for v in shared)
-                rows.append([f"b{b:03d}", role, trust, care, round(20 + 3 * shared[0] + 2 * r.normal() + (role == "head"), 2)])
+                rows.append([f"b{b:03d}", role, trust, care, round(20 + 3 * shared[0] + 2 * r.normal() + (role == "mother"), 2)])
     r.shuffle(rows)
-    return ["branch", "role", "trust", "care", "amount"], gaps(r, rows, .06 * (i % 2 == 0), 2)
+    return ["family", "role", "trust", "care", "amount"], gaps(r, rows, .06 * (i % 2 == 0), 2)
 
 
 # How many answers the questions of each axis have, and how strongly people lean to one end of them.
@@ -241,7 +241,7 @@ def make_made(r, i):
 def preparation(name):
     """What is done to the file before the analyses, or None."""
     kind, i = kind_of(name)
-    if kind == "couple": return dict(excluded=[], missing=[], codings=[], themes=[], axes=[], joined=dict(unit="V1", role="V2", first="head", second="deputy"))
+    if kind == "couple": return dict(excluded=[], missing=[], codings=[], themes=[], axes=[], joined=dict(unit="V1", role="V2", first="mother", second="father"))
     if kind == "again":
         read = {hashlib.sha256(text.encode()).hexdigest()[:12]: [a + 1 for a in about] for text, about in REMARKS.items()}
         return dict(excluded=[], missing=[], codings=[], axes=[], themes=[dict(column="V3", codes=[dict(id=a + 1, name=name) for a, name in enumerate(SAID)], answers=read)])

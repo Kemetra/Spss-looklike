@@ -1,7 +1,7 @@
 import type { Axis, DataColumn, DatasetSummary } from "../../types/dataAnalysis";
 
-/** A made-up study of 60 branches, where the manager and the deputy of each answered, with each pair in one row. */
-const ROLES = ["manager", "deputy"] as const;
+/** A made-up study of 60 families, where the mother and the father of each answered, with each pair in one row. */
+const ROLES = ["mother", "father"] as const;
 type Origin = NonNullable<DataColumn["origin"]>;
 const column = (key: string, name: string, patch: Partial<DataColumn> = {}): DataColumn => ({
   key, name, description: null, kind: "numeric", valid: 60, missing: 0, distinct: 40, strayText: [], strayCells: 0, categorical: false, labelled: false, suspectCodes: [], answers: [], origin: null, ...patch,
@@ -21,10 +21,10 @@ export const AXES: Axis[] = [
   { key: "S2", name: "trust", items: ["V6", "V7"], reversed: [], min: 1, max: 5, minAnswered: 0.8 },
 ];
 export const pairs: DatasetSummary = {
-  token: "p1", sha256: "pairs", contents: "pairs", fileName: "branches.csv", sheet: null, sheets: [], encoding: "UTF-8", rows: 60, preview: [],
-  joined: { unit: "branch", role: "role", roles: ["manager", "deputy"], units: 60, leftOut: [], leftOutTotal: 0, otherRows: 0, before: [], fileColumns: [] } as unknown as DatasetSummary["joined"],
+  token: "p1", sha256: "pairs", contents: "pairs", fileName: "families.csv", sheet: null, sheets: [], encoding: "UTF-8", rows: 60, preview: [],
+  joined: { unit: "family", role: "role", roles: ["mother", "father"], units: 60, leftOut: [], leftOutTotal: 0, otherRows: 0, before: [], fileColumns: [] } as unknown as DatasetSummary["joined"],
   columns: [
-    column("V1", "branch", { kind: "text", distinct: 60 }),
+    column("V1", "family", { kind: "text", distinct: 60 }),
     ...both("V3", "gender", { ...GENDER, answers: [...GENDER.answers] }),
     ...["V4", "V5", "V6", "V7"].flatMap((k, i) => both(k, `item ${i + 1}`, ITEM)),
     ...between("V8", "years"), ...both("V8", "years"),
@@ -36,4 +36,4 @@ export const pairs: DatasetSummary = {
   ],
 };
 /** The same answers with one person in each row. */
-export const people: DatasetSummary = { ...pairs, token: "p0", rows: 120, joined: null, columns: [column("V1", "branch", { kind: "text", distinct: 60 }), column("V2", "role", { kind: "text", categorical: true, distinct: 2 }), column("V8", "years")] };
+export const people: DatasetSummary = { ...pairs, token: "p0", rows: 120, joined: null, columns: [column("V1", "family", { kind: "text", distinct: 60 }), column("V2", "role", { kind: "text", categorical: true, distinct: 2 }), column("V8", "years")] };

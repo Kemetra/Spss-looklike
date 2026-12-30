@@ -40,6 +40,7 @@ const en = {
   open: "What the app could not see",
   unknown: "An older version of the app kept nothing of the choices behind these results, so only their numbers were compared:",
   more: "Only one of the two runs has some of the tables or columns of these results. Those were not compared:",
+  reordered: "The answers in words of the same file were put in order by another way. That can change the numbers of results that use such columns, and the app cannot tell whether it did here:",
   unseen: "The data files of these results differ, and the app could not open both to see how. The numbers are the same:",
   limits: "Numbers count as the same when they agree to about six digits. A change in a column that no result uses, or in a result that was deleted, is not named here. When a result has several differences, the app names all of them and does not say how much each one moved the numbers. Where random samples or an order explain a number, the app does not check how far it may move.",
   forms: {
@@ -55,6 +56,7 @@ const en = {
     rules: "The app has newer rules for calculating, which moved no number here.",
     r: "R had another version, which moved no number here.",
     drafts: "The reasons or the drafts written beside the results are not the same.",
+    wordOrder: "Answers in words were put in order by another way, which moved no number here.",
   } satisfies Record<Form, string>,
 };
 
@@ -92,6 +94,7 @@ const ar: typeof en = {
   open: "ما لم يستطع البرنامج رؤيته",
   unknown: "لم تحفظ نسخة أقدم من البرنامج الاختيارات وراء هذه النتائج، لذلك قورنت أرقامها فقط:",
   more: "بعض جداول هذه النتائج أو أعمدتها موجود في أحد التشغيلين فقط، فلم يُقارن:",
+  reordered: "الملف واحد، لكن طريقة ترتيب الإجابات المكتوبة بالكلمات مختلفة. قد يغيّر ذلك أرقام النتائج التي تستخدم هذه الأعمدة، ولا يستطيع البرنامج أن يعرف هل حدث هذا هنا:",
   unseen: "ملفا البيانات لهذه النتائج مختلفان، ولم يستطع البرنامج فتحهما معًا ليعرف الاختلاف. لكن الأرقام واحدة:",
   limits: "تُعد الأرقام واحدة إذا اتفقت في ستة أرقام تقريبًا. ولا يُذكر هنا تغيير في عمود لا تستخدمه أي نتيجة، ولا في نتيجة حُذفت. وإذا كان في النتيجة أكثر من اختلاف، يذكرها البرنامج كلها ولا يحدد كم غيّر كل واحد منها الأرقام. وإذا كان السبب عينات عشوائية أو ترتيبًا، فلا يفحص البرنامج إلى أي حد يمكن أن يتحرك الرقم.",
   forms: {
@@ -107,6 +110,7 @@ const ar: typeof en = {
     rules: "في البرنامج قواعد حساب أحدث، ولم تغيّر أي رقم هنا.",
     r: "نسخة R مختلفة، ولم تغيّر أي رقم هنا.",
     drafts: "الأسباب أو المسودات المكتوبة بجانب النتائج مختلفة.",
+    wordOrder: "استُخدمت طريقة أخرى في ترتيب الإجابات المكتوبة بالكلمات، ولم يغيّر ذلك أي رقم هنا.",
   },
 };
 export const twoRunsText = { en, ar };
@@ -155,7 +159,11 @@ export function sayCause(c: Cause, locale: Locale, called: (name: string) => str
     case "inside": return L("this table holds other results", "هذا الجدول يضم نتائج أخرى");
     case "read": return L("the data file that the script read", "ملف البيانات الذي قرأه السكربت");
     case "typed": return L("the numbers that were typed from the studies", "الأرقام المكتوبة من الدراسات");
-    case "check": return L("the check of the model: only the newer version of the app noticed that these numbers cannot be right together, so they are no evidence", "فحص النموذج: النسخة الأحدث من البرنامج وحدها انتبهت إلى أن هذه الأرقام لا يمكن أن تكون صحيحة معًا، لذلك فهي ليست دليلًا");
+    case "check":
+      if (c.part === "measures") return L("the check of the model: only the newer version of the app noticed that the measurement model alone, the same axes without the arrows, came to an impossible solution, so its own numbers are no evidence. The other numbers do not come from it", "فحص النموذج: النسخة الأحدث من البرنامج وحدها انتبهت إلى أن نموذج القياس وحده، أي نفس المحاور بدون الأسهم، انتهى إلى حل مستحيل، لذلك أرقامه هو ليست دليلًا. باقي الأرقام لا تأتي منه");
+      if (c.part === "errors") return L("the check of the model: only the newer version of the app noticed that the step that also holds the errors of the items equal came to an impossible solution, so its own numbers are no evidence. The other numbers do not come from it", "فحص النموذج: النسخة الأحدث من البرنامج وحدها انتبهت إلى أن خطوة تثبيت تساوي أخطاء الفقرات انتهت إلى حل مستحيل، لذلك أرقامها هي ليست دليلًا. باقي الأرقام لا تأتي منها");
+      return L("the check of the model: only the newer version of the app noticed that these numbers cannot be right together, so they are no evidence", "فحص النموذج: النسخة الأحدث من البرنامج وحدها انتبهت إلى أن هذه الأرقام لا يمكن أن تكون صحيحة معًا، لذلك فهي ليست دليلًا");
+    case "open": return L("the rule for a decision: the newer version of the app calls a relationship not settled where the result itself says that its number is no evidence for it", "قاعدة القرار: النسخة الأحدث من البرنامج تقول عن علاقة إنها لم تُحسم إذا ذكرت النتيجة نفسها أن رقمها لا يصلح دليلًا عليها");
     case "code": return L("the code of the script", "كود السكربت");
     case "names": return L(`another name for the same numbers: ${shortList(c.pairs.map(([a, b]) => `${quoted(called(a), locale)} is ${quoted(called(b), locale)} now`), locale)}`, `اسم آخر للأرقام نفسها: ${shortList(c.pairs.map(([a, b]) => `${quoted(called(a), locale)} صار ${quoted(called(b), locale)}`), locale)}`);
     case "decided": return sayDifference({ what: "prepared", changed: [c.changed] }, locale, called, true);
@@ -164,7 +172,7 @@ export function sayCause(c: Cause, locale: Locale, called: (name: string) => str
 }
 
 /** What became of a hypothesis. `feminine`: how the thesis calls one in Arabic. */
-export function sayHypothesis({ what, was, is, byCheck }: HypothesisPair, locale: Locale, feminine: boolean): string {
+export function sayHypothesis({ what, was, is, byCheck, byRule }: HypothesisPair, locale: Locale, feminine: boolean): string {
   const L = (inEnglish: string, inArabic: string) => (locale === "ar" ? inArabic : inEnglish);
   const { short } = documentText(locale, feminine);
   const f = <T,>(yes: T, no: T) => (feminine ? yes : no);
@@ -176,7 +184,12 @@ export function sayHypothesis({ what, was, is, byCheck }: HypothesisPair, locale
         ` The numbers of the model are the same in both runs${isDigits ? ", apart from their last digits" : ""}. Only the newer version of the app noticed that they cannot be right together.`,
         ` أرقام النموذج واحدة في التشغيلين${isDigits ? "، ما عدا خاناتها الأخيرة" : ""}. والنسخة الأحدث من البرنامج وحدها انتبهت إلى أنها لا يمكن أن تكون صحيحة معًا.`,
       );
-      return `${L(`Decision before: ${short(was)}. Now: ${short(is)}.`, `القرار من قبل: ${short(was)}. والآن: ${short(is)}.`)}${byCheck && short(was) !== short(is) ? why : ""}`;
+      const isAlmost = byRule === "digits";
+      const rule = L(
+        ` The numbers are the same in both runs${isAlmost ? ", apart from their last digits" : ""}. Only the rule for the decision is a newer one.`,
+        ` الأرقام واحدة في التشغيلين${isAlmost ? "، ما عدا خاناتها الأخيرة" : ""}. وقاعدة القرار وحدها هي الأحدث.`,
+      );
+      return `${L(`Decision before: ${short(was)}. Now: ${short(is)}.`, `القرار من قبل: ${short(was)}. والآن: ${short(is)}.`)}${short(was) === short(is) ? "" : `${byCheck ? why : ""}${byRule ? rule : ""}`}`;
     }
     case "words": return L("Its words are not the same.", f("كلماتها مختلفة.", "كلماته مختلفة."));
     case "added": return L("Only in the open thesis.", "في الرسالة المفتوحة فقط.");

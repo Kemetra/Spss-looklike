@@ -15,6 +15,7 @@ import { pairDifferences, rolesIn, sayPairLink } from "./pairLinksReport";
 import { pairsOf, pairsTable, type PairFound } from "./pairs";
 import { withheldBy, withheldFrom, type Reason, type Withheld } from "./studyDesign";
 import { hasImpossibleSolution } from "./semReport";
+import { byOpenRules, isLeftOpen } from "./unsettled";
 import { inOneRow } from "./testsReport";
 import { words } from "./thesisNumbers";
 
@@ -32,6 +33,8 @@ export interface Finding {
   clear: boolean;
   /** Why it is no evidence, clear or not. */
   withheld?: Withheld;
+  /** By the rules of today it would not be settled. The result is older, so it keeps its verdict. */
+  openToday?: true;
   /** 1: together, or the first is higher. -1: the opposite. 0: the test has no direction. */
   sign: -1 | 0 | 1;
   /** What the signs -1 and 1 mean here; null when there is no direction. */
@@ -985,7 +988,9 @@ export function findingsOf(given: DataAnalysisResult, locale: Locale): Finding[]
   const impossible = hasImpossibleSolution(result);
   return sayLevelIn(out.map((f) => {
     const withheld = withheldBy(isOut(f), impossible);
-    return withheld ? { ...f, withheld } : f;
+    if (withheld) return { ...f, withheld };
+    if (!isLeftOpen(result, f)) return f;
+    return byOpenRules(result) ? { ...f, withheld: "unsettled" as const } : { ...f, openToday: true as const };
   }), result);
 }
 
@@ -1009,7 +1014,7 @@ function forms(word: string): string[] {
 }
 
 const alike = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)));
-/** "deputies" is "deputy", while "movies" already begins with "movie". "Studies show that" does not speak of a column such as "Study hours". */
+/** "families" is "family", while "movies" already begins with "movie". "Studies show that" does not speak of a column such as "Study hours". */
 const single = (word: string) => (word === "studies" ? word : word.replace(/(?<=[a-z]{2})ies$/, "y"));
 const same = (a: string, b: string) => alike(a, b) || alike(single(a), single(b));
 /** The words of a name that count, and which of them a text has. `plain`: also for a name of nothing but words such as "Total score", when all of them are there. */

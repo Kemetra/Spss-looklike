@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""How the answers were collected: said once, read by the analyses. A made-up study of 60 branches, where the manager and
-the deputy of each answered, is only guessed at first; said to be pairs, its results stop being evidence and the results
+"""How the answers were collected: said once, read by the analyses. A made-up study of 60 families, where the mother and
+the father of each answered, is only guessed at first; said to be pairs, its results stop being evidence and the results
 chapter decides nothing from them; put in one row, or said to be separate people, it gets no warning at all. Whether chance
 decided who came into which group is asked beside it: only after a yes may a thesis about these results speak of an effect.
 
@@ -27,11 +27,11 @@ SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
 BRIDGE, UI = 14951, 14952
 WORDS = {
     "en": {
-        "file": "Use this file", "prepare": "Prepare the questionnaire", "title": "How were these answers collected?", "sign": "Several rows have the same “branch”",
+        "file": "Use this file", "prepare": "Prepare the questionnaire", "title": "How were these answers collected?", "sign": "Several rows have the same “family”",
         "pairs": re.compile("^Some rows are pairs"), "apart": re.compile("^Every row is another person"), "save": "Save the answer", "change": "Change the answer", "forget": "Take the answer back", "change_chance": "Say whether chance decided the groups",
-        "said": "The answers were collected in pairs, by “branch” (60 in all)", "before": "will not count for or against a hypothesis", "none": "This result is no evidence for or against a hypothesis",
-        "guess": "If they are pairs", "maybe": "so they may go together", "one": "Put them in one row", "done": "Each row is now one unit of “branch”. Units: 60",
-        "write": "Write the results chapter", "add": "Add", "hypotheses": "Add your hypotheses", "text": "Managers and deputies differ in calm", "link": re.compile("^Link: "),
+        "said": "The answers were collected in pairs, by “family” (60 in all)", "before": "will not count for or against a hypothesis", "none": "This result is no evidence for or against a hypothesis",
+        "guess": "If they are pairs", "maybe": "so they may go together", "one": "Put them in one row", "done": "Each row is now one unit of “family”. Units: 60",
+        "write": "Write the results chapter", "add": "Add", "hypotheses": "Add your hypotheses", "text": "Mothers and fathers differ in calm", "link": re.compile("^Link: "),
         "decided": "No decision",
         "claim": "The role led to higher calm.", "discussion": "Discussion", "check": "Check the numbers in my thesis", "word": "Open the Word file", "viva": "Prepare for the viva",
         "unsaid": "Not said yet: whether chance decided", "tell": "say so at the top of “Prepare the questionnaire”", "yes": re.compile("^Yes, as when lots are drawn"), "no": re.compile("^No, or the study has no such groups"),
@@ -39,10 +39,10 @@ WORDS = {
         "clean": "No sentence was found that goes against a saved result", "ask": "Do your results show that one thing causes the other?", "cover": "Show the numbers and what to cover", "only": "Only for “role”, because chance formed these groups.",
     },
     "ar": {
-        "file": "استخدم هذا الملف", "prepare": "جهّز الاستبيان", "title": "كيف جُمعت هذه الإجابات؟", "sign": "عدة صفوف لها نفس «branch»",
+        "file": "استخدم هذا الملف", "prepare": "جهّز الاستبيان", "title": "كيف جُمعت هذه الإجابات؟", "sign": "عدة صفوف لها نفس «family»",
         "pairs": re.compile("^بعض الصفوف أزواج"), "apart": re.compile("^كل صف لشخص مختلف"), "save": "احفظ الإجابة", "change": "غيّر الإجابة", "forget": "تراجع عن الإجابة", "change_chance": "حدد هل كان التوزيع على المجموعات عشوائيًا",
-        "said": "جُمعت الإجابات في أزواج، حسب «branch» (وعددها 60)", "before": "لن تُحسب نتيجته مع أي فرضية أو ضدها", "none": "هذه النتيجة ليست دليلًا مع أي فرضية أو ضدها",
-        "guess": "إذا كانت أزواجًا", "maybe": "فقد تكون مرتبطة ببعضها", "one": "اجمعهما في صف واحد", "done": "كل صف الآن وحدة واحدة من «branch». عدد الوحدات: 60",
+        "said": "جُمعت الإجابات في أزواج، حسب «family» (وعددها 60)", "before": "لن تُحسب نتيجته مع أي فرضية أو ضدها", "none": "هذه النتيجة ليست دليلًا مع أي فرضية أو ضدها",
+        "guess": "إذا كانت أزواجًا", "maybe": "فقد تكون مرتبطة ببعضها", "one": "اجمعهما في صف واحد", "done": "كل صف الآن وحدة واحدة من «family». عدد الوحدات: 60",
         "write": "اكتب فصل النتائج", "add": "أضف", "hypotheses": "أضف فروضك", "text": "توجد فروق في calm حسب role", "link": re.compile("^اربط: "),
         "decided": "لا يوجد قرار",
         "claim": "أدى role إلى ارتفاع calm.", "discussion": "مناقشة النتائج", "check": "راجع أرقام رسالتي", "word": "افتح ملف Word", "viva": "استعد للمناقشة",
@@ -62,14 +62,14 @@ def wait(url):
     raise RuntimeError(url)
 
 
-def branches():
-    """Two made-up people of each branch, who are alike because they work in one place."""
+def families():
+    """Two made-up people of each family, who are alike because they live in one place."""
     rnd = random.Random(11)
-    rows = ["branch,role,calm,trust,age"]
+    rows = ["family,role,calm,trust,age"]
     for b in range(60):
         place = rnd.gauss(0, 1)
-        for role in ("manager", "deputy"):
-            calm = 6 + place + rnd.gauss(0, 1) + (1.2 if role == "manager" else 0)
+        for role in ("mother", "father"):
+            calm = 6 + place + rnd.gauss(0, 1) + (1.2 if role == "mother" else 0)
             rows.append(f"B{b + 1:02},{role},{calm:.2f},{5 + 0.5 * calm + rnd.gauss(0, 1):.2f},{rnd.randint(25, 60)}.5")
     return "\n".join(rows) + "\n"
 
@@ -101,7 +101,7 @@ def main():
                 page.goto(f"http://127.0.0.1:{UI}/")
                 page.locator(".home").wait_for()
                 data = work / f"{language}.csv"
-                data.write_text(branches(), encoding="utf-8")
+                data.write_text(families(), encoding="utf-8")
                 page.evaluate("(f) => window.dropped('drop', [f])", str(data))
                 page.locator("section.sheet .btn-primary", has_text=w["file"]).click()
                 answer = page.locator(".an-answer")
@@ -129,7 +129,7 @@ def main():
                 shell.side(page, w["prepare"])
                 section = page.locator("section", has=page.locator("#qn-design"))
                 section.get_by_role("radio", name=w["pairs"]).check()
-                expect(section.locator("select option:checked")).to_have_text("branch")
+                expect(section.locator("select option:checked")).to_have_text("family")
                 shot("2-question")
                 section.get_by_role("button", name=w["save"]).click()
                 expect(section).to_contain_text(w["said"])
@@ -173,11 +173,11 @@ def main():
                 expect(card.get_by_role("status").first).to_contain_text(w["decided"])
                 shot("6-chapter")
 
-                # 5. The two people of a branch in one row: the step begins with what was said, and no warning is left.
+                # 5. The two people of a family in one row: the step begins with what was said, and no warning is left.
                 shell.side(page, w["prepare"])
                 step = page.locator("#qn-join")
                 expect(step).to_have_attribute("open", "")
-                assert [s.locator("option:checked").inner_text() for s in step.locator("select").all()][:2] == ["branch", "role"]
+                assert [s.locator("option:checked").inner_text() for s in step.locator("select").all()][:2] == ["family", "role"]
                 step.get_by_role("button", name=w["one"]).click()
                 page.get_by_text(w["done"]).wait_for()
                 # The results from the separate rows are still no evidence.

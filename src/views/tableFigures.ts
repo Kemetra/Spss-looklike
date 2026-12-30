@@ -1,3 +1,4 @@
+import { quoted } from "../i18n/mends";
 import { isClear } from "./chosenSettings";
 import type { AnalysisKind, AnalysisReport, DataAnalysisResult, ReportFigure, Written } from "../types/dataAnalysis";
 
@@ -71,6 +72,8 @@ interface Estimates {
   /** Rows that belong in the drawing. */
   keep?: (key: string, t: Shown) => boolean;
   again?: boolean;
+  /** The caption names the rows that have a number and no interval, which are not drawn. */
+  saysGaps?: boolean;
 }
 
 const UNITS: Pair = [
@@ -157,13 +160,13 @@ const ESTIMATES: Record<string, Estimates> = {
     guide: ["The dashed line is the known percentage.", "الخط المتقطع هو النسبة المعروفة."],
   },
   icc: {
-    value: "icc", low: "ci_low", high: "ci_high", beside: ["p"], none: 0, decided: ["p"],
+    value: "icc", low: "ci_low", high: "ci_high", saysGaps: true, beside: ["p"], none: 0, decided: ["p"],
     name: ["Agreement of the raters (ICC) with its 95% intervals", "اتفاق المحكمين (ICC) مع فترات الثقة 95%"],
     caption: ["The closer to 1, the stronger the agreement. Each row answers another question, so only the row of the study counts.", "كلما اقترب الرقم من 1 كان الاتفاق أقوى. كل صف يجيب عن سؤال مختلف، فالمهم هو الصف الذي يناسب الدراسة."],
     guide: AGREE,
   },
   twice_icc: {
-    value: "icc", low: "ci_low", high: "ci_high", beside: ["p"], none: 0, decided: ["p"],
+    value: "icc", low: "ci_low", high: "ci_high", saysGaps: true, beside: ["p"], none: 0, decided: ["p"],
     name: ["Agreement of the two times (ICC) with its 95% intervals", "اتفاق المرتين (ICC) مع فترات الثقة 95%"],
     caption: ["The closer to 1, the steadier the scores. Each row answers another question, so only the row of the study counts.", "كلما اقترب الرقم من 1 كانت الدرجات أثبت. كل صف يجيب عن سؤال مختلف، فالمهم هو الصف الذي يناسب الدراسة."],
     guide: AGREE,
@@ -311,6 +314,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
       const clear = none === null ? true : p !== null ? p < 0.05 : isClear(result, low - none, high - none, t.columns.includes("p") ? t.number(i, "p") : null);
       return [{ name, value, low, high, text: `${name}: ${estimate}`, clear, cells: [estimate, ...beside.map((c) => `${t.text(i, c)}${c.endsWith("_percent") ? "%" : ""}`)] }];
     });
+    const gaps = plan.saysGaps ? range(t.keys.length).flatMap((i) => (t.number(i, plan.value) !== null && [plan.low, plan.high].some((c) => t.number(i, c) === null) ? [t.names[i]] : [])) : [];
     if (rows.length < (plan.least ?? 2) || rows.length > MOST) return [];
     const heading = (c: string) => (c === "p" ? "p" : c === "p_holm" ? L(["p (Holm)", "p (هولم)"]) : c === "beta" ? "β" : shortHeading(t.headers[t.columns.indexOf(c)]));
     const lines = plan.value === "b" && plan.low === "b_lowest" ? "" : ` ${interval}`;
@@ -318,7 +322,7 @@ export function tableFigures(result: DataAnalysisResult, tables: Table[], locale
       {
         type: "forest",
         title: titled(plan.name, t),
-        caption: L(plan.caption),
+        caption: [L(plan.caption), gaps.length > 0 ? L([`Not drawn, because the table gives no interval: ${gaps.map((n) => quoted(n, "en")).join(", ")}.`, `بلا فترة ثقة في الجدول، لذلك لا يظهر في الرسم: ${gaps.map((n) => quoted(n, "ar")).join("، ")}.`]) : ""].filter(Boolean).join(" "),
         x: plan.head ? L(plan.head) : heading(plan.value),
         none,
         ...(plan.guide && none !== null ? { guide: L(plan.guide) } : {}),

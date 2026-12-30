@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""A ready plan for a study of pairs, and what a thesis still has to report. In a made-up study of 70 branches, the manager
-and the deputy of each answered. The app proposes nothing before the person says that the rows are pairs, puts each pair in
+"""A ready plan for a study of pairs, and what a thesis still has to report. In a made-up study of 70 families, the mother
+and the father of each answered. The app proposes nothing before the person says that the rows are pairs, puts each pair in
 one row, and says what the answers were about; it runs nothing before the plan is approved. What the plan calculates for
 each role is held against a model of both people at once, made by another way in R (generalized least squares, nlme).
 
@@ -25,27 +25,27 @@ SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
 BRIDGE, UI = 14953, 14954
 WORDS = {
     "en": {
-        "columns": ("branch", "role", "climate", "trust", "stress", "years"), "roles": ("manager", "deputy"),
+        "columns": ("family", "role", "climate", "trust", "stress", "years"), "roles": ("mother", "father"),
         "file": "Use this file", "prepare": "Prepare the questionnaire", "axes": "Make all 3 axes", "made": "3 axes were made.", "design": "How were these answers collected?",
         "pairs": re.compile("^Some rows are pairs"), "save": "Save the answer", "said": "The answers were collected in pairs",
         "title": "A ready plan for a study of pairs", "to_join": "Put each pair in one row (step 3)", "one": "Put them in one row", "done": "Units: 70",
         "about": "Say what the answers were about.", "mixed": re.compile("^Some of each"), "same": "Both answered about the same thing in:", "outcome": "Does your study want to explain one of them?", "make": "Propose the plan",
-        "card": "Proposed plan: a study of pairs", "caution": "It does not know what your study asks", "question": "Question 1, in your words", "own": "Do the manager and the deputy of a branch see its climate alike?",
+        "card": "Proposed plan: a study of pairs", "caution": "It does not know what your study asks", "question": "Question 1, in your words", "own": "Do the mother and the father of a family see its climate alike?",
         "approve": re.compile(r"^Approve and run \((\d+)\)$"), "finished": "Finished. The results are in Output.", "chapter": "Write the results chapter", "note": "The app proposed the questions and the analyses from its ready plan for a study of pairs.",
         "planned": "As planned",
-        "report": "What is left to report", "formed": "How the pairs were formed", "pair": "One pair is one “branch”, with", "people": "Who the people are", "nobody": "None of your analyses here describes who took part",
+        "report": "What is left to report", "formed": "How the pairs were formed", "pair": "One pair is one “family”, with", "people": "Who the people are", "nobody": "None of your analyses here describes who took part",
         "money": "Who paid, and what could take sides", "reliability": "Reliability in this study", "open": re.compile(r"Still open: (\d+) points"), "not_ready": "That does not make the thesis ready.", "only": "Show only what is open",
     },
     "ar": {
-        "columns": ("الفرع", "الصفة", "المناخ", "الثقة", "الضغوط", "سنوات الخبرة"), "roles": ("مدير", "نائب"),
+        "columns": ("الأسرة", "الصفة", "المناخ", "الثقة", "الضغوط", "سنوات الخبرة"), "roles": ("أم", "أب"),
         "file": "استخدم هذا الملف", "prepare": "جهّز الاستبيان", "axes": "كوّن كل المحاور (3)", "made": "عدد المحاور التي تكوّنت: 3.", "design": "كيف جُمعت هذه الإجابات؟",
         "pairs": re.compile("^بعض الصفوف أزواج"), "save": "احفظ الإجابة", "said": "جُمعت الإجابات في أزواج",
         "title": "خطة جاهزة لدراسة الأزواج", "to_join": "اجمع كل شخصين في صف واحد (الخطوة 3)", "one": "اجمعهما في صف واحد", "done": "عدد الوحدات: 70",
         "about": "حدد عن ماذا كانت الإجابات.", "mixed": re.compile("^بعضها هكذا وبعضها هكذا"), "same": "أجاب الاثنان عن الشيء نفسه في:", "outcome": "هل تريد دراستك أن تفسر واحدًا منها؟", "make": "اقترح الخطة",
-        "card": "خطة مقترحة: دراسة أزواج", "caution": "وهو لا يعرف ما تسأل عنه دراستك", "question": "السؤال 1 بكلامك", "own": "هل يرى المدير والنائب مناخ فرعهما بالطريقة نفسها؟",
+        "card": "خطة مقترحة: دراسة أزواج", "caution": "وهو لا يعرف ما تسأل عنه دراستك", "question": "السؤال 1 بكلامك", "own": "هل ترى الأم ويرى الأب مناخ الأسرة بالطريقة نفسها؟",
         "approve": re.compile(r"^موافق، شغّلها \((\d+)\)$"), "finished": "انتهت الخطة، والنتائج في المخرجات.", "chapter": "اكتب فصل النتائج", "note": "اقترح البرنامج الأسئلة والتحليلات من خطته الجاهزة لدراسة الأزواج.",
         "planned": "كما في الخطة",
-        "report": "ما بقي ذكره في الرسالة", "formed": "كيف تكونت الأزواج", "pair": "يحدد «الفرع» كل زوج، وفيه", "people": "من هم المشاركون", "nobody": "لا يوجد بين تحليلاتك هنا ما يصف المشاركين",
+        "report": "ما بقي ذكره في الرسالة", "formed": "كيف تكونت الأزواج", "pair": "يحدد «الأسرة» كل زوج، وفيه", "people": "من هم المشاركون", "nobody": "لا يوجد بين تحليلاتك هنا ما يصف المشاركين",
         "money": "من موّل الدراسة، وما قد يجعلها منحازة", "reliability": "الثبات في هذه الدراسة", "open": re.compile(r"نقاط لم تنتهِ منها: (\d+)"), "not_ready": "هذا لا يعني أن الرسالة جاهزة.", "only": "اعرض ما لم أنتهِ منه فقط",
     },
 }
@@ -70,8 +70,8 @@ for (whose in c("own", "other")) for (n in c("climate", "trust")) {
 """
 
 
-def branches(w):
-    """Two made-up people of each branch, who are alike because they work in one place."""
+def families(w):
+    """Two made-up people of each family, who are alike because they live in one place."""
     rnd = random.Random(16)
     unit, role, *scales, years = w["columns"]
     rows = [",".join([unit, role, *(f"{s} {i}" for s in scales for i in (1, 2, 3)), years])]
@@ -127,7 +127,7 @@ def main():
                 page.goto(f"http://127.0.0.1:{UI}/")
                 page.locator(".home").wait_for()
                 data = work / f"{language}.csv"
-                data.write_text(branches(w), encoding="utf-8")
+                data.write_text(families(w), encoding="utf-8")
                 page.evaluate("(f) => window.dropped('drop', [f])", str(data))
                 page.locator("section.sheet .btn-primary", has_text=w["file"]).click()
 

@@ -80,22 +80,22 @@ describe("the page of the results chapter", () => {
   });
 
   it("says that a relationship alone does not test for whom it is stronger, and asks for no direction", () => {
-    render(<Page items={[item("correlation")]} at="a" first={{ ...NEW_CHAPTER, hypotheses: [hypothesis("a", "The relationship of climate with stress is stronger for the deputy", ["correlation"])] }} />);
+    render(<Page items={[item("correlation")]} at="a" first={{ ...NEW_CHAPTER, hypotheses: [hypothesis("a", "The relationship of climate with stress is stronger for the father", ["correlation"])] }} />);
     expect(screen.getByText(/The test that counts here does not test that/)).toBeInTheDocument();
     expect(screen.queryByText(/If it does, say here which way/)).toBeNull();
   });
 
   it.each(["research", "null"] as const)("asks which test of a pair decides, before there is a decision on the hypothesis (%s)", async (kind) => {
-    render(<Page items={[item("pair_links")]} at="a" first={{ ...NEW_CHAPTER, hypotheses: [hypothesis("a", "Climate matters for stress above all for the deputy", ["pair_links"], { kind })] }} />);
+    render(<Page items={[item("pair_links")]} at="a" first={{ ...NEW_CHAPTER, hypotheses: [hypothesis("a", "Climate matters for stress above all for the father", ["pair_links"], { kind })] }} />);
     if (head("Hypothesis 1").getAttribute("aria-expanded") !== "true") await press(head("Hypothesis 1"));
     const link = within(part("Hypothesis 1"));
     expect(link.getByText(/Tick above the one/)).toBeInTheDocument();
     for (const box of link.getAllByRole("checkbox", { name: /“climate”|“trust”/ })) expect(box).not.toBeChecked();
-    await press(link.getAllByRole("checkbox", { name: /“manager” against “deputy”/ })[0]);
+    await press(link.getAllByRole("checkbox", { name: /“mother” against “father”/ })[0]);
     expect(now!.hypotheses[0].results[0].findings).toEqual(["difference:own|V3a|V3b"]);
     expect(link.queryByText(/Tick above the one/)).toBeNull();
     // For whom it is stronger can be said now.
-    expect(link.queryAllByRole("option", { name: "Stronger for “deputy”" })).toHaveLength(1);
+    expect(link.queryAllByRole("option", { name: "Stronger for “father”" })).toHaveLength(1);
   });
 
   it("lets the person choose where two saved results fit", () => {

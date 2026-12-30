@@ -252,7 +252,7 @@ export function resolve(links: LinkedResult[], items: OutputItem[], text: string
 
 /** How many of the results that count speak for a hypothesis, or against a null hypothesis. */
 export interface Decision {
-  kind: "supported" | "partly" | "unsupported" | "opposite" | "undecided" | "rejected" | "partly_rejected" | "not_rejected" | "untested" | "question" | "withheld";
+  kind: "supported" | "partly" | "unsupported" | "opposite" | "undecided" | "rejected" | "partly_rejected" | "not_rejected" | "untested" | "question" | "withheld" | "unsettled";
   good: number;
   total: number;
   /** Of several results: how many are significant in the direction opposite to the hypothesis. */
@@ -263,6 +263,10 @@ export interface Decision {
   stronger?: true;
   /** Of "withheld": why the results behind it are no evidence. "both": each for both reasons. "mixed": not all for the same. */
   why?: Withheld | "mixed";
+  /** Beside a decision by other results: how many results behind it are not settled. They do not count in it. */
+  unsettled?: number;
+  /** Of a result by older rules, which keeps its verdict: the decision that the rules of today would give, when it is another one. */
+  today?: Decision;
 }
 
 /** What one test says about a hypothesis; "asked": its direction must be known first. */
@@ -277,7 +281,7 @@ export const orderIn = (f: Finding, order: LinkedResult["order"]) =>
  * clear for one person is no proof that it is stronger there, and words tell the one from the other too seldom to go by them.
  */
 export const isOpen = ({ link, all, chosen }: Linked) => ofPair(all) && (link.findings === null || chosen.length === 0);
-/** The link with other tests ticked. A direction that was said of one test of a pair means something else for another: "stronger for the deputy" is no "they move in opposite directions". */
+/** The link with other tests ticked. A direction that was said of one test of a pair means something else for another: "stronger for the father" is no "they move in opposite directions". */
 export const withTests = (link: LinkedResult, all: Finding[], findings: string[]): LinkedResult => ({ ...link, findings, ...(ofPair(all) && { expected: null, order: null }) });
 const ofPair = (all: Finding[]) => all.some((f) => f.between);
 /** Whether a difference between the two people of a pair decides: the person then says for whom the hypothesis expects the stronger relationship, if it does. */
@@ -309,15 +313,33 @@ function waysOf(linked: Linked, text: string): Way[] {
   });
 }
 
-/** "withheld": there are results, and none of them is evidence, because their tests take rows that go together for apart or their model came to an impossible solution. One that is evidence decides alone. */
+/** Kinds that say something of the hypothesis. The others wait for the person or for another result. */
+export const DECIDED: Decision["kind"][] = ["supported", "partly", "unsupported", "opposite", "rejected", "partly_rejected", "not_rejected"];
+
+/** What the results behind a hypothesis decide. One by older rules keeps its verdict, and `today` says when the newer ones would give another. */
 export function decide(kind: HypothesisKind, all: Linked[], text: string): Decision {
+  const own = decideBy(kind, all, text);
+  if (!DECIDED.includes(own.kind) || !all.some((l) => l.chosen.some((f) => f.openToday))) return own;
+  const today = decideBy(kind, all.map((l) => ({ ...l, chosen: l.chosen.map((f) => (f.openToday ? { ...f, withheld: "unsettled" as const } : f)) })), text);
+  return { ...own, today };
+}
+
+/**
+ * "unsettled": the results that count name themselves a reason why they leave the question open, so it is neither supported nor not
+ * supported. "withheld": there are results, and none of them is evidence, because their tests take rows that go together for apart or their model came to an impossible solution. One that is
+ * evidence decides alone, and `unsettled` then says how many others are not settled.
+ */
+function decideBy(kind: HypothesisKind, all: Linked[], text: string): Decision {
   if (kind !== "question" && all.some(isOpen)) return { kind: "untested", good: 0, total: 0, open: true };
   const linked = all.map((l) => ({ ...l, chosen: l.chosen.filter((f) => !f.withheld) }));
   const [had, left] = [all, linked].map((some) => some.reduce((n, l) => n + l.chosen.length, 0));
   if (had > 0 && left === 0) {
     const reasons = new Set(all.flatMap((l) => l.chosen.flatMap((f) => f.withheld ?? [])));
+    if (reasons.has("unsettled")) return { kind: "unsettled", good: 0, total: had };
     return { kind: "withheld", good: 0, total: had, why: reasons.size > 1 ? "mixed" : [...reasons][0] };
   }
+  const open = all.reduce((n, l) => n + l.chosen.filter((f) => f.withheld === "unsettled").length, 0);
+  const beside = open > 0 ? { unsettled: open } : {};
   // From an impossible solution there may be no averages to test at all: the steps then stop before them.
   const empty = kind !== "question" && had === 0 ? all.filter((l) => l.all.length === 0 && hasImpossibleSolution(l.item.result)) : [];
   if (empty.length > 0) return { kind: "withheld", good: 0, total: 0, why: empty.every((l) => isWithheld(l.item.result)) ? "both" : "impossible" };
@@ -325,14 +347,14 @@ export function decide(kind: HypothesisKind, all: Linked[], text: string): Decis
     const all = linked.flatMap((l) => l.chosen);
     const [good, total] = [all.filter((f) => f.clear).length, all.length];
     if (kind === "question") return { kind, good: 0, total };
-    return { kind: total === 0 ? "untested" : good === 0 ? "not_rejected" : good === total ? "rejected" : "partly_rejected", good: total === 0 ? 0 : good, total };
+    return { kind: total === 0 ? "untested" : good === 0 ? "not_rejected" : good === total ? "rejected" : "partly_rejected", good: total === 0 ? 0 : good, total, ...(total > 0 && beside) };
   }
   const ways = linked.flatMap((l) => waysOf(l, text));
   const total = ways.length;
   if (total === 0) return { kind: "untested", good: 0, total };
   if (ways.includes("asked")) return { kind: "undecided", good: 0, total, ...(linked.some((l) => isBetween(l.chosen)) && { stronger: true as const }) };
   const [good, against] = [ways.filter((w) => w === "with").length, ways.filter((w) => w === "against").length];
-  return { kind: good === total ? "supported" : good > 0 ? "partly" : against > 0 ? "opposite" : "unsupported", good, total, ...(against > 0 && total > 1 && { against }) };
+  return { kind: good === total ? "supported" : good > 0 ? "partly" : against > 0 ? "opposite" : "unsupported", good, total, ...(against > 0 && total > 1 && { against }), ...beside };
 }
 
 /** A hypothesis whose results were calculated again: its number among its kind, and the decision before and now. */

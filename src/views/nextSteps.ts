@@ -120,12 +120,14 @@ export function nextSteps(result: DataAnalysisResult, { inChapter, done, tabs }:
   const rule: Rule = (RULES as Partial<Record<AnalysisKind, Rule>>)[result.analysis] ?? { steps: [] };
   const main = rule.tests ? findingsOf(result, "en").filter((f) => f.main) : [];
   // Nothing about a result that is no evidence is worth reading further. Another analysis answers the question.
-  if (isWithheld(result) || (main.length > 0 && main.every((f) => f.withheld))) {
+  if (isWithheld(result) || (main.length > 0 && main.every((f) => f.withheld && f.withheld !== "unsettled"))) {
     const inside = NEEDS[result.analysis].nested && result.preparation.design?.rows === "places";
     return [{ id: "rows", ...(inside && tabs && !done.has("nested") && { go: { kind: "nested" } }) }];
   }
   // Its fit and its measures come from the same solution, and no decision can rest on it.
   if (hasImpossibleSolution(result)) return [{ id: "doubt" }];
+  // The result names itself why it leaves its question open, and what would settle it.
+  if (main.length > 0 && main.every((f) => f.withheld)) return [{ id: "unsettled" }];
   const clear = main.some((f) => f.clear);
   const unclear = main.length > 0 && !clear;
   const fair = result.analysis === "fairness" && fairSteps(result).averages;

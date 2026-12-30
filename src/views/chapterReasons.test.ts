@@ -12,6 +12,7 @@ import { NO_PAPERS } from "./papers";
 import { buildDeck } from "./slides";
 import sample from "./testData/sampleResults.json";
 import { TO_THE_PERSON } from "./thesisVoice";
+import { LEAVES_OPEN } from "./unsettled";
 import { vivaQuestions } from "./viva";
 
 /** Real results of the app's own sample questionnaire, which holds invented answers, with notes put in. */
@@ -40,7 +41,9 @@ const columnOf = (key: string) => key.replace(/^factor:/, "").replace(/=.*/, "")
 describe("the reason beside a decision", () => {
   it("has words for every note that takes weight from an answer, or the note leaves no decision", () => {
     const noDecision = ["rows_not_apart", "same_for_place", "negative_variance", "constructs_not_apart", "axes_impossible_together", "errors_impossible_together"];
-    expect([...new Set([...NAMED_REASONS, ...noDecision])].sort()).toEqual([...WEAKENING].sort());
+    // An assistant gets this one in the place of another, and no report has a sentence about it.
+    const named = NAMED_REASONS.filter((c) => c !== "doubt_kept_here");
+    expect([...new Set([...named, ...noDecision])].sort()).toEqual([...WEAKENING].sort());
     expect(NAMED_REASONS.filter((c) => noDecision.includes(c))).toEqual([]);
   });
 
@@ -104,9 +107,12 @@ describe("the reason beside a decision", () => {
       const r = withNotes("regression", note(code, columnOf(f.key), f.names[0], "Zed 77"));
       for (const locale of LOCALES) {
         const { decision, reasons, d } = told(r, [f.key], locale);
-        expect(decision, code).toEqual(told(regression, [f.key], locale).decision);
+        // These results are from before the rule for what is not settled, so they keep their verdict, and say what it would be today.
+        const { today, ...own } = decision;
+        expect(own, code).toEqual(told(regression, [f.key], locale).decision);
+        expect(today?.kind, code).toBe(LEAVES_OPEN.includes(code) ? "unsettled" : undefined);
         const text = decisionWithReasons(decision, reasons, d);
-        expect(text.startsWith(d.decision(decision).replace(/\.$/, "")), code).toBe(true);
+        expect(text.startsWith(d.decided(decision).replace(/\.$/, "")), code).toBe(true);
         expect(text, code).not.toMatch(TO_THE_PERSON);
         expect(text, code).not.toContain("Zed");
         expect(text, code).not.toContain("77");
@@ -123,7 +129,7 @@ describe("the reason beside a decision", () => {
   });
 
   it("is silent where there is no decision", () => {
-    const rows = told(withNotes("welch", note("rows_not_apart", "V1", "Branch"), note("tiny_groups", "x", "x")), null);
+    const rows = told(withNotes("welch", note("rows_not_apart", "V1", "Family"), note("tiny_groups", "x", "x")), null);
     expect(rows.decision.kind).toBe("withheld");
     expect(rows.reasons.said).toEqual([]);
   });
@@ -251,7 +257,7 @@ describe("the reason beside a decision", () => {
   });
 
   it("does not speak of the limits of a result that the decision does not rest on", () => {
-    const rows = item(withNotes("welch", note("rows_not_apart", "V1", "Branch")));
+    const rows = item(withNotes("welch", note("rows_not_apart", "V1", "Family")));
     const fine = { ...item(results.welch), id: "b" };
     const linked = resolve([link(null), { ...link(null), itemId: "b" }], [rows, fine], "x", "en", "research");
     const decision = decide("research", linked, "x");

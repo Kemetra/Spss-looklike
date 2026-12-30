@@ -227,6 +227,7 @@ describe("a person who stands alone", () => {
     const detail = correlation.tables.find((t) => t.id === "correlation_pairs")!.rows[0].label;
     expect(withoutLoneDoubts({ ...correlation, notes: [...correlation.notes, { code: "one_person_holds", detail }] }).notes).toEqual(correlation.notes);
     expect(withoutLoneDoubts(correlation)).toBe(correlation);
+    expect(withoutLoneDoubts(correlation, true)).toBe(correlation);
   });
 
   it("cannot be worked out from the same model with this person and without", () => {

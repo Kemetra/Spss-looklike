@@ -13,10 +13,10 @@ const english = {
   /** Why there is no plan yet. */
   state: {
     apart: "Each pair has to stand in one row first. That is step 3 of “Prepare the questionnaire”, after the axes are made.",
-    nameless: "This plan needs a column that names the pair, such as the branch. You said that no column does, so the app cannot bring the two people together.",
+    nameless: "This plan needs a column that names the pair, such as the family. You said that no column does, so the app cannot bring the two people together.",
     empty: "There is no score here that both people have, and no other column that is an amount beyond doubt. Go back to one row for each person (step 3), make the axes (step 2), and then put each pair in one row again.",
   } satisfies Record<Exclude<PairsState, "none" | "ready">, string>,
-  roles: "It needs a column that says who each person is, such as manager or deputy. It is not for two people without different roles, such as twins or friends. For them, “People inside places” with the pair as the place allows for their being alike.",
+  roles: "It needs a column that says who each person is, such as mother or father. It is not for two people without different roles, such as twins or friends. For them, “People inside places” with the pair as the place allows for their being alike.",
   toJoin: "Put each pair in one row (step 3)",
   toStep: "Go to step 3",
   places: "This plan allows for the two people of a pair being alike. If several pairs come from one place, such as a school, they can be alike too, and this plan does not allow for that. Ask your supervisor what your study needs then.",
@@ -26,7 +26,7 @@ const english = {
   aboutWhat: "What were their answers about?",
   kinds: {
     own: ["Each about themselves", "Such as the mother about her own stress, and the father about his."],
-    same: ["Both about the same thing", "Such as the climate of their branch. The plan then also asks how closely they agree."],
+    same: ["Both about the same thing", "Such as how calm their home is. The plan then also asks how closely they agree."],
     mixed: ["Some of each", "You tick what both answered about the same thing."],
   } satisfies Record<About, [string, string]>,
   same: "Both answered about the same thing in:",
@@ -81,10 +81,10 @@ const arabic: typeof english = {
   about: "لشخصين بصفتين مختلفتين أجابا عن الأسئلة نفسها، مثل الأم والأب في كل أسرة. أجب عن الأسئلة التالية، ويقترح البرنامج خطة. لا يعمل شيء قبل موافقتك.",
   state: {
     apart: "يجب أولًا أن يكون كل شخصين مرتبطين في صف واحد. وهذه هي الخطوة 3 في «جهّز الاستبيان»، بعد عمل المحاور.",
-    nameless: "تحتاج هذه الخطة إلى عمود يحدد الزوج، مثل الفرع. وقد ذكرت أنه لا يوجد عمود يوضح ذلك، فلا يستطيع البرنامج أن يجمع الشخصين معًا.",
+    nameless: "تحتاج هذه الخطة إلى عمود يحدد الزوج، مثل الأسرة. وقد ذكرت أنه لا يوجد عمود يوضح ذلك، فلا يستطيع البرنامج أن يجمع الشخصين معًا.",
     empty: "لا توجد هنا درجة لدى الشخصين معًا، ولا عمود آخر يدل على كمية بلا شك. ارجع إلى صف لكل شخص (الخطوة 3)، واعمل المحاور (الخطوة 2)، ثم اجمع كل شخصين في صف واحد من جديد.",
   },
-  roles: "تحتاج إلى عمود يبيّن صفة كل شخص، مثل مدير أو نائب. وهي لا تصلح لشخصين ليس لهما صفتان مختلفتان، مثل التوائم أو الأصدقاء. لهؤلاء استخدم «أشخاص داخل أماكن» واجعل الزوج هو المكان، فهو يراعي تشابههما.",
+  roles: "تحتاج إلى عمود يبيّن صفة كل شخص، مثل أم أو أب. وهي لا تصلح لشخصين ليس لهما صفتان مختلفتان، مثل التوائم أو الأصدقاء. لهؤلاء استخدم «أشخاص داخل أماكن» واجعل الزوج هو المكان، فهو يراعي تشابههما.",
   toJoin: "اجمع كل شخصين في صف واحد (الخطوة 3)",
   toStep: "اذهب إلى الخطوة 3",
   places: "تراعي هذه الخطة أن الشخصين المرتبطين قد يتشابهان. وإذا جاءت عدة أزواج من مكان واحد، مثل مدرسة، فقد تتشابه هي أيضًا، وهذه الخطة لا تراعي ذلك. اسأل مشرفك عما تحتاجه دراستك في هذه الحالة.",
@@ -94,7 +94,7 @@ const arabic: typeof english = {
   aboutWhat: "عن ماذا كانت إجاباتهما؟",
   kinds: {
     own: ["كل واحد عن نفسه", "مثل الأم عن ضغوطها هي، والأب عن ضغوطه هو."],
-    same: ["الاثنان عن الشيء نفسه", "مثل المناخ في فرعهما. وعندها تسأل الخطة أيضًا عن مدى اتفاقهما."],
+    same: ["الاثنان عن الشيء نفسه", "مثل هدوء بيتهما. وعندها تسأل الخطة أيضًا عن مدى اتفاقهما."],
     mixed: ["بعضها هكذا وبعضها هكذا", "وتحدد أنت ما أجاب عنه الاثنان عن الشيء نفسه."],
   },
   same: "أجاب الاثنان عن الشيء نفسه في:",

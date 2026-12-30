@@ -70,7 +70,7 @@ const Reason: React.FC<{ change: ChapterChange; onSave: (why: string) => void }>
 };
 
 /** How many lines the list has. */
-export const countNeeds = (found: Describing[], { untested, unfit, impossible, direction, open, nothing, which, reread, reasons, words, methods }: Yours) => new Set(found.map((d) => d.kind)).size + untested.length + unfit.length + impossible.length + Number(direction.length > 0) + Number(open.length > 0) + Number(nothing.length > 0) + Number(which.length > 0) + Number(reread.length > 0) + reasons.length + Number(words.length > 0) + methods.length;
+export const countNeeds = (found: Describing[], { untested, unfit, impossible, unsettled, direction, open, nothing, which, reread, reasons, words, methods }: Yours) => new Set(found.map((d) => d.kind)).size + untested.length + unfit.length + impossible.length + unsettled.length + Number(direction.length > 0) + Number(open.length > 0) + Number(nothing.length > 0) + Number(which.length > 0) + Number(reread.length > 0) + reasons.length + Number(words.length > 0) + methods.length;
 
 /** What the chapter still needs: what the app can calculate after one approval, and what only the person can say. */
 export const ChapterNeeds: React.FC<{
@@ -99,8 +99,8 @@ export const ChapterNeeds: React.FC<{
   const t = chapterNeedsText[locale];
   const title = useId();
   const lines = describingLines(found ?? [], locale);
-  const { untested, unfit, impossible, direction, open, nothing, which, reread, reasons, words, methods } = yours;
-  const mine = untested.length + unfit.length + impossible.length + direction.length + open.length + nothing.length + which.length + reread.length + reasons.length + words.length + methods.length > 0;
+  const { untested, unfit, impossible, unsettled, direction, open, nothing, which, reread, reasons, words, methods } = yours;
+  const mine = untested.length + unfit.length + impossible.length + unsettled.length + direction.length + open.length + nothing.length + which.length + reread.length + reasons.length + words.length + methods.length > 0;
   const unknown = found === null && !old;
   if (found === null && !unknown && !mine) return null;
   const names = (list: Hypothesis[]) => listed(list.map(nameOf), locale);
@@ -166,7 +166,7 @@ export const ChapterNeeds: React.FC<{
                   </span>
                 </ChangeLine>
               ))}
-              {[...unfit.map((h) => ({ h, key: h.id, title: t.unfit(nameOf(h)), more: t.unfitMore })), ...impossible.map((h) => ({ h, key: `${h.id}:impossible`, title: t.impossible(nameOf(h)), more: t.impossibleMore }))].map(({ h, key, title, more }) => (
+              {[...unfit.map((h) => ({ h, key: h.id, title: t.unfit(nameOf(h)), more: t.unfitMore })), ...impossible.map((h) => ({ h, key: `${h.id}:impossible`, title: t.impossible(nameOf(h)), more: t.impossibleMore })), ...unsettled.map((h) => ({ h, key: `${h.id}:unsettled`, title: t.unsettled(nameOf(h)), more: t.unsettledMore }))].map(({ h, key, title, more }) => (
                 <ChangeLine key={key} icon={Split} title={title} more={[more]}>
                   <span>
                     <button type="button" className="link" disabled={busy} aria-label={`${t.chooseOther}: ${nameOf(h)}`} onClick={() => onChoose(h)}>

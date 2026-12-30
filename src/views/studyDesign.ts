@@ -54,9 +54,10 @@ export function fitOf(data: Pick<DatasetSummary, "design" | "joined" | "rows">, 
 
 /**
  * Why numbers are no evidence. "rows": the rows behind them go together and the test takes them for apart. "impossible":
- * the model ended at numbers that cannot be right together.
+ * the model ended at numbers that cannot be right together. "unsettled": a note of the result says so of this relationship
+ * (`unsettled.ts`), so its question is not settled. That is no "not supported".
  */
-export type Reason = "rows" | "impossible";
+export type Reason = "rows" | "impossible" | "unsettled";
 export type Withheld = Reason | "both";
 export const withheldBy = (rows: boolean, impossible: boolean): Withheld | null => (rows && impossible ? "both" : rows ? "rows" : impossible ? "impossible" : null);
 

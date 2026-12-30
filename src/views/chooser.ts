@@ -232,7 +232,7 @@ const difference: Question = {
     },
     {
       text: ["The same people more than once, or pairs", "نفس الأشخاص أكثر من مرة، أو أزواج"],
-      example: ["Before and after a course, or a manager and the deputy", "قبل البرنامج وبعده، أو المدير ونائبه"],
+      example: ["Before and after a course, or a mother and the father", "قبل البرنامج وبعده، أو الأم والأب"],
       next: {
         ask: ["What was measured each time?", "ما الذي قيس في كل مرة؟"],
         options: [
@@ -242,7 +242,7 @@ const difference: Question = {
           { text: ["Yes or no, two times", "نعم أو لا، مرتين"], next: { kind: "association", set: { askedTwice: true }, why: ["It counts who changed their answer, in each direction (McNemar).", "يعد من غيّر إجابته في كل اتجاه (ماكنيمار)."] } },
           { text: ["One answer with an order, from low to high", "إجابة واحدة لها ترتيب، من الأقل إلى الأعلى"], example: ["Never, sometimes, always", "أبدًا، أحيانًا، دائمًا"], next: { kind: "repeated", set: { ranks: true }, why: ["It compares the order of the answers of the same people (Wilcoxon, Friedman), because the steps between answers may not be equal.", "يقارن ترتيب إجابات نفس الأشخاص (ويلكوكسون، وفريدمان)، لأن المسافات بين الإجابات قد لا تكون متساوية."], also: ORDER_NEEDS_NUMBERS } },
           { text: ["Yes or no, three times or more", "نعم أو لا، ثلاث مرات أو أكثر"], next: { kind: "repeated", set: { ranks: true }, why: ["It asks whether the share of yes changed. With 1 for yes and 0 for no, Friedman's test is Cochran's Q test.", "يسأل هل تغيرت نسبة «نعم». فإذا كتبت «نعم» 1 و«لا» 0، كان اختبار فريدمان هو اختبار كوكران Q."], also: ["If the answers are words, give them the numbers 1 and 0 first, in step 1 of “Prepare the questionnaire”.", "إذا كانت الإجابات كلمات، فأعطها أولًا الرقمين 1 و0 من الخطوة 1 في «جهّز الاستبيان»."] } },
-          { text: ["A relationship: is it stronger for one of the two people of a pair?", "علاقة: هل هي أقوى عند أحد طرفي الزوج؟"], example: ["Does trust go with satisfaction more for the manager than for the deputy?", "هل ترتبط الثقة بالرضا عند المدير أكثر من نائبه؟"], next: { kind: "pair_links", why: ["Both people of a pair stand in one model, so the difference between their relationships gets a test of its own.", "يوجد طرفا الزوج في نموذج واحد، لذلك يكون للفرق بين علاقتيهما اختبار خاص به."] } },
+          { text: ["A relationship: is it stronger for one of the two people of a pair?", "علاقة: هل هي أقوى عند أحد طرفي الزوج؟"], example: ["Does trust go with satisfaction more for the mother than for the father?", "هل ترتبط الثقة بالرضا عند الأم أكثر من الأب؟"], next: { kind: "pair_links", why: ["Both people of a pair stand in one model, so the difference between their relationships gets a test of its own.", "يوجد طرفا الزوج في نموذج واحد، لذلك يكون للفرق بين علاقتيهما اختبار خاص به."] } },
         ],
       },
     },
@@ -323,7 +323,7 @@ const special: Question = {
     { text: ["Whether it passes through something in between", "هل تمر من خلال شيء بينهما؟"], example: ["Ease → satisfaction → staying", "السهولة ← الرضا ← الاستمرار"], next: { kind: "mediation", why: ["It separates the part that goes through the middle column from the rest.", "يفصل الجزء الذي يمر بالعمود الأوسط عن الباقي."], also: ["The order of the columns is your claim. Data from one point in time cannot settle it.", "ترتيب الأعمدة افتراض منك، ولا تكفي بيانات جُمعت مرة واحدة لحسمه."] } },
     { text: ["Whether it is stronger for some people", "هل تكون أقوى عند بعض الناس؟"], example: ["Stronger for men than for women", "أقوى عند الذكور منها عند الإناث"], next: { kind: "moderation", why: ["It tests whether the relationship changes with a third column.", "يختبر هل تتغير العلاقة حسب عمود ثالث."] } },
     { text: ["Whether it changes after some point", "هل تتغير بعد نقطة معينة؟"], example: ["More hours help, up to a limit", "زيادة الساعات تفيد حتى حد معين"], next: { kind: "turning", why: ["It looks for the point where the line bends, and tests whether there is one.", "يبحث عن النقطة التي ينحني عندها الخط، ويختبر هل توجد فعلًا."] } },
-    { text: ["Whether two people, or two measurements, have to agree", "هل يجب أن يتفق شخصان أو قياسان؟"], example: ["A manager's and a worker's view of the same work", "رأي المدير ورأي الموظف في نفس العمل"], next: { kind: "agreement", why: ["It asks whether the result is better when the two agree, without subtracting one from the other.", "يسأل هل تكون النتيجة أفضل عندما يتفق الاثنان، من غير طرح أحدهما من الآخر."] } },
+    { text: ["Whether two people, or two measurements, have to agree", "هل يجب أن يتفق شخصان أو قياسان؟"], example: ["A nurse's and a doctor's view of the same work", "رأي الممرضة ورأي الطبيب في نفس العمل"], next: { kind: "agreement", why: ["It asks whether the result is better when the two agree, without subtracting one from the other.", "يسأل هل تكون النتيجة أفضل عندما يتفق الاثنان، من غير طرح أحدهما من الآخر."] } },
   ],
 };
 

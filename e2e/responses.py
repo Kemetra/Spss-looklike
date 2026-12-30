@@ -23,7 +23,7 @@ from data_analysis import ROOT, wait
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
 BRIDGE, UI = 14611, 14612
 MAIL = "عنوان البريد الإلكتروني"
-HEAD = ["طابع زمني", MAIL, "الفرع", *(f"الخدمة سريعة ({i})" for i in range(1, 9))]
+HEAD = ["طابع زمني", MAIL, "المكتبة", *(f"الخدمة سريعة ({i})" for i in range(1, 9))]
 WORDS = ["لا أوافق", "محايد", "أوافق"]
 SECRET = "marker"
 DESKTOP = """(url) => { window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
@@ -127,7 +127,7 @@ def main():
             # 2. The number that is needed, for all and for each group.
             page.get_by_label("العدد الذي تحتاجه").fill("٨٠")
             expect(reached).to_contain_text("30 من 80")
-            page.get_by_label("عدّ كل مجموعة").select_option("الفرع")
+            page.get_by_label("عدّ كل مجموعة").select_option("المكتبة")
             page.get_by_label("المطلوب من كل مجموعة").fill("20")
             north = sum(person(n)[2] == "شمال" for n in range(30))
             expect(reached).to_contain_text(f"{north} من 20، باقي {20 - north}")
@@ -169,7 +169,7 @@ def main():
             button("استخدم هذا الملف").click()
             page.get_by_text("عدد الصفوف: 40").first.wait_for()
             shell.side(page, "راجع البيانات")
-            page.get_by_label("كل من كانت إجابته في").select_option(label="الفرع")
+            page.get_by_label("كل من كانت إجابته في").select_option(label="المكتبة")
             page.get_by_role("group", name="اترك أشخاصًا خارج التحليل").locator("select").last.select_option("غرب")
             button("اتركهم خارج التحليل").first.click()
             west = lambda n: sum(person(i)[2] == "غرب" for i in range(n))

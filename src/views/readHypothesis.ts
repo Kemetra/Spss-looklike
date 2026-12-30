@@ -346,7 +346,7 @@ export function readHypothesis(data: DatasetSummary, text: string, kind: Hypothe
     const [factors, results] = effect.map(known);
     const lost = [...missing(effect[0]), ...missing(effect[1])];
     if (lost.length > 0 || factors.length === 0 || results.length === 0) return partly(step("regression", "effect", { outcome: results[0], variables: factors }), lost);
-    // "Freedom of the manager affects quality": a measure that is neither the factor nor the result was not understood.
+    // "Freedom of the mother affects quality": a measure that is neither the factor nor the result was not understood.
     const left = known(all).filter((c) => isMeasure(c) && !factors.includes(c) && !results.includes(c));
     if (left.length > 0) return partly(step("regression", "effect", { outcome: results[0], variables: [...left, ...factors.filter(isMeasure)] }), []);
     return read(

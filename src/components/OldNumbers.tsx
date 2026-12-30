@@ -5,10 +5,10 @@ import { fileNowText, sayChanged } from "../i18n/fileNow";
 import { quoted } from "../i18n/mends";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { calledIn } from "../views/analysisChoices";
-import type { Beside } from "../views/chapterPlan";
+import type { Beside, OldOnly } from "../views/chapterPlan";
 import { changedSince, isOwnOnly, unsureAxes, type AxisUnsure, type Changed } from "../views/decisions";
-import { ENGINE, canDiffer, canProveImpossible, numbersCanDiffer, olderRules } from "../views/engineRules";
-import { useDataToday } from "../views/filesNow";
+import { ENGINE, canDiffer, canLeaveOpen, canProveImpossible, numbersCanDiffer, olderRules } from "../views/engineRules";
+import { useDataToday, type DataToday } from "../views/filesNow";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "../views/outputs";
 import { usePlansNow } from "../views/plansNow";
 import { isStep } from "../views/repeat";
@@ -27,20 +27,23 @@ function useUnsure(item: OutputItem): AxisUnsure[] {
   return useMemo(() => (now && isStep(item) ? unsureAxes(item.made, now) : []), [now, item]);
 }
 
-/** Whether an older version of the app calculated a result by rules that can give other numbers. */
-const byOther = (item: OutputItem) => item.kind === "analysis" && canDiffer(item.result);
+/** Whether an older version of the app calculated a result by rules that can give other numbers, or another decision. */
+function useByOther(): (item: OutputItem) => boolean {
+  const { unsaid } = useDataToday();
+  return (item) => item.kind === "analysis" && (canDiffer(item.result) || unsaid?.(item) === true);
+}
 
 /** The entries whose numbers are from before their file, what was decided about it, or the rules of the app changed. Every page and file that calls a number old goes by this. `data`: the open file, for results that do not know what they were made of. */
 export function useOldOnes(items: OutputItem[], data: DatasetSummary | null = null): OutputItem[] {
-  const { files, old, preparedNow } = useDataToday();
+  const { files, old, preparedNow, unsaid } = useDataToday();
   return useMemo(
     () =>
       items.filter((i) => {
-        if (old.some((o) => o.id === i.id) || byOther(i) || (i.kind === "analysis" && isItemOutOfDate(i, data, files))) return true;
+        if (old.some((o) => o.id === i.id) || (i.kind === "analysis" && canDiffer(i.result)) || unsaid?.(i) || (i.kind === "analysis" && isItemOutOfDate(i, data, files))) return true;
         const now = isStep(i) ? preparedNow(i.made) : null;
         return now !== null && isStep(i) && changedSince(i.made, now, i.result.notes).length > 0;
       }),
-    [items, data, files, old, preparedNow],
+    [items, data, files, old, preparedNow, unsaid],
   );
 }
 
@@ -50,23 +53,35 @@ export function useStale(items: OutputItem[], data: DatasetSummary | null = null
   return useMemo(() => new Set(old.map((i) => i.id)), [old]);
 }
 
+/** Of a result that is old: whether only the check of its model or the rule for a decision is, and its numbers stay. */
+export const oldOnlyIn = ({ files, old, preparedNow }: DataToday, data: DatasetSummary | null) => (item: AnalysisItem): OldOnly | null => {
+  if (old.some((o) => o.id === item.id) || numbersCanDiffer(item.result) || isItemOutOfDate(item, data, files)) return null;
+  const now = isStep(item) ? preparedNow(item.made) : null;
+  if (now && isStep(item) && changedSince(item.made, now, item.result.notes).length > 0) return null;
+  return canProveImpossible(item.result) ? "check" : "rule";
+};
+
 /** What a text says of these results beside their numbers. */
-export function useBeside(items: OutputItem[], data: DatasetSummary | null = null): Pick<Beside, "standing" | "stale"> {
+export function useBeside(items: OutputItem[], data: DatasetSummary | null = null): Pick<Beside, "standing" | "stale" | "oldOnly"> {
   const { standing } = usePlansNow();
+  const today = useDataToday();
   const stale = useStale(items, data);
-  return useMemo(() => ({ standing, stale }), [standing, stale]);
+  return useMemo(() => ({ standing, stale, oldOnly: oldOnlyIn(today, data) }), [standing, stale, today, data]);
 }
 
 /** Marks a result with old numbers in the list, and one where the app does not know whether a changed axis belongs in it, so that nobody has to open them all to find it. `data`: the open file, for results that do not know what they were made of. */
 export const OldMark: React.FC<{ item: OutputItem; data?: DatasetSummary | null }> = ({ item, data = null }) => {
   const { locale } = useI18n();
-  const { files, old } = useDataToday();
+  const today = useDataToday();
+  const { old } = today;
+  const byOther = useByOther();
   const changed = useChanged(item);
   const unsure = useUnsure(item);
   const isOlder = old.some((o) => o.id === item.id);
-  const { mark, markCheck, unsure: u } = fileNowText[locale];
+  const { mark, markCheck, markRule, unsure: u } = fileNowText[locale];
   const isNumbers = isOlder || changed.length > 0 || (item.kind === "analysis" && numbersCanDiffer(item.result));
-  const said = isNumbers || (item.kind === "analysis" && isItemOutOfDate(item, data, files)) ? mark : markCheck;
+  const only = item.kind === "analysis" ? oldOnlyIn(today, data)(item) : null;
+  const said = only === null ? mark : only === "check" ? markCheck : markRule;
   return (
     <>
       {(isNumbers || byOther(item)) && (
@@ -87,7 +102,8 @@ export const OldMark: React.FC<{ item: OutputItem; data?: DatasetSummary | null 
 export const OldNumbers: React.FC<{ item: AnalysisItem; data: DatasetSummary | null }> = ({ item, data }) => {
   const { locale } = useI18n();
   const t = fileNowText[locale];
-  const { files, again } = useDataToday();
+  const { files, again, unsaid } = useDataToday();
+  const byOther = useByOther();
   const old = isItemOutOfDate(item, data, files);
   const changed = useChanged(item);
   const open = useUnsure(item);
@@ -101,7 +117,7 @@ export const OldNumbers: React.FC<{ item: AnalysisItem; data: DatasetSummary | n
     <div className="callout callout-warn old-numbers">
       <div className="callout-lines">
         {(old || changed.length > 0) && <p>{old ? t.old : `${t.since(sayChanged(changed, locale, calledIn(data)))} ${isOwn ? t.touched.own(null) : t.sinceHint}`}</p>}
-        {differs && <p>{[numbersCanDiffer(item.result) ? t.otherRules(rules!, ENGINE) : t.sameNumbers(rules!, ENGINE), canProveImpossible(item.result) && t.halfChecked].filter(Boolean).join(" ")}</p>}
+        {differs && <p>{[numbersCanDiffer(item.result) ? t.otherRules(rules!, ENGINE) : t.sameNumbers(rules!, ENGINE), canProveImpossible(item.result) && t.halfChecked, unsaid?.(item) ? t.sharedUnsaid : canLeaveOpen(item.result) && t.canBeOpen].filter(Boolean).join(" ")}</p>}
         {unsure.map(({ name, as }) => (
           <p key={JSON.stringify([name, as])}>{t.unsure.one(quoted(name, locale), as === null ? null : quoted(as, locale))}</p>
         ))}

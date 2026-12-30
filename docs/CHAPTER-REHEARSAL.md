@@ -2,7 +2,7 @@
 
 A results chapter that was calculated somewhere else can be held against the app, number by number: the app calculates the study, a clean R calculates it again, and `scripts/rehearsal/accept.R` compares every number that the chapter needs with the one that was agreed before. It uses R alone, runs on one computer, and sends nothing anywhere.
 
-**State.** This has run on two made-up studies: pairs of people from one branch, and one questionnaire with five hypotheses (`e2e/whole_program.py`). **The acceptance of the real chapter is BLOCKED / NOT RUN.** It needs the approved data, the approved plan and the approved numbers, which stay on the researcher's own computer and are never part of this repository. That both made-up studies pass says nothing about the numbers of a real thesis.
+**State.** This has run on two made-up studies: pairs of people from one family, and one questionnaire with five hypotheses (`e2e/whole_program.py`). **The acceptance of the real chapter is BLOCKED / NOT RUN.** It needs the approved data, the approved plan and the approved numbers, which stay on the researcher's own computer and are never part of this repository. That both made-up studies pass says nothing about the numbers of a real thesis.
 
 ## The steps, on your own computer
 
@@ -60,13 +60,13 @@ Arabic digits are read, and a decimal comma after a leading 0, as in `0,37`; `3,
 | NOT CALCULATED AGAIN | The number is right, and the pack has no code that gave it again. The app says in the pack why a result has none. For the p in a table of correlations name the row of the pair in the table of details, whose numbers all come out again |
 | NO REFERENCE, NOT COVERED, CLAIM NOT UNDERSTOOD, CLAIM NOT CHECKED, RESULT IS NO EVIDENCE, SETTINGS NOT CHECKED | It could not be judged. It is never counted as passed |
 
-It ends with **ACCEPTED** only when every line passed and a clean R gave again every number that the pack has code for. One wrong line, or a pack that is not as its list of files says, is **NOT ACCEPTED**; no code of such a pack runs. It also counts the lines whose result is marked as old or is not as planned: these can pass, so look at them. A confirmatory line never passes on a result that is no evidence, because its model came to an impossible solution or its rows go together: it is RESULT IS NO EVIDENCE. Averages and counts of such a result can pass, and so can the other lines; they are counted. A line that could not be judged leaves it **INCOMPLETE**.
+It ends with **ACCEPTED** only when every line passed and a clean R gave again every number that the pack has code for. One wrong line, or a pack that is not as its list of files says, is **NOT ACCEPTED**; no code of such a pack runs. It also counts the lines whose result is marked as old or is not as planned: these can pass, so look at them. A confirmatory line never passes on a result that is no evidence, because its model came to an impossible solution, its rows go together, or a warning leaves the question not settled: it is RESULT IS NO EVIDENCE. Averages and counts of such a result can pass, and so can the other lines; they are counted. A line that could not be judged leaves it **INCOMPLETE**.
 
 ## What the made-up studies show
 
 | Study | Method and design | Held against | On its way |
 |---|---|---|---|
-| Pairs: 70 branches, a manager and a deputy in each, both languages | Two regressions, one for each person of a pair, with the partner's answers as predictors | One model of both people at once, `gls` of the package nlme: 16 numbers | Plan, warning about rows that go together, results, chapter in Word, sentence of the thesis, pack |
+| Pairs: 70 families, a mother and a father in each, both languages | Two regressions, one for each person of a pair, with the partner's answers as predictors | One model of both people at once, `gls` of the package nlme: 16 numbers | Plan, warning about rows that go together, results, chapter in Word, sentence of the thesis, pack |
 | One questionnaire of teachers, in Arabic | Pearson correlation, mediation, and Cronbach's alpha of three axes | numpy, without any code of the app: 5 numbers | The same, from a written research plan |
 
 In both, a changed number, other settings, a missing row, another number in the sentence, a sentence that the thesis does not have, a changed file of expected numbers, a changed pack and foreign code in the pack are each planted, and each stops the acceptance.

@@ -119,7 +119,7 @@ const Found: React.FC<{ found: ReturnType<typeof compareRuns>; feminine: boolean
   );
   const causes = gathered(other);
   const moved = pairs.filter((p) => p.numbers === "other" && p.before.kind === "analysis");
-  const open = ([["unknown", "isUnknown"], ["more", "isMore"], ["unseen", "isUnseen"]] as const).map(([text, key]) => [text, pairs.filter((p) => p[key])] as const).filter(([, all]) => all.length > 0);
+  const open = ([["unknown", "isUnknown"], ["more", "isMore"], ["unseen", "isUnseen"], ["reordered", "isReordered"]] as const).map(([text, key]) => [text, pairs.filter((p) => p[key])] as const).filter(([, all]) => all.length > 0);
 
   const nothing = pairs.length > 0 && other.length === 0 && gone.length + added.length + hypotheses.length === 0;
   const isAll = nothing && open.length === 0 && unread === 0;
