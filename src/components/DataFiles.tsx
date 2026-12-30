@@ -140,7 +140,7 @@ export const DataFiles: React.FC<{ session: Session; outputs: Outputs; onAsk: Re
         </div>
       )}
       {others.length > 0 && (
-        <section className="theses" aria-labelledby="data-files-title">
+        <section className="theses data-files" aria-labelledby="data-files-title">
           <div>
             <h2 className="sheet-title" id="data-files-title">{t.title}</h2>
             <p className="sheet-meta">{t.what}</p>

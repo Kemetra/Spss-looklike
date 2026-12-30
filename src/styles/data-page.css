@@ -1,0 +1,80 @@
+/* My data: the open file and what can be done with it, then the rows, and beside them the column that is looked at. */
+.data-page { gap: var(--sp-5); container: data / inline-size; }
+.data-page .page-tabs { margin-top: 10px; }
+
+.data-page > .data-file {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-5);
+  border-radius: var(--r-lg);
+  background: var(--surface-subtle);
+}
+.data-file > * { margin: 0; }
+.data-file-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-4); }
+.data-file-name strong { font-size: var(--text-lg); font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; }
+.data-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.data-next { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-8); }
+
+/* The other data files of the thesis, side by side. */
+.data-files { gap: var(--sp-2); }
+.data-files .recent { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: var(--sp-2); }
+.data-files .recent li {
+  flex-wrap: nowrap;
+  min-height: 48px;
+  padding: 4px 8px;
+  padding-inline-start: 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-paper);
+}
+.data-files .recent li[aria-current] { background: var(--accent-soft); }
+.data-files .recent li > :is(strong, .recent-open) { flex: 1 1 auto; }
+.data-files .recent li > .sheet-meta { flex: 0 1 auto; text-align: end; }
+
+/* The rows take the whole width until a column is chosen. */
+.data-desk { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); margin-bottom: var(--sp-4); }
+.data-desk > * { min-width: 0; }
+.data-page .da-preview { margin: 0; }
+.data-page .da-preview .table-scroll { max-height: 25rem; border-radius: var(--r-md); }
+.data-page .da-preview > .sheet-meta { margin-top: 6px; }
+/* A long answer or name goes on in the next line, and nothing of it is cut. */
+.data-page .da-preview .data-table :is(td > bdi, th > bdi, .data-head, .da-beside) { display: block; white-space: normal; width: max-content; max-width: 22rem; overflow-wrap: anywhere; }
+.data-page .da-preview .data-table th > .sheet-meta:not(.da-beside) { white-space: nowrap; }
+.data-page .da-preview .data-table th { vertical-align: top; }
+.data-page .da-preview .data-table th .sheet-meta { font-weight: 400; }
+.data-page .da-preview .data-table td[data-chosen] { background: var(--accent-soft); }
+.data-page .da-preview .data-table th[data-chosen] { background: var(--accent-tint); }
+.data-page .da-preview .data-table th[data-chosen] .sheet-meta { color: inherit; }
+.data-head {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.data-head:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+.column-look { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); align-content: start; }
+.column-look-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.column-look-head > p { grid-column: 1 / -1; max-width: 85ch; }
+.column-look-close { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--text-muted); cursor: pointer; }
+.column-look-close:hover { background: var(--accent-soft); color: var(--frame); }
+.column-look-choice { display: grid; gap: var(--sp-3); }
+.column-look-choice .select { width: 100%; }
+.column-look-facts { display: flex; flex-wrap: wrap; gap: 4px var(--sp-4); }
+.column-look-facts > p { flex: 1 0 100%; overflow-wrap: anywhere; }
+@container data (min-width: 46rem) {
+  .data-desk:not([data-looking]) > .column-look { grid-template-columns: minmax(0, 1fr) 16rem; align-items: end; }
+  .data-desk[data-looking] { grid-template-columns: minmax(0, 1fr) minmax(19rem, 36%); grid-template-rows: auto 1fr; }
+  .data-desk[data-looking] > :not(.column-look) { grid-column: 1; }
+  .data-desk[data-looking] > .column-look { position: sticky; top: 0; grid-column: 2; grid-row: 1 / span 2; max-height: calc(100vh - 8rem); overflow-y: auto; scrollbar-width: thin; }
+}
+.data-desk[data-looking] > .column-look {
+  align-self: start;
+  padding: var(--sp-4) var(--sp-5) var(--sp-5);
+  border-radius: var(--r-lg);
+  background: var(--surface-subtle);
+}
+.data-desk[data-looking] .qn-file-rows > li { grid-template-columns: minmax(0, 1fr) 12rem; }

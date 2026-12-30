@@ -2,22 +2,42 @@
 .home, .writing { gap: var(--sp-6); container: page / inline-size; }
 
 /* The one strong place of the page: the file, and the step that comes now. */
-.home-file {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-3) var(--sp-4);
-  padding: 18px 20px;
-  background: var(--accent-soft);
-}
-.home-file > svg { flex: none; color: var(--accent); }
+.home-file { display: flex; flex-wrap: wrap; margin-bottom: var(--sp-3); align-items: center; gap: var(--sp-3) var(--sp-4); }
+.home-file > svg { flex: none; box-sizing: content-box; padding: 10px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent); }
 .home-file > div:first-of-type { flex: 1 1 16rem; min-width: 0; }
 .home-file strong { font-size: var(--text-lg); font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; }
 .home-file p { color: var(--text-secondary); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.home-file > .row-wrap .btn-primary { min-height: 46px; padding-inline: 24px; font-size: var(--text-md); }
 
-.home-parts { display: grid; gap: var(--sp-8); }
+.home-parts { display: grid; gap: 40px; }
 .home-parts > * { min-width: 0; }
 .home-parts .row-wrap { margin-top: var(--sp-4); }
+
+/* The steps and the theses are one kind of row: a sign, a name, how far it is, and what it is for. */
+.home :is(.index, .recent) > li + li { border-top: 1px solid var(--border-subtle); }
+.home .index { margin-top: var(--sp-2); }
+.home .index button { min-height: 64px; padding-inline: 4px; border-radius: 0; }
+.home .index button > svg:first-child, .home .recent li > svg {
+  box-sizing: content-box;
+  padding: 9px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.home .index-name strong { font-size: var(--text-md); }
+.home .index-name > span { font-size: var(--text-sm); }
+.home .index-state { color: var(--text-secondary); font-size: var(--text-sm); }
+.home .recent li { min-height: 60px; padding-inline: 4px; }
+.home .theses-head .row-wrap { margin-top: 0; }
+@container page (min-width: 54rem) {
+  .home .index button { display: grid; grid-template-columns: auto 11rem 13rem minmax(0, 1fr) auto; }
+  .home .index-name { display: contents; }
+  .home .index-name > * { grid-row: 1; }
+  .home .index-name strong { grid-column: 2; }
+  .home .index-name > span { grid-column: 4; }
+  .home .index-state { grid-column: 3; grid-row: 1; max-width: none; text-align: start; }
+  .home .index button > svg:last-child { grid-column: 5; }
+}
 
 /* Without a file, the same place stands under the title: one button to press, and a quiet one beside it. */
 .home-first { padding: 0; margin-top: 22px; background: none; }
@@ -55,9 +75,6 @@
 .writing-group h2 { padding: 14px 0 4px; font-size: var(--text-md); font-weight: 650; }
 @container page (min-width: 46rem) {
   .writing-group { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: var(--sp-4); }
-}
-@container page (min-width: 60rem) {
-  .home-parts { grid-template-columns: minmax(0, 1fr) minmax(17rem, 21rem); gap: 44px; }
 }
 
 /* The ways into a study that stands in a folder. */

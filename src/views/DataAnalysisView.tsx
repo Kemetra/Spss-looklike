@@ -82,7 +82,7 @@ import { questionnaireText } from "../i18n/questionnaire";
 import { outputsText } from "../i18n/outputs";
 import { numberTables, useLook } from "../look";
 import type { CorrelationMethod, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
-import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, NO_PREPARATION, asksWhatMatters, besideName, fileColumnNames, halvesOf, madeFirst, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
+import { EXAMPLES, MAX_SHARES, MIN_SIGN_ITEMS, NO_PREPARATION, asksWhatMatters, fileColumnNames, halvesOf, madeFirst, questionOf, type Choices, type FurtherKind } from "./analysisChoices";
 import { buildReport } from "./analysisReport";
 import { HistoryPanel } from "./HistoryPanel";
 import { useDataToday } from "./filesNow";
@@ -90,6 +90,7 @@ import type { useHistory } from "./useHistory";
 import { historyText } from "../i18n/history";
 import { DataCheckPanel } from "./DataCheckPanel";
 import { ColumnLookPanel } from "./ColumnLookPanel";
+import { DataTable } from "./DataTable";
 import { PairsTemplate } from "./PairsTemplate";
 import { PreparePanel } from "./PreparePanel";
 import { suggestAxes, suggestCodings } from "./questionnaire";
@@ -102,6 +103,7 @@ import type { DataTab, useDataAnalysis } from "./useDataAnalysis";
 import "../styles/data-analysis.css";
 import "../styles/diagram.css";
 import "../styles/questionnaire.css";
+import "../styles/data-page.css";
 import { saveReports } from "./saveReports";
 import { tickQuestions } from "./tickQuestions";
 import type { AnalysisItem } from "./outputs";
@@ -122,47 +124,6 @@ type ResultTab = ResultView | ToolTab;
 /** Some begin with the answer, others with the tables, and each finds the next result the same way. */
 const READ_KEY = "thesis-studio-result-view";
 const wayToRead = (): ResultTab => (read(READ_KEY) === "details" ? "details" : "result");
-
-const DataTable: React.FC<{ data: DatasetSummary; rows: number }> = ({ data, rows }) => {
-  const { locale } = useI18n();
-  const t = dataAnalysisText[locale];
-  return (
-    <div className="table-scroll">
-      <table className="data-table">
-        <thead>
-          <tr>
-            {data.columns.map((c) => (
-              <th key={c.key}>
-                <Mixed>{c.name}</Mixed>
-                {besideName(c) && (
-                  <div className="sheet-meta da-beside">
-                    <Mixed>{besideName(c)}</Mixed>
-                  </div>
-                )}
-                <div className="sheet-meta">
-                  {c.kind === "numeric" ? t.number : t.text}
-                  {c.missing > 0 && `${locale === "ar" ? "،" : ","} ${t.missingCount(c.missing)}`}
-                  {c.origin && `${locale === "ar" ? "،" : ","} ${questionnaireText[locale].added}`}
-                </div>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {data.preview.slice(0, rows).map((row, i) => (
-            <tr key={i}>
-              {row.map((cell, j) => (
-                <td key={j}>
-                  <Mixed>{cell}</Mixed>
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-};
 
 /** More columns with words among their numbers than this are named in one line. */
 const MANY_STRAYS = 3;
@@ -1044,8 +1005,17 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     );
   }
 
+  /** The first rows. Beside the check they are open, and their headings choose a column to look at. */
+  const preview = (opened: DatasetSummary, look?: { chosen: string[]; onLook: (key: string) => void }) => (
+    <details key={look ? "open" : "folded"} className="da-preview" open={look !== undefined}>
+      <summary>{t.showData}</summary>
+      <DataTable data={opened} rows={opened.preview.length} {...look} />
+      <p className="sheet-meta">{t.previewNote(opened.preview.length)}</p>
+    </details>
+  );
+
   return (
-    <div className="stack stack-page" ref={page}>
+    <div className="stack stack-page data-page" ref={page}>
       {header}
       {!offering && errorMessage}
       {busy === "open" && (data || look) && (
@@ -1163,14 +1133,16 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       )}
 
       {data && !look && (
-        <section className="sheet">
-          <div className="row-wrap">
+        <section className="sheet data-file">
+          <div className="data-file-name">
             <strong>
               <Mixed>{(source?.type === "file" && entry?.name) || data.fileName}</Mixed>
             </strong>
             {source?.type === "file" && entry?.name && <span className="sheet-meta"><Mixed>{data.fileName}</Mixed></span>}
             <span className="sheet-meta">{t.fileFacts(data.rows, fileColumnNames(data).length)}</span>
             {autosaved && <span className="sheet-meta">{t.work.saved}</span>}
+          </div>
+          <div className="data-tools">
             {data.sheets.length > 1 && (
               <label className="row-wrap sheet-meta">
                 {t.sheet}
@@ -1219,28 +1191,25 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           )}
           {source?.type === "file" && <ChangesNote quiet changes={data.changes} />}
           {source?.type === "file" && <PracticeNotice outputs={outputs} />}
-          {toPrepare && (
+          <div className="data-next">
+            {toPrepare && (
+              <p className="row-wrap">
+                <button type="button" className="btn btn-primary" onClick={goPrepare} disabled={busy !== null}>
+                  {toPrepare.label}
+                </button>
+                <span className="sheet-meta">{toPrepare.why}</span>
+              </p>
+            )}
             <p className="row-wrap">
-              <button type="button" className="btn btn-primary" onClick={goPrepare} disabled={busy !== null}>
-                {toPrepare.label}
+              <button type="button" className={toPrepare ? "btn" : "btn btn-primary"} onClick={onChooseAnalysis} disabled={busy !== null}>
+                <ChartColumn size={16} aria-hidden="true" />
+                {tx("Choose the analysis", "اختر التحليل")}
               </button>
-              <span className="sheet-meta">{toPrepare.why}</span>
+              <span className="sheet-meta">{tx("Or check and prepare the data below first.", "أو راجع البيانات وجهّزها أولًا من الأسفل.")}</span>
             </p>
-          )}
-          <p className="row-wrap">
-            <button type="button" className={toPrepare ? "btn" : "btn btn-primary"} onClick={onChooseAnalysis} disabled={busy !== null}>
-              <ChartColumn size={16} aria-hidden="true" />
-              {tx("Choose the analysis", "اختر التحليل")}
-            </button>
-            <span className="sheet-meta">{tx("Or check and prepare the data below first.", "أو راجع البيانات وجهّزها أولًا من الأسفل.")}</span>
-          </p>
+          </div>
           {sampleNotice}
           {notices}
-          <details className="da-preview">
-            <summary>{t.showData}</summary>
-            <DataTable data={data} rows={data.preview.length} />
-            <p className="sheet-meta">{t.previewNote(data.preview.length)}</p>
-          </details>
         </section>
       )}
 
@@ -1254,7 +1223,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           current={tab}
           onSelect={setTab}
         >
-          {tab === "check" && <ColumnLookPanel key={`look ${data.fileName}`} data={data} />}
+          {tab === "check" && <ColumnLookPanel key={`look ${data.fileName}`} data={data} table={(chosen, onLook) => preview(data, { chosen, onLook })} />}
+          {tab !== "check" && preview(data)}
           {tab === "check" && <DataCheckPanel key={data.fileName} session={session} goTo={goTo} onDesign={() => { setTab("prepare"); setPart({ id: "qn-design" }); }} onCount={(outcome) => { change({ kind: "many_choices", task: "list", outcome }); setTab("analyse"); }} />}
           {tab === "prepare" && <PreparePanel session={session} planning={planning} />}
           {tab !== "history" && !data.joined && !(tab === "prepare" && toPrepare) && (

@@ -25,6 +25,11 @@
   font-weight: 600;
 }
 
+/* Each thing that was found stands apart from the next. */
+section.qn > div + div {
+  margin-top: var(--sp-3);
+}
+
 .qn p {
   max-width: 85ch;
 }

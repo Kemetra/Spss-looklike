@@ -14,8 +14,8 @@ const ALLOWED = [
   /\.rq-pop\b|\.rs-plot img\b/,
 ];
 
-/** The edges of the frame, and the paper that holds what belongs together. Whole selectors, so that no other area gets one by itself. */
-const EDGES = [".topbar", ".sidebar", ".nav-pages", ".gate-item, .ms-part, .look-choice, .disclosure", ".blocks > .sheet, .blocks > .disclosure", ".th-page .sheet, .cw-part[data-open], .pp-file"];
+/** The edges of the frame, the paper that holds what belongs together, and the rows of the start page. Whole selectors, so that no other area gets one by itself. */
+const EDGES = [".topbar", ".sidebar", ".nav-pages", ".gate-item, .ms-part, .look-choice, .disclosure", ".blocks > .sheet, .blocks > .disclosure", ".home :is(.index, .recent) > li + li", ".th-page .sheet, .cw-part[data-open], .pp-file"];
 
 const dividing = () =>
   Object.entries(styles).flatMap(([file, css]) =>

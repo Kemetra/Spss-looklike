@@ -16,10 +16,9 @@ const drawn = (c: DataColumn): boolean => {
   return answers.length > 0 && (c.kind === "numeric" && !c.labelled ? true : answers.length <= MOST_WORDS && answers.every((a) => a.count > 1));
 };
 
-/** The columns of the file one under another: the name, the kind, how the answers are spread, and in words what needs a look. */
-export const ColumnRows: React.FC<{ columns: DataColumn[]; /** The columns that are being looked at. */ chosen: string[]; onLook: (key: string) => void }> = ({ columns, chosen, onLook }) => {
+/** What a column holds, and in words what needs a look in it. */
+export const useColumnFacts = () => {
   const { tx } = useI18n();
-  const [all, setAll] = useState(false);
   const number = (n: number) => `\u2066${n}\u2069`;
   const kindOf = (c: DataColumn) =>
     c.origin ? ([Sigma, tx("Made in the app", "مكوّن في البرنامج")] as const) : c.kind === "text" ? ([Tags, tx("Words", "كلمات")] as const) : ([Hash, tx("Numbers", "أرقام")] as const);
@@ -29,12 +28,21 @@ export const ColumnRows: React.FC<{ columns: DataColumn[]; /** The columns that 
     ...(c.strayCells ? [tx(`Words among the numbers: ${c.strayCells}`, `كلمات بين الأرقام: ${c.strayCells}`)] : []),
     ...(c.doubtfulNumber ? [tx("A number that can be read in two ways", "رقم يمكن أن يُقرأ بطريقتين")] : []),
   ];
+  const needsText = (c: DataColumn) => needs(c).map((a, i, all) => (i < all.length - 1 && !/[?؟]$/.test(a) ? `${a}.` : a)).join(" ");
+  return { kindOf, needsText };
+};
+
+/** The columns of the file one under another: the name, the kind, how the answers are spread, and in words what needs a look. */
+export const ColumnRows: React.FC<{ columns: DataColumn[]; /** The columns that are being looked at. */ chosen: string[]; onLook: (key: string) => void }> = ({ columns, chosen, onLook }) => {
+  const { tx } = useI18n();
+  const [all, setAll] = useState(false);
+  const { kindOf, needsText } = useColumnFacts();
   return (
     <div className="qn-file">
       <ul className="rows qn-file-rows" aria-label={tx("The columns of the file", "أعمدة الملف")}>
         {(all ? columns : columns.slice(0, FIRST)).map((c) => {
           const [Kind, kind] = kindOf(c);
-          const attention = needs(c);
+          const attention = needsText(c);
           return (
             <li key={c.key} data-chosen={chosen.includes(c.key) || undefined}>
               <button type="button" className="link qn-file-name" aria-pressed={chosen.includes(c.key)} onClick={() => onLook(c.key)}>
@@ -48,10 +56,10 @@ export const ColumnRows: React.FC<{ columns: DataColumn[]; /** The columns that 
                 {drawn(c) ? <DotColumn column={c} strip /> : <span className="sheet-meta">{tx(`Different answers: ${c.distinct}`, `إجابات مختلفة: ${c.distinct}`)}</span>}
               </span>
               <span className="qn-file-needs">
-                {attention.length > 0 && (
+                {attention && (
                   <>
                     <AlertTriangle size={14} aria-hidden="true" />
-                    <span>{attention.map((a, i) => (i < attention.length - 1 && !/[?؟]$/.test(a) ? `${a}.` : a)).join(" ")}</span>
+                    <span>{attention}</span>
                   </>
                 )}
               </span>

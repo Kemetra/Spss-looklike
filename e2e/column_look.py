@@ -20,6 +20,14 @@ from two_languages import WINDOW
 BRIDGE, UI = 14795, 14796
 CITIES = ["المنصورة", "طنطا", "دمياط"]
 
+# Where the look begins in the visible page, what holds the keyboard, whether that is in sight, and how far the page is scrolled.
+SIGHT = """() => {
+  const main = document.querySelector('.main-content'), page = main.getBoundingClientRect(), at = document.activeElement;
+  const held = at.getBoundingClientRect(), look = document.querySelector('.column-look h2').getBoundingClientRect();
+  const middle = (held.top + held.bottom) / 2;
+  return [look.top < page.top ? 9 : (look.top - page.top) / page.height, at.textContent, middle > page.top && middle < page.bottom, main.scrollTop];
+}"""
+
 
 def readers(rows, names="المدينة,العمر,ساعات القراءة,رضا القارئ,ملاحظة"):
     """Made-up readers of a library. Two live in a town of their own, and some wrote a note."""
@@ -36,7 +44,10 @@ def main():
     work = Path(tempfile.mkdtemp())
     shots = Path(os.environ.get("SHOW") or tempfile.mkdtemp())
     env = {**os.environ, "THESIS_STUDIO_BRIDGE_PORT": str(BRIDGE), "THESIS_STUDIO_DB_PATH": str(work / "db.sqlite")}
-    small, large = work / "قراء.csv", work / "كثيرون.csv"
+    small, large, long = work / "قراء.csv", work / "كثيرون.csv", work / "long.csv"
+    asked = "How much do you agree that the reading room of the invented library is quiet in the"
+    answer = "كان المكان هادئًا في أول النهار ثم امتلأ بالزوار، and I moved to the small room upstairs, where nobody talks, and stayed there until the evening came"
+    long.write_text(f"{asked} morning,{asked} evening,Words\n" + "".join(f'{1 + i % 5},{1 + i % 4},"{answer} {i}"\n' for i in range(40)), encoding="utf-8")
     small.write_text(readers(120), encoding="utf-8")
     large.write_text(readers(33_000, "البلد,السن,ساعات الأسبوع,الرضا,كلمة"), encoding="utf-8")
     started = [
@@ -85,6 +96,12 @@ def main():
                 page.keyboard.press("Control+o")
                 button("استخدم هذا الملف").click()
                 place.wait_for()
+
+            def opened_en(file):
+                choose(open=file)
+                page.keyboard.press("Control+o")
+                button("Use this file").click()
+                page.locator(".data-desk-table").get_by_text("in the morning").wait_for()
 
             page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}", timeout=60000)
             page.locator(".home").wait_for()
@@ -168,6 +185,34 @@ def main():
             wide = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
             assert wide <= 0, wide
             shot("look-8-numbers-en-150")
+
+            # 8. The rows show a long answer and long names whole, also in the other language, and a look that opens
+            #    from a name comes into sight from its beginning, with the keyboard not left behind.
+            opened_en(long)
+            rows = page.locator(".data-desk-table")
+            for width, scale in ((1366, "1"), (1024, "1.5")):
+                page.set_viewport_size({"width": width, "height": 768})
+                page.evaluate("(s) => document.documentElement.style.setProperty('--text-scale', s)", scale)
+                page.wait_for_timeout(300)
+                cut = rows.locator("th, td, .data-head, bdi").evaluate_all("(all) => all.filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)")
+                assert not cut, cut
+                for names in (rows.locator(".data-head"), page.locator(".qn-file-name")):
+                    settled = []
+                    for i in (0, 1, 2, 0, 0):
+                        names.nth(i).focus()
+                        page.keyboard.press("Enter")
+                        expect(first).to_have_value(f"V{i + 1}")
+                        expect(says).to_contain_text("People in it")
+                        page.wait_for_timeout(200)
+                        page.screenshot(path=shots / f"look-9-long-{width}-{i}.png")
+                        begins, held, inside, scrolled = page.evaluate(SIGHT)
+                        assert begins < 0.7, f"the look begins at {begins:.0%} of the page ({width}, name {i})"
+                        assert inside, f"the keyboard is out of sight on {held} ({width}, name {i})"
+                        settled.append(scrolled)
+                    assert settled[-1] == settled[-2], f"the page moves with each press: {settled} ({width})"
+                    button("Close the look").click()
+                    _, held, inside, _ = page.evaluate(SIGHT)
+                    assert inside and held.startswith("How much"), f"closing leaves the keyboard on {held}, in sight: {inside} ({width})"
             assert not errors, errors
             print(f"all checks passed; the large file answered in {took:.1f} s")
     finally:
