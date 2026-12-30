@@ -27,7 +27,7 @@ This page says where things stand, what must not break, and what to do next. It 
 | | |
 |---|---|
 | `main` | `9f1a34ce` (#233), then this page. See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
-| Rules of calculation | `ENGINE` is 14; in `data_analysis.rs` and `engineRules.ts` |
+| Rules of calculation | `ENGINE` is 15; in `data_analysis.rs` and `engineRules.ts` |
 | Published release | None |
 | Open issues | None |
 
