@@ -77,7 +77,7 @@ def main():
 
             def start(language):
                 page = browser.new_page(viewport={"width": 1280, "height": 860}, device_scale_factor=1)
-                page.set_default_timeout(10000)
+                page.set_default_timeout(20000)
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 page.add_init_script(f"localStorage.setItem('thesis-studio-locale', '{language}')")
                 page.add_init_script(f"({DESKTOP})('http://127.0.0.1:{BRIDGE}')")

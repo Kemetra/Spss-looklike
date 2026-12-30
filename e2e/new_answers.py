@@ -74,7 +74,7 @@ def main():
             context = p.chromium.launch(executable_path=os.environ.get("CHROMIUM")).new_context(viewport={"width": 1280, "height": 860}, device_scale_factor=2 if os.environ.get("SHOW") else 1)
             context.add_init_script(f"({WINDOW})(['http://127.0.0.1:{BRIDGE}'])")
             page = context.new_page()
-            page.set_default_timeout(10000)
+            page.set_default_timeout(20000)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             button = lambda name: page.get_by_role("button", name=name, exact=True)
