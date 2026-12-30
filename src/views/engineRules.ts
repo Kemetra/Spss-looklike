@@ -71,7 +71,7 @@ const wasHalfChecked = ({ analysis, structure, details, notes }: Ruled) =>
   !(notes ?? []).some((n) => ["negative_variance", "constructs_not_apart", "axes_impossible_together"].includes(n.code)) && (analysis === "fairness" || ((structure?.constructs.length ?? 0) > 2 && details?.ordered !== true) || (structure?.errors?.length ?? 0) > 0);
 
 /** The notes that say of a relationship that its number is no evidence for it. `unsettled.ts` says which relationship. */
-export const OPEN_NOTES = ["part_of_whole", "same_answers", "curve_or_interaction", "end_of_scale", "one_person_holds", "one_person_turns", "arrow_from_weights"];
+export const OPEN_NOTES = ["part_of_whole", "same_answers", "curve_or_interaction", "end_of_scale", "one_person_holds", "one_person_turns", "arrow_from_weights", "doubt_kept_here"];
 
 /** Fewer people than that are too few to look for one who decides a correlation: `one_person_in_pair` in analyze_data.R. */
 const ENOUGH_FOR_ONE = 6;

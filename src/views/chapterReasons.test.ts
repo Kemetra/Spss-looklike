@@ -41,7 +41,9 @@ const columnOf = (key: string) => key.replace(/^factor:/, "").replace(/=.*/, "")
 describe("the reason beside a decision", () => {
   it("has words for every note that takes weight from an answer, or the note leaves no decision", () => {
     const noDecision = ["rows_not_apart", "same_for_place", "negative_variance", "constructs_not_apart", "axes_impossible_together", "errors_impossible_together"];
-    expect([...new Set([...NAMED_REASONS, ...noDecision])].sort()).toEqual([...WEAKENING].sort());
+    // An assistant gets this one in the place of another, and no report has a sentence about it.
+    const named = NAMED_REASONS.filter((c) => c !== "doubt_kept_here");
+    expect([...new Set([...named, ...noDecision])].sort()).toEqual([...WEAKENING].sort());
     expect(NAMED_REASONS.filter((c) => noDecision.includes(c))).toEqual([]);
   });
 

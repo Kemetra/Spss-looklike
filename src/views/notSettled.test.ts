@@ -19,6 +19,7 @@ import { explain } from "./plainReport";
 import { sameNumbers } from "./repeat";
 import { sharesUnsaid } from "./sharedUnsaid";
 import { buildDeck } from "./slides";
+import { fromStudy, studyWithoutRare } from "./resultsForAi";
 import { request } from "./testData/plans";
 import sample from "./testData/sampleResults.json";
 import { doubtOf, evidenceIn, sameAnswer, saysSo } from "./textEvidence";
@@ -54,6 +55,7 @@ const CASES: { name: string; made: Note; about: string; other: string }[] = [
   { name: "regression", made: note("same_answers", "V19|V17", "Mean satisfaction", "Mean ease"), about: "factor:V17", other: "factor:V18" },
   { name: "regression", made: note("one_person_holds", "V17", "Mean ease"), about: "factor:V17", other: "factor:V18" },
   { name: "regression", made: note("one_person_turns", "V18", "Mean interaction"), about: "factor:V18", other: "factor:V17" },
+  { name: "correlations", made: note("doubt_kept_here", "V17|V19", "Mean ease", "Mean satisfaction"), about: "V17|V19", other: "V18|V19" },
   { name: "moderation", made: note("curve_or_interaction", "V17|V18", "Mean ease", "Mean interaction"), about: "V17|V18", other: "" },
   { name: "moderation", made: note("end_of_scale", "V17|V18", "Mean ease", "Mean interaction"), about: "V17|V18", other: "" },
   { name: "pls", made: note("arrow_from_weights", "L1|L2", "Ease", "Interaction"), about: "L1|L2", other: "L2|L3" },
@@ -321,6 +323,19 @@ describe("a result by older rules", () => {
     expect(sharesUnsaid(asked({ variables: ["V4", "V1"] }, "correlation", 14, [note("part_of_whole", "V1|V4", "a", "b")]), data)).toBe(false);
     expect(sharesUnsaid(asked({ variables: ["V4", "V1"] }), { ...data, sha256: "other" })).toBe(false);
     expect(sharesUnsaid(asked({ variables: ["V4", "V1"] }), null)).toBe(false);
+  });
+
+  it("is what an assistant reads too, and not why where that would say whose number it is", () => {
+    const linked = (made: Note, engine = ENGINE) => ({ items: [item(having("correlations", engine, made))], chapter: { ...NEW_CHAPTER, hypotheses: [{ id: "h", text: "H", kind: "research" as const, comment: "", results: [link(["V17|V19"])] }] } });
+    for (const code of ["one_person_turns", "one_person_holds"]) for (const [i, locale] of LOCALES.entries()) {
+      const { items, chapter } = linked(note(code, "V17|V19", "Mean ease", "Mean satisfaction"));
+      const sent = JSON.stringify(studyWithoutRare(chapter, items, locale).items);
+      const text = JSON.stringify(fromStudy(chapter, items, locale, [], (study) => buildChapter(study.chapter!, study.items, DEFAULT_LOOK, locale), (one) => one));
+      expect(text, code).toContain(["Not settled", "لم يُحسم"][i]);
+      // Whose number it is may be told of a pair whose numbers go to the assistant anyway, and never that one person alone makes it possible.
+      const told = code === "one_person_turns";
+      expect([/one person alone|شخص واحد وحده/.test(text), sent.includes("doubt_kept_here")], code).toEqual([told, !told]);
+    }
   });
 
   it("differs from a newer run only by the rule, and the comparison says so", () => {

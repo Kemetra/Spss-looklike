@@ -97,6 +97,8 @@ const LEAVE_OPEN: Record<string, Reaches> = {
   curve_or_interaction: exactly,
   end_of_scale: exactly,
   arrow_from_weights: exactly,
+  // What an assistant gets in the place of the two notes about one person, where they would say whose number that is.
+  doubt_kept_here: ownNumber(inItsNumber),
 };
 export const LEAVES_OPEN: readonly string[] = Object.keys(LEAVE_OPEN);
 

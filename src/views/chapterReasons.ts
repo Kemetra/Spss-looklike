@@ -71,6 +71,7 @@ const REASONS: readonly (readonly [code: string, reaches: Reaches, words: Pair |
   ["same_answers", amongOthers, SHARED],
   ["one_person_holds", exactly, oneOrSeveral(["one person alone makes this number possible", "وجود هذا الرقم يعتمد على شخص واحد وحده"], ["one person alone makes a number of this factor possible", "وجود أحد أرقام هذا العامل يعتمد على شخص واحد وحده"], ["one person alone makes the total or the direct relationship possible to calculate", "حساب العلاقة الكلية أو المباشرة يعتمد على شخص واحد وحده"])],
   ["one_person_turns", exactly, oneOrSeveral(["one person alone decides this answer", "يحسم هذه الإجابة شخص واحد وحده"], ["one person alone decides one of the answers about this factor", "يحسم إحدى الإجابات عن هذا العامل شخص واحد وحده"], ["one person alone decides the answer about the total or the direct relationship", "يحسم الإجابة عن العلاقة الكلية أو المباشرة شخص واحد وحده"])],
+  ["doubt_kept_here", exactly, ["this number has a limit that the app names beside the result", "لهذا الرقم حدّ يذكره البرنامج بجانب النتيجة"]],
   ["curve_or_interaction", exactly, ["this interaction may be only a curve", "قد يكون هذا التفاعل مجرد انحناء"]],
   ["end_of_scale", exactly, ["this interaction may come only from the end of the scale", "قد يكون سبب هذا التفاعل طرف المقياس وحده"]],
   ["arrow_from_weights", exactly, ["this arrow may be only chance: it is not significant when every item counts the same", "قد يكون هذا السهم مجرد صدفة: فهو غير دال عندما يكون لكل الفقرات الوزن نفسه"]],
