@@ -27,10 +27,10 @@
 /* The paper behind a number stays, or the line would run through it. */
 .xp-number.is-dim { opacity: 1; }
 .xp-number.is-dim text { opacity: 0.35; }
-.xp-axis:is(.is-on, :hover) ellipse { fill: var(--accent-soft); }
-.xp-axis.is-on ellipse, .xp-axis:focus-visible ellipse { stroke: var(--frame); stroke-width: 3px; }
+.xp-axis:is(.is-on, :hover) ellipse { fill: var(--draw-soft); }
+.xp-axis.is-on ellipse, .xp-axis:focus-visible ellipse { stroke: var(--draw-frame); stroke-width: 3px; }
 .xp-reach { fill: none; stroke: transparent; stroke-width: 18px; }
-.xp-line:is(.is-on, :focus-visible) .xp-reach { stroke: var(--accent-soft); }
+.xp-line:is(.is-on, :focus-visible) .xp-reach { stroke: var(--draw-soft); }
 .xp-number { pointer-events: none; }
 
 .xp-zoom {

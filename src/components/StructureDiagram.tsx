@@ -131,7 +131,7 @@ export const Changes: React.FC<{ moderations: Structure["moderations"]; arrows: 
     <>
       {lines.map(({ a, b }, i) => (
         <g key={i} className="path-change">
-          <path d={`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`} fill="none" stroke="var(--accent)" strokeWidth={1.3} strokeDasharray={moderations[i].clear ? undefined : "6 5"} markerEnd={`url(#${marker})`} />
+          <path d={`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`} fill="none" stroke="var(--draw)" strokeWidth={1.3} strokeDasharray={moderations[i].clear ? undefined : "6 5"} markerEnd={`url(#${marker})`} />
           {moderations[i].text && (
             <text className="path-number path-number-small" x={labels[i].x} y={labels[i].y + 4.5} direction="ltr">
               {moderations[i].text}
@@ -166,10 +166,10 @@ export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths" |
   const { boxes, arrows, numbers, left, top, width, height } = drawStructure(constructs.length, paths, locale === "ar", wide ? "wide" : narrow ? "narrow" : "page", places);
   const lineOf = ({ clear, only }: Structure["paths"][number]) => {
     if (only === "there") return { stroke: "var(--text-muted)", strokeWidth: 1.5, ...DOTTED, markerEnd: `url(#${id}-there)` };
-    return { stroke: "var(--accent)", strokeWidth: only ? 4 : 2, strokeDasharray: clear ? undefined : only ? "9 6" : "6 5", markerEnd: `url(#${id}${only ? "-here" : ""})` };
+    return { stroke: "var(--draw)", strokeWidth: only ? 4 : 2, strokeDasharray: clear ? undefined : only ? "9 6" : "6 5", markerEnd: `url(#${id}${only ? "-here" : ""})` };
   };
   // The head of an arrow grows with its line, and a thick line needs no head of twice the size.
-  const heads = [{ of: "", size: 7, color: "var(--accent)" }, ...(paths.some((p) => p.only) ? [{ of: "-here", size: 4.5, color: "var(--accent)" }, { of: "-there", size: 8, color: "var(--text-muted)" }] : [])];
+  const heads = [{ of: "", size: 7, color: "var(--draw)" }, ...(paths.some((p) => p.only) ? [{ of: "-here", size: 4.5, color: "var(--draw)" }, { of: "-there", size: 8, color: "var(--text-muted)" }] : [])];
   return (
     <svg className="path-diagram" viewBox={`${left} ${top} ${width} ${height}`} style={{ maxWidth: width }} role="img" aria-label={label}>
       <defs>

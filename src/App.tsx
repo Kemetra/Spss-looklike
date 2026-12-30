@@ -645,6 +645,7 @@ const WorkspaceApp: React.FC = () => {
         onOpenMenu={openMenu}
         file={data && { name: opened?.name ?? data.fileName, facts: tx(`rows: ${data.rows}, columns: ${fileColumnNames(data).length}`, `الصفوف: ${data.rows}، الأعمدة: ${fileColumnNames(data).length}`) }}
         results={outputs.items.length}
+        pages={places}
         request={<RequestButton onAsk={ask} />}
         find={<FindBox pages={places} results={shownItems.map((i) => ({ id: i.id, label: titleOf(i, locale), open: () => showResult(i.id) }))} onAnalysis={openAnalysis} />}
         onSelectSection={(section) => handleNavigate({ section })}

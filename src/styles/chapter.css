@@ -98,15 +98,15 @@
 /* The parts of the chapter */
 .cw-outline { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; padding: 12px 16px 40px; font-size: var(--text-sm); }
 .cw-outline > .page-header { padding-inline-end: 32px; }
-.main-content .cw-outline > .page-header .page-title { font-size: calc(1.4rem * var(--say-scale)); }
+.main-content .cw-outline > .page-header .page-title { font-size: 1.25rem; }
 .cw-outline > .page-header .page-subtitle { font-size: var(--text-xs); }
 /* Nothing stands beside them yet, so it is a page like the others: its head on the page tone, and the ground below. */
 .pane-setup:has(> .cw-outline) { overflow-x: hidden; }
 .panes[data-alone] > .pane-setup:has(> .cw-outline) { background: var(--surface-canvas); }
-.panes[data-alone] .cw-outline { max-width: calc(1328px + 112px); margin-inline: auto; padding: 32px 56px 40px; font-size: inherit; }
+.panes[data-alone] .cw-outline { max-width: calc(1328px + 80px); margin-inline: auto; padding: 28px 40px 40px; font-size: inherit; }
 .panes[data-alone] .cw-outline > :not(.page-header) { max-width: 52rem; }
-.panes[data-alone] .cw-outline > .page-header { margin-block-end: 18px; padding: 0 0 24px; background: var(--surface-paper); box-shadow: 0 0 0 100vmax var(--surface-paper); clip-path: inset(-100vmax -100vmax 0); }
-.main-content .panes[data-alone] .cw-outline > .page-header .page-title { font-size: calc(2rem * var(--say-scale)); }
+.panes[data-alone] .cw-outline > .page-header { margin-block-end: 18px; padding: 0; }
+.main-content .panes[data-alone] .cw-outline > .page-header .page-title { font-size: 1.75rem; }
 .panes[data-alone] .cw-outline > .page-header .page-subtitle { font-size: var(--text-base); }
 @media (max-width: 1024px) {
   .panes[data-alone] .cw-outline { padding-inline: 24px; }

@@ -28,7 +28,10 @@ describe("the frame", () => {
         </AppShell>
       </I18nProvider>,
     );
-  afterEach(() => saveTheme("light"));
+  afterEach(() => {
+    saveTheme("light");
+    vi.unstubAllGlobals();
+  });
 
   it("shows every stage by its name, and which one is open", () => {
     shell();
@@ -37,18 +40,73 @@ describe("the frame", () => {
     expect(screen.queryByRole("button", { name: "أسماء القائمة" })).toBeNull();
   });
 
-  it("says on which side of the row there are more stages than can be seen", () => {
+  it("says at which end of the outline there are more stages than can be seen", () => {
     const { container } = shell();
-    const row = container.querySelector<HTMLElement>(".nav-list")!;
+    const list = container.querySelector<HTMLElement>(".nav-list")!;
     const slide = (to: number) => {
-      Object.defineProperties(row, { scrollWidth: { value: 900, configurable: true }, clientWidth: { value: 600, configurable: true }, scrollLeft: { value: to, configurable: true } });
-      fireEvent.scroll(row);
-      return ["data-before", "data-after"].filter((side) => row.hasAttribute(side));
+      Object.defineProperties(list, { scrollHeight: { value: 900, configurable: true }, clientHeight: { value: 600, configurable: true }, scrollTop: { value: to, configurable: true } });
+      fireEvent.scroll(list);
+      return ["data-before", "data-after"].filter((side) => list.hasAttribute(side));
     };
-    // In Arabic the row slides to numbers below zero.
     expect(slide(0)).toEqual(["data-after"]);
-    expect(slide(-120)).toEqual(["data-before", "data-after"]);
-    expect(slide(-300)).toEqual(["data-before"]);
+    expect(slide(120)).toEqual(["data-before", "data-after"]);
+    expect(slide(300)).toEqual(["data-before"]);
+  });
+
+  const outline = () => screen.getByRole("button", { name: "أسماء مخطط الدراسة" });
+  const isOpen = () => outline().getAttribute("aria-expanded") === "true";
+  const windowOf = (width: number) => act(() => {
+    vi.stubGlobal("innerWidth", width);
+    window.dispatchEvent(new Event("resize"));
+  });
+
+  it("folds the outline to its signs in a wide window, keeps every name, and remembers it", () => {
+    windowOf(1400);
+    const { unmount } = shell();
+    expect(isOpen()).toBe(true);
+    fireEvent.click(outline());
+    expect(isOpen()).toBe(false);
+    expect(screen.getByRole("button", { name: "بياناتي" }).title).toBe("بياناتي");
+    unmount();
+    shell();
+    expect(isOpen()).toBe(false);
+  });
+
+  it("lays the names over the page in a small window, and takes them away again", () => {
+    windowOf(1024);
+    shell();
+    expect(isOpen()).toBe(false);
+    fireEvent.click(outline());
+    expect(isOpen()).toBe(true);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(outline());
+    fireEvent.click(outline());
+    fireEvent.pointerDown(screen.getByRole("heading", { name: "صفحة" }));
+    expect(isOpen()).toBe(false);
+    fireEvent.click(outline());
+    fireEvent.click(screen.getByRole("button", { name: "بياناتي" }));
+    expect(isOpen()).toBe(false);
+    // What a small window shows is no choice of the person, so a wide one still has its names.
+    windowOf(1400);
+    expect(isOpen()).toBe(true);
+  });
+
+  it("lists the pages of the thesis under their stage while one of them is open", () => {
+    windowOf(1400);
+    const open = vi.fn();
+    render(
+      <I18nProvider initialLocale="ar">
+        <AppShell activeSection="viva" pages={[{ id: "viva", label: "المناقشة", open }, { id: "words", label: "الكلمات", open }, { id: "home", label: "بداية أخرى", open }]} analysing={false} onOpenMenu={vi.fn()} file={null} results={0} find={null} onSelectSection={vi.fn()} onNavigate={vi.fn()} focusTarget={null} workspaces={[]} overview={null} onSelectWorkspace={vi.fn()} activeRun={null} rAvailable onOpenMonitor={vi.fn()}>
+          <h1>صفحة</h1>
+        </AppShell>
+      </I18nProvider>,
+    );
+    expect(screen.getByRole("button", { name: "المناقشة" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("button", { name: "الرسالة" }).getAttribute("aria-current")).toBe("true");
+    expect(screen.queryByRole("button", { name: "بداية أخرى" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "الكلمات" }));
+    expect(open).toHaveBeenCalledOnce();
   });
 
   it("speaks of R only while it is missing", () => {

@@ -218,7 +218,7 @@ export const ModelEditor: React.FC<{
       <svg className="path-diagram" viewBox={`${left} ${top} ${width} ${height}`} style={{ maxWidth: width }} role="group" aria-label={`${label}. ${t.drawing}`} onClick={() => !aims && pick(null)}>
         <defs>
           <marker id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0 0L10 5L0 10z" fill="var(--accent)" />
+            <path d="M0 0L10 5L0 10z" fill="var(--draw)" />
           </marker>
         </defs>
         {paths.map((p, i) => {
@@ -238,7 +238,7 @@ export const ModelEditor: React.FC<{
               onKeyDown={(e) => onKey(e, { arrow: p }, middle(i))}
             >
               <path className="model-reach" d={line} />
-              <path d={line} fill="none" stroke="var(--accent)" strokeWidth={is ? 3.5 : 2} markerEnd={`url(#${id})`} />
+              <path d={line} fill="none" stroke="var(--draw)" strokeWidth={is ? 3.5 : 2} markerEnd={`url(#${id})`} />
             </g>
           );
         })}

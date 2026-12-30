@@ -60,7 +60,7 @@ RULES = [
     (r"e2e/installed_app_smoke\.cjs$", {"installer"}),
     (r"e2e/windows/on_linux\.cjs$", {"browser"}),
     (r"e2e/windows/", {"browser", "installer"}),
-    (r"e2e/\w+\.py$", {"browser"}),
+    (r"e2e/(\w+\.py|every_place\.json)$", {"browser"}),
     (r"\.github/requirements\.txt$|\.github/actions/app/", {"numbers", "browser"}),
     (r"\.github/actions/pages/", {"browser"}),
     # Every check on Linux installs with it.

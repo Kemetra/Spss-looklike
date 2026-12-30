@@ -13,7 +13,7 @@
 }
 
 .model-oval text {
-  fill: var(--text-on-accent);
+  fill: var(--draw-ink);
 }
 
 .path-box.model-item rect {

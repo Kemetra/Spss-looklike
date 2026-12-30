@@ -188,7 +188,7 @@ def main():
                 # The stage that is open stays in sight when the letters or the window change.
                 page.wait_for_timeout(300)
                 assert page.evaluate("(() => { const r = document.querySelector('.nav-item[aria-current=page]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()"), size
-                # And every other stage can be seen without sliding the row.
+                # And every other stage can be seen, by its sign at least.
                 assert page.evaluate("[...document.querySelectorAll('.nav-item')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })"), size
                 # The box of Ask or change stays in the window too.
                 page.locator(".rq-top > button").click()
@@ -199,15 +199,15 @@ def main():
                 # The four looks of the tables stand in one row, or two and two.
                 rows = page.evaluate("(() => { const n = {}; for (const e of document.querySelector('.look-choices').children) { const y = Math.round(e.getBoundingClientRect().top); n[y] = (n[y] || 0) + 1; } return Object.values(n); })()")
                 assert rows in ([4], [2, 2]), (size, rows)
-                # English titles are said in the serif made for Latin letters.
-                assert page.evaluate("getComputedStyle(document.querySelector('h1')).fontFamily").startswith('"Source Serif'), size
+                # The title of a page is in the letters of the app, in both languages. The serif is for questions and answers.
+                assert page.evaluate("getComputedStyle(document.querySelector('h1')).fontFamily").startswith('"IBM Plex Sans'), size
                 # In the high contrast of Windows the open stage still stands out.
                 page.emulate_media(forced_colors="active")
                 fill = "s => getComputedStyle(document.querySelector(s)).backgroundColor"
                 assert page.evaluate(fill, ".nav-item[aria-current=page]") != page.evaluate(fill, ".nav-item:not([aria-current=page])"), size
                 assert page.evaluate("(() => { const e = document.createElement('i'); e.style.cssText = 'background:Highlight;forced-color-adjust:none'; document.body.append(e); const c = getComputedStyle(e).backgroundColor; e.remove(); return c === getComputedStyle(document.querySelector('.nav-item[aria-current=page]')).backgroundColor; })()"), size
                 page.emulate_media(forced_colors="none")
-                # Every stage can be reached: the row slides inside itself, and the last entry comes into sight and is pressed.
+                # Every stage can be reached: the outline scrolls inside itself, and the last entry comes into sight and is pressed.
                 page.locator("[data-menu=settings]").scroll_into_view_if_needed()
                 page.locator("[data-menu=settings]").click()
             shot("6-english")

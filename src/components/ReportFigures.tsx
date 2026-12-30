@@ -119,13 +119,13 @@ export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; c
     <svg className="path-diagram" viewBox={`0 0 ${wide} ${height}`} role="img" aria-label={label}>
       <defs>
         <marker id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M0 0L10 5L0 10z" fill="var(--accent)" />
+          <path d="M0 0L10 5L0 10z" fill="var(--draw)" />
         </marker>
       </defs>
       {all.map(({ from, to, clear }) => {
         const [a, b] = [edge(boxes[from], boxes[to], 2), edge(boxes[to], boxes[from], 3)];
         return (
-          <line key={`${from}-${to}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="var(--accent)" strokeWidth={2} strokeDasharray={clear ? undefined : "6 5"} markerEnd={`url(#${id})`} />
+          <line key={`${from}-${to}`} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="var(--draw)" strokeWidth={2} strokeDasharray={clear ? undefined : "6 5"} markerEnd={`url(#${id})`} />
         );
       })}
       {all.map(
@@ -138,7 +138,7 @@ export const PathDiagram: React.FC<{ model: PathModel; paths?: Paths["paths"]; c
       )}
       {bent.map(({ from, to, start, end, middle, clear, text }) => (
         <g key={`by-${from}-${to}`}>
-          <line x1={start[0]} y1={start[1]} x2={end[0]} y2={end[1]} stroke="var(--accent)" strokeWidth={1.25} strokeDasharray={!changes || clear ? undefined : "6 5"} markerEnd={`url(#${id})`} />
+          <line x1={start[0]} y1={start[1]} x2={end[0]} y2={end[1]} stroke="var(--draw)" strokeWidth={1.25} strokeDasharray={!changes || clear ? undefined : "6 5"} markerEnd={`url(#${id})`} />
           {changes && text && (
             <text className="path-number" x={middle[0]} y={middle[1] + 5} direction="ltr">
               {text}
@@ -553,7 +553,7 @@ const PriorityFigure: React.FC<{ figure: Priorities }> = ({ figure: { points, mi
   );
   return (
     <Chart w={w} h={h} label={caption} x={importance} y={level}>
-      <rect x={mx} y={my} width={area.right - mx} height={area.bottom - my} fill="var(--accent-soft)" />
+      <rect x={mx} y={my} width={area.right - mx} height={area.bottom - my} fill="var(--draw-soft)" />
       {ys.map((v) => (
         <g key={v}>
           <line x1={area.left} x2={area.right} y1={y(v)} y2={y(v)} stroke="var(--border-subtle)" />
@@ -725,7 +725,7 @@ const WaysFigure: React.FC<{ figure: Extract<ReportFigure, { type: "ways" }> }> 
   return (
     <>
       <svg className="ways-figure" viewBox={`0 0 ${w} ${bottom + 48}`} role="img" aria-label={caption}>
-        <rect x={0} y={rows[0].middle - row / 2} width={w} height={row} rx={4} fill="var(--accent-soft)" />
+        <rect x={0} y={rows[0].middle - row / 2} width={w} height={row} rx={4} fill="var(--draw-soft)" />
         {xs.map((v) => (
           <g key={v}>
             <line x1={x(v)} x2={x(v)} y1={top} y2={bottom} stroke={v === 0 ? "var(--text-secondary)" : "var(--border-subtle)"} strokeWidth={v === 0 ? 1.5 : 1} />

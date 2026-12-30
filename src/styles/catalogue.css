@@ -131,7 +131,7 @@
 @container cat (max-width: 28.75rem) {
   :is(.cat-columns, .cat-asked) { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 880px) {
+@media (max-width: 936px) {
   .main-content:has(> .an-page > .cat) { overflow: auto; }
   .main-content > .an-page:has(> .cat) { height: auto; }
   .cat { grid-template: auto / minmax(0, 1fr); }
