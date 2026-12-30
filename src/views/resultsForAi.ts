@@ -5,7 +5,7 @@ import type { AiResultText } from "../types/ai";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { tableKeys, type Chapter, type ChapterChange, type LinkedResult } from "./chapter";
-import { alikeTexts, withOtherNumbers, type Instead } from "./oneAnswer";
+import { alikeTexts, withOtherNumbers, withoutLoneDoubts, type Instead } from "./oneAnswer";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { withoutPeople, withoutRareAnswers } from "./ownWords";
 import { settledLinks, type NamePair } from "./thesisWords";
@@ -63,9 +63,10 @@ export function resultForAi(item: Pick<AnalysisItem, "result" | "made">, locale:
     const { report, hidden } = withoutPeople(buildReport(rare.result, locale), { result, made: item.made });
     return { rare, hidden, text: plainly(report, result.fileName) };
   };
-  const { rare, hidden, text: whole } = written(item.result);
-  const other = withOtherNumbers(item.result);
-  const text = other === item.result ? whole : alike(whole, written(other).text);
+  const told = withoutLoneDoubts(item.result);
+  const { rare, hidden, text: whole } = written(told);
+  const other = withOtherNumbers(told);
+  const text = other === told ? whole : alike(whole, written(other).text);
   return { ...text, notes: [...text.notes, ...(hidden || rare.hidden || JSON.stringify(text) !== JSON.stringify(whole) ? [t.ownAnswersOut] : []), ...(rare.unknown ? [t.unknownAnswers] : [])] };
 }
 
@@ -106,7 +107,8 @@ export function studyWithoutRare(chapter: Chapter | null, items: OutputItem[], l
   const fileOf = (r: DataAnalysisResult) => `${r.fileName}|${r.sheet ?? ""}`;
   const files = [...new Set(items.flatMap((i) => (i.kind === "analysis" ? [i.result, ...(i.result.joined?.sources ?? []).map((s) => s.result)] : [])).filter((r) => r.fileName).map(fileOf))];
   const hidden = privateIn(items, locale, names);
-  const plain = (of: DataAnalysisResult, made: AnalysisItem["made"]): DataAnalysisResult => {
+  const plain = (all: DataAnalysisResult, made: AnalysisItem["made"]): DataAnalysisResult => {
+    const of = withoutLoneDoubts(all);
     const { result } = withoutRareAnswers({ result: other ? withOtherNumbers(of) : of, made }, instead, true);
     const file = files.indexOf(fileOf(of));
     // The results behind a table that was put together, whose notes the chapter tells.

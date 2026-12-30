@@ -137,6 +137,27 @@ pub(crate) fn numbers_apart(text: &str) -> Vec<Part> {
     parts
 }
 
+/// A line of an English file or of a slide, whose Arabic names keep their numbers in order: "العمر 18-25" would be
+/// drawn as 25-18. These marks are older than the ones a browser gets, and Word and Excel know them.
+pub(crate) fn with_numbers_kept(text: &str) -> String {
+    (numbers_apart(text).into_iter())
+        .map(|part| match (part.turned, part.behind) {
+            (false, _) => part.text,
+            (true, false) => format!("\u{202a}{}\u{202c}", part.text),
+            // The marks around it hold it at the left side of the name before it.
+            (true, true) => format!("\u{200f}\u{202a}{}\u{202c}\u{200f}", part.text),
+        })
+        .collect()
+}
+
+/// A line of a file in the language of its page, with the marks that it needs.
+pub(crate) fn line_of(rtl: bool, text: &str) -> String {
+    match rtl {
+        true => with_marks(text),
+        false => with_numbers_kept(text),
+    }
+}
+
 const SIGNS: [char; 3] = ['-', '−', '+'];
 
 /// What has marks for its direction already stays as it is. Between two marks with an Arabic word
@@ -925,6 +946,11 @@ mod tests {
             };
             assert_eq!(parts.iter().map(one).collect::<String>(), shown);
             assert_eq!(parts.into_iter().map(|p| p.text).collect::<String>(), text);
+            // A file gets the same numbers between marks, and no other letter changes.
+            let marks = |c: &char| ('\u{202a}'..='\u{202e}').contains(c) || *c == '\u{200f}';
+            let kept = with_numbers_kept(&text);
+            assert_eq!(kept.matches('\u{202a}').count(), shown.matches('{').count());
+            assert_eq!(kept.chars().filter(|c| !marks(c)).collect::<String>(), text);
         }
     }
 

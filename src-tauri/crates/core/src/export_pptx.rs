@@ -1,6 +1,7 @@
 //! Writes the slides of a defence as a PowerPoint file. Every text, table and bar can be edited there.
 
 use crate::export_docs::{xml_escape, Bars, Picture, Plot};
+use crate::table_shape::with_numbers_kept;
 use std::fmt::Write as _;
 use std::io::{Cursor, Write};
 use zip::write::SimpleFileOptions;
@@ -110,7 +111,7 @@ impl Page {
             if self.rtl { "ar-EG" } else { "en-US" },
             size * 100,
             u8::from(bold),
-            xml_escape(text)
+            xml_escape(&with_numbers_kept(text))
         )
     }
 

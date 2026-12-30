@@ -310,6 +310,22 @@ export function withOtherNumbers(result: DataAnalysisResult): DataAnalysisResult
   return { ...result, tables: tables(result.tables), ...(result.printout && { printout: tables(result.printout) }) };
 }
 
+/**
+ * The result without the notes that one person decides a relationship whose coefficient stays here (`besideLone`): they would say whose number that is. They go before anything is
+ * written, because a sentence can be about several relationships. That one person holds one is never told: where the others have gaps, nothing else in the result says so.
+ */
+export function withoutLoneDoubts(result: DataAnalysisResult): DataAnalysisResult {
+  const pairs = result.analysis === "correlation" ? result.tables.find((t) => t.id === "correlation_pairs") : undefined;
+  if (!pairs) return result;
+  const isLone = besideLone(result);
+  const isTold = ({ code, detail }: DataAnalysisResult["notes"][number]) => {
+    if (!code.startsWith("one_person_")) return true;
+    const row = pairs.rows.find((r) => r.label.key === detail.key);
+    return code !== "one_person_holds" && row !== undefined && !isLone?.(pairs, row, "r");
+  };
+  return result.notes.every(isTold) ? result : { ...result, notes: result.notes.filter(isTold) };
+}
+
 const sentencesOf = (text: string) => text.split(/(?<=[.!?؟])\s+/);
 /** What texts say whatever the numbers of a lone person are: of each the sentences that also stand in `others`, which were written from other numbers. A text can end up empty. */
 export function alikeTexts(texts: string[], others: string[]): string[] {
