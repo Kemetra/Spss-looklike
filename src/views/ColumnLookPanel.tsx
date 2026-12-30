@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { AlertTriangle, X } from "lucide-react";
 import { api } from "../api/client";
 import { ColumnOptions } from "../components/ColumnOptions";
@@ -90,19 +91,24 @@ export const ColumnLookPanel: React.FC<{ data: DatasetSummary; /** The rows of t
   useEffect(() => {
     if (!waiting.current || !place.current) return;
     waiting.current = false;
-    const high = place.current.getBoundingClientRect().height > window.innerHeight * 0.8;
-    place.current.scrollIntoView?.({ block: high ? "start" : "nearest" });
+    const page = place.current.closest(".main-content")?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+    const look = place.current.getBoundingClientRect();
+    const fits = look.height <= page.bottom - page.top;
+    // A look that can be read already stays where it is, so that several presses do not move the page bit by bit.
+    const readable = look.top >= page.top && (fits ? look.bottom <= page.bottom : look.top < page.top + (page.bottom - page.top) / 4);
+    if (!readable) place.current.scrollIntoView?.({ block: fits ? "nearest" : "start" });
     const name = pressed.current?.getBoundingClientRect();
-    if (name && pressed.current === document.activeElement && (name.bottom <= 0 || name.top >= window.innerHeight)) title.current?.focus({ preventScroll: true });
+    const middle = name && (name.top + name.bottom) / 2;
+    if (middle !== undefined && pressed.current === document.activeElement && (middle < page.top || middle > page.bottom)) title.current?.focus({ preventScroll: true });
   }, [arrived]);
   const close = () => {
-    setChosen(["", ""]);
-    // The button is gone: back to the name that opened the look, or to the list of columns.
-    const list = document.getElementById(`${id}0`);
+    // The page is as short as it stays before the keyboard goes back, or it would go back to the wrong place.
+    flushSync(() => setChosen(["", ""]));
     const name = pressed.current;
     pressed.current = null;
-    if (name?.isConnected && name !== document.body) name.focus();
-    if (!name || document.activeElement !== name || name === document.body) list?.focus({ preventScroll: true });
+    if (name && name !== document.body) name.focus();
+    // Chosen in the list, or the name is gone or folded away.
+    if (!name || name === document.body || document.activeElement !== name) document.getElementById(`${id}0`)?.focus();
   };
 
   return (

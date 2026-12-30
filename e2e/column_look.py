@@ -20,6 +20,14 @@ from two_languages import WINDOW
 BRIDGE, UI = 14795, 14796
 CITIES = ["المنصورة", "طنطا", "دمياط"]
 
+# Where the look begins in the visible page, what holds the keyboard, whether that is in sight, and how far the page is scrolled.
+SIGHT = """() => {
+  const main = document.querySelector('.main-content'), page = main.getBoundingClientRect(), at = document.activeElement;
+  const held = at.getBoundingClientRect(), look = document.querySelector('.column-look h2').getBoundingClientRect();
+  const middle = (held.top + held.bottom) / 2;
+  return [look.top < page.top ? 9 : (look.top - page.top) / page.height, at.textContent, middle > page.top && middle < page.bottom, main.scrollTop];
+}"""
+
 
 def readers(rows, names="المدينة,العمر,ساعات القراءة,رضا القارئ,ملاحظة"):
     """Made-up readers of a library. Two live in a town of their own, and some wrote a note."""
@@ -189,17 +197,22 @@ def main():
                 cut = rows.locator("th, td, .data-head, bdi").evaluate_all("(all) => all.filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)")
                 assert not cut, cut
                 for names in (rows.locator(".data-head"), page.locator(".qn-file-name")):
-                    for i in (0, 1):
+                    settled = []
+                    for i in (0, 1, 2, 0, 0):
                         names.nth(i).focus()
                         page.keyboard.press("Enter")
                         expect(first).to_have_value(f"V{i + 1}")
                         expect(says).to_contain_text("People in it")
                         page.wait_for_timeout(200)
-                        top, at = place.locator("h2").bounding_box()["y"], page.evaluate("(() => { const r = document.activeElement.getBoundingClientRect(); return [r.top, r.bottom] })()")
                         page.screenshot(path=shots / f"look-9-long-{width}-{i}.png")
-                        assert 0 <= top < 768 * 0.7, f"the look begins at {top} ({width}, name {i})"
-                        assert at[1] > 0 and at[0] < 768, f"the keyboard is out of sight at {at} ({width}, name {i})"
-                button("Close the look").click()
+                        begins, held, inside, scrolled = page.evaluate(SIGHT)
+                        assert begins < 0.7, f"the look begins at {begins:.0%} of the page ({width}, name {i})"
+                        assert inside, f"the keyboard is out of sight on {held} ({width}, name {i})"
+                        settled.append(scrolled)
+                    assert settled[-1] == settled[-2], f"the page moves with each press: {settled} ({width})"
+                    button("Close the look").click()
+                    _, held, inside, _ = page.evaluate(SIGHT)
+                    assert inside and held.startswith("How much"), f"closing leaves the keyboard on {held}, in sight: {inside} ({width})"
             assert not errors, errors
             print(f"all checks passed; the large file answered in {took:.1f} s")
     finally:
