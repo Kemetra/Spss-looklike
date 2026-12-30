@@ -27,6 +27,7 @@ import { useItemsShown } from "./thesisFiles";
 import { itemsIn, type ThesisWords } from "./thesisWords";
 import type { ChangeSession } from "./useMapChange";
 import type { useOutputs } from "./useOutputs";
+import "../styles/blocks.css";
 import "../styles/chapter.css";
 
 /** The first hypothesis that waits for the person: one without a result, or one whose direction is not said. */

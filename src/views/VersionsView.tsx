@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, FolderOpen, GitCompare } from "lucide-react";
+import { FolderOpen, GitCompare } from "lucide-react";
 import { Mixed } from "../components/Mixed";
+import { PageHeader } from "../components/PageHeader";
 import { PageTabs } from "../components/PageTabs";
 import { api, pickDataFileDialog } from "../api/client";
 import { useI18n } from "../i18n";
@@ -13,6 +14,7 @@ import type { OutputItem } from "./outputs";
 import { proposed } from "./analysisChoices";
 import { StudyRuns } from "./StudyRuns";
 import { filesBehind, touchedBy } from "./versions";
+import "../styles/blocks.css";
 import "../styles/papers.css";
 import { isolated } from "../i18n/direction";
 
@@ -21,22 +23,13 @@ const nameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** What changed since: in the data file, or in the whole study between two saved runs of it. */
 export const VersionsView: React.FC<{ items: OutputItem[]; chapter: Chapter | null; path: string | null; onShowResult: (id: string) => void; onBack: () => void }> = ({ items, chapter, path, onShowResult, onBack }) => {
-  const { locale, dir } = useI18n();
+  const { locale } = useI18n();
   const [tab, setTab] = useState<"data" | "study">("data");
   const r = twoRunsText[locale];
   const t = tab === "data" ? versionsText[locale] : r;
-  const Back = dir === "rtl" ? ArrowRight : ArrowLeft;
   return (
     <div className="stack stack-page">
-      <div className="page-header">
-        <div>
-          <button type="button" className="link th-back" onClick={onBack}>
-            <Back size={15} aria-hidden="true" /> {versionsText[locale].back}
-          </button>
-          <h1 className="page-title">{t.title}</h1>
-          <p className="page-subtitle">{t.subtitle}</p>
-        </div>
-      </div>
+      <PageHeader title={t.title} subtitle={t.subtitle} back={{ label: versionsText[locale].back, onClick: onBack }} />
       <PageTabs label={r.tabs} tabs={[{ id: "data", label: r.dataTab }, { id: "study", label: r.tab }]} current={tab} onSelect={setTab}>
         {tab === "data" ? <DataVersions items={items} onShowResult={onShowResult} /> : <StudyRuns items={items} chapter={chapter} path={path} onShowResult={onShowResult} />}
       </PageTabs>

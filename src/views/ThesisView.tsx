@@ -21,6 +21,7 @@ import { impossiblePart } from "./semReport";
 import { placeColumns } from "./studyDesign";
 import { wordingText } from "../i18n/thesisWording";
 import type { useThesis } from "./useThesis";
+import "../styles/blocks.css";
 import "../styles/thesis.css";
 import { SavedFiles, fileNameOf } from "../components/SavedFiles";
 import { useStale } from "../components/OldNumbers";
