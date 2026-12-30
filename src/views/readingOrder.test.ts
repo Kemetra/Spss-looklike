@@ -1,7 +1,14 @@
 import { expect, it } from "vitest";
+import { resultForAi } from "../ai";
+import { numbersFollow } from "../i18n/direction";
+import { DEFAULT_LOOK } from "../look";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
+import { NEW_CHAPTER, newLink } from "./chapter";
+import { buildChapter } from "./chapterReport";
+import { findingsOf } from "./findings";
 import sample from "./testData/sampleResults.json";
+import { itemOf } from "./testData/sentences";
 import { inThesisVoice } from "./thesisVoice";
 
 const results = Object.entries(sample as unknown as Record<string, DataAnalysisResult>);
@@ -28,4 +35,25 @@ it("keeps each interval beside its level in every Arabic report, and in the word
 
 it("adds no mark to an English report", () => {
   for (const [name, result] of results) expect([name, textsOf(buildReport(result, "en").paragraphs).some((t) => t.includes("\u200e\u200f"))]).toEqual([name, false]);
+});
+
+it("keeps the words of single cells away from an assistant, also with marks in them", () => {
+  const mended = [{ type: "same" as const, column: "العنوان", texts: ["شارع \u200e12\u200e، \u200e3\u200e"], to: "شارع" }];
+  const report = buildReport({ ...results[0][1], preparation: { ...results[0][1].preparation, mended } } as DataAnalysisResult, "ar");
+  expect(report.footnotes.filter((f) => f.includes("شارع"))).toHaveLength(1);
+  expect(resultForAi(report, "f.csv").notes.filter((n) => n.includes("شارع"))).toEqual([]);
+});
+
+it("keeps the numbers of a hypothesis in order in the chapter", () => {
+  const looked = new Set<string>();
+  for (const [name, result] of results) {
+    const results = [{ ...newLink("one"), findings: findingsOf(result, "ar").map((f) => f.key) }];
+    const hypotheses = [{ id: "h", text: "توجد علاقة", kind: "research" as const, results, comment: "" }];
+    for (const block of buildChapter({ ...NEW_CHAPTER, hypotheses }, [itemOf("one", result)], DEFAULT_LOOK, "ar").blocks ?? []) {
+      if (block.type !== "text") continue;
+      expect([name, numbersFollow(block.text)]).toEqual([name, block.text]);
+      if (/الفرق \u200e[^\u200e]*\u200e\u200f، \u200e95%/.test(block.text)) looked.add(name);
+    }
+  }
+  expect(looked.size).toBeGreaterThan(0);
 });

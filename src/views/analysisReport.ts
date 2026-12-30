@@ -490,6 +490,8 @@ function inReadingOrder(report: AnalysisReport): AnalysisReport {
     ...report,
     paragraphs: lines(report.paragraphs),
     footnotes: lines(report.footnotes),
+    // The footnotes that hold words of single cells are known by their text, and stay out of what an assistant gets.
+    ...(report.ofCells && { ofCells: lines(report.ofCells) }),
     ...(report.cautions && { cautions: lines(report.cautions) }),
     ...(report.figures && { figures: drawn(report.figures) }),
     ...(report.more?.figures && { more: { ...report.more, figures: drawn(report.more.figures) } }),
