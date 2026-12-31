@@ -48,6 +48,8 @@ import { isStopped, useStopper } from "./stopping";
 
 /** Long enough to tick several boxes, short enough to feel immediate. */
 const UPDATE_DELAY = 600;
+/** How many results of earlier choices are kept until the app closes, for whoever goes back to them. */
+const REMEMBERED = 20;
 /** What was chosen for one question, so another analysis begins without it. */
 const OF_ONE_QUESTION = { oneSided: NO_CHOICES.oneSided, corrected: NO_CHOICES.corrected, seed: NO_CHOICES.seed, factorScheme: NO_CHOICES.factorScheme, fillMeans: NO_CHOICES.fillMeans, ordered: NO_CHOICES.ordered };
 
@@ -254,9 +256,18 @@ export function useDataAnalysis(outputs?: ResultSink) {
     change({ others: [], ...(isAnswered && { chosen: [] }), ...patch });
   };
 
+  /** The main analysis that R works on. `left`: newer choices took its place, so what it gives belongs nowhere. */
+  const running = useRef<{ key: string; how: "new" | "again" | "update"; left: boolean } | null>(null);
+  /** A run for a new result in the list was left for newer choices, whose result takes its place there. */
+  const owed = useRef(false);
+  /** What R gave for each request. The same request gives the same numbers, so going back to earlier choices waits for nothing. */
+  const remembered = useRef(new Map<string, DataAnalysisResult>());
+
   const execute = useCallback(async (request: DataAnalysisRequest, how: "new" | "again" | "update", work: SavedSession | null) => {
     const asked = keyOf(request)!;
     const mine = round.current;
+    const run = { key: asked, how, left: false };
+    running.current = run;
     const back = keepPlace();
     const name = begin();
     setBusy("run");
@@ -265,8 +276,12 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setAiDraft(null);
     setSaved(false);
     try {
-      const raw = await api.runDataAnalysis(request, name);
-      if (mine !== round.current) return;
+      // Whoever presses Run wants R to work.
+      const raw = (how === "update" && remembered.current.get(asked)) || (await api.runDataAnalysis(request, name));
+      if (run.left || mine !== round.current) return;
+      remembered.current.delete(asked);
+      remembered.current.set(asked, raw);
+      if (remembered.current.size > REMEMBERED) remembered.current.delete(remembered.current.keys().next().value!);
       const result = naming.current(raw);
       setShown({ key: asked, result });
       if (request.analysis !== "answer_signs") setMain({ request, result, work });
@@ -274,6 +289,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       if (work) sink.current?.onStep?.("run", work, { request, result });
       sink.current?.onResult(result, how, work && { work, request: { ...request, token: "" }, followUp: null });
     } catch (e) {
+      if (run.left) return;
       if (isStopped(e)) {
         setStopped("run");
         // An automatic update waits for the next change, also when the choices changed since.
@@ -284,6 +300,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setFailed(asked);
       setError(e);
     } finally {
+      running.current = null;
+      // The result in the list that a new run would have made is still to come.
+      owed.current = run.left && run.how === "new" && mine === round.current;
       setBusy(null);
       back();
     }
@@ -404,9 +423,21 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const about = (kind: FollowUpKind) => (fresh && followUps[kind]?.about === key ? followUps[kind] : undefined);
 
   useEffect(() => {
+    // Nobody waits any more for a calculation of choices that were changed since, also when the page shows the result of the new ones already.
+    const old = busy === "run" && live && autoUpdate && (updating || fresh) ? running.current : null;
+    if (!old || old.left || old.key === key) return;
+    const timer = setTimeout(() => {
+      old.left = true;
+      // If it cannot be stopped it goes on to its end, and what it gives is dropped.
+      stop().catch(() => {});
+    }, UPDATE_DELAY);
+    return () => clearTimeout(timer);
+  }, [busy, live, autoUpdate, updating, fresh, key, stop]);
+
+  useEffect(() => {
     // While the data are being prepared, nobody sees the result.
     if (!updating || !request || busy !== null || tab !== "analyse") return;
-    const timer = setTimeout(() => execute(request, "update", snapshot()), UPDATE_DELAY);
+    const timer = setTimeout(() => execute(request, owed.current ? "new" : "update", snapshot()), UPDATE_DELAY);
     return () => clearTimeout(timer);
   }, [updating, request, busy, tab, execute, snapshot]);
 
