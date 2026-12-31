@@ -28,6 +28,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 # Other scripts import these; they do nothing by themselves.
 HELPERS = {"pdf_rows", "run_all", "sav", "shell"}
+# Run by hand only: it asks a real assistant app, which needs a signed-in account and uses part of its owner's quota.
+# GitHub has no such account, and what a model answers differs from run to run. e2e/same_by_claude.py checks the same way there.
+BY_HAND = {"real_client"}
 # Scripts that do another part of their work when they are asked for it by name.
 PARTS = {"r_code": ["every_kind"], "repeat": ["every_kind"]}
 # From a file to a result, the saved files, the chapter, the thesis map, and every page in both languages.
@@ -35,7 +38,7 @@ SMALL = ["data_analysis", "prepare_questionnaire", "group_tests", "outputs", "ch
 
 
 def everything():
-    names = [f.stem for f in sorted(HERE.glob("*.py")) if f.stem not in HELPERS]
+    names = [f.stem for f in sorted(HERE.glob("*.py")) if f.stem not in HELPERS | BY_HAND]
     return [job for name in names for job in [name, *(f"{name}:{part}" for part in PARTS.get(name, []))]]
 
 
@@ -101,7 +104,7 @@ def main():
         sys.exit("\n".join(f"Port {port} is used by more than one script: {', '.join(files)}" for port, files in sorted(shared.items())))
     known = everything()
     # A pull request names every file that it changes, also one that does nothing by itself.
-    jobs = list(dict.fromkeys([*(SMALL if chosen.small else []), *(n for n in chosen.names if n not in HELPERS)])) or known
+    jobs = list(dict.fromkeys([*(SMALL if chosen.small else []), *(n for n in chosen.names if n not in HELPERS | BY_HAND)])) or known
     if strange := [j for j in jobs if j not in known]:
         sys.exit(f"No such script: {', '.join(strange)}")
     which, of = map(int, chosen.part.split("/"))

@@ -162,25 +162,30 @@ def accept(folder, wanted, thesis, work, differs):
     """The numbers of a pack against numbers that this script has from elsewhere, by scripts/rehearsal/accept.R. Each planted fault stops it, and what it prints can be shown to others.
 
     `wanted`: (id, label, analysis, title, settings, row, column, number, claim). `differs`: the place in `wanted` whose number is changed."""
-    head = ["id", "label", "cover", "analysis", "title", "settings", "table", "row", "column", "expected", "tolerance", "source", "claim"]
+    head = ["id", "label", "cover", "analysis", "title", "settings", "table", "row", "column", "expected", "tolerance", "source", "claim", "kind", "target", "seen"]
+    # Nothing is accepted before a person has held the preparation of the data against the plan.
+    prepared = {"id": "prepared", "label": "supplementary", "cover": "person", "source": "the codebook, read by this script", "kind": "workflow", "target": "Preparation", "seen": "yes"}
     right = [dict(zip(head, (i, label, "app", kind, title, settings, "", row, column, repr(float(number)), "0.00001", "calculated outside the app", claim))) for i, label, kind, title, settings, row, column, number, claim in wanted]
     expected, details = work / "expected.csv", work / "details.csv"
 
-    def run(lines, *more):
+    def run(lines, *more, seen_to=True):
         with expected.open("w", encoding="utf-8-sig", newline="") as f:
             out = csv.DictWriter(f, head)
             out.writeheader()
-            out.writerows(lines)
+            out.writerows([*lines, prepared] if seen_to else lines)
         done = subprocess.run(["Rscript", "--vanilla", ROOT / "scripts/rehearsal/accept.R", folder, expected, thesis, f"--details={details}", *more], capture_output=True, text=True)
         assert done.stderr == "", done.stderr
         shown = [*(x[k] for x in lines for k in ("title", "expected", "claim") if len(x[k]) > 3), str(work)]
         assert not [x for x in shown if x in done.stdout], done.stdout
         with details.open(encoding="utf-8") as f:
-            return done.returncode, [x["state"] for x in csv.DictReader(f)], done.stdout
+            return done.returncode, [x["state"] for x in csv.DictReader(f) if x["id"] != "prepared"], done.stdout
 
     status, states, told = run(right)
     assert (status, set(states)) == (0, {"PASS"}) and "has code for is the same" in told, (told, states)
     agreed = hashlib.sha256(expected.read_bytes()).hexdigest()
+    status, _, told = run(right, seen_to=False)
+    assert status == 2 and "INCOMPLETE" in told and "how the data were read and prepared" in told, told
+    run(right)
     saved = hashlib.sha256((folder / "manifest-sha256.txt").read_bytes()).hexdigest()
     assert run(right, f"--sha256={agreed}", f"--pack-sha256={saved}")[0] == 0
     assert "Nothing was compared" in run([{**right[0], "tolerance": "9"}, *right[1:]], f"--sha256={agreed}")[2]
@@ -197,6 +202,10 @@ def accept(folder, wanted, thesis, work, differs):
     # With two numbers in a claim, "p < .001" would fit every estimate below zero: nobody can say which one is meant.
     status, states, told = run(changed(claim="B = 99.123, p < .001"))
     assert status == 2 and "INCOMPLETE" in told and states[differs] == "CLAIM NOT UNDERSTOOD", (states, told)
+    # A line that does not say the sample, and a number that is near enough and points the other way, stay open as well.
+    for new, state in (({"settings": ""}, "SETTINGS NOT CHECKED"), ({"expected": repr(-float(right[differs]["expected"])), "tolerance": "1e9", "claim": ""}, "DECISION DIFFERS")):
+        status, states, told = run(changed(**new))
+        assert status == 2 and "INCOMPLETE" in told and [states[differs], states.count("PASS")] == [state, len(right) - 1], (state, told)
     # What the program cannot do, and a number without a source, stay open and are not passed over.
     status, states, told = run([*changed(source=""), {**dict.fromkeys(head, ""), "id": "more", "label": "supplementary", "cover": "none"}])
     assert status == 2 and "INCOMPLETE" in told and sorted(states)[:2] == ["NO REFERENCE", "NOT COVERED"], told
@@ -542,7 +551,7 @@ def questionnaire(browser, work):
     wanted = [
         ("h1", "confirmatory", "correlation", name("correlation"), f"request.method=pearson;people={n};plan=planned", key("correlation", "correlation_pairs"), "r", mine["r"], f"ر({n - 2}) = {r}"),
         ("h2", "confirmatory", "mediation", name("mediation"), f"people={n};plan=planned", key("mediation", "indirect"), "b", mine["indirect"], ""),
-        *((f"alpha-{i}", "supplementary", "reliability", name("reliability", i), "", "scale", "alpha", a, "") for i, a in enumerate(mine["alphas"])),
+        *((f"alpha-{i}", "supplementary", "reliability", name("reliability", i), f"people={n}", "scale", "alpha", a, "") for i, a in enumerate(mine["alphas"])),
     ]
     print(f"map: {accept(folder, wanted, thesis, work, 0)} numbers of the pack accepted, and each planted fault stopped it", flush=True)
 
