@@ -26,6 +26,7 @@ Two kinds of comparison stand behind each row:
 | `pls` | PASS | 18 Python; `model_settings_tests`: `both_ways_of_weighting_agree_with_plspm`; `pls_signs_tests` | 103,173 (plspm, semTools, nortest; moderators, samples, hidden people and groups by hand, same draws) |
 | `sem` | PASS | 19 printed AMOS output, 21 Python | 116,772 (lavaan, semTools, nortest; intervals by hand, same draws); 40,502 of them of axes made of axes |
 | `sem`, answers as an order | PASS | `ordered_answers_tests` | 30,636 (lavaan, semTools, psych, nortest; the reliability of the sum with pbivnorm) |
+| `sem`, everybody who answered an item | PASS | `everyone_tests` | 78,642 (lavaan with `missing = "fiml"`) |
 | `fairness` | PASS | 21 Python | 3,699 (lavaan) |
 | `manova` | PASS | `manova_tests` | 21,000 (stats, car, MASS, by hand) |
 | `pair_links` | PASS | `pair_links_tests` | 667 (nlme, numDeriv, stats) |

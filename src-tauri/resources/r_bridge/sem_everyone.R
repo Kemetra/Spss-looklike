@@ -258,9 +258,10 @@ sem_everyone <- function(data) {
   if (free > p * (p + 1) / 2) fail("too_many_unknowns", paste(free, p * (p + 1) / 2, sep = "/"))
   a <- sem_layout(m, u)
   begin <- sem_find(R, m, a)
-  if (is.null(begin)) fail("no_solution")
-  fit <- everyone_fit(kinds, a, numeric(p), begin$x)
+  # The answers themselves can have a solution where the covariances behind them have none.
+  fit <- everyone_fit(kinds, a, numeric(p), if (is.null(begin)) sem_start(R, m, a) else begin$x)
   if (is.null(fit)) fail("no_solution")
+  if (is.null(begin)) begin <- fit
   M <- fit$M
   lost <- which(diag(M$C) <= 0)
   if (length(lost) > 0L) fail("axis_without_variance", m$lv[[lost[[1L]]]])
