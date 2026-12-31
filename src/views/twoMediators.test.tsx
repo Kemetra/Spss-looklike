@@ -54,7 +54,8 @@ describe("two axes that stand side by side", () => {
   it("are kept with the work, which opens as before when it was saved without them", () => {
     const work = (choices: object) => readSession({ v: 1, source: { type: "file", path: "/f.csv" }, fileName: "f.csv", sheet: null, encoding: null, sha256: "s", columns: columns.map((c) => c.name), choices, showResult: true, autoUpdate: true, savedAt: "2026-01-01T00:00:00Z" });
     expect(work({ ...model, rests: [[1, 2]] })?.choices.rests).toEqual([[1, 2]]);
-    const { rests: _, ...older } = model;
+    const older: Partial<typeof model> = { ...model };
+    delete older.rests;
     expect(work(older)?.choices.rests).toEqual([]);
     for (const rests of [[[1, 9]], [[1, 1]], [[1]], "M"]) expect(work({ ...model, rests })).toBeNull();
   });

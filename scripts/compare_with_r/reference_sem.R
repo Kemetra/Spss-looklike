@@ -22,8 +22,8 @@ SEM_MODELS <- list(
 )
 # Two axes side by side between a cause and a result: once with what is left unexplained in the two going together, and once
 # without it, where it is one of the things that could be added.
-SEM_MODELS$cfat <- list(blocks = list(X = "x1", A = I[1:3], B = I[4:6], Y = "y"), causes = list(A = "X", B = "X", Y = c("A", "B")), errors = list(), rests = list(c("A", "B")), routes = list(c("X", "A", "Y"), c("X", "B", "Y")), none = list(c("X", "Y")))
-SEM_MODELS$cfau <- modifyList(SEM_MODELS$cfat, list(rests = NULL)); SEM_MODELS$cfau$apart <- list(c("A", "B")); SEM_MODELS$cfau$none <- list(c("X", "Y"), c("A", "B"), c("B", "A"))
+SEM_MODELS$cfat <- list(blocks = list(A = I[1:3], B = I[4:6], C = "x1", D = "x2"), causes = list(C = "A", D = "A", B = c("A", "C", "D")), errors = list(), rests = list(c("C", "D")), routes = list(c("A", "C", "B"), c("A", "D", "B")))
+SEM_MODELS$cfau <- modifyList(SEM_MODELS$cfat, list(rests = NULL, apart = list(c("C", "D")), none = list(c("C", "D"), c("D", "C"))))
 
 # The model in the words of lavaan. Without arrows only the measures are left, where every two axes may be correlated.
 sem_words <- function(model, d, arrows = TRUE) {
