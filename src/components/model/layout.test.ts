@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { on, placeLabels, placeModel, route, toItem, type Box, type ModelLayout, type Shape } from "./layout";
+import { joinBeside, on, placeLabels, placeModel, route, toItem, type Box, type ModelLayout, type Shape } from "./layout";
 
 const arrows = (...pairs: [number, number][]) => pairs.map(([from, to]) => ({ from, to }));
 const SHAPES: Record<string, Shape> = {
@@ -49,4 +49,20 @@ it("ends at the edge of an item, beside its axis or over it", () => {
   const axis: Box = { x: 0, y: 0, w: 156, h: 66 };
   expect(toItem(axis, { x: 250, y: 40, w: 88, h: 28 }, false).b).toEqual([250 - 44 - 3, 40]);
   expect(toItem(axis, { x: 150, y: -110, w: 88, h: 28 }, true).b).toEqual([150, -110 + 14 + 3]);
+});
+
+it("joins two axes by a short curve past everything that stands between them, from edge to edge", () => {
+  const box = (x: number, y: number): Box => ({ x, y, w: 156, h: 66 });
+  const [from, to] = [box(300, 0), box(300, 140)];
+  const near = joinBeside(from, to, [box(0, 70), box(600, 70)], []);
+  expect([near.a, near.b]).toEqual([[300, 36], [300, 104]]);
+  // The way straight down is taken, and that on the left crosses arrows.
+  const other = box(300, 280);
+  const lines = [box(0, 140)].flatMap((a) => [from, to, other].map((b) => route(a, b, [])));
+  const around = joinBeside(from, other, [to, box(0, 140)], lines);
+  for (let s = 0.01; s < 1; s += 0.01) for (const b of [from, to, other, box(0, 140)]) {
+    const [x, y] = on(around, s);
+    expect(Math.abs(x - b.x) < b.w / 2 - 14 && Math.abs(y - b.y) < b.h / 2 - 14).toBe(false);
+  }
+  expect(on(around, 0.5)[0]).toBeGreaterThan(378);
 });

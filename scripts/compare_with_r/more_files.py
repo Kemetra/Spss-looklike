@@ -276,7 +276,8 @@ def cases(name, code, names):
         return dict(wlsm=("sem", dict(structure=dict(constructs=axes, paths=[]), details=dict(ordered=True))),
             wlsa=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [0, 2], [1, 2]], errors=[["@a1", "@b1"]]), details=dict(ordered=True, level=90))),
             wlsc=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [1, 2]]), details=dict(ordered=True))),
-            wlsf=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [0, 2]], errors=[["@a2", "@a3"], ["@b1", "@c1"]]), details=dict(ordered=True))))
+            wlsf=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [0, 2]], errors=[["@a2", "@a3"], ["@b1", "@c1"]]), details=dict(ordered=True))),
+            wlsr=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [0, 2]], rests=[[1, 2]]), details=dict(ordered=True))))
     if kind == "made":
         # H stands behind its parts and has no items. Two parts and nothing else is a question without an answer.
         parts = parts_of(i); k = len(parts)

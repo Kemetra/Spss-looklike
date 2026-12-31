@@ -685,6 +685,10 @@ pub struct Structure {
     /// CB-SEM only: pairs of items that share something beside their constructs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub errors: Vec<[String; 2]>,
+    /// CB-SEM only: pairs of places in `constructs`. What stays unexplained in the two goes together, as in two
+    /// mediators that stand side by side.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rests: Vec<[usize; 2]>,
     /// Fairness only: items that may differ between the groups.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub released: Vec<String>,
@@ -1517,6 +1521,12 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             } else {
                 let errors: Vec<String> = structure.errors.iter().map(|p| p.join(":")).collect();
                 push("errors", &errors.iter().collect::<Vec<_>>());
+                let rests: Vec<String> = structure
+                    .rests
+                    .iter()
+                    .map(|[a, b]| format!("{}:{}", keys[*a], keys[*b]))
+                    .collect();
+                push("rests", &rests.iter().collect::<Vec<_>>());
             }
             let paths: Vec<String> = structure
                 .paths
@@ -2072,6 +2082,42 @@ fn right_moderations(req: &DataAnalysisRequest, s: &Structure) -> CoreResult<()>
     Ok(())
 }
 
+/// Both constructs of a pair are explained by others, and no arrows lead from one to the other. So the two stand side
+/// by side, and the model can always tell what their unexplained parts share from what the arrows carry.
+fn right_rests(req: &DataAnalysisRequest, s: &Structure) -> CoreResult<()> {
+    let leads = |from: usize, to: usize| {
+        let mut reached = vec![from];
+        let mut next = 0;
+        while let Some(&at) = reached.get(next) {
+            for [a, b] in &s.paths {
+                if *a == at && !reached.contains(b) {
+                    reached.push(*b);
+                }
+            }
+            next += 1;
+        }
+        reached.contains(&to)
+    };
+    let explained = |i: usize| s.paths.iter().any(|[_, to]| *to == i);
+    let wrong = |(i, [a, b]): (usize, &[usize; 2])| {
+        let again = |p: &[usize; 2]| p.contains(a) && p.contains(b);
+        !explained(*a)
+            || !explained(*b)
+            || leads(*a, *b)
+            || leads(*b, *a)
+            || s.rests[..i].iter().any(again)
+    };
+    if s.rests.is_empty() {
+        return Ok(());
+    }
+    if req.analysis != AnalysisKind::Sem || s.rests.iter().enumerate().any(wrong) {
+        return Err(CoreError::InvalidArgument(
+            "Invalid pair of unexplained parts".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// The constructs and arrows of a request, if every construct has its own items and every arrow
 /// joins two different constructs. R checks for circles and for constructs without an arrow.
 fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
@@ -2129,6 +2175,7 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
     if s.released.iter().any(|v| !fairness || !items.contains(&v)) {
         return Err(CoreError::InvalidArgument("Invalid released item".into()));
     }
+    right_rests(req, s)?;
     // The only item of a construct has no error of its own in the model.
     let has_error = |v: &String| {
         s.constructs

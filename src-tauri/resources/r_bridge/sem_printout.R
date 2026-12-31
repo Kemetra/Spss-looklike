@@ -235,7 +235,8 @@ sem_printout <- function(data, X, R, fit, m, a, u, units, spread, d2, chi, chi0,
     L = function(g) g$change * sqrt(diag(M$C))[g$j] / sqrt(diag(M$S))[g$i],
     # Beside an error below zero there is no standardised number, also when both are below zero.
     T = function(g) g$change / suppressWarnings(sqrt(diag(M$E)[g$i]) * sqrt(diag(M$E)[g$j])),
-    B = function(g) g$change * sqrt(diag(M$C))[g$j] / sqrt(diag(M$C))[g$i]
+    B = function(g) g$change * sqrt(diag(M$C))[g$j] / sqrt(diag(M$C))[g$i],
+    P = function(g) g$change / suppressWarnings(sqrt(diag(M$P)[g$i]) * sqrt(diag(M$P)[g$j]))
   )
   for (table in names(open)) {
     g <- open[[table]]
@@ -243,7 +244,7 @@ sem_printout <- function(data, X, R, fit, m, a, u, units, spread, d2, chi, chi0,
     kind <- g$kind[[1L]]
     g <- sem_changes(M, R, fit$W, u, g, n, 0, MOST_CHANGES)
     if (nrow(g) == 0L) next
-    rows <- if (kind == "T") paste(keys[g$i], keys[g$j], sep = "|") else paste(m$lv[g$j], if (kind == "L") keys[g$i] else m$lv[g$i], sep = "|")
+    rows <- if (kind == "T") paste(keys[g$i], keys[g$j], sep = "|") else if (kind == "P") paste(m$lv[g$i], m$lv[g$j], sep = "|") else paste(m$lv[g$j], if (kind == "L") keys[g$i] else m$lv[g$i], sep = "|")
     grid(table, cbind(g$mi, g$change * sem_units(m, list(u = g), spread), standard[[kind]](g), pchisq(g$mi, 1, lower.tail = FALSE)),
       rows, c("mi", "change", "change_std", "p"))
   }

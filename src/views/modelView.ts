@@ -66,8 +66,8 @@ export interface ModelView {
   axes: ModelAxis[];
   arrows: ModelArrow[];
   changes: ModelChange[];
-  /** Axes that are only correlated. */
-  joined: { from: number; to: number; text: string; clear: boolean }[];
+  /** Axes that are only correlated. `rest`: what the arrows leave unexplained in the two is, so the curve belongs to the arrows. */
+  joined: { from: number; to: number; text: string; clear: boolean; rest?: true }[];
   routes: ModelRoute[];
   fit: Fact[];
   /** How sure the intervals are, in percent. */
@@ -174,5 +174,6 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
     const guide = isOrdered(result) && r.of.rows[r.i] !== "usrmr" ? null : usualGuide(r.of.id, r.of.rows[r.i], locale);
     return value ? [{ label: r.table.rows[r.i][0], value, mark: r.table.marks?.[r.i]?.[place(r, column)] ?? null, ...(guide ? { guide } : {}) }] : [];
   });
-  return { axes, arrows, changes, joined, routes, fit, percent: intervalPercent(result), byP: !intervalDecides(result) };
+  const rests = (inner?.rests ?? []).map((r) => ({ ...r, rest: true as const }));
+  return { axes, arrows, changes, joined: [...joined, ...rests], routes, fit, percent: intervalPercent(result), byP: !intervalDecides(result) };
 }

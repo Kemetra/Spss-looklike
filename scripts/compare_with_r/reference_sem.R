@@ -12,19 +12,24 @@ lowest <- function(fits) {fits<-Filter(function(m) !is.null(m) && lavInspect(m,"
 search <- function(model, d, ..., tries=24) {plain<-tryCatch(suppressWarnings(sem(model,d,...)),error=function(e) NULL); from<-parTable(suppressWarnings(sem(model,d,...,do.fit=FALSE))); at<-if(!is.null(plain)&&lavInspect(plain,"converged")) coef(plain) else from$start[from$free>0]
  lowest(c(list(plain),lapply(seq_len(tries),function(i) {set.seed(i); p<-from; x<-at*exp(rnorm(length(at),0,.7)); own<-p$op[p$free>0]=="~~"&p$lhs[p$free>0]==p$rhs[p$free>0]&!grepl("^i",p$lhs[p$free>0]); x[own]<-rnorm(sum(own),mean(at[own]),.5); p$ustart[p$free>0]<-x; p$start<-p$est<-NULL; tryCatch(suppressWarnings(sem(p,d,...)),error=function(e) NULL)})))}
 
-# `parts` are the axes that an axis without items is made of: in lavaan a factor whose indicators are factors. `route` is one
-# way through the model, and `none` are the arrows that could be added to it.
+# `parts` are the axes that an axis without items is made of: in lavaan a factor whose indicators are factors. `routes` are the
+# ways through the model, all between the same two ends, and `none` are the arrows that could be added to it. `rests` are
+# pairs of axes whose unexplained parts may go together, and `apart` are pairs for which that could be added.
 SEM_MODELS <- list(
   cfa = list(blocks = list(A = I[1:3], B = I[4:6]), causes = list(B = "A"), errors = list()),
   # An axis with two items and no arrow, two with a single item, a route and a pair of errors.
-  cfaw = list(blocks = list(A = I[1:3], B = I[4:6], C = c("x1", "x2"), D = "x3", Y = "y"), causes = list(B = "A", Y = c("B", "D")), errors = list(c("i1", "i4")), route = c("A", "B", "Y"), none = list(c("C", "B"), c("D", "B"), c("A", "Y"), c("C", "Y")))
+  cfaw = list(blocks = list(A = I[1:3], B = I[4:6], C = c("x1", "x2"), D = "x3", Y = "y"), causes = list(B = "A", Y = c("B", "D")), errors = list(c("i1", "i4")), routes = list(c("A", "B", "Y")), none = list(c("C", "B"), c("D", "B"), c("A", "Y"), c("C", "Y")))
 )
+# Two axes side by side between a cause and a result: once with what is left unexplained in the two going together, and once
+# without it, where it is one of the things that could be added.
+SEM_MODELS$cfat <- list(blocks = list(A = I[1:3], B = I[4:6], C = "x1", D = "x2"), causes = list(C = "A", D = "A", B = c("A", "C", "D")), errors = list(), rests = list(c("C", "D")), routes = list(c("A", "C", "B"), c("A", "D", "B")))
+SEM_MODELS$cfau <- modifyList(SEM_MODELS$cfat, list(rests = NULL, apart = list(c("C", "D")), none = list(c("C", "D"), c("D", "C"))))
 
 # The model in the words of lavaan. Without arrows only the measures are left, where every two axes may be correlated.
 sem_words <- function(model, d, arrows = TRUE) {
   items <- vapply(model$blocks, function(b) paste(if (length(b) > 1) leading(b, d) else b, collapse = "+"), "")
   paste(c(paste0(names(items), "=~", items), if (arrows && length(model$parts)) paste0(names(model$parts), "=~", vapply(model$parts, paste, "", collapse = "+")), if (arrows && length(model$causes)) paste0(names(model$causes), "~", vapply(model$causes, paste, "", collapse = "+")),
-    vapply(model$errors, paste, "", collapse = "~~")), collapse = "\n")
+    vapply(c(model$errors, if (arrows) model$rests), paste, "", collapse = "~~")), collapse = "\n")
 }
 
 # --- A solution to its last digit.
@@ -93,19 +98,21 @@ htmt_of <- function(R, one, two, geometric) {
 }
 sem_standard_of <- function(M) {
   item <- sqrt(diag(M$S)); axis <- suppressWarnings(sqrt(diag(M$axes))); error <- suppressWarnings(sqrt(diag(M$theta)))
-  list(L = M$lambda * outer(1 / item, axis), B = M$beta * outer(1 / axis, axis), C = M$axes / tcrossprod(axis), E = M$theta / tcrossprod(error))
+  list(L = M$lambda * outer(1 / item, axis), B = M$beta * outer(1 / axis, axis), C = M$axes / tcrossprod(axis), E = M$theta / tcrossprod(error), P = M$psi / tcrossprod(suppressWarnings(sqrt(diag(M$psi)))))
 }
 sem_numbers <- function(model, M, R) {
   z <- sem_standard_of(M); B <- z$B; out <- list(); at <- function(...) paste(..., sep = "|")
   for (l in names(model$blocks)) if (length(model$blocks[[l]]) > 1) for (v in model$blocks[[l]]) out[[paste0("sem_loadings/", v)]] <- z$L[v, l]
   for (l in names(model$causes)) { for (f in model$causes[[l]]) out[[paste0("sem_paths/", at(f, l))]] <- B[l, f]; out[[paste0("sem_r2/", l)]] <- 1 - M$psi[l, l] / M$axes[l, l] }
   for (l in names(model$parts)) for (a in model$parts[[l]]) out[[paste0("sem_parts/", a)]] <- B[a, l]
-  if (length(r <- model$route)) {
+  if (length(model$routes)) {
     for (l in names(model$causes)) for (f in model$causes[[l]]) out[[paste0("sem_total/", at(f, l))]] <- B[l, f]
-    by <- B[r[2], r[1]] * B[r[3], r[2]]; out[c(paste0("sem_indirect/", at(r[1], r[2], r[3])), paste0("sem_total_indirect/", at(r[1], r[3])))] <- by; out[[paste0("sem_total/", at(r[1], r[3]))]] <- by + B[r[3], r[1]]
+    by <- 0; for (r in model$routes) { way <- B[r[2], r[1]] * B[r[3], r[2]]; by <- by + way; out[[paste0("sem_indirect/", at(r[1], r[2], r[3]))]] <- way }
+    out[[paste0("sem_total_indirect/", at(r[1], r[3]))]] <- by; out[[paste0("sem_total/", at(r[1], r[3]))]] <- by + B[r[3], r[1]]
   }
   free <- setdiff(names(model$blocks), c(names(model$causes), unlist(model$parts))); if (length(free) > 1) for (p in combn(free, 2, simplify = FALSE)) out[[paste0("sem_joined/", at(p[1], p[2]))]] <- z$C[p[1], p[2]]
   for (e in model$errors) out[[paste0("sem_errors/", at(e[1], e[2]))]] <- z$E[e[1], e[2]]
+  for (e in model$rests) out[[paste0("sem_rests/", at(e[1], e[2]))]] <- z$P[e[1], e[2]]
   for (p in sem_pairs(model)) { out[[paste0("htmt/", at(p[1], p[2]))]] <- htmt_of(R, model$blocks[[p[1]]], model$blocks[[p[2]]], FALSE); out[[paste0("htmt2/", at(p[1], p[2]))]] <- htmt_of(R, model$blocks[[p[1]]], model$blocks[[p[2]]], TRUE) }
   unlist(out)
 }
@@ -146,15 +153,16 @@ sem_whole <- function(case) {
     if (x$op == "=~" && x$lhs %in% names(model$parts)) { put(case, "sem_parts", x$rhs, b = b, test, beta = beta(paste0("sem_parts/", x$rhs))) }
     if (x$op == "~") { at <- paste(x$rhs, x$lhs, sep = "|"); put(case, "sem_paths", at, b = b, test, beta = beta(paste0("sem_paths/", at))) }
     if (x$op == "~~" && own && length(test)) put(case, "sem_variances", x$lhs, b = b, test)
-    if (x$op == "~~" && !own) put(case, if (x$lhs %in% axes) "sem_joined" else "sem_errors", pair, b = b, test, r = beta(paste0(if (x$lhs %in% axes) "sem_joined/" else "sem_errors/", pair)))
+    if (x$op == "~~" && !own) { table <- if (!x$lhs %in% axes) "sem_errors" else if (x$lhs %in% names(model$causes)) "sem_rests" else "sem_joined"; put(case, table, pair, b = b, test, r = beta(paste0(table, "/", pair))) }
     if (length(test)) put(case, "sem_unknowns", if (own) x$lhs else if (x$op == "~") paste(x$rhs, x$lhs, sep = "|") else pair, matrix = switch(x$op, "=~" = if (x$rhs %in% axes) 2 else 1, "~" = 2, if (x$lhs %in% axes) 3 else 4), b = b)
   }
   for (l in names(model$causes)) put(case, "sem_r2", l, r2 = beta(paste0("sem_r2/", l)))
   # What the parts say together, from their loadings on it.
   for (l in names(model$parts)) { w <- z$B[model$parts[[l]], l]; put(case, "sem_made", l, parts = length(w), rho_c = sum(w)^2 / (sum(w)^2 + sum(1 - w^2)), ave = mean(w^2)) }
-  if (length(r <- model$route)) {
-    b <- function(to, from) sum(e$est[e$op == "~" & e$lhs == to & e$rhs == from]); by <- b(r[2], r[1]) * b(r[3], r[2]); way <- paste(r, collapse = "|"); ends <- paste(r[c(1, 3)], collapse = "|")
-    put(case, "sem_indirect", way, b = by, beta = beta(paste0("sem_indirect/", way))); put(case, "sem_total_indirect", ends, b = by, beta = beta(paste0("sem_total_indirect/", ends)))
+  if (length(model$routes)) {
+    b <- function(to, from) sum(e$est[e$op == "~" & e$lhs == to & e$rhs == from]); by <- 0
+    for (r in model$routes) { one <- b(r[2], r[1]) * b(r[3], r[2]); by <- by + one; way <- paste(r, collapse = "|"); put(case, "sem_indirect", way, b = one, beta = beta(paste0("sem_indirect/", way))) }
+    ends <- paste(r[c(1, 3)], collapse = "|"); put(case, "sem_total_indirect", ends, b = by, beta = beta(paste0("sem_total_indirect/", ends)))
     for (at in grep("^sem_total/", names(numbers), value = TRUE)) { row <- sub(".*/", "", at); to <- strsplit(row, "|", fixed = TRUE)[[1]]; put(case, "sem_total", row, b = b(to[2], to[1]) + (if (row == ends) by else 0), beta = beta(at)) }
   }
 
@@ -207,13 +215,13 @@ sem_additions <- function(case, model, d, sure, S, n) {
   WW <- sure$W %x% sure$W; H <- crossprod(sure$J, WW %*% sure$J); p <- function(chi) pchisq(chi, 1, lower.tail = FALSE)
   one <- function(table, row, own, kind, i, j) {
     if (nrow(own) != 1) stop("lavaan does not try out ", row)
-    h <- sem_moves(M, data.frame(kind = kind, i = i, j = j)); up <- sum(h * off); alone <- sum(h * (WW %*% h)); chi <- own$mi * on_n; change <- own$epc * if (kind == "theta") on_n else 1; std <- own$sepc.all
+    h <- sem_moves(M, data.frame(kind = kind, i = i, j = j)); up <- sum(h * off); alone <- sum(h * (WW %*% h)); chi <- own$mi * on_n; change <- own$epc * if (kind %in% c("theta", "psi")) on_n else 1; std <- own$sepc.all
     # Where the rest of the model can nearly do the same, lavaan gives no number: Sorbom (1989), written out.
     if (is.na(chi)) {
       across <- crossprod(sure$J, WW %*% h); room <- alone - sum(across * solve(H, across)); if (room / alone < 1e-6) return(invisible())
-      chi <- (n - 1) * up^2 / room / 2; change <- -up / room; std <- change * if (kind == "theta") 1 / sqrt(M$theta[i, i] * M$theta[j, j]) else sqrt(M$axes[j, j] / if (kind == "beta") M$axes[i, i] else M$S[i, i])
+      chi <- (n - 1) * up^2 / room / 2; change <- -up / room; std <- change * if (kind == "theta") 1 / sqrt(M$theta[i, i] * M$theta[j, j]) else if (kind == "psi") 1 / sqrt(M$psi[i, i] * M$psi[j, j]) else sqrt(M$axes[j, j] / if (kind == "beta") M$axes[i, i] else M$S[i, i])
     }
-    if (kind == "theta" && min(diag(M$theta)[c(i, j)]) <= 0) std <- NA
+    if (kind %in% c("theta", "psi") && min(diag(M[[kind]])[c(i, j)]) <= 0) std <- NA
     add(case, paste0("sem_all_", table, "/", row, "/", c("mi", "p", "change", "change_std")), c(chi, p(chi), change, std), c(own$mi, p(own$mi), NA, NA))
     # The least that it falls by: all the other numbers of the model stay as they are.
     found[[length(found) + 1]] <<- data.frame(table = table, row = row, mi = chi, mi_low = (n - 1) * up^2 / alone / 2, change = change)
@@ -222,6 +230,7 @@ sem_additions <- function(case, model, d, sure, S, n) {
   for (q in combn(open, 2, simplify = FALSE)) if (!any(vapply(model$errors, setequal, NA, q))) one("errors", paste(q, collapse = "|"), g[g$op == "~~" & g$lhs %in% q & g$rhs %in% q, ], "theta", max(match(q, x)), min(match(q, x)))
   for (l in unique(owner[open])) for (v in open[owner[open] != l]) one("loadings", paste(l, v, sep = "|"), g[g$op == "=~" & g$lhs == l & g$rhs == v, ], "lambda", match(v, x), match(l, axes))
   for (a in none) one("paths", paste(a, collapse = "|"), g[g$op == "~" & g$lhs == a[2] & g$rhs == a[1], ], "beta", match(a[2], axes), match(a[1], axes))
+  for (q in model$apart) one("rests", paste(q, collapse = "|"), g[g$op == "~~" & g$lhs %in% q & g$rhs %in% q & g$lhs != g$rhs, ], "psi", max(match(q, axes)), min(match(q, axes)))
   found <- do.call(rbind, found)
   # The page shows the eight largest of each kind from 4 on.
   for (t in split(found, found$table)) { t <- t[which(t$mi > 4), ]; t <- t[order(-t$mi), ][seq_len(min(8, nrow(t))), ]; for (i in seq_len(nrow(t))) put(case, paste0("sem_add_", t$table[i]), t$row[i], mi = t$mi[i], mi_low = t$mi_low[i], change = t$change[i]) }
@@ -259,9 +268,11 @@ sem_robust <- function(case, words, d, m, a, sure, f, n, items, axes) {
 sem_samples <- function(case) {
   model <- SEM_MODELS[[case]]; d <- cc(unlist(model$blocks, use.names = FALSE)); n <- nrow(d); a <- sem_layout_of(search(sem_words(model, d), d)); X <- as.matrix(d)[, rownames(a$value$lambda)]; sure <- settle(a, cov(X) * (n - 1) / n); if (is.null(sure)) stop("no solution")
   same_draws(20251225); rows <- lapply(1:5000, function(i) sample.int(n, n, TRUE))
-  one <- function(r) { S <- cov(X[r, ]) * (n - 1) / n; if (any(diag(S) < 1e-15)) return(NULL); b <- settle(a, S, sure$x, 1e-7); if (is.null(b)) return(NULL); x <- sem_numbers(model, b$M, cov2cor(S)); if (all(is.finite(x[!startsWith(names(x), "htmt2")]))) x }
+  one <- function(r) { S <- cov(X[r, ]) * (n - 1) / n; if (any(diag(S) < 1e-15)) return(NULL); b <- settle(a, S, sure$x, 1e-7); if (is.null(b)) return(NULL); x <- sem_numbers(model, b$M, cov2cor(S)); if (all(is.finite(x[!grepl("^(htmt2|sem_rests)", names(x))]))) x }
   B <- NULL; lost <- 0; for (part in split(rows, rep(1:25, each = 200))) { found <- do.call(rbind, parallel::mclapply(part, one, mc.cores = 2)); lost <- lost + 200 - NROW(found); if (lost > 50) stop("more than 50 of 5000 samples have no solution"); B <- rbind(B, found) }
-  for (k in colnames(B)) { x <- sort(B[, k]); ends <- quantile(x, c(.025, .975), type = 6, names = FALSE); at <- (length(x) + 1) * c(.025, .975)
+  # Two unexplained parts have no correlation in a sample that leaves one of them below zero. All such samples, and those without a
+  # solution, could belong at one end: where they are more than the interval leaves out there, it has none.
+  for (k in colnames(B)) { x <- sort(B[is.finite(B[, k]), k]); if (length(x) < nrow(B) && length(x) < 0.975 * 5000) next; ends <- quantile(x, c(.025, .975), type = 6, names = FALSE); at <- (length(x) + 1) * c(.025, .975)
     moved <- if (lost) pmax(ends - x[floor(at - lost * c(.975, .025))], x[ceiling(at + lost * c(.025, .975))] - ends) else 0; early <- if (startsWith(k, "htmt")) 0 else 2 * sqrt(1e-9 * n) * sd(x)
     add(paste0(case, "b"), paste0(k, c("/boot_low", "/boot_high")), ends, within = if (lost || early) moved + early else NA) }
 }

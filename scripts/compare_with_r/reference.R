@@ -53,7 +53,7 @@ for (part in names(usual)) try1(part, usual[[part]]())
 for (part in names(gaps)) try1(part, gaps[[part]]())
 for (part in names(absent)) try1(part, absent[[part]]())
 slow <- s %% 8 == 1 || s == 20; pls_people_of <- function(...) cc(I, "x1", "x2", "y", ...)
-for (case in c("cfa", "cfaw")) { try1(case, sem_whole(case)); if (slow) try1(paste0(case, "b"), sem_samples(case)) }
+for (case in c("cfa", "cfaw", "cfat", "cfau")) { try1(case, sem_whole(case)); if (slow && case != "cfau") try1(paste0(case, "b"), sem_samples(case)) }
 try1("pls", {d <- pls_people_of(); e <- pls_everybody(d); pls_quality(e, d); pls_items_seen(d); pls_people_and_squares("pls", d, e$s); pls_fit(e, d); pls_importance(e, d); pls_people(e); if (e$n >= 30) pls_hidden(e, d)})
 try1("high", high_all(pls_people_of())); if (slow) try1("highb", high_samples(high_everybody(pls_people_of())))
 try1("bias", bias_case("bias"))

@@ -684,6 +684,110 @@
     "numbers": {"by chance": 68, "interval": 60}
    }
   ],
+  "cfat": [
+   {
+    "files": ["0", "1", "18", "22", "28", "32"],
+    "numbers": {"number": 906, "count": 4, "p": 72, "interval": 2, "error": 40}
+   },
+   {
+    "files": ["2", "5", "6", "19", "21", "31", "33"],
+    "numbers": {"number": 903, "count": 4, "p": 72, "interval": 2, "error": 40}
+   },
+   {
+    "files": ["3", "13"],
+    "numbers": {"number": 925, "count": 4, "p": 72, "interval": 2, "error": 40}
+   },
+   {
+    "files": ["4", "8", "12", "17", "24", "25", "26", "39"],
+    "numbers": {"number": 919, "count": 4, "p": 72, "interval": 2, "error": 40}
+   },
+   {
+    "files": ["7", "10", "23", "27", "29", "30", "35", "38"],
+    "numbers": {"number": 922, "count": 4, "p": 72, "interval": 2, "error": 40}
+   },
+   {
+    "files": ["9"],
+    "numbers": {"number": 915, "count": 4, "p": 72, "interval": 2, "error": 40}
+   },
+   {
+    "files": ["11", "36", "37"],
+    "failed": "no solution",
+    "refused": "data_error|no_solution|"
+   },
+   {
+    "files": ["14"],
+    "failed": "lavaan ERROR: sample covariance matrix is not positive-definite",
+    "refused": "data_error|too_few_rows|"
+   },
+   {
+    "files": ["15", "20"],
+    "numbers": {"number": 928, "count": 4, "p": 72, "interval": 2, "error": 40}
+   },
+   {
+    "files": ["16"],
+    "numbers": {"number": 934, "count": 4, "p": 72, "interval": 2, "error": 40}
+   },
+   {
+    "files": ["34"],
+    "numbers": {"number": 926, "count": 4, "p": 72, "interval": 2, "error": 40},
+    "none": ["sem_all_errors/i1|i2/change_std", "sem_all_errors/i2|i3/change_std", "sem_all_errors/i2|i4/change_std", "sem_all_errors/i2|i5/change_std", "sem_all_errors/i2|i6/change_std"]
+   }
+  ],
+  "cfatb": [
+   {
+    "files": ["1", "9", "25"],
+    "failed": "more than 50 of 5000 samples have no solution",
+    "numbers": {}
+   },
+   {
+    "files": ["17", "20", "33"],
+    "numbers": {"by chance": 46, "interval": 4}
+   }
+  ],
+  "cfau": [
+   {
+    "files": ["0", "1", "22", "28", "31", "32"],
+    "numbers": {"number": 915, "count": 4, "p": 74, "interval": 2, "error": 38}
+   },
+   {
+    "files": ["2", "5", "6", "11", "17", "18", "19", "21", "33"],
+    "numbers": {"number": 912, "count": 4, "p": 74, "interval": 2, "error": 38}
+   },
+   {
+    "files": ["3"],
+    "numbers": {"number": 934, "count": 4, "p": 74, "interval": 2, "error": 38}
+   },
+   {
+    "files": ["4", "8", "12", "23", "24", "25", "26", "39"],
+    "numbers": {"number": 928, "count": 4, "p": 74, "interval": 2, "error": 38}
+   },
+   {
+    "files": ["7", "10", "27", "29", "30", "35", "38"],
+    "numbers": {"number": 931, "count": 4, "p": 74, "interval": 2, "error": 38}
+   },
+   {
+    "files": ["9"],
+    "numbers": {"number": 946, "count": 4, "p": 74, "interval": 2, "error": 38}
+   },
+   {
+    "files": ["13", "15", "20"],
+    "numbers": {"number": 937, "count": 4, "p": 74, "interval": 2, "error": 38}
+   },
+   {
+    "files": ["14"],
+    "failed": "lavaan ERROR: sample covariance matrix is not positive-definite",
+    "refused": "data_error|too_few_rows|"
+   },
+   {
+    "files": ["16"],
+    "numbers": {"number": 943, "count": 4, "p": 74, "interval": 2, "error": 38}
+   },
+   {
+    "files": ["34", "36", "37"],
+    "failed": "no solution",
+    "refused": "data_error|no_solution|"
+   }
+  ],
   "cfaw": [
    {
     "files": ["0", "15"],
@@ -3745,6 +3849,40 @@
    {
     "files": ["order8"],
     "numbers": {"number": 816, "p": 26, "count": 5, "interval": 32, "error": 52}
+   }
+  ],
+  "wlsr": [
+   {
+    "files": ["order1"],
+    "numbers": {"number": 796, "p": 26, "count": 5, "interval": 32, "error": 41}
+   },
+   {
+    "files": ["order2"],
+    "numbers": {"number": 814, "p": 26, "count": 5, "interval": 32, "error": 50}
+   },
+   {
+    "files": ["order3"],
+    "numbers": {"number": 824, "p": 26, "count": 5, "interval": 32, "error": 55}
+   },
+   {
+    "files": ["order4"],
+    "numbers": {"number": 764, "p": 26, "count": 5, "interval": 32, "error": 25}
+   },
+   {
+    "files": ["order5"],
+    "numbers": {"number": 808, "p": 26, "count": 5, "interval": 32, "error": 47}
+   },
+   {
+    "files": ["order6"],
+    "numbers": {"number": 884, "p": 26, "count": 5, "interval": 32, "error": 85}
+   },
+   {
+    "files": ["order7"],
+    "numbers": {"number": 830, "p": 26, "count": 5, "interval": 32, "error": 58}
+   },
+   {
+    "files": ["order8"],
+    "numbers": {"number": 818, "p": 26, "count": 5, "interval": 32, "error": 52}
    }
   ],
   "wpop": [

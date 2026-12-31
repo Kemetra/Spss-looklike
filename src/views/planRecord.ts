@@ -204,7 +204,7 @@ function inNoOrder(request: Asked): Pick<Asked, "outcome" | "group" | "second"> 
 }
 
 /** A model by what its axes hold, whatever the order in which they were drawn. Their names are no part of the calculation. */
-function modelOf({ constructs, paths, moderations, errors, released, ...rest }: Structure) {
+function modelOf({ constructs, paths, moderations, errors, rests, released, ...rest }: Structure) {
   const holds = (at: number, above: number[] = []): string => {
     const { items, formative, parts, range } = constructs[at];
     const made = (parts ?? []).filter((p) => p !== at && !above.includes(p) && constructs[p]).map((p) => holds(p, [...above, at]));
@@ -215,7 +215,7 @@ function modelOf({ constructs, paths, moderations, errors, released, ...rest }: 
   const isPlain = new Set(axes).size === axes.length;
   const name = (at: number) => (isPlain ? axes[at] : `${at} ${axes[at]}`);
   const arrows = (all: number[][] | undefined) => sorted((all ?? []).map((ends) => JSON.stringify(ends.map(name))));
-  return { ...rest, axes: sorted(constructs.map((_, i) => name(i))), paths: arrows(paths), moderations: arrows(moderations), errors: sorted((errors ?? []).map((pair) => JSON.stringify(sorted(pair)))), released: sorted(released ?? []) };
+  return { ...rest, axes: sorted(constructs.map((_, i) => name(i))), paths: arrows(paths), moderations: arrows(moderations), errors: sorted((errors ?? []).map((pair) => JSON.stringify(sorted(pair)))), rests: sorted((rests ?? []).map((pair) => JSON.stringify(sorted(pair.map(name))))), released: sorted(released ?? []) };
 }
 
 /** A request in its parts, by the names of its columns, which hold in every version of the file. */

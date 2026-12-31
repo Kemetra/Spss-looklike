@@ -504,6 +504,8 @@ export interface Structure {
   moderations?: [from: number, by: number, to: number][];
   /** CB-SEM only: pairs of items that share something beside their constructs. */
   errors?: [string, string][];
+  /** CB-SEM only: places of two constructs that stand side by side. What stays unexplained in the two goes together. */
+  rests?: [number, number][];
   /** Fairness only: items that may differ between the groups. */
   released?: string[];
 }
@@ -975,6 +977,8 @@ type Drawing =
       places?: { from: number; to: number }[];
       /** Constructs that change an arrow: drawn from `by` to the middle of that arrow. */
       moderations?: Moderation[];
+      /** Pairs whose unexplained parts go together, each with its correlation: a curve with two heads. */
+      rests?: { from: number; to: number; text: string; clear: boolean }[];
       /** The items of each construct with their loadings or weights, when the drawing shows the whole model. `makes`: the items make up the axis, so their arrows point to it. */
       items?: { makes: boolean; list: { name: string; text: string }[] }[];
       /** Drawn from side to side however many steps it has: a slide is wide, and a page is not. */

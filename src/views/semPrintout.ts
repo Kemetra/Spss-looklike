@@ -16,6 +16,7 @@ export const SEM_PRINTOUT_TABLES: Record<string, Pair> = {
   sem_all_errors: ["All modification indices: errors of two items", "كل مؤشرات التعديل: أخطاء فقرتين"],
   sem_all_loadings: ["All modification indices: an item with another axis", "كل مؤشرات التعديل: فقرة مع محور آخر"],
   sem_all_paths: ["All modification indices: arrows that are not in the model", "كل مؤشرات التعديل: أسهم غير موجودة في النموذج"],
+  sem_all_rests: ["All modification indices: the unexplained parts of two axes", "كل مؤشرات التعديل: الأجزاء غير المفسَّرة في محورين"],
   sem_items_seen: ["Answers to each item: descriptives", "إجابات كل فقرة: الوصف الإحصائي"],
 };
 
@@ -33,7 +34,7 @@ export const semPrintoutHeading = (table: string, column: string): Pair | undefi
   (table.endsWith("_robust") ? ROBUST : table.startsWith("sem_all_") ? CHANGES : {})[column];
 
 export const SEM_PRINTOUT_ARROWS = ["sem_paths_robust", "sem_loadings_robust", "sem_all_loadings", "sem_all_paths"];
-export const SEM_PRINTOUT_PAIRS = ["sem_axes_robust", "sem_errors_robust", "sem_all_errors"];
+export const SEM_PRINTOUT_PAIRS = ["sem_axes_robust", "sem_errors_robust", "sem_all_errors", "sem_all_rests"];
 const isPair = (table: string) => table === "htmt" || table === "htmt2" || SEM_PRINTOUT_PAIRS.includes(table);
 
 const LEFT: Pair = [
@@ -304,7 +305,7 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
   }
 
   // The same model with its t values.
-  const t = ordered ? { paths: column("sem_paths", "z"), items: column("sem_loadings", "z") } : { paths: column("sem_paths_robust", "z"), items: column("sem_loadings_robust", "z") };
+  const t = ordered ? { paths: column("sem_paths", "z"), items: column("sem_loadings", "z"), rests: column("sem_rests", "z") } : { paths: column("sem_paths_robust", "z"), items: column("sem_loadings_robust", "z"), rests: column("sem_axes_robust", "z") };
   if (whole?.items && [...t.paths.values()].some((v) => v !== null)) {
     const outer = outerModel(structure).keys;
     const keyOf = new Map(loaded.map((r) => [`${r.axis}/${r.name}`, ordered ? r.key : `${r.axis}|${r.key}`]));
@@ -313,13 +314,20 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
       figure: {
         ...whole,
         title: L(ordered ? ["The whole model with its z values", "النموذج كله بقيم \u200ez\u200e"] : ["The whole model with its t values", "النموذج كله بقيم ت"]),
-        caption: L([
+        caption: [L([
           `All numbers are ${ordered ? "z values" : "t values with robust errors"}. From 1.96 up, a relationship is clear at the 5% level. The first item of each axis has none, because its loading is fixed at 1.`,
           `كل الأرقام هي قيم ${ordered ? "\u200ez\u200e" : "ت بأخطاء معيارية متينة"}. من \u200e1.96\u200e فأكثر تكون العلاقة واضحة عند مستوى 5%. وأول فقرة في كل محور ليس لها قيمة ${ordered ? "\u200ez\u200e" : "ت"}، لأن تشبعها ثابت ويساوي 1.`,
-        ]),
+        ]), ...(whole.rests?.length ? [L(["The number on a curve with two heads is about the link between what is left unexplained in two axes.", "والرقم على المنحنى ذي الرأسين يخص ارتباط الجزأين غير المفسَّرين في محورين."])] : [])].join(" "),
         paths: whole.paths.map((p) => {
           const v = t.paths.get(`${outer[p.from]}|${outer[p.to]}`) ?? null;
           return { ...p, text: format("t", v), clear: v !== null && Math.abs(v) >= 1.96 };
+        }),
+        ...(whole.rests && {
+          rests: whole.rests.map((r) => {
+            const [a, b] = [outer[r.from], outer[r.to]];
+            const v = t.rests.get(`${a}|${b}`) ?? t.rests.get(`${b}|${a}`) ?? null;
+            return { ...r, text: format("t", v), clear: v !== null && Math.abs(v) >= 1.96 };
+          }),
         }),
         items: whole.items.map((group, i) => ({ ...group, list: group.list.map((item) => ({ ...item, text: format("t", t.items.get(keyOf.get(`${outer[i]}/${item.name}`) ?? "") ?? null) })) })),
       },
