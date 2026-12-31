@@ -77,6 +77,8 @@ export interface Choices extends TheoryChoices {
   moderations: NonNullable<Structure["moderations"]>;
   /** CB-SEM only: pairs of items whose errors may be correlated. */
   errors: [string, string][];
+  /** CB-SEM only: pairs of axes whose unexplained parts may go together. */
+  rests: NonNullable<Structure["rests"]>;
   /** `fairness` only: items that may differ between the groups. */
   released: string[];
   /** The groups of `fairness`, or two groups whose PLS-SEM models are compared; empty for one model of everybody. */
@@ -135,6 +137,8 @@ export interface Choices extends TheoryChoices {
   fillMeans: boolean;
   /** The covariance model: the answers are an order, not numbers with equal steps. */
   ordered: boolean;
+  /** The covariance model: everybody who answered at least one item counts. */
+  everyone: boolean;
   /** What the judges gave to each thing they judged. */
   rating: RatingTask;
   /** The answers by which an expert accepts an item. */
@@ -190,6 +194,7 @@ export const NO_CHOICES: Choices = {
   paths: [],
   moderations: [],
   errors: [],
+  rests: [],
   released: [],
   modelGroup: "",
   theoryAbout: "groups",
@@ -223,6 +228,7 @@ export const NO_CHOICES: Choices = {
   factorScheme: false,
   fillMeans: false,
   ordered: false,
+  everyone: false,
   rating: "names",
   accepted: [],
   task: "",
@@ -344,8 +350,15 @@ export const usablePairs = (errors: Choices["errors"], constructs: Construct[]) 
   return errors.filter((pair) => pair[0] !== pair[1] && pair.every((k) => inside.has(k)));
 };
 
+/** Pairs of axes that stand side by side: arrows end in both, and none leads from one to the other. */
+export function sideBySide(paths: Structure["paths"], count: number): [number, number][] {
+  const explained = Array.from({ length: count }, (_, i) => i).filter((i) => paths.some(([, to]) => to === i));
+  return explained.flatMap((a, k) => explained.slice(k + 1).flatMap((b): [number, number][] => (leadsTo(paths, a, b) || leadsTo(paths, b, a) ? [] : [[a, b]])));
+}
+export const isPair = (pair: readonly number[], a: number, b: number) => pair.includes(a) && pair.includes(b);
+
 /** The PLS-SEM or CB-SEM model of the form: only columns that can be items, each in one construct. */
-function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows, moderations: asked, errors, released, modelGroup, noAnswer, ordered }: Choices) {
+function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows, moderations: asked, errors, rests, released, modelGroup, noAnswer, ordered }: Choices) {
   const fair = kind === "fairness";
   const bias = kind === "method_bias";
   // These are read from the covariances of the items; only `sem` may have arrows.
@@ -370,6 +383,7 @@ function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows,
   const twoAlone = sem && inner.size === 2 && usable.length === 3 ? (usable.find((c) => c.parts)?.name ?? "") : "";
   /** The method for answers taken as an order knows no axis that is made of axes. */
   const noOrder = kind === "sem" && layered && ordered;
+  const beside = kind === "sem" ? sideBySide(paths, usable.length) : [];
   const joins = (from: number, to: number) => paths.some(([a, b]) => a === from && b === to);
   const moderations = sem ? [] : asked.filter(([from, by, to]) => joins(from, to) && joins(by, to));
   // Two groups are compared by their arrows alone.
@@ -389,14 +403,15 @@ function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows,
   /** The groups are lined up by the items that are equal in them: two for each axis. */
   const fewEqual = fair ? usable.filter((c) => c.items.length > 0 && c.items.filter((k) => !free.includes(k)).length < 2).map((c) => c.name) : [];
   const enough = usable.length >= takes(kind, "axes").least && (bias ? taken.size > 2 : fair ? fewEqual.length === 0 && group !== "" : sem || alone.length === 0);
-  return { sem, fair, bias, ofAxes, layered, twoAlone, noOrder, single, moderations, inner, released: free, fewEqual, constructs: usable, paths, errors: sem && !bias ? usablePairs(errors, usable) : [], options, unfinished, alone, sameName, groups, group, complete: enough && !unfinished && !sameName && !twoAlone && !noOrder };
+  return { sem, fair, bias, ofAxes, layered, twoAlone, noOrder, single, moderations, inner, released: free, fewEqual, constructs: usable, paths, errors: sem && !bias ? usablePairs(errors, usable) : [], beside, rests: beside.filter((p) => rests.some((r) => isPair(r, ...p))), options, unfinished, alone, sameName, groups, group, complete: enough && !unfinished && !sameName && !twoAlone && !noOrder };
 }
 
 /** The choices without one construct. The arrows of the others keep their ends. */
-export const withoutConstruct = ({ constructs, paths, moderations }: Pick<Choices, "constructs" | "paths" | "moderations">, gone: number) => ({
+export const withoutConstruct = ({ constructs, paths, moderations, rests }: Pick<Choices, "constructs" | "paths" | "moderations"> & Partial<Pick<Choices, "rests">>, gone: number) => ({
   constructs: constructs.filter((_, i) => i !== gone).map((c) => (c.parts ? { ...c, parts: c.parts.filter((i) => i !== gone).map((i) => (i > gone ? i - 1 : i)) } : c)),
   paths: paths.filter((p) => !p.includes(gone)).map((p) => p.map((i) => (i > gone ? i - 1 : i)) as [number, number]),
   moderations: moderations.filter((m) => !m.includes(gone)).map((m) => m.map((i) => (i > gone ? i - 1 : i)) as [number, number, number]),
+  ...(rests && { rests: rests.filter((p) => !p.includes(gone)).map((p) => p.map((i) => (i > gone ? i - 1 : i)) as [number, number]) }),
 });
 
 const isHidden = (id: string) => id.startsWith("H");
@@ -500,8 +515,8 @@ export const hasDetails = (choices: Parameters<typeof asksLevel>[0]) => ["descri
 /** What is left of the picked columns once the model is read: a moderator that no longer fits is not in it. */
 export type ModelInUse = Pick<Choices, "mediators" | "changer">;
 
-/** Models whose intervals come from drawing the people again. Those of ordered answers come from the formula. */
-export const isDrawn = ({ kind, ordered }: Pick<Choices, "kind" | "ordered">) => DRAWN.includes(kind) && !(kind === "sem" && ordered);
+/** Models whose intervals come from drawing the people again. Those of ordered answers, and of a model that keeps everybody, come from the formula. */
+export const isDrawn = ({ kind, ordered, everyone }: Pick<Choices, "kind" | "ordered" | "everyone">) => DRAWN.includes(kind) && !(kind === "sem" && (ordered || everyone));
 
 /** Analyses that can go on with the mean of a column in the place of its missing answers. */
 export const canFill = ({ kind }: Pick<Choices, "kind">) => ["pls", "regression", "find_factors"].includes(kind);
@@ -511,7 +526,7 @@ export const isSeedWrong = (choices: Choices) => isDrawn(choices) && readSeed(ch
 
 /** The small choices that this analysis uses and that differ from what the app does by itself; null when there are none. */
 export function readDetails(choices: Choices, model: ModelInUse = choices): Details | null {
-  const { kind, manySamples, levels, aroundMean, contrasts, shape, level, corrected, oneSided, factorScheme, fillMeans, ordered } = choices;
+  const { kind, manySamples, levels, aroundMean, contrasts, shape, level, corrected, oneSided, factorScheme, fillMeans, ordered, everyone } = choices;
   const [drawn, seed] = [isDrawn(choices), readSeed(choices.seed)];
   const found: Details = {
     ...(drawn && manySamples && { samples: 10000 }),
@@ -526,6 +541,8 @@ export function readDetails(choices: Choices, model: ModelInUse = choices): Deta
     ...(kind === "pls" && factorScheme && { factorScheme }),
     ...(canFill(choices) && fillMeans && { fillMeans }),
     ...(kind === "sem" && ordered && { ordered }),
+    // The order needs every answer of a person, and the page says so beside the choice.
+    ...(kind === "sem" && everyone && !ordered && { everyone }),
   };
   return Object.keys(found).length > 0 ? found : null;
 }
@@ -682,7 +699,7 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
           categories: askRole.filter((c) => roles[c.key] === "code").map((c) => c.key),
           missingCodes: suspects.filter((s) => noAnswer[s.id]).map((s) => ({ column: s.column.key, value: s.value })),
           model: model && { focal: model.focal, mediators: model.mediators, moderator: model.moderator || model.changer || null, serial: model.serial, ...(model.changer && { moderates: model.moderates }) },
-          structure: structure && { constructs: structure.constructs, paths: structure.paths, ...(structure.moderations.length > 0 && { moderations: structure.moderations }), ...(structure.sem && { errors: structure.errors }), ...(structure.released.length > 0 && { released: structure.released }) },
+          structure: structure && { constructs: structure.constructs, paths: structure.paths, ...(structure.moderations.length > 0 && { moderations: structure.moderations }), ...(structure.sem && { errors: structure.errors }), ...(structure.rests.length > 0 && { rests: structure.rests }), ...(structure.released.length > 0 && { released: structure.released }) },
           theories: both,
           map: cause && mapRecord(cause),
           further: { split: further?.split ?? false, times: further?.times ?? [], others: further?.others ?? more?.others ?? [], count: further?.count ?? more?.count ?? null },
@@ -870,16 +887,20 @@ const isRange = (x: unknown) => x === undefined || x === null || (Array.isArray(
 /** Three places of constructs for each arrow that changes. */
 export const isModerations = (x: unknown, count: number) => x === undefined || (Array.isArray(x) && x.every((m) => Array.isArray(m) && m.length === 3 && isParts(m, count)));
 
+/** Pairs of two different constructs. */
+export const isRests = (x: unknown, count: number) => x === undefined || (Array.isArray(x) && x.every((p) => Array.isArray(p) && p.length === 2 && p[0] !== p[1] && isParts(p, count)));
+
 /** Places of other constructs. */
 export const isParts = (x: unknown, count: number) => x === undefined || (Array.isArray(x) && x.every((i) => Number.isInteger(i) && i >= 0 && i < count));
 
-const isStructure = ({ constructs, paths, moderations, errors, released }: Record<string, unknown>) =>
+const isStructure = ({ constructs, paths, moderations, errors, rests, released }: Record<string, unknown>) =>
   (released === undefined || isStrings(released)) &&
   (errors === undefined || (Array.isArray(errors) && errors.every((p) => isStrings(p) && p.length === 2))) &&
   ((constructs === undefined && paths === undefined) ||
   (Array.isArray(constructs) &&
     Array.isArray(paths) &&
     isModerations(moderations, constructs.length) &&
+    isRests(rests, constructs.length) &&
     constructs.every((c) => isObject(c) && typeof c.name === "string" && isStrings(c.items) && typeof c.formative === "boolean" && isRange(c.range) && isParts(c.parts, constructs.length)) &&
     paths.every((p) => Array.isArray(p) && p.length === 2 && p.every((i) => Number.isInteger(i) && i >= 0 && i < constructs.length))));
 
@@ -901,7 +922,7 @@ export function readSession(raw: unknown): SavedSession | null {
     [undefined, "parallel", "eigenvalue"].some((x) => x === choices.countRule) && [undefined, "", "3", "5", "7", "none"].some((x) => x === choices.levels) &&
     (choices.hideBelow === undefined || (Number.isInteger(choices.hideBelow) && Number(choices.hideBelow) >= 0 && Number(choices.hideBelow) < 100)) &&
     [undefined, ...LEVELS].some((x) => x === choices.level) && (choices.seed === undefined || typeof choices.seed === "string") &&
-    [choices.manySamples, choices.aroundMean, choices.contrasts, choices.shape, choices.corrected, choices.oneSided, choices.factorScheme, choices.fillMeans, choices.ordered, choices.byPlace].every((x) => x === undefined || typeof x === "boolean") &&
+    [choices.manySamples, choices.aroundMean, choices.contrasts, choices.shape, choices.corrected, choices.oneSided, choices.factorScheme, choices.fillMeans, choices.ordered, choices.everyone, choices.byPlace].every((x) => x === undefined || typeof x === "boolean") &&
     [choices.times, choices.partners, choices.steps, choices.shares, choices.right, choices.marks, choices.members].every((texts) => texts === undefined || (isObject(texts) && Object.values(texts).every((t) => typeof t === "string"))) &&
     (choices.count === undefined || choices.count === null || (Number.isInteger(choices.count) && Number(choices.count) >= 2 && Number(choices.count) <= MAX_HIDDEN_GROUPS));
   const drawing = choices.map;

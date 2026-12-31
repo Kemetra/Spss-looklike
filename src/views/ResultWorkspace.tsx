@@ -10,6 +10,7 @@ import { HowCalculated, HowList, ReportBody, ReportTable, howTitle, isAnswer, no
 import { scrollerOf, useFocus } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
 import { listInOrder, setText } from "../look";
+import { keepsEveryone } from "./everyoneCounts";
 import { columnCounts, pairCounts, peopleOf } from "./findings";
 import type { AnalysisReport, DataAnalysisResult, ReportFigure } from "../types/dataAnalysis";
 import { claimInterval } from "./claim";
@@ -319,6 +320,7 @@ function EvidenceView<T extends string>({ report, result, tools, open, onOpen }:
   const { tx, locale } = useI18n();
   const cautions = report.cautions ?? [];
   const left = result.rowsTotal - result.rowsUsed;
+  const kept = keepsEveryone(result);
   const partial = pairCounts(result) !== null || columnCounts(result) !== null;
   const share = result.rowsTotal > 0 ? result.rowsUsed / result.rowsTotal : 1;
   const box = useRef<HTMLDivElement | null>(null);
@@ -362,8 +364,8 @@ function EvidenceView<T extends string>({ report, result, tools, open, onOpen }:
           </div>
           <p>
             {locale === "ar"
-              ? `دخل في الحساب ${result.rowsUsed} من ${result.rowsTotal}.${left > 0 ? ` لم يدخل ${left} لنقص إجابة.` : partial ? "" : " لم يُستبعد أحد لنقص إجابة."}`
-              : `${result.rowsUsed} of ${result.rowsTotal} people were used.${left > 0 ? ` ${left} were left out for missing answers.` : partial ? "" : " No one was left out for missing answers."}`}
+              ? `دخل في الحساب ${result.rowsUsed} من ${result.rowsTotal}.${left > 0 ? kept ? ` لم يدخل ${left} لأنهم لم يجيبوا عن أي فقرة من النموذج.` : ` لم يدخل ${left} لنقص إجابة.` : partial ? "" : " لم يُستبعد أحد لنقص إجابة."}`
+              : `${result.rowsUsed} of ${result.rowsTotal} people were used.${left > 0 ? kept ? ` ${left} answered none of the items of the model, and are not counted.` : ` ${left} were left out for missing answers.` : partial ? "" : " No one was left out for missing answers."}`}
             {partial && ` ${pairCounts(result) ? tx("People behind each pair", "عدد المشاركين في كل ارتباط") : tx("People behind each column", "عدد المشاركين في كل عمود")}: ${peopleOf(result, locale)}.`}
           </p>
         </section>

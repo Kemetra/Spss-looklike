@@ -684,6 +684,110 @@
     "numbers": {"by chance": 68, "interval": 60}
    }
   ],
+  "cfat": [
+   {
+    "files": ["0", "1", "18", "22", "28", "32"],
+    "numbers": {"number": 906, "count": 4, "p": 72, "interval": 2, "error": 40}
+   },
+   {
+    "files": ["2", "5", "6", "19", "21", "31", "33"],
+    "numbers": {"number": 903, "count": 4, "p": 72, "interval": 2, "error": 40}
+   },
+   {
+    "files": ["3", "13"],
+    "numbers": {"number": 925, "count": 4, "p": 72, "interval": 2, "error": 40}
+   },
+   {
+    "files": ["4", "8", "12", "17", "24", "25", "26", "39"],
+    "numbers": {"number": 919, "count": 4, "p": 72, "interval": 2, "error": 40}
+   },
+   {
+    "files": ["7", "10", "23", "27", "29", "30", "35", "38"],
+    "numbers": {"number": 922, "count": 4, "p": 72, "interval": 2, "error": 40}
+   },
+   {
+    "files": ["9"],
+    "numbers": {"number": 915, "count": 4, "p": 72, "interval": 2, "error": 40}
+   },
+   {
+    "files": ["11", "36", "37"],
+    "failed": "no solution",
+    "refused": "data_error|no_solution|"
+   },
+   {
+    "files": ["14"],
+    "failed": "lavaan ERROR: sample covariance matrix is not positive-definite",
+    "refused": "data_error|too_few_rows|"
+   },
+   {
+    "files": ["15", "20"],
+    "numbers": {"number": 928, "count": 4, "p": 72, "interval": 2, "error": 40}
+   },
+   {
+    "files": ["16"],
+    "numbers": {"number": 934, "count": 4, "p": 72, "interval": 2, "error": 40}
+   },
+   {
+    "files": ["34"],
+    "numbers": {"number": 926, "count": 4, "p": 72, "interval": 2, "error": 40},
+    "none": ["sem_all_errors/i1|i2/change_std", "sem_all_errors/i2|i3/change_std", "sem_all_errors/i2|i4/change_std", "sem_all_errors/i2|i5/change_std", "sem_all_errors/i2|i6/change_std"]
+   }
+  ],
+  "cfatb": [
+   {
+    "files": ["1", "9", "25"],
+    "failed": "more than 50 of 5000 samples have no solution",
+    "numbers": {}
+   },
+   {
+    "files": ["17", "20", "33"],
+    "numbers": {"by chance": 46, "interval": 4}
+   }
+  ],
+  "cfau": [
+   {
+    "files": ["0", "1", "22", "28", "31", "32"],
+    "numbers": {"number": 915, "count": 4, "p": 74, "interval": 2, "error": 38}
+   },
+   {
+    "files": ["2", "5", "6", "11", "17", "18", "19", "21", "33"],
+    "numbers": {"number": 912, "count": 4, "p": 74, "interval": 2, "error": 38}
+   },
+   {
+    "files": ["3"],
+    "numbers": {"number": 934, "count": 4, "p": 74, "interval": 2, "error": 38}
+   },
+   {
+    "files": ["4", "8", "12", "23", "24", "25", "26", "39"],
+    "numbers": {"number": 928, "count": 4, "p": 74, "interval": 2, "error": 38}
+   },
+   {
+    "files": ["7", "10", "27", "29", "30", "35", "38"],
+    "numbers": {"number": 931, "count": 4, "p": 74, "interval": 2, "error": 38}
+   },
+   {
+    "files": ["9"],
+    "numbers": {"number": 946, "count": 4, "p": 74, "interval": 2, "error": 38}
+   },
+   {
+    "files": ["13", "15", "20"],
+    "numbers": {"number": 937, "count": 4, "p": 74, "interval": 2, "error": 38}
+   },
+   {
+    "files": ["14"],
+    "failed": "lavaan ERROR: sample covariance matrix is not positive-definite",
+    "refused": "data_error|too_few_rows|"
+   },
+   {
+    "files": ["16"],
+    "numbers": {"number": 943, "count": 4, "p": 74, "interval": 2, "error": 38}
+   },
+   {
+    "files": ["34", "36", "37"],
+    "failed": "no solution",
+    "refused": "data_error|no_solution|"
+   }
+  ],
   "cfaw": [
    {
     "files": ["0", "15"],
@@ -1242,6 +1346,390 @@
    {
     "files": ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39"],
     "numbers": {"count": 6, "number": 18, "p": 6, "interval": 6}
+   }
+  ],
+  "kept": [
+   {
+    "files": ["0"],
+    "numbers": {"number": 345, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row2/i3", "sem_answers/row4/i2"]
+   },
+   {
+    "files": ["1"],
+    "numbers": {"number": 343, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row4/i1", "sem_answers/row4/i3", "sem_answers/row4/i5", "sem_answers/row4/i6"]
+   },
+   {
+    "files": ["2", "4", "9", "10", "11", "12", "15", "19", "20", "21", "22", "23", "24", "26", "31", "32", "34", "35"],
+    "numbers": {"number": 347, "p": 14, "count": 13, "interval": 16, "error": 13}
+   },
+   {
+    "files": ["3", "29"],
+    "numbers": {"number": 346, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row2/i2"]
+   },
+   {
+    "files": ["5"],
+    "numbers": {"number": 344, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row151/i1", "sem_answers/row2/i5", "sem_answers/row3/i1"]
+   },
+   {
+    "files": ["6"],
+    "numbers": {"number": 346, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row4/i5"]
+   },
+   {
+    "files": ["7"],
+    "numbers": {"number": 345, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row2/i1", "sem_answers/row3/i4"]
+   },
+   {
+    "files": ["8"],
+    "numbers": {"number": 346, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row4/i6"]
+   },
+   {
+    "files": ["13"],
+    "numbers": {"number": 344, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row3/i1", "sem_answers/row3/i2", "sem_answers/row4/i2"]
+   },
+   {
+    "files": ["14"],
+    "numbers": {"number": 345, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row25/i1", "sem_answers/row4/i5"]
+   },
+   {
+    "files": ["16"],
+    "numbers": {"number": 345, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row2/i2", "sem_answers/row4/i2"]
+   },
+   {
+    "files": ["17"],
+    "numbers": {"number": 346, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row3/i3"]
+   },
+   {
+    "files": ["18"],
+    "numbers": {"number": 342, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row2/i2", "sem_answers/row2/i4", "sem_answers/row3/i2", "sem_answers/row321/i4", "sem_answers/row321/i5"]
+   },
+   {
+    "files": ["25"],
+    "numbers": {"number": 343, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row2/i5", "sem_answers/row3/i3", "sem_answers/row4/i3", "sem_answers/row76/i3"]
+   },
+   {
+    "files": ["27"],
+    "numbers": {"number": 346, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row25/i6"]
+   },
+   {
+    "files": ["28"],
+    "numbers": {"number": 342, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row151/i6", "sem_answers/row2/i2", "sem_answers/row3/i1", "sem_answers/row4/i2", "sem_answers/row4/i3"]
+   },
+   {
+    "files": ["30"],
+    "numbers": {"number": 345, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row25/i2", "sem_answers/row4/i4"]
+   },
+   {
+    "files": ["33"],
+    "numbers": {"number": 345, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row3/i3", "sem_answers/row321/i2"]
+   },
+   {
+    "files": ["36"],
+    "numbers": {"number": 345, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row4/i6", "sem_answers/row41/i6"]
+   },
+   {
+    "files": ["37"],
+    "refused": "data_error|no_solution|"
+   },
+   {
+    "files": ["38"],
+    "numbers": {"number": 343, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row2/i2", "sem_answers/row2/i6", "sem_answers/row4/i2", "sem_answers/row41/i1"]
+   },
+   {
+    "files": ["39"],
+    "numbers": {"number": 345, "p": 14, "count": 13, "interval": 16, "error": 13},
+    "none": ["sem_answers/row2/i3", "sem_answers/row3/i5"]
+   }
+  ],
+  "kepth": [
+   {
+    "files": ["made1", "made5"],
+    "numbers": {"number": 2177, "p": 47, "count": 27, "interval": 58, "error": 45}
+   },
+   {
+    "files": ["made2", "made8"],
+    "numbers": {"number": 1761, "p": 42, "count": 25, "interval": 52, "error": 40}
+   },
+   {
+    "files": ["made3"],
+    "numbers": {"number": 2935, "p": 54, "count": 31, "interval": 66, "error": 52}
+   },
+   {
+    "files": ["made4"],
+    "numbers": {"number": 1190, "p": 35, "count": 21, "interval": 44, "error": 33}
+   },
+   {
+    "files": ["made6"],
+    "numbers": {"number": 2683, "p": 51, "count": 30, "interval": 62, "error": 49}
+   },
+   {
+    "files": ["made7"],
+    "numbers": {"number": 1358, "p": 38, "count": 22, "interval": 48, "error": 36}
+   }
+  ],
+  "keptt": [
+   {
+    "files": ["0"],
+    "numbers": {"number": 611, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row2/i3", "sem_answers/row4/i2"]
+   },
+   {
+    "files": ["1"],
+    "numbers": {"number": 608, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row4/i1", "sem_answers/row4/i3", "sem_answers/row4/i5", "sem_answers/row4/i6", "sem_answers/row4/x2"]
+   },
+   {
+    "files": ["2", "4", "9", "10", "12", "15", "19", "20", "21", "22", "23", "24", "26", "31", "32", "35"],
+    "numbers": {"number": 613, "p": 29, "count": 15, "interval": 42, "error": 28}
+   },
+   {
+    "files": ["3"],
+    "numbers": {"number": 612, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row2/i2"]
+   },
+   {
+    "files": ["5"],
+    "numbers": {"number": 610, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row151/i1", "sem_answers/row2/i5", "sem_answers/row3/i1"]
+   },
+   {
+    "files": ["6"],
+    "numbers": {"number": 612, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row4/i5"]
+   },
+   {
+    "files": ["7"],
+    "numbers": {"number": 611, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row2/i1", "sem_answers/row3/i4"]
+   },
+   {
+    "files": ["8"],
+    "numbers": {"number": 612, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row4/i6"]
+   },
+   {
+    "files": ["11"],
+    "refused": "data_error|no_solution|"
+   },
+   {
+    "files": ["13"],
+    "numbers": {"number": 609, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row3/i1", "sem_answers/row3/i2", "sem_answers/row4/i2", "sem_answers/row4/x1"]
+   },
+   {
+    "files": ["14"],
+    "numbers": {"number": 610, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row25/i1", "sem_answers/row4/i5", "sem_answers/row4/x2"]
+   },
+   {
+    "files": ["16"],
+    "numbers": {"number": 611, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row2/i2", "sem_answers/row4/i2"]
+   },
+   {
+    "files": ["17"],
+    "numbers": {"number": 612, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row3/i3"]
+   },
+   {
+    "files": ["18"],
+    "numbers": {"number": 605, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row2/i2", "sem_answers/row2/i4", "sem_answers/row3/i2", "sem_answers/row3/x2", "sem_answers/row321/i4", "sem_answers/row321/i5", "sem_answers/row4/x1", "sem_answers/row4/x2"]
+   },
+   {
+    "files": ["25"],
+    "numbers": {"number": 607, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row2/i5", "sem_answers/row2/x1", "sem_answers/row3/i3", "sem_answers/row3/x2", "sem_answers/row4/i3", "sem_answers/row76/i3"]
+   },
+   {
+    "files": ["27"],
+    "numbers": {"number": 612, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row25/i6"]
+   },
+   {
+    "files": ["28"],
+    "numbers": {"number": 606, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row151/i6", "sem_answers/row2/i2", "sem_answers/row3/i1", "sem_answers/row3/x1", "sem_answers/row3/x2", "sem_answers/row4/i2", "sem_answers/row4/i3"]
+   },
+   {
+    "files": ["29"],
+    "numbers": {"number": 611, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row2/i2", "sem_answers/row321/x1"]
+   },
+   {
+    "files": ["30"],
+    "numbers": {"number": 611, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row25/i2", "sem_answers/row4/i4"]
+   },
+   {
+    "files": ["33"],
+    "numbers": {"number": 610, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row2/x1", "sem_answers/row3/i3", "sem_answers/row321/i2"]
+   },
+   {
+    "files": ["34"],
+    "failed": "no solution",
+    "numbers": {}
+   },
+   {
+    "files": ["36"],
+    "numbers": {"number": 611, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row4/i6", "sem_answers/row41/i6"]
+   },
+   {
+    "files": ["37"],
+    "numbers": {"number": 607, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row25/i6", "sem_answers/row25/x2", "sem_answers/row3/i4", "sem_answers/row4/i1", "sem_answers/row4/i3", "sem_answers/row4/x2"]
+   },
+   {
+    "files": ["38"],
+    "numbers": {"number": 608, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row2/i2", "sem_answers/row2/i6", "sem_answers/row4/i2", "sem_answers/row4/x2", "sem_answers/row41/i1"]
+   },
+   {
+    "files": ["39"],
+    "numbers": {"number": 610, "p": 29, "count": 15, "interval": 42, "error": 28},
+    "none": ["sem_answers/row2/i3", "sem_answers/row2/x1", "sem_answers/row3/i5"]
+   }
+  ],
+  "keptw": [
+   {
+    "files": ["0"],
+    "numbers": {"number": 886, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row2/i3", "sem_answers/row4/i2"]
+   },
+   {
+    "files": ["1"],
+    "numbers": {"number": 882, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row3/x3", "sem_answers/row4/i1", "sem_answers/row4/i3", "sem_answers/row4/i5", "sem_answers/row4/i6", "sem_answers/row4/x2"]
+   },
+   {
+    "files": ["2", "4", "10", "11", "12", "15", "19", "20", "21", "22", "23", "24", "26", "31", "32"],
+    "numbers": {"number": 888, "p": 33, "count": 18, "interval": 44, "error": 31}
+   },
+   {
+    "files": ["3"],
+    "numbers": {"number": 887, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row2/i2"]
+   },
+   {
+    "files": ["5"],
+    "numbers": {"number": 884, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row151/i1", "sem_answers/row2/i5", "sem_answers/row2/y", "sem_answers/row3/i1"]
+   },
+   {
+    "files": ["6"],
+    "numbers": {"number": 887, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row4/i5"]
+   },
+   {
+    "files": ["7"],
+    "numbers": {"number": 885, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row2/i1", "sem_answers/row3/i4", "sem_answers/row3/x3"]
+   },
+   {
+    "files": ["8"],
+    "numbers": {"number": 885, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row2/y", "sem_answers/row3/x3", "sem_answers/row4/i6"]
+   },
+   {
+    "files": ["9", "38"],
+    "refused": "data_error|no_solution|"
+   },
+   {
+    "files": ["13"],
+    "numbers": {"number": 882, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row3/i1", "sem_answers/row3/i2", "sem_answers/row3/x3", "sem_answers/row4/i2", "sem_answers/row4/x1", "sem_answers/row4/y"]
+   },
+   {
+    "files": ["14"],
+    "numbers": {"number": 885, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row25/i1", "sem_answers/row4/i5", "sem_answers/row4/x2"]
+   },
+   {
+    "files": ["16"],
+    "numbers": {"number": 885, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row2/i2", "sem_answers/row4/i2", "sem_answers/row76/y"]
+   },
+   {
+    "files": ["17"],
+    "numbers": {"number": 887, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row3/i3"]
+   },
+   {
+    "files": ["18"],
+    "numbers": {"number": 879, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row2/i2", "sem_answers/row2/i4", "sem_answers/row3/i2", "sem_answers/row3/x2", "sem_answers/row321/i4", "sem_answers/row321/i5", "sem_answers/row321/y", "sem_answers/row4/x1", "sem_answers/row4/x2"]
+   },
+   {
+    "files": ["25"],
+    "numbers": {"number": 882, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row2/i5", "sem_answers/row2/x1", "sem_answers/row3/i3", "sem_answers/row3/x2", "sem_answers/row4/i3", "sem_answers/row76/i3"]
+   },
+   {
+    "files": ["27"],
+    "numbers": {"number": 887, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row25/i6"]
+   },
+   {
+    "files": ["28"],
+    "numbers": {"number": 881, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row151/i6", "sem_answers/row2/i2", "sem_answers/row3/i1", "sem_answers/row3/x1", "sem_answers/row3/x2", "sem_answers/row4/i2", "sem_answers/row4/i3"]
+   },
+   {
+    "files": ["29"],
+    "numbers": {"number": 884, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row2/i2", "sem_answers/row2/x3", "sem_answers/row2/y", "sem_answers/row321/x1"]
+   },
+   {
+    "files": ["30"],
+    "numbers": {"number": 886, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row25/i2", "sem_answers/row4/i4"]
+   },
+   {
+    "files": ["33"],
+    "numbers": {"number": 885, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row2/x1", "sem_answers/row3/i3", "sem_answers/row321/i2"]
+   },
+   {
+    "files": ["34"],
+    "refused": "data_error|overlapping_predictors|y"
+   },
+   {
+    "files": ["35"],
+    "refused": "data_error|axis_without_variance|A"
+   },
+   {
+    "files": ["36"],
+    "numbers": {"number": 886, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row4/i6", "sem_answers/row41/i6"]
+   },
+   {
+    "files": ["37"],
+    "failed": "the leading minor of order 6 is not positive",
+    "refused": "data_error|no_solution|"
+   },
+   {
+    "files": ["39"],
+    "numbers": {"number": 884, "p": 33, "count": 18, "interval": 44, "error": 31},
+    "none": ["sem_answers/row2/i3", "sem_answers/row2/x1", "sem_answers/row3/i5", "sem_answers/row4/y"]
    }
   ],
   "known": [
@@ -3745,6 +4233,40 @@
    {
     "files": ["order8"],
     "numbers": {"number": 816, "p": 26, "count": 5, "interval": 32, "error": 52}
+   }
+  ],
+  "wlsr": [
+   {
+    "files": ["order1"],
+    "numbers": {"number": 796, "p": 26, "count": 5, "interval": 32, "error": 41}
+   },
+   {
+    "files": ["order2"],
+    "numbers": {"number": 814, "p": 26, "count": 5, "interval": 32, "error": 50}
+   },
+   {
+    "files": ["order3"],
+    "numbers": {"number": 824, "p": 26, "count": 5, "interval": 32, "error": 55}
+   },
+   {
+    "files": ["order4"],
+    "numbers": {"number": 764, "p": 26, "count": 5, "interval": 32, "error": 25}
+   },
+   {
+    "files": ["order5"],
+    "numbers": {"number": 808, "p": 26, "count": 5, "interval": 32, "error": 47}
+   },
+   {
+    "files": ["order6"],
+    "numbers": {"number": 884, "p": 26, "count": 5, "interval": 32, "error": 85}
+   },
+   {
+    "files": ["order7"],
+    "numbers": {"number": 830, "p": 26, "count": 5, "interval": 32, "error": 58}
+   },
+   {
+    "files": ["order8"],
+    "numbers": {"number": 818, "p": 26, "count": 5, "interval": 32, "error": 52}
    }
   ],
   "wpop": [

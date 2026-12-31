@@ -95,6 +95,8 @@ python3 e2e/who_missing.py  # needs R; who is missing: from two measurements to 
 python3 e2e/moderated_mediation.py  # needs R; mediation that changes with a moderator: picking it, its drawing and tables
 python3 e2e/pls_moderator.py  # needs R; a PLS-SEM axis that changes an arrow: picking it, its drawing and tables
 python3 e2e/model_drawing.py  # needs R; a model that is changed on its drawing, and two versions of it side by side
+python3 e2e/two_mediators.py  # needs R; two mediators whose unexplained parts go together: offered, chosen, drawn and saved
+python3 e2e/everybody_counts.py  # needs R; people who skipped an item stay in the covariance model (FIML), when the person chooses so
 python3 e2e/theories.py  # needs R; two theories, about groups and about factors
 python3 e2e/six_questions.py  # needs R; two people, limits, careless answers, shares, turning points, published studies
 python3 e2e/classic_analyses.py  # needs R; two answers, two groupings, axes behind items, check-up of a regression

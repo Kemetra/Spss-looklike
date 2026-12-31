@@ -67,6 +67,7 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
         ["Factors", "المحاور (العوامل)"],
         [
           [["Relationships: list", "الارتباطات: قائمة"], "sem_joined"],
+          [["Unexplained parts of two axes", "الأجزاء غير المفسَّرة في محورين"], "sem_rests"],
           [["Relationships: matrix", "الارتباطات: مصفوفة"], "sem_axes_joined"],
           [["Covariances: matrix", "التغاير: مصفوفة"], "sem_axes_covariance"],
           [["Variances and covariances", "التباين والتغاير"], "sem_axes_robust"],
@@ -152,6 +153,7 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
           [["Fit measures", "أهم المؤشرات"], "sem_fit"],
           [["Chi-square", "مربع كاي"], "sem_test"],
           [["Measurement model", "نموذج القياس"], "sem_measurement"],
+          [["Who counts", "من يدخل في الحساب"], "sem_people"],
           [["This model", "هذا النموذج"], "pls_fit"],
           [["As common factors", "كعوامل مشتركة"], "pls_fit_factors"],
           [SAMPLES, "pls_fit_boot"],
@@ -165,9 +167,11 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
           [["Largest: errors of two items", "الأكبر: أخطاء فقرتين"], "sem_add_errors"],
           [["Largest: an item with another axis", "الأكبر: فقرة مع محور آخر"], "sem_add_loadings"],
           [["Largest: arrows", "الأكبر: أسهم"], "sem_add_paths"],
+          [["Largest: unexplained parts of two axes", "الأكبر: الأجزاء غير المفسَّرة في محورين"], "sem_add_rests"],
           [["All: an item with another axis", "الكل: فقرة مع محور آخر"], "sem_all_loadings"],
           [["All: errors of two items", "الكل: أخطاء فقرتين"], "sem_all_errors"],
           [["All: arrows", "الكل: أسهم"], "sem_all_paths"],
+          [["All: unexplained parts of two axes", "الكل: الأجزاء غير المفسَّرة في محورين"], "sem_all_rests"],
         ],
       ],
     ],
@@ -222,7 +226,7 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
     [
       [["Inner model", "النموذج الداخلي"], [[MATRIX, "inner_model"]]],
       [["Outer model", "النموذج الخارجي"], [[MATRIX, "outer_model"]]],
-      [["Indicator data (original)", "إجابات الفقرات كما في الملف"], [[["Answers", "الإجابات"], "pls_answers", "sem_answers"], [SEEN, "pls_items_seen", "sem_items_seen"], [["Cut points", "النقاط الفاصلة"], "sem_cuts"]]],
+      [["Indicator data (original)", "إجابات الفقرات كما في الملف"], [[["Answers", "الإجابات"], "pls_answers", "sem_answers"], [SEEN, "pls_items_seen", "sem_items_seen", "sem_items_answered"], [["Cut points", "النقاط الفاصلة"], "sem_cuts"]]],
       [["Indicator data (standardized)", "إجابات الفقرات بعد المعايرة"], [[["Answers", "الإجابات"], "pls_answers_standard"]]],
       [["Indicator data (rescaled)", "إجابات الفقرات من 0 إلى 100"], [[["Answers", "الإجابات"], "pls_answers_100"]]],
       [

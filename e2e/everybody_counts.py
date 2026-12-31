@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""People who skipped an item stay in the covariance model: the choice in the settings, the numbers of lavaan with missing = "fiml",
+the words about who counts, answers as an order (where the choice is closed), the saved Word file and both languages. All answers are made up.
+
+Needs R, Playwright for Python, and a debug build of preview_bridge. SHOTS=folder keeps the pictures.
+"""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+import shell
+from data_analysis import ROOT, wait
+from two_languages import WINDOW
+
+SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
+BRIDGE, UI = 16041, 16042
+clean = lambda s: re.sub(r"\s+", " ", re.sub("[\u200e\u200f\u2066-\u2069\u061c]", "", s)).strip()
+AXES = {"Support": "x", "Trust": "m", "Results": "y"}
+ARROWS = [("Support", "Trust"), ("Trust", "Results"), ("Support", "Results")]
+
+
+def main():
+    work = Path(tempfile.mkdtemp())
+    env = {**os.environ, "THESIS_STUDIO_BRIDGE_PORT": str(BRIDGE), "THESIS_STUDIO_DB_PATH": str(work / "db.sqlite")}
+    started = [
+        subprocess.Popen([ROOT / "src-tauri/target/debug/preview_bridge"], env=env, stderr=subprocess.DEVNULL),
+        subprocess.Popen([ROOT / "node_modules/.bin/vite", "--port", str(UI), "--strictPort", "--host", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL),
+    ]
+    try:
+        wait(f"http://127.0.0.1:{BRIDGE}/health")
+        wait(f"http://127.0.0.1:{UI}/")
+        with sync_playwright() as p:
+            browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
+            page = browser.new_page(viewport={"width": 1366, "height": 900}, device_scale_factor=2)
+            page.set_default_timeout(20000)
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.add_init_script(f"({WINDOW})(['http://127.0.0.1:{BRIDGE}'])")
+            page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{BRIDGE}")
+            result = page.locator(".an-answer section[aria-busy]")
+            shot = lambda name: page.screenshot(path=SHOTS / f"{name}.png")
+            fits = lambda: page.evaluate("document.querySelector('.work-area').scrollWidth <= document.querySelector('.work-area').clientWidth")
+
+            def calculate():
+                page.get_by_role("button", name="شغّل التحليل", exact=True).click()
+                page.wait_for_timeout(500)
+                expect(result).to_have_attribute("aria-busy", "false", timeout=120000)
+
+            page.evaluate("(p) => Object.assign(window.pick, p)", {"open": str(ROOT / "src-tauri/crates/core/tests/data/skipped_items.csv")})
+            page.locator(".nav-item", has_text="التحليل").click()
+            page.keyboard.press("Control+o")
+            page.get_by_role("button", name="استخدم هذا الملف", exact=True).click()
+            shell.pick(page, "sem")
+            for n, (name, letter) in enumerate(AXES.items(), 1):
+                if page.locator(".da-construct").count() < n:
+                    page.get_by_role("button", name="أضف محورًا", exact=True).click()
+                page.get_by_role("textbox", name=f"اسم المحور {n}").fill(name)
+                page.get_by_role("textbox", name=f"اسم المحور {n}").press("Enter")
+                axis = page.locator(".da-construct").nth(n - 1)
+                if not axis.locator("details").evaluate("d => d.open"):
+                    axis.locator("summary").click()
+                for column in [f"{a}{i}" for a in "xmy" for i in (1, 2, 3)]:
+                    box = axis.get_by_role("checkbox", name=column, exact=True)
+                    if column[0] == letter or box.count():
+                        box.set_checked(column[0] == letter)
+            for a, b in ARROWS:
+                page.get_by_role("group", name=f"يؤدي إلى «{b}»").get_by_role("checkbox", name=a).check()
+
+            # 1. As before: only the people who answered every item.
+            calculate()
+            words = clean(result.inner_text())
+            assert "246" in words and "FIML" not in words, words[:800]
+
+            # 2. The choice, and the numbers of lavaan with missing = "fiml".
+            settings = page.locator("details", has=page.locator("[name=da-everyone]")).last
+            if not settings.evaluate("d => d.open"):
+                settings.locator("summary").first.click()
+            everyone = settings.get_by_role("radio", name=re.compile("^أبقِ كل من أجاب عن فقرة واحدة"))
+            everyone.check()
+            everyone.scroll_into_view_if_needed()
+            shot("1-form")
+            calculate()
+            shell.tables(page)
+            words = clean(result.inner_text())
+            for said in ("19.93", "0.481", "FIML", "من أجاب عن فقرة واحدة على الأقل"):
+                assert said in words, (said, words[:3000])
+            shot("2-tables-ar")
+            shell.answer(page)
+            shot("3-answer-ar")
+            assert "Missing at random" in clean(result.inner_text()), clean(result.inner_text())
+            assert fits()
+
+            # 3. Answers as an order need everybody who answered every item: the choice is closed, and the form says why.
+            settings.locator("[name=da-answers]").last.check()
+            expect(everyone).to_be_disabled()
+            expect(settings).to_contain_text("لإبقاء الجميع اختر أخذ الإجابات كأرقام")
+            shot("4-ordered")
+            settings.locator("[name=da-answers]").first.check()
+            expect(everyone).to_be_checked()
+
+            # 4. English, the output page and the Word file.
+            page.locator("[data-language-switch]").click()
+            shell.go(page, shell.OUTPUT)
+            page.locator(".sidepanel .outline-item:not(.out-table)").last.click()
+            expect(page.locator(".work-area")).to_contain_text("Answered at least one item of the model, and counted")
+            shot("5-output-en")
+            assert fits()
+            to = SHOTS / "everybody-counts.docx"
+            page.evaluate("(p) => Object.assign(window.pick, { save: p })", str(to))
+            shell.export_one(page, "Word")
+            for _ in range(100):
+                if to.exists() and to.stat().st_size > 0:
+                    break
+                page.wait_for_timeout(200)
+            with zipfile.ZipFile(to) as word:
+                body = clean(re.sub("<[^>]+>", " ", word.read("word/document.xml").decode()))
+            assert "FIML" in body and "19.93" in body and "missing at random" in body, body[:600]
+            assert not errors, errors
+            browser.close()
+        print("Everybody who answered an item counts: all checks passed. Screenshots:", SHOTS)
+    finally:
+        for s in started:
+            s.terminate()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

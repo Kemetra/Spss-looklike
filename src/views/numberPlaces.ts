@@ -58,7 +58,7 @@ const BY_NAME = new Set([
   "descriptives", "group_stats", "correlation_descriptives", "repeated_stats", "items", "known_stats", "twice_stats", "cell_stats", "mixed_stats", "item_scores", "axis_scores", "factor_items", "growth_means", "adjusted_means",
   "correlation_pairs", "paired_correlation", "partial_pairs", "coefficients", "block_coefficients", "between_effects", "simple_effects",
   "games_howell", "tukey", "scheffe", "dunn", "repeated_pairs", "signed_rank_pairs", "adjusted_pairs", "mixed_changes", "mixed_gaps", "mixed_differences", "paired_test", "known_tests",
-  "pair_links", "manova_stats", "manova_tests", "manova_follow", "model_fit", "pls_quality", "pls_r2", "pls_paths", "pls_indirect", "sem_quality", "sem_r2", "sem_paths", "sem_indirect", "sem_total", "sem_total_indirect", "sem_joined", "joint_paths", "joint_explained",
+  "pair_links", "manova_stats", "manova_tests", "manova_follow", "model_fit", "pls_quality", "pls_r2", "pls_paths", "pls_indirect", "sem_quality", "sem_r2", "sem_paths", "sem_indirect", "sem_total", "sem_total_indirect", "sem_joined", "sem_rests", "joint_paths", "joint_explained",
 ]);
 /** The other lines of a comparison, which some theses report instead of the one that leads. */
 const OF_THE_GROUPS = new Set(["t_test", "welch_anova", "anova", "effect_size", "levene", "mann_whitney", "kruskal"]);

@@ -10,7 +10,7 @@ type Table = AnalysisReport["tables"][number];
 const DETAILS = new Set([
   "statistics", "cases", "item_stats", "item_total", "entered", "tukey", "scheffe", "correlation_descriptives", "correlation_pairs", "paired_correlation",
   "expected_counts", "residuals", "lines", "turning_fit", "theory_prior", "map_checks", "prediction_groups", "agreement_lines", "surface",
-  "sem_variances", "sem_add_errors", "sem_add_loadings", "sem_normality", "sem_total_indirect",
+  "sem_variances", "sem_add_errors", "sem_add_loadings", "sem_add_rests", "sem_normality", "sem_total_indirect", "sem_people",
   "logit_counts", "hosmer_groups", "factorial_fit", "factor_items", "factor_structure", "nested_ordinary", "nested_model",
   "growth_people", "growth_lines", "missing_left_out", "missing_filled", "profile_z", "fair_loadings", "fair_items_loadings", "fair_items_intercepts",
   "lambdas", "omega_items", "block_models", "choice_sizes", "answer_model", "answer_limits", "answer_guesses", "count_spread", "waiting_shares",

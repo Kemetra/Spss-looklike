@@ -1313,6 +1313,7 @@ fn structure_request(
         paths: paths.to_vec(),
         moderations: vec![],
         errors: vec![],
+        rests: vec![],
         released: vec![],
     });
     req

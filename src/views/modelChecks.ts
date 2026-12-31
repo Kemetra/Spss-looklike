@@ -1,4 +1,5 @@
 import type { AnalysisKind, DataAnalysisResult, ResultLabel } from "../types/dataAnalysis";
+import { keepsEveryone } from "./everyoneCounts";
 import { isOrdered } from "./orderedAnswers";
 
 /** What a model takes for granted, what the app looked for, and what it says when the data do not keep to it.
@@ -36,6 +37,11 @@ const OF_PAIRS: Record<Look, Pair> = {
 const ALL: readonly Look[] = ["spread", "bends", "person"];
 /** The ordered way of a covariance model takes this for granted: each answer is a step of an opinion that has the shape of a bell. */
 const BEHIND_THE_ANSWERS: Pair = ["opinions behind the answers that do not have the shape of a bell", "آراء وراء الإجابات لا يأخذ توزيعها شكل الجرس"];
+
+/** The errors of such a model take a normal shape for granted, and only people who answered every item can show it. */
+const SHAPE_UNSEEN: Pair = ["answers that are not normally distributed together, because too few people answered every item (the errors and the p values take this for granted)", "إجابات لا تتبع معًا التوزيع الطبيعي، لأن عدد من أجابوا عن كل الفقرات قليل (والأخطاء المعيارية وقيم الدلالة تفترض هذا التوزيع)"];
+/** What a model that keeps everybody takes for granted, and no data can show. */
+const WHY_SKIPPED: Pair = ["whether people skipped an item because of the very answer that is missing", "هل ترك الأشخاص فقرة بسبب الإجابة الناقصة نفسها"];
 
 /** The most items that a covariance model takes, `MAX_SEM_ITEMS` of data_analysis.rs. PLS-SEM takes more. */
 export const MOST_SEM_ITEMS = 60;
@@ -139,8 +145,8 @@ export function modelChecks(result: DataAnalysisResult): Pair[] {
   const noted = (code: string) => Object.entries(pairs ? OF_PAIRS : LOOKS).filter(([look]) => result.notes.some((n) => n.code === code && n.detail.key === look)).map(([, said]) => said);
   const en = (looks: readonly Pair[]) => looks.map((l) => l[0]).join("; ");
   const ar = (looks: readonly Pair[]) => looks.map((l) => l[1]).join("؛ ");
-  const [looked, could, not] = [noted("looked_at"), noted("not_looked_at"), never(result).filter((l) => !result.notes.some((n) => ["looked_at", "not_looked_at"].includes(n.code) && n.detail.key === l))];
-  const lacks = [...not.map((l) => words[l].map((t) => t.replace(/ \(.*/, ""))), ...(isOrdered(result) ? [BEHIND_THE_ANSWERS] : [])];
+  const [looked, could, not] = [noted("looked_at"), [...noted("not_looked_at"), ...(result.notes.some((n) => n.code === "shape_unseen") ? [SHAPE_UNSEEN] : [])], never(result).filter((l) => !result.notes.some((n) => ["looked_at", "not_looked_at"].includes(n.code) && n.detail.key === l))];
+  const lacks = [...not.map((l) => words[l].map((t) => t.replace(/ \(.*/, ""))), ...(isOrdered(result) ? [BEHIND_THE_ANSWERS] : []), ...(keepsEveryone(result) ? [WHY_SKIPPED] : [])];
   return [
     ...(looked.length > 0 ? [[
       `Looked for ${pairs ? "between these columns" : "in this model"}, because it can make the result mislead: ${en(looked)}. What was found is said beside the result. No warning is no proof that ${pairs ? "a correlation" : "the model"} suits the data.`,

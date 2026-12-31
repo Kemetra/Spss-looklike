@@ -404,6 +404,10 @@ fn newer_questions() {
     });
     let sem = json!({"analysis": "sem", "variables": [], "structure": structure});
     repeats(&data, nothing(), sem.clone(), false);
+    let mut everyone = sem.clone();
+    everyone["details"] = json!({"everyone": true});
+    let code = repeats(&data, nothing(), everyone, false);
+    assert!(code.code.contains("(FIML)"));
     let mut ordered = sem;
     ordered["details"] = json!({"ordered": true, "level": 99});
     repeats(&data, nothing(), ordered, false);

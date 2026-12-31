@@ -1,6 +1,7 @@
 import type { AnalysisReport, CellMark, DataAnalysisResult, ReportFigure, ReportTable } from "../types/dataAnalysis";
 import { outerModel } from "./axesOfAxes";
 import { chanceIn, intervalDecides, intervalPercent } from "./chosenSettings";
+import { byFormula } from "./everyoneCounts";
 import { isOrdered } from "./orderedAnswers";
 import { usualGuide } from "./reportParts";
 
@@ -66,8 +67,8 @@ export interface ModelView {
   axes: ModelAxis[];
   arrows: ModelArrow[];
   changes: ModelChange[];
-  /** Axes that are only correlated. */
-  joined: { from: number; to: number; text: string; clear: boolean }[];
+  /** Axes that are only correlated. `rest`: what the arrows leave unexplained in the two is, so the curve belongs to the arrows. */
+  joined: { from: number; to: number; text: string; clear: boolean; rest?: true }[];
   routes: ModelRoute[];
   fit: Fact[];
   /** How sure the intervals are, in percent. */
@@ -162,7 +163,7 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
 
   const routes = rowsOf(pls ? "pls_indirect" : "sem_indirect").flatMap((r): ModelRoute[] => {
     const through = r.of.rows[r.i].split("|").map((k) => keys.indexOf(k));
-    const p = intervalDecides(result) ? null : pls ? chanceIn(result, "pls_indirect_boot", r.of.rows[r.i]) : isOrdered(result) ? (r.table.numbers?.[r.i]?.[r.of.columns.indexOf("p")] ?? null) : null;
+    const p = intervalDecides(result) ? null : pls ? chanceIn(result, "pls_indirect_boot", r.of.rows[r.i]) : byFormula(result) ? (r.table.numbers?.[r.i]?.[r.of.columns.indexOf("p")] ?? null) : null;
     return through.length > 2 && through.every((i) => i in axes) ? [{ through, estimate: estimateOf(r, pls ? "b" : "beta"), ...(p !== null && { clear: p < 0.05 }) }] : [];
   });
 
@@ -174,5 +175,6 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
     const guide = isOrdered(result) && r.of.rows[r.i] !== "usrmr" ? null : usualGuide(r.of.id, r.of.rows[r.i], locale);
     return value ? [{ label: r.table.rows[r.i][0], value, mark: r.table.marks?.[r.i]?.[place(r, column)] ?? null, ...(guide ? { guide } : {}) }] : [];
   });
-  return { axes, arrows, changes, joined, routes, fit, percent: intervalPercent(result), byP: !intervalDecides(result) };
+  const rests = (inner?.rests ?? []).map((r) => ({ ...r, rest: true as const }));
+  return { axes, arrows, changes, joined: [...joined, ...rests], routes, fit, percent: intervalPercent(result), byP: !intervalDecides(result) };
 }

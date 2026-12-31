@@ -3,6 +3,7 @@ import { outerModel } from "./axesOfAxes";
 import { MODERATED_DRAWN_ONLY, MODERATED_MORE } from "./plsModeratedReport";
 import { byNewRules } from "./engineRules";
 import { PREDICT_MORE, PREDICT_WORDS, predictHeading } from "./plsPredictReport";
+import { REST_CURVE } from "./semReport";
 import { PRINTOUT_TABLES, isPrintedPair } from "./plsPrintout";
 
 /** What stands behind a PLS-SEM model: fit, power, the bootstrap in full, squares of the lists, and their drawings. */
@@ -168,10 +169,10 @@ export function describePlsDetail(result: DataAnalysisResult, tools: Tools) {
       id: "whole_model",
       figure: {
         ...model,
-        caption: L([
+        caption: [L([
           "Beside each item is its loading on its axis (its weight, where the items make up the axis). Numbers on the arrows between the axes are path coefficients, and R² is the share explained. A dashed arrow: not enough evidence of a relationship.",
           "بجانب كل فقرة تشبعها على محورها (أو وزنها إذا كانت الفقرات تكوّن المحور). الأرقام على الأسهم بين المحاور هي معاملات المسار، و‎R²‎ هو معامل التحديد. السهم المتقطع: لا توجد أدلة كافية على العلاقة.",
-        ]),
+        ]), ...(model.rests?.length ? [L(REST_CURVE)] : [])].join(" "),
         items: outer.constructs.map((c, i) => ({
           makes: c.formative,
           list: c.items.map((name) => ({ name, text: format("loading", strength.get(`${outer.keys[i]}/${name}`) ?? null) })),

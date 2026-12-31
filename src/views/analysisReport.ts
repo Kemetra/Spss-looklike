@@ -12,7 +12,7 @@ import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigur
 import { joinedReport } from "./joinedReport";
 import { asItIs, detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
 import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests, notProof, pairedTitle } from "./testsReport";
-import { SEM_ARROWS, hasImpossibleSolution, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, madeSentences, measurementFigure, semAdvice, semFootnotes, semHeading, semLimits, semOpening, semTitle } from "./semReport";
+import { SEM_ARROWS, hasImpossibleSolution, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, madeSentences, measurementFigure, restSentences, REST_CURVE, restsOf, semAdvice, semFootnotes, semHeading, semLimits, semOpening, semTitle } from "./semReport";
 
 import { axesNamed, columnsNamed } from "./resultNames";
 import { SIX_TABLES, SIX_TITLES, SIX_WORDS, describeLimits, describeSix, shapeSix } from "./sixReport";
@@ -38,6 +38,7 @@ import { MODERATED_NOTES, MODERATED_TABLES, MODERATED_WORDS, describeModerated, 
 import { PREDICT_NOTES, describePredict } from "./plsPredictReport";
 import { PRINTOUT_TABLES, describePrintout, isPrintedPair } from "./plsPrintout";
 import { SEM_PRINTOUT_TABLES, describeSemPrintout } from "./semPrintout";
+import { KEPT, byFormula, keepsEveryone, peopleKept, whoCounts } from "./everyoneCounts";
 import { answersAsNumbers, isOrdered, orderedFit, tooFewAnswers } from "./orderedAnswers";
 import { apartLimit, apartName } from "./apartReport";
 import { rowNotes } from "./studyDesign";
@@ -1084,7 +1085,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
     paragraphs.push(...changing.paragraphs);
     const indirect = part("indirect");
     // PLS-SEM has a p for each route, and it decides when the interval has another level. Of maximum likelihood only the intervals hold.
-    const ordered = isOrdered(result);
+    const ordered = byFormula(result);
     const chance = (i: number, key: string) => (ordered ? at(indirect, i, "p") : sem ? null : chanceIn(result, "pls_indirect_boot", key));
     const byChance = !intervalDecides(result) && indirect?.rows.some((r, i) => chance(i, r.label.key) !== null);
     const found = indirect?.rows.filter((r, i) => isClear(result, at(indirect, i, "boot_low") ?? 0, at(indirect, i, "boot_high") ?? 0, chance(i, r.label.key))) ?? [];
@@ -1106,21 +1107,30 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       );
     }
     if (sem) {
-      paragraphs.push(...semAdvice(result, semTools), ...semLimits(result, semTools));
+      paragraphs.push(...restSentences(result, semTools), ...semAdvice(result, semTools), ...semLimits(result, semTools));
       figures.push(measurementFigure(result, structure, semTools));
     }
     const outer = outerModel(structure);
+    const rests = restsOf(result, semTools.format);
+    const withCurves = (text: string) =>
+      outer.rests.length > 0 ? `${text} ${L(REST_CURVE)}` : text;
     const share = (name: string) => r2?.rows.findIndex((r) => label(r.label) === name) ?? -1;
     if (structure.paths.length > 0) figures.push({
       type: "structure",
-      caption: L(noFinding ? [
+      caption: withCurves(L(noFinding ? [
         "Numbers on the arrows are path coefficients, and R² is the share explained. They come from a solution that cannot be, so neither a solid nor a dashed arrow says anything.",
         "الأرقام على الأسهم هي معاملات المسار، و‎R²‎ هو معامل التحديد. وهي من حل غير ممكن، فلا يدل السهم المتصل ولا المتقطع على شيء.",
       ] : [
         "Numbers on the arrows are path coefficients, and R² is the share explained. A dashed arrow: not enough evidence of a relationship.",
         "الأرقام على الأسهم هي معاملات المسار، و‎R²‎ هو معامل التحديد. السهم المتقطع: لا توجد أدلة كافية على العلاقة.",
-      ]),
+      ])),
       constructs: outer.constructs.map((c) => ({ name: c.name, note: share(c.name) >= 0 ? `R² = ${formatNumber("r2", at(r2, share(c.name), "r2"), undefined, digits ?? undefined)}` : "" })),
+      ...(outer.rests.length > 0 && {
+        rests: outer.rests.map(([from, to]) => {
+          const own = rests.find((r) => [from, to].every((n) => r.key.split("|").includes(outer.keys[n])));
+          return { from, to, text: own?.text ?? "", clear: own?.clear ?? false };
+        }),
+      }),
       paths: outer.paths.map(([from, to]) => {
         const a = arrows.find((x) => x.names[0] === outer.constructs[from].name && x.names[1] === outer.constructs[to].name);
         return { from, to, text: a ? formatNumber("b", a.b, undefined, digits ?? undefined) : "", clear: a !== undefined && clear.includes(a) };
@@ -1577,6 +1587,8 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       ? L([`${inAll[0]}: ${result.rowsTotal}. People behind each pair: ${peopleOf(result, "en")}, because some did not answer both columns.`, `${inAll[1]}: ${result.rowsTotal}. عدد المشاركين في كل ارتباط: ${peopleOf(result, "ar")}، لأن بعضهم لم يجب عن العمودين معًا.`])
       : each
       ? L([`${inAll[0]}: ${result.rowsTotal}. People behind each column: ${perColumn[0]}, because some did not answer all of them.`, `${inAll[1]}: ${result.rowsTotal}. عدد المشاركين في كل عمود: ${perColumn[1]}، لأن بعضهم لم يجب عن كل الأعمدة.`])
+      : keepsEveryone(result)
+      ? L(whoCounts(result, inAll))
       : locale === "ar"
       ? `${inAll[1]}: ${result.rowsTotal}. المستخدم: ${result.rowsUsed}. المستبعد لنقص الإجابات: ${excluded}.`
       : `${inAll[0]}: ${result.rowsTotal}. Used: ${result.rowsUsed}. Left out for missing answers: ${excluded}.`,
@@ -1599,7 +1611,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
           ? `${s.unscored} في «${s.name}» (${s.total ? "المحاور" : "الإجابات"} المطلوبة: ${needed} من ${s.items})`
           : `${s.unscored} in “${s.name}” (${s.total ? `scores in ${needed} of ${s.items} axes` : `${needed} of ${s.items} answers`} needed)`;
       });
-    const many = L([
+    const many = L(keepsEveryone(result) ? [`${peopleKept(result).none} rows, more than 5%, have no answer to any item of this model. Check that these people are not different from the rest.`, `عدد الصفوف التي ليست فيها أي إجابة عن فقرات هذا النموذج ${ltr(String(peopleKept(result).none), locale)}، وهي أكثر من 5% من الصفوف. تأكد أن أصحابها لا يختلفون عن الباقين.`] : [
       `More than 5% of the rows were left out: ${excluded} of ${result.rowsTotal} (${share}%).${lost.length > 0 ? ` People without a score: ${who("en").join(", ")}.${lost.length > 1 ? " One person can be counted in more than one of them." : ""}${strict ? " Where all items are needed, one blank answer is enough to leave a person out." : ""}${others > 0 ? ` The rest, at least ${others}, lack an answer or a score in another column.` : ""}` : ""} Check that these people are not different from the rest.`,
       `تم استبعاد أكثر من 5% من الصفوف: ${excluded} من ${result.rowsTotal} (${share}%).${lost.length > 0 ? ` من لا درجة لهم: ${who("ar").join("، ")}.${lost.length > 1 ? " وقد يُحسب الشخص الواحد في أكثر من محور." : ""}${strict ? " وحيث تُطلب كل الفقرات، تكفي إجابة واحدة ناقصة لاستبعاد الشخص." : ""}${others > 0 ? ` أما الباقون، وعددهم ${others} على الأقل، فتنقصهم إجابة أو درجة في عمود آخر.` : ""}` : ""} تأكد أن أصحابها لا يختلفون عن الباقين.`,
     ]);
@@ -2025,6 +2037,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       ? [[L(["Bootstrap", "إعادة المعاينة"]), L([`${drawnTimes} samples, ${bootstrapOf(result)[0]}, seed ${drawnFrom} (${seedWord(result)[0].toLowerCase()})`, `${ltr(drawnTimes, locale)} عينة، ${ltr(bootstrapOf(result)[1], locale)}، والبداية ${ltr(drawnFrom, locale)} (${seedWord(result)[1]})`])] as [string, string]]
       : []),
     ...(isOrdered(result) ? [[L(["Answers", "الإجابات"]), L(["Taken as an order (WLSMV)", "مأخوذة كترتيب (WLSMV)"])] as [string, string]] : []),
+    ...(keepsEveryone(result) ? [[L(["Missing answers", "الإجابات الناقصة"]), L(KEPT)] as [string, string]] : []),
     ...(result.details?.fillMeans ? [[L(["Missing answers", "الإجابات الناقصة"]), L(["The mean of the column", "متوسط العمود"])] as [string, string]] : []),
     ...(result.analysis === "pls" ? [[L(["Weighting scheme", "مخطط الأوزان"]), L(schemeOf(result))] as [string, string]] : []),
     ...facts,

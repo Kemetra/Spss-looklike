@@ -73,6 +73,12 @@ describe("a result beside the plan", () => {
     expect(said({ constructs: [a, b, c], paths: [[0, 1], [1, 2]] })).toEqual(["changed", "model"]);
     expect(said({ constructs: [a, b, c], paths: [[2, 0], [1, 2]] })).toEqual(["changed", "model"]);
     expect(said({ constructs: [{ ...a, range: [0, 10] }, b, c], paths: [[0, 2], [1, 2]] })).toEqual(["changed", "model"]);
+    // Two axes whose unexplained parts go together, in whichever order they were ticked. A plan from before has none.
+    const sem = (rests?: [number, number][], constructs = [a, b, c]) => request("sem", { structure: { constructs, paths: [[0, 1], [0, 2]], errors: [], ...(rests && { rests }) } as never });
+    const linked = await locked([sem([[1, 2]])]);
+    expect(says(ran(sem([[2, 1]]), AFTER), linked)).toEqual(["planned"]);
+    expect(says(ran(sem(), AFTER), linked)).toEqual(["changed", "model"]);
+    expect(says(ran(sem([]), AFTER), await locked([sem()]))).toEqual(["planned"]);
     const model = (moderates: string[]) => request("moderation", { outcome: "V4", model: { focal: "V1", mediators: ["V3"], moderator: "V5", serial: false, moderates } as never });
     const moderated = await locked([model(["first", "last"])]);
     expect(says(ran(model(["last", "first"]), AFTER), moderated)).toEqual(["planned"]);

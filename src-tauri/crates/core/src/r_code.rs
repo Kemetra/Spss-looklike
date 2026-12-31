@@ -1216,6 +1216,15 @@ impl<'a> Writer<'a> {
             "# {}\n",
             self.tr("اختياراتك في هذا التحليل", "Your choices for this analysis")
         );
+        if self.mode == "sem_everyone" {
+            out += &format!(
+                "# {}\n",
+                self.tr(
+                    "كل من أجاب عن فقرة واحدة على الأقل من النموذج داخل الحساب (FIML)، ولا يُستبعد أحد بسبب إجابة ناقصة",
+                    "Everybody who answered at least one item of the model counts (FIML): nobody is left out for a missing answer"
+                )
+            );
+        }
         out += &format!("mode <- {}\nopts <- list()\n", text(&self.mode));
         for (name, values) in &self.options {
             out += &format!(

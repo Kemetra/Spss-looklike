@@ -10,6 +10,8 @@
 #
 # Options: constructs=C1,C2  items_C1=V1,V2  paths=C1:C2 (none: a confirmatory factor analysis)
 #          errors=V1:V2 (pairs of items whose errors may be correlated)
+#          rests=C2:C3 (pairs of constructs, such as two mediators side by side: what stays unexplained in
+#          the two may be correlated. Neither leads to the other, so the number can always be found)
 #          parts_C3=C1,C2 (a construct of the second order: made of other constructs, without items)
 #
 # A construct of the second order is a cause of its parts (Bollen, 1989, chapter 7), so it needs no
@@ -38,6 +40,16 @@ sem_parts <- function(m) {
     first = unlist(lapply(unname(m$parts), seq_along)) == 1L)
 }
 
+# Pairs of constructs whose unexplained parts are correlated, one row for each. The model of the measures alone has no
+# unexplained parts.
+sem_rests <- function(m) {
+  if (!any(m$P > 0)) return(matrix(0L, 0L, 2L))
+  pairs <- matrix(match(unlist(strsplit(as.character(opts$rests), ":", fixed = TRUE)), m$lv), ncol = 2L, byrow = TRUE)
+  cbind(pmin(pairs[, 1L], pairs[, 2L]), pmax(pairs[, 1L], pairs[, 2L]))
+}
+# Which unknowns are such correlations, and not those of constructs that nothing leads to.
+is_rest <- function(m, u) u$kind == "P" & u$i != u$j & colSums(m$P)[u$i] > 0
+
 sem_unknowns <- function(m) {
   items <- rownames(m$member)
   at <- function(kind, i, j) data.frame(kind = rep(kind, length(i)), i = as.integer(i), j = as.integer(j))
@@ -50,10 +62,11 @@ sem_unknowns <- function(m) {
   arrows <- which(m$P == 1, arr.ind = TRUE)
   free <- which(colSums(m$P) == 0 & !seq_along(m$lv) %in% made$part)
   pairs <- if (length(free) > 1L) t(combn(free, 2L)) else matrix(0L, 0L, 2L)
+  rests <- sem_rests(m)
   errors <- matrix(match(unlist(strsplit(as.character(opts$errors), ":", fixed = TRUE)), items), ncol = 2L, byrow = TRUE)
   rbind(
     at("L", loadings[, 1L], loadings[, 2L]), at("B", arrows[, 2L], arrows[, 1L]), at("B", open$part, open$of),
-    at("P", seq_along(m$lv), seq_along(m$lv)), at("P", pairs[, 1L], pairs[, 2L]),
+    at("P", seq_along(m$lv), seq_along(m$lv)), at("P", pairs[, 1L], pairs[, 2L]), at("P", rests[, 1L], rests[, 2L]),
     at("T", which(!single), which(!single)), at("T", errors[, 1L], errors[, 2L])
   )
 }
@@ -107,8 +120,9 @@ sem_columns <- function(u, p, k) {
 }
 
 # Half the slope of the discrepancy.
-sem_slope <- function(M, S, W, w) {
-  gap <- W %*% (M$S - S) %*% W
+sem_slope <- function(M, S, W, w) sem_slope_of(M, W %*% (M$S - S) %*% W, w)
+# The same from what is left of each covariance, already weighted.
+sem_slope_of <- function(M, gap, w) {
   # The same products for all numbers at once; each number then takes its own cell.
   I <- gap %*% M$LI
   C <- gap %*% M$LC
@@ -236,7 +250,22 @@ sem_find <- function(R, m, a) {
   fit <- sem_fit(R, a, start)
   if (is.null(fit)) fit <- sem_find_led(R, m, a, start)
   if (is.null(fit)) fit <- sem_find_slowly(R, a, start)
-  fit
+  tied <- is_rest(m, a$u)
+  if (any(tied)) sem_find_from(R, a, tied, sem_find(R, m, sem_layout(m, a$u[!tied, ])), fit) else fit
+}
+
+# The model with links between what is left unexplained. The same model without them lies inside it, so its lowest point is
+# never higher. With few people the search from the first guess can end above that model, so it also starts there, and the lower
+# point counts. When that search finds no solution either, the first one stays.
+sem_find_from <- function(R, a, tied, without, fit) {
+  if (is.null(without)) return(fit)
+  x <- numeric(length(tied))
+  x[!tied] <- without$x
+  other <- sem_fit(R, a, x)
+  if (is.null(other) && (is.null(fit) || fit$f > without$f + 1e-9)) other <- sem_find_slowly(R, a, x)
+  if (is.null(other) || (!is.null(fit) && other$f > fit$f - 1e-9)) return(fit)
+  other$start <- x
+  other
 }
 
 # The same model with the strongest item of every construct in front, where the first one hardly moves with it.
@@ -331,7 +360,7 @@ sem_standard <- function(M) {
   item <- sqrt(diag(M$S))
   lv <- suppressWarnings(sqrt(diag(M$C)))
   list(
-    L = M$L * outer(1 / item, lv), B = M$B * outer(1 / lv, lv), C = M$C / tcrossprod(lv),
+    L = M$L * outer(1 / item, lv), B = M$B * outer(1 / lv, lv), C = M$C / tcrossprod(lv), rests = suppressWarnings(M$P / tcrossprod(sqrt(diag(M$P)))),
     left = diag(M$P) / diag(M$C), errors = suppressWarnings(M$E / tcrossprod(sqrt(diag(M$E))))
   )
 }
@@ -371,11 +400,11 @@ sem_changes <- function(M, S, W, u, more, n, above = 4, most = CHANGES_SHOWN) {
 
 # The first item gives an axis its unit and its direction. When it is worded against most of the others,
 # the whole axis would be turned round, so the first item that runs with most of them takes its place.
-sem_leading_items <- function(m, X) {
+sem_leading_items <- function(m, S) {
   for (l in m$lv) {
     b <- m$items[[l]]
     if (length(b) == 0L) next
-    lead <- which(directions_of(X[, b, drop = FALSE]) > 0)[[1L]]
+    lead <- which(directions_in(S[b, b, drop = FALSE]) > 0)[[1L]]
     if (lead == 1L) next
     note("other_first_item", paste(l, b[[1L]], b[[lead]], sep = "|"))
     m$items[[l]] <- c(b[[lead]], b[-lead])
@@ -457,7 +486,7 @@ sem <- function(data) {
     if (n <= p) fail("too_few_rows")
     fail("overlapping_predictors", keys[[basis$pivot[[basis$rank + 1L]]]])
   }
-  m <- sem_leading_items(m, X)
+  m <- sem_leading_items(m, R)
   made <- sem_parts(m)
   # Two parts have one covariance, and with nothing else in the model it cannot give two loadings.
   for (l in names(m$parts)) {
@@ -545,7 +574,8 @@ sem <- function(data) {
 
   arrows <- which(u$kind == "B" & !u$i %in% made$part)
   arrows <- arrows[order(u$i[arrows], u$j[arrows])]
-  joined <- which(u$kind == "P" & u$i != u$j)
+  rests <- which(is_rest(m, u))
+  joined <- setdiff(which(u$kind == "P" & u$i != u$j), rests)
   tied <- which(u$kind == "T" & u$i != u$j)
   inside <- which(m$member == 1, arr.ind = TRUE)
   many <- lengths(m$items) > 1L
@@ -581,7 +611,7 @@ sem <- function(data) {
       r2 = 1 - z$left[match(m$explained, m$lv)],
       routes = vapply(routes, function(r) route_product(e$B, r), 0),
       indirect = e$total[between] - e$B[between], total = e$total[reached], htmt = pls_htmt(R, m)[pairs],
-      htmt2 = pls_htmt2(R, m)[pairs]
+      rests = z$rests[cbind(u$i[rests], u$j[rests])], htmt2 = pls_htmt2(R, m)[pairs]
     )
   }
   # As in pls.R; and with 70 items one sample takes so long that 5,000 pass the limit of the app.
@@ -601,8 +631,9 @@ sem <- function(data) {
     b <- sem_fit(S, a, fit$x, 1e-9, inverse, SEM_ROUNDS, tries = tries)
     if (is.null(b)) return(NULL)
     one <- unlist(pieces(b$M, sem_standard(b$M), S), use.names = FALSE)
-    # HTMT2, the last piece, can be missing in a sample that is good for all the rest.
-    if (all(is.finite(one[seq_len(length(one) - nrow(pairs))]))) one
+    # The last two pieces can be missing in a sample that is good for all the rest: HTMT2, and what two axes share
+    # beside their arrows when nothing of one of them is left unexplained.
+    if (all(is.finite(one[seq_len(length(one) - nrow(pairs) - length(rests))]))) one
   }
   solved <- function(found) sum(lengths(found) > 0L)
   # What the first samples show decides about the others, so they are never shared.
@@ -625,7 +656,12 @@ sem <- function(data) {
   sampled <- if (enough) lapply(setNames(nm = names(whole)), function(s) boot[, piece_of == s, drop = FALSE])
   interval <- function(piece, i) {
     if (!enough) return(list(boot_low = NA_real_, boot_high = NA_real_))
-    ci <- boot_ends(sampled[[piece]][, i], whole[[piece]][[i]])
+    x <- sampled[[piece]][, i]
+    has <- is.finite(x)
+    # The samples without this number can all belong at one end. Once they are more than an interval leaves out there,
+    # it has no end to give (lostSamples.ts marks the other numbers from the same share on).
+    if (!all(has) && sum(has) < (1 - ENDS[[1L]]) * samples) return(list(boot_low = NA_real_, boot_high = NA_real_))
+    ci <- boot_ends(x[has], whole[[piece]][[i]])
     list(boot_low = ci[[1L]], boot_high = ci[[2L]])
   }
   # The estimate in the units of the items with its test, then the standardised value.
@@ -693,6 +729,7 @@ sem <- function(data) {
     do.call(put, c(list("sem_total", ref(reached[i, ]), b = raw$total[reached][[i]], beta = whole$total[[i]]), interval("total", i)))
   }
   for (i in seq_along(joined)) row("sem_joined", ref(u$i[[joined[[i]]]], u$j[[joined[[i]]]]), joined[[i]], whole$joined[[i]], "joined", i, "r")
+  for (i in seq_along(rests)) row("sem_rests", ref(u$i[[rests[[i]]]], u$j[[rests[[i]]]]), rests[[i]], whole$rests[[i]], "rests", i, "r")
   for (i in seq_along(tied)) row("sem_errors", paste(keys[c(u$i[[tied[[i]]]], u$j[[tied[[i]]]])], collapse = "|"), tied[[i]], whole$tied[[i]], "tied", i, "r")
   for (r in variances) row("sem_variances", if (u$kind[[r]] == "P") m$lv[[u$i[[r]]]] else keys[[u$i[[r]]]], r)
 
@@ -720,6 +757,8 @@ sem <- function(data) {
       # Only arrows into constructs that something already leads to, and never one that closes a circle.
       ends <- match(m$explained, m$lv)
       offer("sem_add_paths", grid("B", ends, setdiff(seq_len(k), made$part), function(i, j) i != j & m$P[cbind(j, i)] == 0 & reach[cbind(i, j)] == 0), function(i, j) ref(j, i))
+      # What stays unexplained in two constructs that stand side by side, such as two mediators.
+      offer("sem_add_rests", fresh(grid("P", ends, ends, function(i, j) i < j & reach[cbind(i, j)] == 0 & reach[cbind(j, i)] == 0)), function(i, j) ref(i, j))
     }
   }
 

@@ -13,6 +13,8 @@ export interface Shape {
   /** How many items each axis has. */
   items: number[];
   arrows: { from: number; to: number }[];
+  /** A curve joins two axes that stand side by side. */
+  beside?: boolean;
 }
 export interface Placed {
   axes: Box[];
@@ -50,7 +52,9 @@ function columnsOfAxes(shape: Shape, withItems: boolean): Placed {
     return withItems && shape.items[i] > 0 ? AXIS.h + FAN.above + ITEM.h : AXIS.h;
   };
   const wide = (c: number) => Math.max(AXIS.w, ...(withItems && !side(c) ? columns[c].map((i) => spread(shape.items[i], ITEM.w, ITEM.gap)) : []));
-  const heights = columns.map((column, c) => column.reduce((sum, i) => sum + tall(c, i) + GAP.y, -GAP.y));
+  // Between two axes that are joined by a curve its number needs room too.
+  const between = GAP.y + (shape.beside ? 34 : 0);
+  const heights = columns.map((column, c) => column.reduce((sum, i) => sum + tall(c, i) + between, -between));
   const height = Math.max(...heights);
   let x = 0;
   columns.forEach((column, c) => {
@@ -66,7 +70,7 @@ function columnsOfAxes(shape: Shape, withItems: boolean): Placed {
     let top = -(heights[c] + room * (column.length - 1)) / 2;
     for (const i of order) {
       at[i] = { ...at[i], x, y: top + tall(c, i) / 2 };
-      top += tall(c, i) + GAP.y + room;
+      top += tall(c, i) + between + room;
     }
     x += wide(c) / 2 + GAP.x;
   });
@@ -196,6 +200,42 @@ export function joinedCurve(from: Box, to: Box, rtl: boolean): Curve {
   const a: Point = [from.x + way * (from.w / 2 + TIP), from.y + (to.y > from.y ? 8 : -8)];
   const b: Point = [to.x + way * (to.w / 2 + TIP), to.y + (to.y > from.y ? -8 : 8)];
   return { a, m: [a[0] + way * (34 + 0.42 * Math.abs(b[1] - a[1])), (a[1] + b[1]) / 2], b };
+}
+
+const cross = (p: Point, q: Point, r: Point, s: Point) => {
+  const side = (a: Point, b: Point, c: Point) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  return side(p, q, r) * side(p, q, s) < 0 && side(r, s, p) * side(r, s, q) < 0;
+};
+const TENTHS = Array.from({ length: 11 }, (_, i) => i / 10);
+/** Not at the middle, where the lines of an even model meet and neither would count as crossing the other. */
+const NINTHS = Array.from({ length: 10 }, (_, i) => i / 9);
+/** Where a curve with two heads may touch an axis, from its middle in halves of its size: over, under, and beside, off the place where the arrows end. */
+const TOUCH = [[0, -1], [0, 1], [-0.86, -0.6], [-0.86, 0.6], [0.86, -0.6], [0.86, 0.6]] as const;
+const BULGES = [16, 40, 80, 120, 170, 230, 300, 380, 480].flatMap((n) => [n, -n]);
+
+/** Two axes whose unexplained parts go together: a short curve past everything in the way, over as few of the arrows as it can. */
+export function joinBeside(from: Box, to: Box, inTheWay: Box[], arrows: Curve[]): Curve {
+  const lines = arrows.map((c) => TENTHS.map((s) => on(c, s)));
+  const ends = (box: Box) => TOUCH.map(([x, y]): Point => [box.x + (x * box.w) / 2 + Math.sign(x) * TIP, box.y + (y * box.h) / 2 + (x === 0 ? y * TIP : 0)]);
+  const all = ends(from).flatMap((a) =>
+    ends(to).flatMap((b) => {
+      const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const across: Point = [-(b[1] - a[1]) / long, (b[0] - a[0]) / long];
+      return BULGES.map((size): Curve & { long: number } => ({ a, m: [(a[0] + b[0]) / 2 + across[0] * size, (a[1] + b[1]) / 2 + across[1] * size], b, long: long + Math.abs(size) }));
+    }),
+  );
+  const free = (c: Curve) => STEPS.every((s) => !inTheWay.some((box) => inBox(on(c, s), box, 7)) && ![from, to].some((box) => inBox(on(c, s), box, -5)));
+  let best: Curve | null = null;
+  let least = Infinity;
+  for (const c of all.sort((a, b) => a.long - b.long)) {
+    // What is longer than this cannot win any more.
+    if (c.long >= least) break;
+    if (!free(c)) continue;
+    const own = NINTHS.map((s) => on(c, s));
+    const cost = c.long + 120 * lines.filter((line) => line.some((p, i) => i > 0 && own.some((q, k) => k > 0 && cross(line[i - 1], p, own[k - 1], q)))).length;
+    if (cost < least) [best, least] = [c, cost];
+  }
+  return best ?? all[0];
 }
 
 /** From an axis to one of its items: straight, from edge to edge. */

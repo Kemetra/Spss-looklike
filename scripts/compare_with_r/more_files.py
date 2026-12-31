@@ -276,7 +276,8 @@ def cases(name, code, names):
         return dict(wlsm=("sem", dict(structure=dict(constructs=axes, paths=[]), details=dict(ordered=True))),
             wlsa=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [0, 2], [1, 2]], errors=[["@a1", "@b1"]]), details=dict(ordered=True, level=90))),
             wlsc=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [1, 2]]), details=dict(ordered=True))),
-            wlsf=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [0, 2]], errors=[["@a2", "@a3"], ["@b1", "@c1"]]), details=dict(ordered=True))))
+            wlsf=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [0, 2]], errors=[["@a2", "@a3"], ["@b1", "@c1"]]), details=dict(ordered=True))),
+            wlsr=("sem", dict(structure=dict(constructs=axes, paths=[[0, 1], [0, 2]], rests=[[1, 2]]), details=dict(ordered=True))))
     if kind == "made":
         # H stands behind its parts and has no items. Two parts and nothing else is a question without an answer.
         parts = parts_of(i); k = len(parts)
@@ -284,7 +285,7 @@ def cases(name, code, names):
         around = [dict(name=p.upper(), items=[v for v in V if v[1] == p]) for p in "xy"]
         whole = ("sem", dict(structure=dict(constructs=axes + around, paths=[[k + 1, k], [k, k + 2]] + [[k + 1, k + 2]] * (i % 2))))
         alone = {} if k == 2 else dict(cfah=("sem", dict(structure=dict(constructs=axes, paths=[]))))
-        return alone | dict(cfahw=whole) | (dict(cfahwb=whole) if i == 3 else {})
+        return alone | dict(cfahw=whole, kepth=("sem", whole[1] | dict(details=dict(everyone=True)))) | (dict(cfahwb=whole) if i == 3 else {})
     if kind == "couple":
         amounts = dict(variables=["V5a", "V5b"])
         # Whether a link is stronger for one of the two people. The smallest files hold too few pairs for two factors of both.

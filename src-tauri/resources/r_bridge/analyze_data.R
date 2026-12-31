@@ -1091,10 +1091,10 @@ alpha_of <- function(X) {
 # rest is mixed itself: with five of ten items reversed it is negative for all ten. So one item after
 # another is turned round, always the one that gains most, until the sum of the items varies as much as
 # it can. The smaller group is then the one that runs the other way.
-directions_of <- function(X) {
-  S <- cov(X)
-  way <- rep(1, ncol(X))
-  for (step in seq_len(20L * ncol(X))) {
+directions_of <- function(X) directions_in(cov(X))
+directions_in <- function(S) {
+  way <- rep(1, ncol(S))
+  for (step in seq_len(20L * ncol(S))) {
     turned <- S * tcrossprod(way)
     rest <- rowSums(turned) - diag(S)
     if (min(rest) >= -1e-10 * sum(diag(S))) break
@@ -1222,7 +1222,7 @@ SAID_ALREADY <- c("tiny_groups", "small_groups", "small_sample", "few_rows_per_p
   "small_known", "tiny_outcome", "small_outcome", "few_shared_cases", "few_twice", "few_places", "people_per_factor", "theory_small_groups",
   "few_in_answer", "small_choice")
 # Analyses that use distances between values, so that one far value can decide them.
-USES_DISTANCES <- c("descriptives", "compare_groups", "repeated", "correlation", "regression", "reliability", "mediation", "moderation", "pls", "sem", "sem_ordered",
+USES_DISTANCES <- c("descriptives", "compare_groups", "repeated", "correlation", "regression", "reliability", "mediation", "moderation", "pls", "sem", "sem_ordered", "sem_everyone",
   "theories", "cause_map", "ask", "prediction", "nested", "growth", "missing_answers", "profiles", "fairness", "agreement", "importance",
   "turning", "logistic", "factorial", "find_factors", "outcomes", "steadiness", "mixed_design", "manova", "pair_links", "blocks", "partial", "known_number",
   "many_answers", "counts", "waiting", "weighted", "who_missing", "clusters", "must_have", "method_bias")
@@ -1270,7 +1270,7 @@ about_the_people <- function(data) {
   }
 }
 
-if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "prediction", "pls", "sem", "sem_ordered", "nested", "growth", "missing_answers", "profiles", "fairness")) source("models.R", encoding = "UTF-8")
+if (mode %in% c("mediation", "moderation", "theories", "cause_map", "ask", "prediction", "pls", "sem", "sem_ordered", "sem_everyone", "nested", "growth", "missing_answers", "profiles", "fairness")) source("models.R", encoding = "UTF-8")
 if (mode == "mediation") source("moderated_mediation.R", encoding = "UTF-8")
 if (mode %in% c("mediation", "moderation")) for (part in c("estimates.R", "answers.R")) source(part, encoding = "UTF-8")
 if (mode %in% c("nested", "growth") || identical(opts$base, "repeated")) source("mixed.R", encoding = "UTF-8")
@@ -1282,6 +1282,7 @@ if (mode == "prediction") source("prediction.R", encoding = "UTF-8")
 if (mode == "pls") for (part in c("share.R", "pls.R", "pls_detail.R", "pls_printout.R", "pls_more.R", "pls_predict.R", "pls_parts.R", "pls_moderated.R")) source(part, encoding = "UTF-8")
 if (mode == "sem") for (part in c("share.R", "pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_printout.R")) source(part, encoding = "UTF-8")
 if (mode == "sem_ordered") for (part in c("pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_ordered.R")) source(part, encoding = "UTF-8")
+if (mode == "sem_everyone") for (part in c("pls.R", "sem.R", "pls_detail.R", "pls_printout.R", "sem_ordered.R", "sem_everyone.R")) source(part, encoding = "UTF-8")
 if (mode == "fairness") for (part in c("pls.R", "sem.R", "fairness.R")) source(part, encoding = "UTF-8")
 if (mode == "method_bias") for (part in c("factors.R", "method_bias.R")) source(part, encoding = "UTF-8")
 if (mode == "theories") source("theories.R", encoding = "UTF-8")
@@ -1328,6 +1329,7 @@ switch(mode,
   pls = pls(data),
   sem = sem(data),
   sem_ordered = sem_ordered(data),
+  sem_everyone = sem_everyone(data),
   theories = theories(data),
   cause_map = cause_map(data),
   ask = ask(data),

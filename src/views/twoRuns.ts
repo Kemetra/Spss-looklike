@@ -334,7 +334,7 @@ const BY_PLACES: Loose[] = [
 ];
 /** The first item of an axis sets the scale of a model. Its fit and its standardised numbers do not go by it. */
 const BY_SCALE: Loose[] = [
-  [/^sem$/, /^sem_(loadings|paths|indirect|total|total_indirect|variances|joined|add_errors|add_loadings|add_paths)\//, /^(b|se|z|p|change)$/],
+  [/^sem$/, /^sem_(loadings|paths|indirect|total|total_indirect|variances|joined|rests|add_errors|add_loadings|add_paths|add_rests)\//, /^(b|se|z|p|change)$/],
   [/^fairness$/, /^fair_(items|means)/, /^(change|diff|se|z|p|p_holm|ci_low|ci_high)$/],
 ];
 /** Models that are fitted step by step end at a point that is only so sharp. */

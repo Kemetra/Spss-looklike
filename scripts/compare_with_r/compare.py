@@ -229,10 +229,18 @@ def later_cases(s, d):
     H = dict(constructs=S["constructs"] + [dict(name="H", items=[], parts=[0,1], formative=s % 2 == 1)], paths=[[2,4],[4,3],[2,3]])
     # In the covariance model an axis has two items, two have a single one, one has no arrow, and two errors go together.
     W = dict(constructs=[dict(name="A", items=I[:3]), dict(name="B", items=I[3:]), dict(name="C", items=V("x1","x2")), dict(name="D", items=V("x3")), dict(name="Y", items=V("y"))], paths=[[0,1],[1,4],[3,4]], errors=[["@i1", "@i4"]])
+    # Two axes side by side between a cause and a result, without and with what is left unexplained in both going together.
+    T = dict(constructs=[*W["constructs"][:2], dict(name="C", items=V("x1")), dict(name="D", items=V("x2"))], paths=[[0,2],[0,3],[0,1],[2,1],[3,1]])
     high = lambda c, *marks: dict(column=c, marks=list(marks))
     claim = lambda t, place=None, sign=None: dict(target=t, **({"place": place} if place else {}), **({} if sign is None else {"sign": sign}))
     c = dict(
       cfaw=("sem", dict(structure=W)),
+      cfau=("sem", dict(structure=T)),
+      cfat=("sem", dict(structure=T | dict(rests=[[2,3]]))),
+      # The same three models with everybody who answered at least one item.
+      kept=("sem", dict(structure=dict(constructs=S["constructs"][:2], paths=[[0,1]]), details=dict(everyone=True))),
+      keptw=("sem", dict(structure=W, details=dict(everyone=True))),
+      keptt=("sem", dict(structure=T | dict(rests=[[2,3]]), details=dict(everyone=True))),
       pls=("pls", dict(variables=[], structure=S)),
       high=("pls", dict(variables=[], structure=H)),
       medf=("mediation", dict(outcome="@y", robust=bool(s % 2), model=dict(focal="@x1", mediators=V("x2","i1"), moderator="@x3", moderates=["first"]))),
@@ -269,7 +277,7 @@ def later_cases(s, d):
     )
     c |= other_ways(s, d)
     # The same request again, for what the samples of people say. It takes the packages long, so only some files have it.
-    if str(s) in LONG: c |= {k + "b": c[k] for k in ("medf", "medl", "medg", "meda")} | dict(cfab=("sem", dict(structure=dict(constructs=S["constructs"][:2], paths=[[0,1]]))), cfawb=c["cfaw"], plsb=c["pls"], highb=c["high"], plsmb=c["plsm"], plsg=("pls", dict(variables=[], structure=S, group="@g2")))
+    if str(s) in LONG: c |= {k + "b": c[k] for k in ("medf", "medl", "medg", "meda")} | dict(cfab=("sem", dict(structure=dict(constructs=S["constructs"][:2], paths=[[0,1]]))), cfawb=c["cfaw"], cfatb=c["cfat"], plsb=c["pls"], highb=c["high"], plsmb=c["plsm"], plsg=("pls", dict(variables=[], structure=S, group="@g2")))
     return c
 
 
@@ -315,7 +323,7 @@ def about(file, sha256, people, result, analyses):
 def name_of(analysis, kw):
     """The analysis under whose name columns.json keeps the columns. The model of ordered answers is another calculation
     with tables of the same names."""
-    return analysis + " ordered" if kw.get("details", {}).get("ordered") else analysis
+    return next((f"{analysis} {way}" for way in ("ordered", "everyone") if kw.get("details", {}).get(way)), analysis)
 
 
 def ask(d, name, analysis, kw):

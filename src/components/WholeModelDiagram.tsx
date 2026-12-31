@@ -1,7 +1,7 @@
 import React, { useId } from "react";
 import { useI18n } from "../i18n";
 import type { ReportFigure } from "../types/dataAnalysis";
-import { BOX, Changes, Named, bend, on, placeConstructs, placeNumbers, type Point } from "./StructureDiagram";
+import { BOX, Changes, Named, Rests, bend, joinedRests, on, placeConstructs, placeNumbers, type Point } from "./StructureDiagram";
 import { Words, inLines, widthOf } from "./Words";
 import "../styles/detail-figures.css";
 
@@ -12,23 +12,26 @@ const REACH = 92;
 const LINE = 20;
 const LIST = 132;
 const GAP = { x: 150, y: 24 };
+/** Between two axes that a curve may join there has to be room for the curve and its number. */
+const FOR_CURVES = 64;
 
 /**
  * The whole model: axes as ovals and items as boxes, with the loading of each item. Items of the first and the last
  * column stand outside, each with its arrow. Between them there is no room for arrows, so the items are a list under the oval.
  */
-export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" | "paths" | "items">> & Pick<Structure, "moderations"> & { label: string }> = ({ constructs, paths, items, moderations, label }) => {
+export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" | "paths" | "items">> & Pick<Structure, "moderations" | "rests"> & { label: string }> = ({ constructs, paths, items, moderations, rests = [], label }) => {
   const { locale } = useI18n();
   const id = useId();
   const ar = locale === "ar";
   const plain = placeConstructs(constructs.length, paths).at;
   const columns = [...new Set(plain.map(([x]) => x))].sort((a, b) => a - b).map((x) => plain.flatMap((p, i) => (p[0] === x ? [i] : [])).sort((a, b) => plain[a][1] - plain[b][1]));
   const last = columns.length - 1;
+  const between = rests.length > 0 ? FOR_CURVES : GAP.y;
   const outside = (c: number) => c === 0 || c === last;
   // A long question outside takes two lines, and then every box there is as high.
   const high = items.some(({ list }, i) => (columns[0].includes(i) || columns[last].includes(i)) && list.some((item) => inLines(item.name, ITEM.room, 2, 12.5).length > 1)) ? ITEM.two : ITEM.h;
   const tall = (c: number, i: number) => (outside(c) ? Math.max(BOX.h, items[i].list.length * (high + ITEM.gap) - ITEM.gap) : BOX.h + 8 + items[i].list.length * LINE + 8);
-  const whole = columns.map((column, c) => column.reduce((sum, i) => sum + tall(c, i) + GAP.y, -GAP.y));
+  const whole = columns.map((column, c) => column.reduce((sum, i) => sum + tall(c, i) + between, -between));
   const height = Math.max(...whole) + 4;
   const side = ITEM.w + REACH;
   const width = 2 * side + columns.length * BOX.w + last * GAP.x + 4;
@@ -41,7 +44,7 @@ export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" |
     for (const i of column) {
       at[i] = [2 + side + BOX.w / 2 + c * (BOX.w + GAP.x), top + (outside(c) ? tall(c, i) / 2 : BOX.h / 2)];
       where[i] = c;
-      top += tall(c, i) + GAP.y + room;
+      top += tall(c, i) + between + room;
     }
   });
   // Arabic reads the model from the right.
@@ -52,8 +55,9 @@ export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" |
     outside(where[i]) ? [] : Array.from({ length: Math.ceil((items[i].list.length * LINE + 8) / BOX.h) }, (_, k) => ({ of: i, box: [x(a), b + BOX.h * (k + 1)] as Point })),
   );
   const arrows = paths.map((p) => ({ ...p, ...bend(boxes, p.from, p.to, lists.filter((l) => l.of !== p.from && l.of !== p.to).map((l) => l.box)) }));
-  const numbers = placeNumbers(arrows, [...boxes, ...lists.map((l) => l.box)]);
-  const ys = arrows.flatMap(({ a, m, b }) => [0.25, 0.5, 0.75].map((s) => on(a, m, b, s)[1]));
+  const curves = joinedRests(rests, boxes, arrows, lists.map((l) => l.box));
+  const numbers = placeNumbers([...arrows, ...curves], [...boxes, ...lists.map((l) => l.box)]);
+  const ys = [...arrows, ...curves].flatMap(({ a, m, b }) => [0.25, 0.5, 0.75].map((s) => on(a, m, b, s)[1]));
   const [top, bottom] = [Math.min(0, ...ys.map((y) => y - 14)), Math.max(height, ...ys.map((y) => y + 14))];
   return (
     <div className="whole-model-room" tabIndex={0} role="group" aria-label={ar ? "النموذج كله بفقراته" : "The whole model with its items"}>
@@ -122,6 +126,7 @@ export const WholeModelDiagram: React.FC<Required<Pick<Structure, "constructs" |
             ),
         )}
         <Changes moderations={moderations} arrows={arrows} boxes={boxes} numbers={numbers} marker={id} />
+        <Rests rests={rests} curves={curves} numbers={numbers.slice(arrows.length)} marker={id} />
         {boxes.map(([cx, cy], i) => (
           <React.Fragment key={i}>
             <ellipse cx={cx} cy={cy} rx={BOX.w / 2} ry={BOX.h / 2} fill="var(--draw)" />

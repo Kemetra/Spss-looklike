@@ -20,9 +20,10 @@ HELD = ("quick", "whole", "stored", "nowhere")
 CHECKS = HERE.parents[1] / "src-tauri/resources/checks/checks.json"
 MATRIX = HERE.parents[1] / "docs/VERIFICATION-MATRIX.md"
 # Each column that nothing holds needs a reason below. In these analyses a column with a stored value needs one too.
-COMPLETE = ("sem", "sem ordered", "pls", "fairness", "who_missing")
+COMPLETE = ("sem", "sem ordered", "sem everyone", "pls", "fairness", "who_missing")
 REASONS = {
     ("sem", "sem_rounds/round#/*"): "The way of the app to the solution, round by round. Every program goes its own way; where it ends is compared: every unknown, every implied covariance and chi-square.",
+    ("sem", "sem_settings/slowly/value"): "Says only that the app took its slower search, which it needs for some models of few people.",
     ("sem", "sem_settings/*rounds/value"): "How many rounds the app allows and how many it took on its own way.",
     ("sem", "sem_unknowns/*/start"): "The first guess of the app. No result keeps it; the value at the end is compared.",
     ("pls", "pls_settings/most_rounds/value"): "A limit that the app sets itself, printed as it is.",
@@ -46,6 +47,7 @@ SEARCHES = {
     "wait": "coxph() stops searching earlier than the app",
     "omega": "lavaan searches the loadings",
     "cfa*": "lavaan searches the loadings and arrows",
+    "kept*": "lavaan searches the loadings and arrows",
     "wls*": "lavaan searches the loadings and arrows",
     "fair": "lavaan searches the loadings of each group",
     "p[0-9]*": "metafor searches the spread between studies",
@@ -106,6 +108,7 @@ CONVENTIONS = {
     ("wgt", "s[0-9]"): "People without an answer are a part of the sample that is not looked at (Lumley, 2010); a plain svydesign() drops them.",
     ("pls", "pls_cvpat*/[tp]"): "The spread is taken over the errors of all ten divisions and the count is the number of people (SmartPLS); a paired test on the average error of each person says a little less or more.",
     ("wls*", "*_seen/*/cvm*"): "The test of the normal shape divides the spread by n, as every spread on these pages (SmartPLS); nortest divides by n - 1.",
+    ("kept*", "sem_fit/rmsea/ci_*"): "The ends of the interval are solved to the last digit; lavaan stops its search a little earlier.",
     ("wls*", "sem_fit/rmsea/ci_*"): "The ends of the interval are solved to the last digit; lavaan stops its search a little earlier.",
     ("pls*", "*_seen/*/cvm*"): "The test of the normal shape divides the spread by n, as every spread on these pages (SmartPLS); nortest divides by n - 1.",
     ("high*", "*_seen/*/cvm*"): "The test of the normal shape divides the spread by n, as every spread on these pages (SmartPLS); nortest divides by n - 1.",
@@ -127,6 +130,7 @@ MEASURES = ("sem_measurement/*", "fornell_larcker/*")
 OPEN = {
     ("lca", "31"): (ANY, "51 people answer six questions with five answers each: hardly any two starts end at the same split, and the app finds one that is .2 below the best known. It stays: no groups fit best in this file, and the app says so."),
     ("cfaw", "1"): (7, "15 people and a model with 25 unknowns. With only its measures it has several low points, and the app ends in one where chi-square is 1.3 above the lowest known. The correlations of the axes hang on that: B and C go together by 1.62 and not by .21. It stays: the lowest is no answer either, with a negative variance and three correlations above 1, and the page says that a variance is negative, that B and C are not apart and that the people are few.", *MEASURES),
+    ("cfat", "34"): (ANY, "10 people and a model with 20 unknowns. The fit hardly changes near its lowest point, so the slower search of the app stops a hundred-thousandth beside it: sizes agree to four digits, and errors that count the shape of the answers to about two. Some of the numbers are zero, so no limit in parts of the number can be given. It stays: a finer end would move the last digits of saved results, and the page says that a variance is negative and the people are few."),
     ("shm", "14"): (.1, "8 people are left in one way of trying again. A few of its bootstrap samples are regressions with no single answer. The app tells most of them from the others and counts the rest, the comparison counts none. Without them the app gives the same ends as the comparison. It stays: a repair would move saved intervals, and it needs a file this small. No conclusion changes.", "shake/percentile|no_pull|without|g3/ci_*"),
     ("shn", "14"): (.01, "10 people are left in one way of trying again. A few of its bootstrap samples are regressions with no single answer. The app tells most of them from the others and counts the rest, the comparison counts none. Without them the app gives the same ends as the comparison. It stays: a repair would move saved intervals, and it needs a file this small. No conclusion changes.", "shake/percentile|no_pull/ci_*"),
 }

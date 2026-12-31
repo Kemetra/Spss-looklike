@@ -907,21 +907,30 @@ pub(crate) fn goes_on(table: &SimpleTable) -> Vec<bool> {
     out
 }
 
+/// The room that a heading asks for where it may go on to a second line.
+fn on_two_lines(text: &str, wide: bool) -> f64 {
+    let text = plain(text);
+    (text.match_indices(' '))
+        .map(|(at, _)| width(&text[..at], wide).max(width(&text[at + 1..], wide)))
+        .fold(width(&text, wide), f64::min)
+}
+
 /// What each column asks for, the headings over several columns included.
 fn asked(table: &SimpleTable, heads: &[String], wide: bool) -> Vec<Wants> {
     let mut each: Vec<Wants> = (0..table.headers.len().max(1))
         .map(|c| wants(table, heads, c, wide))
         .collect();
     if has_two_rows(table) {
-        // A heading over several columns stands in one line.
+        // A heading over several columns stands in one line, and in two where the page has no room.
         let mut column = 0;
         for head in &table.heads {
             let count = head.parts.len().max(1);
             if count > 1 {
                 let part = width(&plain(&head.text), wide) * 1.25 / count as f64;
+                let least = on_two_lines(&head.text, wide) * 1.2 / count as f64;
                 for one in &mut each[column..column + count] {
                     (one.need, one.want) = (one.need.max(part), one.want.max(part));
-                    one.tight = one.tight.max(part);
+                    one.tight = one.tight.max(least);
                 }
             }
             column += count;
@@ -1093,9 +1102,18 @@ pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
     let heads = lowest_heads(table);
     let each = asked(table, &heads, wide);
     let sides = SIDES;
-    let least = |size: f64| -> f64 { each.iter().map(|w| w.need * size * 20.0 + sides).sum() };
+    let sum = |of: fn(&Wants) -> f64, size: f64| -> f64 {
+        each.iter().map(|w| of(w) * size * 20.0 + sides).sum()
+    };
     // Beside columns of numbers, only the names of the rows can use more room than they need.
     let numbers = columns > 1 && (1..columns).all(|c| numbers_of(table, c, wide).is_some());
+    // Where the smallest letters leave the headings no spare room, larger ones do without it too.
+    let spare = !numbers || sum(|w| w.need, SMALLEST.min(size)) <= PAGE;
+    let own: fn(&Wants) -> f64 = match spare {
+        true => |w| w.need,
+        false => |w| w.tight,
+    };
+    let least = |size: f64| sum(own, size);
     let mut size = size;
     while least(size) > PAGE && size > SMALLEST {
         size = (size - 0.5).max(SMALLEST);
@@ -1103,10 +1121,11 @@ pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
     // Names in a narrow column make high rows. Letters a little smaller give a short name one
     // line and a long one two.
     let lines = |size: f64| {
-        let room = PAGE - least(size) + each[0].need * size * 20.0;
+        let room = PAGE - least(size) + own(&each[0]) * size * 20.0;
         each[0].want * 1.1 / (room / (size * 20.0)).max(0.01)
     };
     let (most_lines, smallest) = match each[0].want < SHORT_NAME {
+        _ if !spare => (2.0, SMALLEST.min(size)),
         true => (1.0, SMALL + 1.0),
         false => (2.0, SMALL),
     };
@@ -1130,7 +1149,7 @@ pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
         let mut from = want;
         if numbers {
             let whole = (each[0].want * em + sides).min(PAGE * 0.55);
-            from[0] = whole.clamp(from[0], from[0] + PAGE - wanted);
+            from[0] = whole.min(from[0] + PAGE - wanted).max(from[0]);
         }
         // What is left goes to the sentences. Without any it is shared out evenly, so that columns
         // of numbers keep one width.
@@ -1683,6 +1702,78 @@ mod tests {
                 assert_eq!(notes.last(), Some(&"Below."));
             }
         }
+    }
+
+    #[test]
+    fn a_heading_over_columns_goes_on_two_lines_before_the_table_is_divided() {
+        let group = |text: &str| Head {
+            text: text.into(),
+            parts: vec!["Lower".into(), "Upper".into()],
+        };
+        let one = |text: &str| Head {
+            text: text.into(),
+            parts: vec![],
+        };
+        // Six columns of short numbers under long headings.
+        let heads = vec![
+            one(""),
+            one("Model 1: Standardised"),
+            group("Model 1: 95% CI of the standardised value"),
+            one("Model 2: Standardised"),
+            group("Model 2: 95% CI of the standardised value"),
+        ];
+        let t = SimpleTable {
+            headers: vec![String::new(); 7],
+            heads,
+            ..table(
+                &[],
+                &[
+                    &["Ease", "0.626", "0.442", "0.772", "0.626", "0.442", "0.772"],
+                    &["Use", "0.309", "0.079", "0.518", "0.309", "0.079", "0.518"],
+                ],
+            )
+        };
+        let t = SimpleTable {
+            numbers: vec![vec![Some(1.0); 6]; 2],
+            ..t
+        };
+        let (parts, size) = on_pages(&t, 10.0, true, false);
+        assert_eq!(parts.len(), 1);
+        let s = shape(&parts[0], size, true);
+        assert!(s.size >= 8.0, "{}", s.size);
+        assert!((s.widths.iter().sum::<f64>() - PAGE).abs() < 1.0);
+        // Each half of the heading has its room, and so has every word under it.
+        let em = s.size * 20.0;
+        let over = s.widths[2] + s.widths[3] - 2.0 * SIDE;
+        assert!(over >= on_two_lines("Model 1: 95% CI of the standardised value", true) * em);
+        assert!(s.widths[1] - 2.0 * SIDE >= width("Standardised", true) * em);
+    }
+
+    #[test]
+    fn letters_get_smaller_before_the_names_go_on_many_lines() {
+        let name = "The service was explained to me clearly by the staff";
+        let heads = [
+            "",
+            "Standardised",
+            "Unstandardised",
+            "Correlation",
+            "Std. Deviation",
+            "Mean",
+            "Loading",
+            "t",
+            "Loading",
+            "p",
+        ];
+        let row = [
+            name, "0.626", "0.442", "0.772", "0.626", "3.442", "0.772", "2.11", "118", "0.012",
+        ];
+        let t = SimpleTable {
+            numbers: vec![vec![Some(1.0); 9]],
+            ..table(&heads, &[&row])
+        };
+        let s = shape(&t, 10.0, true);
+        let lines = width(name, true) * s.size * 20.0 / (s.widths[0] - 2.0 * SIDE);
+        assert!(lines <= 3.0, "{} {lines}", s.size);
     }
 
     #[test]

@@ -4,7 +4,7 @@ import { manovaTerms } from "./manovaReport";
 
 /**
  * The published source of each method, in APA form. Written by hand and looked up at Crossref on 2026-12-25; Holm (1979), which has
- * no record there, at JSTOR; the four of ordered answers (Green, Muthén, Shi, Xia) on the web on 2026-12-28. Never add one
+ * no record there, at JSTOR; the four of ordered answers (Green, Muthén, Shi, Xia) on the web on 2026-12-28; Enders at Crossref on 2026-12-31. Never add one
  * from memory alone. The part between two asterisks is in italics.
  */
 export const SOURCES = {
@@ -117,6 +117,7 @@ export const SOURCES = {
   little: "Little, R. J. A. (1988). A test of missing completely at random for multivariate data with missing values. *Journal of the American Statistical Association, 83*(404), 1198–1202. https://doi.org/10.1080/01621459.1988.10478722",
   long: "Long, J. S., & Ervin, L. H. (2000). Using heteroscedasticity consistent standard errors in the linear regression model. *The American Statistician, 54*(3), 217–224. https://doi.org/10.1080/00031305.2000.10474549",
   mackinnon: "MacKinnon, J. G., & White, H. (1985). Some heteroskedasticity-consistent covariance matrix estimators with improved finite sample properties. *Journal of Econometrics, 29*(3), 305–325. https://doi.org/10.1016/0304-4076(85)90158-7",
+  enders: "Enders, C. K., & Bandalos, D. L. (2001). The relative performance of full information maximum likelihood estimation for missing data in structural equation models. *Structural Equation Modeling, 8*(3), 430–457. https://doi.org/10.1207/S15328007SEM0803_5",
   mann: "Mann, H. B., & Whitney, D. R. (1947). On a test of whether one of two random variables is stochastically larger than the other. *The Annals of Mathematical Statistics, 18*(1), 50–60. https://doi.org/10.1214/aoms/1177730491",
   mcgraw: "McGraw, K. O., & Wong, S. P. (1996). Forming inferences about some intraclass correlation coefficients. *Psychological Methods, 1*(1), 30–46. https://doi.org/10.1037/1082-989X.1.1.30",
   mcnemar: "McNemar, Q. (1947). Note on the sampling error of the difference between correlated proportions or percentages. *Psychometrika, 12*(2), 153–157. https://doi.org/10.1007/BF02295996",
@@ -210,6 +211,8 @@ export const TEST_SOURCES: Record<string, SourceId[]> = {
   sem: ["joreskogSem", "hu"],
   sem_ordered: ["maydeu", "muthen", "shi", "xia"],
   cfa_ordered: ["maydeu", "muthen", "shi", "xia"],
+  sem_everyone: ["enders", "joreskogSem", "hu"],
+  cfa_everyone: ["enders", "joreskogSem", "hu"],
   cfa: ["joreskogCfa", "hu"],
   fairness: ["vandenberg", "chen"],
   method_bias: ["podsakoff", "podsakoffFix", "kock", "lindell"],

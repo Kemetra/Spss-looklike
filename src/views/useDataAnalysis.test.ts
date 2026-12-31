@@ -380,7 +380,7 @@ it("builds a model of constructs, and keeps it whole when columns or constructs 
   expect(readChoices(data, { ...pls, paths: [[0, 1]] }).request).toBeNull();
 
   expect([leadsTo(pls.paths, 0, 2), leadsTo(pls.paths, 2, 0)]).toEqual([true, false]);
-  expect(withoutConstruct({ ...pls, paths: [[0, 1], [0, 2]] }, 1)).toEqual({ constructs: [x, y], paths: [[0, 1]], moderations: [] });
+  expect(withoutConstruct({ ...pls, paths: [[0, 1], [0, 2]] }, 1)).toEqual({ constructs: [x, y], paths: [[0, 1]], moderations: [], rests: [] });
 
   const moved = moveChoices(session({ choices: pls }), file("t2", ["x", "b", "a"], "two"));
   expect(moved.constructs.map((c) => c.items)).toEqual([["V3", "V2"], [], []]);

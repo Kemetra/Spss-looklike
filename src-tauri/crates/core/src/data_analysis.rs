@@ -32,6 +32,7 @@ const PLS_PREDICT: &str = include_str!("../../../resources/r_bridge/pls_predict.
 const SEM_PRINTOUT: &str = include_str!("../../../resources/r_bridge/sem_printout.R");
 /// The model of `SEM` for answers that are an order, such as "agree" above "neutral" (WLSMV).
 const SEM_ORDERED: &str = include_str!("../../../resources/r_bridge/sem_ordered.R");
+const SEM_EVERYONE: &str = include_str!("../../../resources/r_bridge/sem_everyone.R");
 /// What matters most in it, and whether two groups share it.
 const PLS_MORE: &str = include_str!("../../../resources/r_bridge/pls_more.R");
 /// Long work, shared with other copies of R.
@@ -97,7 +98,7 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 54] = [
+pub(crate) const PARTS: [(&str, &str); 55] = [
     ("models.R", MODELS),
     ("share.R", SHARE),
     ("prediction.R", PREDICTION),
@@ -108,6 +109,7 @@ pub(crate) const PARTS: [(&str, &str); 54] = [
     ("pls_printout.R", PLS_PRINTOUT),
     ("sem_printout.R", SEM_PRINTOUT),
     ("sem_ordered.R", SEM_ORDERED),
+    ("sem_everyone.R", SEM_EVERYONE),
     ("pls_more.R", PLS_MORE),
     ("pls_parts.R", PLS_PARTS),
     ("pls_moderated.R", PLS_MODERATED),
@@ -483,6 +485,10 @@ pub struct Details {
     /// a formula, so nobody is drawn again.
     #[serde(skip_serializing_if = "is_false")]
     pub ordered: bool,
+    /// CB-SEM: everybody who answered an item counts with what they answered, not only those who answered them all.
+    /// Another calculation as well, whose errors come from a formula. It takes the answers as numbers.
+    #[serde(skip_serializing_if = "is_false")]
+    pub everyone: bool,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -517,7 +523,13 @@ impl Details {
             Pls | Regression | FindFactors | Checkup | Ask | Prediction
         );
         let ordered = self.ordered && analysis == Sem;
-        let drawn = matches!(analysis, Mediation | Pls | Sem) && !ordered;
+        let everyone = self.everyone && analysis == Sem;
+        if everyone && ordered {
+            return Err(CoreError::InvalidArgument(
+                "Answers taken as an order need people who answered every item".into(),
+            ));
+        }
+        let drawn = matches!(analysis, Mediation | Pls | Sem) && !ordered && !everyone;
         let pls = analysis == Pls;
         let level = has_level(analysis) && !experts;
         let sides = matches!(analysis, Pls | CompareGroups | Correlation | Repeated);
@@ -534,6 +546,7 @@ impl Details {
             factor_scheme: self.factor_scheme && pls,
             fill_means: self.fill_means && fills,
             ordered,
+            everyone,
         };
         if used.level.is_some_and(|l| ![90, 99].contains(&l)) {
             return Err(CoreError::InvalidArgument(
@@ -685,6 +698,10 @@ pub struct Structure {
     /// CB-SEM only: pairs of items that share something beside their constructs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub errors: Vec<[String; 2]>,
+    /// CB-SEM only: pairs of places in `constructs`. What stays unexplained in the two goes together, as in two
+    /// mediators that stand side by side.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rests: Vec<[usize; 2]>,
     /// Fairness only: items that may differ between the groups.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub released: Vec<String>,
@@ -1045,6 +1062,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
     }
     let mode = match (req.analysis, req.ranks, req.paired) {
         (AnalysisKind::Sem, _, _) if req.details.ordered => "sem_ordered",
+        (AnalysisKind::Sem, _, _) if req.details.everyone => "sem_everyone",
         (AnalysisKind::CompareGroups, true, _) => "compare_ranks",
         (AnalysisKind::Repeated, true, _) => "repeated_ranks",
         (AnalysisKind::Association, _, true) => "mcnemar",
@@ -1517,6 +1535,12 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
             } else {
                 let errors: Vec<String> = structure.errors.iter().map(|p| p.join(":")).collect();
                 push("errors", &errors.iter().collect::<Vec<_>>());
+                let rests: Vec<String> = structure
+                    .rests
+                    .iter()
+                    .map(|[a, b]| format!("{}:{}", keys[*a], keys[*b]))
+                    .collect();
+                push("rests", &rests.iter().collect::<Vec<_>>());
             }
             let paths: Vec<String> = structure
                 .paths
@@ -2072,6 +2096,42 @@ fn right_moderations(req: &DataAnalysisRequest, s: &Structure) -> CoreResult<()>
     Ok(())
 }
 
+/// Both constructs of a pair are explained by others, and no arrows lead from one to the other. So the two stand side
+/// by side, and the model can always tell what their unexplained parts share from what the arrows carry.
+fn right_rests(req: &DataAnalysisRequest, s: &Structure) -> CoreResult<()> {
+    let leads = |from: usize, to: usize| {
+        let mut reached = vec![from];
+        let mut next = 0;
+        while let Some(&at) = reached.get(next) {
+            for [a, b] in &s.paths {
+                if *a == at && !reached.contains(b) {
+                    reached.push(*b);
+                }
+            }
+            next += 1;
+        }
+        reached.contains(&to)
+    };
+    let explained = |i: usize| s.paths.iter().any(|[_, to]| *to == i);
+    let wrong = |(i, [a, b]): (usize, &[usize; 2])| {
+        let again = |p: &[usize; 2]| p.contains(a) && p.contains(b);
+        !explained(*a)
+            || !explained(*b)
+            || leads(*a, *b)
+            || leads(*b, *a)
+            || s.rests[..i].iter().any(again)
+    };
+    if s.rests.is_empty() {
+        return Ok(());
+    }
+    if req.analysis != AnalysisKind::Sem || s.rests.iter().enumerate().any(wrong) {
+        return Err(CoreError::InvalidArgument(
+            "Invalid pair of unexplained parts".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// The constructs and arrows of a request, if every construct has its own items and every arrow
 /// joins two different constructs. R checks for circles and for constructs without an arrow.
 fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
@@ -2129,6 +2189,7 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
     if s.released.iter().any(|v| !fairness || !items.contains(&v)) {
         return Err(CoreError::InvalidArgument("Invalid released item".into()));
     }
+    right_rests(req, s)?;
     // The only item of a construct has no error of its own in the model.
     let has_error = |v: &String| {
         s.constructs
