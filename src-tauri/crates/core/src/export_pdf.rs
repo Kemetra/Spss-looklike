@@ -496,6 +496,11 @@ pub fn pdf(docs: &[SimpleDoc], look: &Look) -> Result<Vec<u8>, String> {
     typst_pdf::pdf(&set(docs, look)?, &Default::default()).map_err(said)
 }
 
+/// How many pages it fills, for a person who has not saved it yet.
+pub fn pages(docs: &[SimpleDoc], look: &Look) -> Result<usize, String> {
+    Ok(set(docs, look)?.pages().len())
+}
+
 /// One drawing alone, on a page of its own size. None where a word of it could not be written.
 pub fn drawing_pdf(svg: &str, title: &str) -> Option<Result<Vec<u8>, String>> {
     let (width, height) = crate::drawing::points(svg)?;

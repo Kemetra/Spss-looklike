@@ -144,9 +144,15 @@ def side(page, name):
 
 
 def export_all(page, name):
-    """Puts the whole list in Word or Excel."""
+    """Puts the whole list in Word or Excel. The first of the name is the whole; the short names under it are for the main tables only."""
     page.locator(".out-tools .menu > button").first.click()
-    page.locator(f'.out-tools .act-list [data-name="{name}"]').click()
+    page.locator(f'.out-tools .act-list [data-name="{name}"]').first.click()
+
+
+def all_act(page, act):
+    """Another choice of the menu that saves the whole list, by its id, such as pdf-main."""
+    page.locator(".out-tools .menu > button").first.click()
+    page.locator(f'.out-tools .act-list [data-act="{act}"]').click()
 
 
 def export_one(page, name):

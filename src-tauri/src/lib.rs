@@ -987,6 +987,15 @@ fn export_reports(
 }
 
 #[tauri::command(async)]
+fn count_pages(
+    state: State<'_, AppState>,
+    docs: Vec<SimpleDoc>,
+    look: Look,
+) -> Result<usize, String> {
+    state.service.count_pages(&docs, &look).map_err(Into::into)
+}
+
+#[tauri::command(async)]
 fn export_slides(state: State<'_, AppState>, dest_path: String, deck: Deck) -> Result<(), String> {
     state
         .service
@@ -1291,6 +1300,7 @@ pub fn run() {
             save_study_pack,
             open_study_pack,
             export_reports,
+            count_pages,
             export_slides,
             compare_versions,
             responses_progress,
