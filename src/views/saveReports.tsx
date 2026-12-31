@@ -67,8 +67,8 @@ const drawFigure = (figure: ReportFigure, locale: "ar" | "en", style: LookStyle,
     sharp,
   );
 
-/** Writes results to one Word, Excel or PDF file, or a page for a browser. Each drawing goes in as a picture. `before`: the drawings that stand before the first. `terms`: the supervisor's words. */
-export async function saveReports(dest: string, reports: AnalysisReport[], look: Look, before = 0, terms: Say = AS_IS): Promise<void> {
+/** Results as the file `dest` gets them, each drawing as a picture. */
+async function filled(dest: string, reports: AnalysisReport[], look: Look, before: number, terms: Say) {
   let n = before;
   const page = /\.html$/i.test(dest);
   const paper = !hasRoom(dest);
@@ -103,8 +103,16 @@ export async function saveReports(dest: string, reports: AnalysisReport[], look:
     const written = tables.map(({ of: _, numbers, ...t }) => (page ? t : { ...t, numbers }));
     files.push({ ...report, paragraphs: inOrder(report.paragraphs), footnotes: inOrder(report.footnotes), answer, tables: written.map((t) => withHeads(paper ? onPaper(t, report.locale) : t)), blocks: drawn, pictures });
   }
-  await api.exportReports(dest, files, look);
+  return files;
 }
+
+/** Writes results to one Word, Excel or PDF file, or a page for a browser. Each drawing goes in as a picture. `before`: the drawings that stand before the first. `terms`: the supervisor's words. */
+export async function saveReports(dest: string, reports: AnalysisReport[], look: Look, before = 0, terms: Say = AS_IS): Promise<void> {
+  await api.exportReports(dest, await filled(dest, reports, look, before, terms), look);
+}
+
+/** How many pages results fill as a PDF. Writes nothing. */
+export const countPages = async (reports: AnalysisReport[], look: Look, terms: Say = AS_IS): Promise<number> => api.countPages(await filled("count.pdf", reports, look, 0, terms), look);
 
 /** Writes the slides of a defence to a PowerPoint file, with their drawings as pictures. */
 export async function saveDeck(dest: string, deck: Deck, terms: Say = AS_IS): Promise<void> {
