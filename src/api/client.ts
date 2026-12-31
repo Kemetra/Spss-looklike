@@ -274,6 +274,8 @@ export const api = {
   analysePublished: (request: PublishedRequest, run?: string) => callBackend<DataAnalysisResult>("analyse_published", { request, run }),
   /** One Word, Excel or PDF file, as the ending of the name says. Called through saveReports, which adds the drawings. */
   exportReports: (destPath: string, docs: unknown[], look: Look) => callBackend<void>("export_reports", { destPath, docs, look }),
+  /** The pages of the same results as a PDF. Called through countPages, which adds the drawings. */
+  countPages: (docs: unknown[], look: Look) => callBackend<number>("count_pages", { docs, look }),
   /** Called through saveDeck, which adds the drawings. */
   exportSlides: (destPath: string, deck: { locale: string; slides: unknown[] }) => callBackend<void>("export_slides", { destPath, deck }),
   responsesProgress: (path: string, group: string | null) => callBackend<Progress>("responses_progress", { path, group }),

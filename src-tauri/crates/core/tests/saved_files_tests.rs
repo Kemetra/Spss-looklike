@@ -635,3 +635,13 @@ fn a_wide_table_goes_to_pdf_whole() {
         }
     }
 }
+
+#[test]
+fn the_pages_are_counted_without_a_file() {
+    use thesis_studio_core::export_pdf::pages;
+    for look in looks() {
+        let one = pages(&[wide("en")], &look).unwrap();
+        let two = pages(&[wide("en"), wide("ar")], &look).unwrap();
+        assert!(one >= 1 && two > one, "{one} {two}");
+    }
+}

@@ -8,6 +8,7 @@ import { getLook, numberTables, type Look } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { isOfPeople } from "./furtherReport";
+import { onlyMain } from "./mainTables";
 import { methodLines } from "./methodLines";
 import { usedOf, type OutputItem, type ScriptItem, type SpssItem } from "./outputs";
 import { asHandedIn, withoutPeople } from "./publication";
@@ -136,8 +137,8 @@ export function figuresBefore(items: OutputItem[], id: string, locale: Locale): 
   return before.reduce((n, item) => n + (item.kind === "analysis" ? (buildReport(item.result, locale).figures?.length ?? 0) : 0), 0);
 }
 
-/** The entries as Word and Excel receive them: what the page shows, in the same order. `before`: the tables that stand before the first. `all`: with what only the page for a browser has room for. `people`: also the tables with a row for each person. */
-export function reportsOf(items: OutputItem[], locale: Locale, look: Look, before = 0, all = false, people = false): AnalysisReport[] {
+/** The entries as Word and Excel receive them: what the page shows, in the same order. `before`: the tables that stand before the first. `all`: with what only the page for a browser has room for. `people`: also the tables with a row for each person. `main`: only the tables that a results chapter keeps in its text. */
+export function reportsOf(items: OutputItem[], locale: Locale, look: Look, before = 0, all = false, people = false, main = false): AnalysisReport[] {
   return items.map((item) => {
     const title = titleOf(item, locale);
     if (item.kind === "text") {
@@ -146,7 +147,7 @@ export function reportsOf(items: OutputItem[], locale: Locale, look: Look, befor
     if (item.kind === "script") return scriptReport(item, title, locale);
     if (item.kind === "spss") return spssReport(item, title, locale);
     const built = asHandedIn(buildReport(item.result, locale, all));
-    const report = numberTables(people ? built : withoutPeople(built), look, before);
+    const report = numberTables(main ? onlyMain(built, item) : people ? built : withoutPeople(built), look, before);
     before += numberedIn(report);
     const draft = item.aiDraft ? [outputsText[locale].aiDraft, ...(item.draftBy ? [sayDraft(item.draftBy, locale)] : []), ...item.aiDraft.split("\n").filter((line) => line.trim())] : [];
     const sources = all && sourcesOf(item.result);

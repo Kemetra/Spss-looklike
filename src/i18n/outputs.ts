@@ -41,6 +41,10 @@ const en = {
   exportAll: "Save all the results in",
   exportOne: "Save this one in",
   exportWait: "Wait until the file is saved",
+  mainOnly: "The main tables only, in",
+  countPages: "How many pages is that?",
+  countPagesHint: "Counts all the results, and the main tables only. Saves nothing",
+  pages: (all: number, main: number) => `All the results fill ${all === 1 ? "1 page" : `${all} pages`} as a PDF, and the main tables only ${main === 1 ? "1 page" : `${main} pages`}. Word may differ by a few pages.`,
   exportHints: {
     docx: "To write in and change",
     xlsx: "Each result in a sheet, with full numbers",
@@ -112,6 +116,10 @@ const ar: typeof en = {
   exportAll: "احفظ كل النتائج في",
   exportOne: "احفظ هذه في",
   exportWait: "انتظر حتى يُحفظ الملف",
+  mainOnly: "الجداول الأساسية فقط في",
+  countPages: "كم صفحة ستكون؟",
+  countPagesHint: "يعدّ صفحات كل النتائج، وصفحات الجداول الأساسية وحدها، ولا يحفظ شيئًا",
+  pages: (all: number, main: number) => `عدد الصفحات في ملف PDF: كل النتائج ${all}، والجداول الأساسية فقط ${main}. وقد يختلف العدد قليلًا في Word.`,
   exportHints: {
     docx: "للكتابة والتعديل",
     xlsx: "كل نتيجة في صفحة، والأرقام كاملة",

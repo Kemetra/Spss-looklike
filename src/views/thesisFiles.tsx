@@ -91,7 +91,7 @@ export function useThesisFiles() {
     await file.write(other, second, terms[second]);
     return [dest, other];
   };
-  return { words, locales, /** The language that a preview shows. */ shown: locales[0], save };
+  return { words, terms, locales, /** The language that a preview shows. */ shown: locales[0], save };
 }
 
 /** The save of a page: one at a time, and what came of the last one. */

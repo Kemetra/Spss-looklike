@@ -50,6 +50,24 @@ describe("a file of single results", () => {
     expect(footnotes().map((f) => f.at(-2))).toEqual([EXPLORATORY]);
   });
 
+  it("counts the pages of all and of the main tables only, and saves nothing", async () => {
+    const items: OutputItem[] = [real(ran(GROUPS, AFTER)), real(ran(RELATED, AFTER))];
+    const setNotice = vi.fn();
+    const theses = { exporting: false, setExporting: () => {}, setNotice, name: null } as unknown as ReturnType<typeof useTheses>;
+    const count = vi.spyOn(api, "countPages").mockResolvedValueOnce(80).mockResolvedValueOnce(22);
+    const { result } = renderHook(() => useExport(items, theses), { wrapper: within([], items) });
+    await act(async () => result.current.pages().run());
+    await waitFor(() => expect(count).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(setNotice).toHaveBeenCalledTimes(2));
+    expect(setNotice.mock.calls.at(-1)![0].lines[0]()).toMatch(/80 pages.*22 pages/);
+    expect(write).not.toHaveBeenCalled();
+    const tables = (n: number) => (count.mock.calls[n][0] as { tables: unknown[] }[]).flatMap((r) => r.tables).length;
+    expect(tables(1)).toBeLessThanOrEqual(tables(0));
+    // The file of the main tables is the one that was counted.
+    await act(async () => result.current.main().find((a) => a.id === "pdf-main")!.run());
+    expect((write.mock.calls.at(-1) as unknown as [string, { tables: unknown[] }[]])[1].flatMap((r) => r.tables)).toHaveLength(tables(1));
+  });
+
   it("keeps the line whatever was chosen for the file, on the page and in the file", async () => {
     const plan = await locked([GROUPS]);
     const item = real(ran(RELATED, AFTER));
