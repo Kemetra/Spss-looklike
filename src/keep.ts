@@ -39,9 +39,12 @@ export const useNotKept = () => useSyncExternalStore(watch, (): boolean | "full"
 export function useKeeper<T>(write: (value: T) => Promise<unknown>) {
   const latest = useRef(write);
   latest.current = write;
-  const next = useRef<{ value: T; since: number; timer: number; done: ((kept: boolean) => void)[] } | null>(null);
+  const next = useRef<{ value: T; since: number; timer: number; turn: number } | null>(null);
   const writes = useRef<Promise<unknown>>(Promise.resolve());
   const who = useRef({});
+  /** Whoever waits to hear that the newest value is kept. */
+  const listening = useRef<((kept: boolean) => void)[]>([]);
+  const newest = useRef(0);
   const here = useRef(true);
 
   const now = useCallback((): Promise<unknown> => {
@@ -54,20 +57,24 @@ export function useKeeper<T>(write: (value: T) => Promise<unknown>) {
       (error) => {
         if (here.current) mark(who.current, true, isDiskFull(error));
         // Nothing newer is on its way, so this value still has to be kept.
-        if (here.current && !next.current) next.current = { value: due.value, since: Date.now(), timer: window.setTimeout(now, AGAIN), done: [] };
+        if (here.current && !next.current) next.current = { value: due.value, since: Date.now(), timer: window.setTimeout(now, AGAIN), turn: due.turn };
         return false;
       },
     );
-    writes.current.then((kept) => due.done.forEach((tell) => tell(kept as boolean)));
+    writes.current.then((kept) => {
+      // An older value that lands says nothing about the one that still waits.
+      if (due.turn === newest.current) listening.current.splice(0).forEach((tell) => tell(kept as boolean));
+    });
     return writes.current;
   }, []);
 
-  /** `then` hears whether the value, or a newer one, was kept. */
+  /** `then` hears whether the value was kept, or the newest one when others came after it. */
   const keep = useCallback((value: T, then?: (kept: boolean) => void) => {
     const since = next.current?.since ?? Date.now();
     clearTimeout(next.current?.timer);
     const wait = Math.max(0, Math.min(SOON, since + LATEST - Date.now()));
-    next.current = { value, since, timer: window.setTimeout(now, wait), done: [...(next.current?.done ?? []), ...(then ? [then] : [])] };
+    next.current = { value, since, timer: window.setTimeout(now, wait), turn: (newest.current += 1) };
+    if (then) listening.current.push(then);
   }, [now]);
 
   /** The value could not be read at the start, so nothing is written over it. */

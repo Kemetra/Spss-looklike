@@ -480,3 +480,44 @@ fn the_number_of_a_table_stays_in_one_piece_on_the_page() {
         assert!(html.contains(".table-number {"));
     }
 }
+
+#[test]
+fn paper_gets_every_column_of_a_wide_table_and_the_screen_still_has_one() {
+    let names: Vec<String> = (1..=20).map(|n| format!("Question {n}")).collect();
+    let table = |count: usize| {
+        let rows: Vec<Vec<String>> = (0..count)
+            .map(|r| {
+                std::iter::once(format!("{}: Pearson Correlation", names[r]))
+                    .chain((0..count).map(|c| format!("0.{:03}", r * 20 + c)))
+                    .collect()
+            })
+            .collect();
+        let heads: Vec<&str> = std::iter::once("")
+            .chain(names[..count].iter().map(String::as_str))
+            .collect();
+        serde_json::json!({"title": "Correlations", "headers": heads, "rows": rows, "note": "Said once."})
+    };
+    let html = page(&[doc(serde_json::json!({"tables": [table(20)]}))], "study");
+    let body = body(&html);
+    assert_eq!(body.matches("class=\"scroll").count(), 1);
+    assert_eq!(body.matches("<figure").count(), 1);
+    assert_eq!(body.matches("Said once.").count(), 1);
+    let sheets = body.split_once("<div class=\"sheets\">").unwrap().1;
+    assert!(sheets.contains("Correlations (continued)"));
+    for number in 0..400 {
+        let cell = format!(">0.{number:03}<");
+        assert_eq!(sheets.matches(&cell).count(), 1, "{cell}");
+    }
+    // What a page holds is there once.
+    let html = page(&[doc(serde_json::json!({"tables": [table(4)]}))], "study");
+    assert!(!html.contains("<div class=\"sheets\">"));
+}
+
+#[test]
+fn the_other_rows_of_a_name_are_marked_to_stay_with_it() {
+    let rows = [["A: r", "1", "0.2"], ["p", "", ".04"], ["N", "9", "9"]];
+    let table =
+        serde_json::json!({"title": "Correlations", "headers": ["", "A", "B"], "rows": rows});
+    let html = page(&[doc(serde_json::json!({"tables": [table]}))], "study");
+    assert_eq!(body(&html).matches("<tr class=\"on\">").count(), 2);
+}

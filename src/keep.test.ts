@@ -91,3 +91,20 @@ it("tries a failed write again, by itself and once more when the window closes",
   expect(await act(() => keepNow())).toBe(true);
   expect(landed).toEqual(["a note", "last words"]);
 });
+
+it("does not say that the newest value is kept when an older one lands", async () => {
+  let land = () => {};
+  const write = vi.fn((_: string) => new Promise<void>((done) => (land = done)));
+  const { result } = renderHook(() => useKeeper(write));
+  const heard = vi.fn();
+  result.current.keep("choices", heard);
+  await wait(500);
+  result.current.keep("choices and their result", heard);
+  await act(async () => land());
+  expect(heard).not.toHaveBeenCalled();
+  await wait(500);
+  expect(heard).not.toHaveBeenCalled();
+  await act(async () => land());
+  expect(write.mock.lastCall).toEqual(["choices and their result"]);
+  expect(heard).toHaveBeenLastCalledWith(true);
+});

@@ -7,7 +7,7 @@ use crate::export_docs::{
 };
 use crate::look::{head_rows, Down, Line, Look, LookStyle, Place};
 use crate::table_shape::{
-    has_two_rows, line_of, one_letter, plain, sentences, shape, term_of, unbroken, SIDE,
+    goes_on, has_two_rows, line_of, on_pages, plain, sentences, shape, term_of, unbroken, SIDE,
 };
 use std::fmt::Write as _;
 use std::sync::OnceLock;
@@ -170,12 +170,21 @@ impl Writer<'_> {
     }
 
     fn table(&mut self, table: &SimpleTable, rtl: bool) {
+        let usual = f64::from(self.look.sizes().1);
+        let (parts, size) = on_pages(table, usual, self.look.wide(), rtl);
+        for part in &parts {
+            self.part(part, size, rtl);
+        }
+    }
+
+    /// A table, or a part of one that is too wide for a page.
+    fn part(&mut self, table: &SimpleTable, size: f64, rtl: bool) {
         let columns = table.headers.len();
         if columns == 0 {
             return;
         }
         let look = self.look;
-        let shape = shape(table, f64::from(look.sizes().1), look.wide());
+        let shape = shape(table, size, look.wide());
         // A short table stays on one page, and so does a row. A taller one goes on to the next page:
         // Typst would leave out what does not fit, without a word. A page has room for 698 points.
         let heights = shape.heights(table);
@@ -208,13 +217,44 @@ impl Writer<'_> {
         let widths: Vec<_> = (shape.widths.iter())
             .map(|w| format!("{:.2}pt", w / 20.0))
             .collect();
+        let mut widths = widths;
+        // Typst keeps rows together where one cell stands beside all of them: an empty column holds these.
+        let on = match whole {
+            true => vec![],
+            false => goes_on(table),
+        };
+        // Together only where a page surely holds them: Typst leaves out the rest without a word.
+        let mut on = on;
+        let mut from = 0;
+        while from < on.len() {
+            let rows = 1 + on[from + 1..].iter().take_while(|o| **o).count();
+            // The headings stand over them again on each page.
+            let high = heights[from + 1..=from + rows].iter().sum::<f64>();
+            if high > 300.0 || heights[0] + high > 480.0 {
+                on[from..from + rows].fill(false);
+            }
+            from += rows;
+        }
+        let held = on.contains(&true);
+        if held {
+            widths.push("0pt".into());
+        }
+        let hold = |rows: usize| match (held, rows) {
+            (false, _) => String::new(),
+            (true, 1) => "table.cell(inset: 0pt, stroke: none, []),\n".into(),
+            (true, _) => format!(
+                "table.cell(rowspan: {rows}, breakable: false, inset: 0pt, stroke: none, []),\n"
+            ),
+        };
         let mut code = self.title(&table.name(), table.term.as_deref(), rtl);
         let _ = write!(
             code,
-            "set text(size: {}pt)\ntable(columns: ({},), inset: (x: {}pt, y: 5pt),\ntable.header(\n",
+            "set text(size: {}pt)\ntable(columns: ({},), inset: (x: {}pt, y: 5pt),\ntable.header(repeat: {},\n",
             shape.size,
             widths.join(", "),
-            SIDE / 20.0
+            SIDE / 20.0,
+            // Headings that fill a page themselves would leave no room for any row.
+            heights[0] <= 480.0,
         );
         let letters = match look.heads_bold() {
             true => format!("weight: \"bold\", fill: rgb(\"#{}\"), ", look.inks().0),
@@ -243,6 +283,7 @@ impl Writer<'_> {
                 }
                 code.push_str(&cell(at, head.span, down, "center", &inside));
             }
+            code.push_str(&hold(1));
         }
         code.push_str("),\n");
         let told = sentences(table);
@@ -257,7 +298,7 @@ impl Writer<'_> {
                     over: false,
                     part: false,
                 };
-                let number = shape.after_number(column, text, look.numbers_centred());
+                let number = shape.after_number(r, column, text, look.numbers_centred());
                 let (align, inside) = match number {
                     Some(after) => (
                         "right",
@@ -267,15 +308,19 @@ impl Writer<'_> {
                             quoted(&plain(text))
                         ),
                     ),
-                    None if column == 0 => {
-                        ("start", format!("text({})", words(&one_letter(text), rtl)))
-                    }
+                    None if column == 0 => (
+                        "start",
+                        format!("text({})", words(&shape.row_name(text), rtl)),
+                    ),
                     None if told.get(column) == Some(&true) => {
                         ("start", format!("text({})", words(text, rtl)))
                     }
                     None => ("center", format!("text({})", words(text, rtl))),
                 };
                 code.push_str(&cell(at, 1, 1, align, &inside));
+            }
+            if held && !on[r] {
+                code.push_str(&hold(1 + on[r + 1..].iter().take_while(|o| **o).count()));
             }
         }
         code.push_str(")\n");
@@ -449,6 +494,11 @@ fn said(errors: typst::ecow::EcoVec<typst::diag::SourceDiagnostic>) -> String {
 
 pub fn pdf(docs: &[SimpleDoc], look: &Look) -> Result<Vec<u8>, String> {
     typst_pdf::pdf(&set(docs, look)?, &Default::default()).map_err(said)
+}
+
+/// How many pages it fills, for a person who has not saved it yet.
+pub fn pages(docs: &[SimpleDoc], look: &Look) -> Result<usize, String> {
+    Ok(set(docs, look)?.pages().len())
 }
 
 /// One drawing alone, on a page of its own size. None where a word of it could not be written.
@@ -688,5 +738,98 @@ mod tests {
             .map(|r| [r.to_string(), "1".into(), "2".into()])
             .collect();
         assert_eq!(read(serde_json::json!(rows), "app").len(), 1);
+    }
+
+    #[test]
+    fn rows_that_stay_together_lose_nothing() {
+        let long = |n: usize| "كلمة طويلة ".repeat(n);
+        for style in ["app", "spss", "apa", "thesis"] {
+            // Six rows of long text under one name are taller than a page.
+            let mut rows = vec![["Theme A: first".to_string(), long(120) + "end0", "1".into()]];
+            rows.extend(
+                (1..6).map(|r| [format!("p{r}"), format!("{} end{r}", long(120)), "1".into()]),
+            );
+            let text = read(serde_json::json!(rows), style).join(" ");
+            assert!((0..6).all(|r| text.contains(&format!("end{r}"))), "{style}");
+            // So is a group of numbers with a very long name; and a long row stands beside a group.
+            let name = format!("Theme B: {} end0", long(700));
+            let mut rows = vec![[name, "0.111".into(), "1".into()]];
+            rows.push(["Sig.".into(), "0.222".into(), "2".into()]);
+            rows.push(["c: r".into(), "0.333".into(), "3".into()]);
+            rows.push(["N".into(), "0.444".into(), "4".into()]);
+            rows.push(["d: said".into(), long(700) + " last", "0.555".into()]);
+            let text = read(serde_json::json!(rows), style).join(" ");
+            for word in ["end0", "0.111", "0.222", "0.333", "0.444", "0.555", "last"] {
+                assert!(text.contains(word), "{style}: {word}");
+            }
+        }
+    }
+
+    #[test]
+    fn long_headings_do_not_push_rows_off_the_page() {
+        for style in ["app", "spss"] {
+            for words in [40, 55, 90] {
+                let head = "it is so ".repeat(words);
+                let headers: Vec<&str> = std::iter::once("").chain([head.as_str(); 9]).collect();
+                let rows: Vec<Vec<String>> = (0..24)
+                    .map(|r| {
+                        let name = match r % 6 {
+                            0 => format!("Trust in the management {r}: r"),
+                            _ => format!("row{r}"),
+                        };
+                        std::iter::once(name)
+                            .chain((0..9).map(|c| format!("0.{}", 100 + r * 9 + c)))
+                            .collect()
+                    })
+                    .collect();
+                let doc = serde_json::json!({
+                    "locale": "en", "title": "t", "paragraphs": [], "footnotes": [],
+                    "tables": [{"title": "T", "headers": headers, "rows": rows}],
+                });
+                let look = serde_json::json!({"style": style, "font": "Arial", "textSize": 12, "tableSize": 10});
+                let docs = [serde_json::from_value(doc).unwrap()];
+                let document = set(&docs, &serde_json::from_value(look).unwrap()).unwrap();
+                let mut text = String::new();
+                for page in document.pages() {
+                    words_in(&page.frame, 0.0, page.frame.height().to_pt(), &mut text);
+                }
+                for n in 100..100 + 24 * 9 {
+                    assert!(text.contains(&format!("0.{n}")), "{style} {words}: 0.{n}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_wide_table_has_every_number_once() {
+        for style in ["app", "spss", "apa", "thesis"] {
+            let number = |r: usize, c: usize| format!("0.{:03}", 100 + r * 20 + c);
+            let rows: Vec<Vec<String>> = (0..20)
+                .flat_map(|r| {
+                    let row = |name: String, cell: &dyn Fn(usize) -> String| {
+                        std::iter::once(name).chain((0..20).map(cell)).collect()
+                    };
+                    let r_row: Vec<String> = row(format!("Question {r}: r"), &|c| number(r, c));
+                    [r_row, row("N".into(), &|_| "400".into())]
+                })
+                .collect();
+            let headers: Vec<String> = std::iter::once(String::new())
+                .chain((0..20).map(|c| format!("Question {c}")))
+                .collect();
+            let doc = serde_json::json!({
+                "locale": "en", "title": "t", "paragraphs": [], "footnotes": [],
+                "tables": [{"title": "Correlations", "headers": headers, "rows": rows}],
+            });
+            let look = serde_json::json!({"style": style, "font": "Arial", "textSize": 12, "tableSize": 10});
+            let docs = [serde_json::from_value(doc).unwrap()];
+            let document = set(&docs, &serde_json::from_value(look).unwrap()).unwrap();
+            let mut text = String::new();
+            for page in document.pages() {
+                words_in(&page.frame, 0.0, page.frame.height().to_pt(), &mut text);
+            }
+            for (r, c) in (0..20).flat_map(|r| (0..20).map(move |c| (r, c))) {
+                assert_eq!(text.matches(&number(r, c)).count(), 1, "{style} {r} {c}");
+            }
+        }
     }
 }

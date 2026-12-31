@@ -251,3 +251,50 @@ fn a_link_that_has_no_value_in_a_sample_does_not_cost_the_other_numbers_that_sam
         close(&with, &without, 0.01);
     }
 }
+
+/// Sixteen people, made up. From the usual first guess the model with the link ends where it fits worse than without it.
+const FEW: &str = "V1,V2,V3,V4,V5,V6,V7,V8\n\
+1,2,2,1,1,1,-1.7,-2.1\n\
+4,3,4,5,5,3,1.88,-0.3\n\
+5,4,4,1,1,4,-0.79,-0.1\n\
+4,1,2,3,3,1,-0.25,0.2\n\
+1,3,2,3,3,4,-0.72,-0.2\n\
+3,2,3,3,3,5,-0.01,-1.3\n\
+2,2,5,3,1,5,1.38,1.3\n\
+3,5,1,3,4,3,1.05,-0.4\n\
+1,1,1,1,2,2,-1.87,0.9\n\
+5,5,5,4,5,4,0.57,-1.4\n\
+3,3,5,2,3,3,0.97,2.5\n\
+5,5,4,2,3,5,-1.25,1.2\n\
+2,2,1,1,3,2,-0.98,-1.2\n\
+5,4,1,3,1,2,-0.85,-1.4\n\
+4,1,5,4,3,3,1.45,-0.4\n\
+5,2,5,4,1,4,0.38,-0.2\n";
+
+#[test]
+fn a_model_with_the_link_never_fits_worse_than_without_it() {
+    if !has_r() {
+        return;
+    }
+    let axes = json!([
+        { "name": "X", "items": ["V1", "V2", "V3"] }, { "name": "Y", "items": ["V4", "V5", "V6"] },
+        { "name": "M", "items": ["V7"] }, { "name": "N", "items": ["V8"] }
+    ]);
+    let data = file(FEW);
+    let fit = |rests: Value| {
+        let request = json!({ "token": data.summary.token, "analysis": "sem", "variables": [], "details": {},
+            "structure": { "constructs": axes, "paths": [[0, 2], [0, 3], [0, 1], [2, 1], [3, 1]], "rests": rests } });
+        let r = find_rscript_executable(None).unwrap_or_default();
+        run_analysis(&data, &serde_json::from_value(request).unwrap(), &r).unwrap()
+    };
+    let (apart, joined) = (fit(json!([])), fit(json!([[2, 3]])));
+    let chi = |of: &DataAnalysisResult| cells(of, "sem_test", "model", &["chi2"])[0];
+    assert!(chi(&joined) <= chi(&apart) + 1e-9);
+    // lavaan, chi-square times 15 of 16.
+    close(&[chi(&joined)], &[20.852993], 1e-5);
+    close(
+        &cells(&joined, "sem_rests", "L3|L4", &["b"]),
+        &[-0.0032088],
+        1e-6,
+    );
+}

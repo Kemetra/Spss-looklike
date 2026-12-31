@@ -336,8 +336,8 @@ class Columns(unittest.TestCase):
     def test_each_table_that_the_models_can_write_was_shown(self):
         # A table that no made-up file brings up would never be missed.
         bridge = gate.HERE.parents[1] / "src-tauri/resources/r_bridge"
-        # Only a file with more than 30,000 answers brings up this one: it says that the page leaves the people out.
-        large = {("sem ordered", "sem_settings")}
+        # Only a file with more than 30,000 answers brings up these: they say that the page leaves the people out.
+        large = {("sem ordered", "sem_settings"), ("sem everyone", "sem_settings")}
         for analysis, start, files in (("sem", "sem", "sem.R sem_printout.R"), ("sem ordered", "sem", "sem_ordered.R"), ("sem everyone", "sem", "sem_everyone.R"), ("pls", "pls", "pls*.R"), ("fairness", "fair", "fairness.R")):
             shown = {re.split("[/@]", name)[0] for how in self.listed[analysis].values() for name in how}
             text = "\n".join(re.sub(r"(?m)^\s*#.*", "", f.read_text(encoding="utf-8")) for f in sorted(f for g in files.split() for f in bridge.glob(g)))
