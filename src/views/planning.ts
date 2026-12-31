@@ -147,10 +147,11 @@ export function sampleReport(plan: SamplePlan, result: PlanResult, locale: Local
       });
     }
   }
+  const twice = plan.question === "groups_twice";
   const footnotes = [
     describe ? t.notes.describe : t.notes.test(t.tests[plan.question](plan), percent(plan.alpha)),
-    ...(describe ? [] : plan.question === "groups_twice" ? [t.notes.twice] : [t.notes.measurement]),
-    t.notes.places,
+    ...(describe ? [] : twice ? [t.notes.error, t.notes.twice, ...(plan.covariate ? [t.notes.covariate] : [])] : [t.notes.measurement]),
+    twice ? t.notes.placesTwice : t.notes.places,
     t.notes.made(result.rVersion, result.appVersion),
   ];
   return { locale, title: t.reportTitle(t.questions[plan.question][0]), paragraphs, tables, footnotes };

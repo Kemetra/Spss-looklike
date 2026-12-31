@@ -22,6 +22,10 @@ describe("sample size", () => {
     const said = (covariate: boolean) => sampleReport({ ...plan!, covariate }, result([["needed", "own", { effect: 0.5, n: 104, invite: 104, smaller: 52, larger: 52 }]]), "en").footnotes.join(" ");
     expect(said(false)).toContain("interaction of group and time in a mixed design, correlation of the two scores r = 0.6");
     expect(said(true)).toContain("analysis of covariance");
+    expect(said(true)).toContain("only close for the analysis of covariance");
+    expect(said(false)).not.toContain("only close");
+    // A rehearsal knows no second measurement, so nobody is sent there.
+    expect(said(true) + said(false)).not.toContain("Rehearse");
   });
   it("leads with the medium size, and with one's own when it is given", () => {
     const plan = readSample({ ...NO_SAMPLE, usable: "80" }).plan!;
