@@ -73,7 +73,7 @@
 
 .topbar .top-file {
   min-width: 0;
-  max-width: 14rem;
+  max-width: 28rem;
   border: 0;
 }
 
@@ -406,6 +406,10 @@
 }
 
 @media (max-width: 1500px) {
+  .topbar .top-file {
+    max-width: 14rem;
+  }
+
   .topbar .top-file > span {
     display: none;
   }

@@ -172,7 +172,9 @@ const SlotButton: React.FC<{ slot: Slot; place: Place }> = ({ slot, place }) => 
         <ChevronDown size={18} aria-hidden="true" />
       </button>
       {open && (
-        <div ref={list} className="qs-list" {...(slot === "chosen" && { role: "dialog", "aria-label": place.label })}>
+        // A press on a name or on the room between two lines gives the focus to the nearest thing that takes it. Without
+        // the list that is the whole page, and the list would close before the press arrives. A press on its own edge moves nothing.
+        <div ref={list} className="qs-list" tabIndex={-1} onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()} {...(slot === "chosen" && { role: "dialog", "aria-label": place.label })}>
           {slot === "chosen" ? <ManyColumns place={place} onDone={close} /> : <OneColumn place={place} onDone={close} />}
         </div>
       )}

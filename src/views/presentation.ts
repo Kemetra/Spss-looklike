@@ -1,6 +1,6 @@
 import type { AnalysisKind, AnalysisReport, DataAnalysisResult, ReportFigure, ReportTable } from "../types/dataAnalysis";
 import { sayLevelIn } from "./chosenSettings";
-import { findingsOf, pairCounts, peopleOf, SIZES } from "./findings";
+import { findingsOf, countRange, pairCounts, peopleOf, SIZES } from "./findings";
 
 /**
  * How one finished result is laid out for reading: its model in one line, the few numbers that carry it, and its tables in parts.
@@ -207,8 +207,9 @@ export function keyNumbers(result: DataAnalysisResult, report: AnalysisReport): 
     const findings = findingsOf(result, report.locale).filter((f) => f.main && f.stat);
     if (findings.length <= 3) for (const f of findings) keys.push({ name: f.label, ...statParts(f.stat) });
   }
-  const beside = pairCounts(result) ? L(["some did not answer both columns", "بعضهم لم يجب عن العمودين معًا"]) : L(result.only ? [`of ${result.rowsTotal} in this group`, `من ${result.rowsTotal} في هذه المجموعة`] : [`of ${result.rowsTotal} in the file`, `من ${result.rowsTotal} في الملف`]);
-  const people: KeyNumber[] = result.rowsTotal > 0 ? [{ name: L(pairCounts(result) ? ["People in each pair", "عدد المشاركين في كل ارتباط"] : ["People in it", "عدد المشاركين"]), term: "N", value: peopleOf(result, report.locale), beside }] : [];
+  const columns = !pairCounts(result) && countRange(result) !== null;
+  const beside = columns ? L(["some did not answer every column", "بعضهم لم يجب عن كل الأعمدة"]) : pairCounts(result) ? L(["some did not answer both columns", "بعضهم لم يجب عن العمودين معًا"]) : L(result.only ? [`of ${result.rowsTotal} in this group`, `من ${result.rowsTotal} في هذه المجموعة`] : [`of ${result.rowsTotal} in the file`, `من ${result.rowsTotal} في الملف`]);
+  const people: KeyNumber[] = result.rowsTotal > 0 ? [{ name: L(columns ? ["People in each column", "عدد المشاركين في كل عمود"] : pairCounts(result) ? ["People in each pair", "عدد المشاركين في كل ارتباط"] : ["People in it", "عدد المشاركين"]), term: "N", value: peopleOf(result, report.locale), beside }] : [];
   return sayLevelIn([...keys.slice(0, MOST_KEYS), ...people], result);
 }
 

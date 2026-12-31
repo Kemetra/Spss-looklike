@@ -83,6 +83,12 @@ describe("drawing the map", () => {
     expect(map.dropped).toBe(1);
   });
 
+  it("does not ask again whether everybody answered once, where My data was told", async () => {
+    const map = await drawMap(data, NO_PREPARATION, source, words, look);
+    const told = (rows: "apart" | "pairs") => questionsOf({ ...map, data: { ...map.data, design: { rows, unit: null } as unknown as DatasetSummary["design"] } }, NO_ANSWERS);
+    expect([told("apart"), told("pairs")].map((q) => [q.once, q.open])).toEqual([[false, 1], [true, 2]]);
+  });
+
   it("waits for what only the person knows", async () => {
     const map = await drawMap(data, NO_PREPARATION, source, words, look);
     const before = questionsOf(map, NO_ANSWERS);

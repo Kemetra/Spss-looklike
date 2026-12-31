@@ -1,6 +1,6 @@
 import { numbersFollow } from "../i18n/direction";
 import { madeOfAxes, outerModel } from "./axesOfAxes";
-import { pairCounts, peopleOf } from "./findings";
+import { columnCounts, pairCounts, peopleOf } from "./findings";
 import { whoIsOut } from "../i18n/questionnaire";
 import { formatChance, formatRatio, theoryNames, theoryReport } from "./theoryReport";
 import { OTHERS, columnOf, describeFactors } from "./factorWords";
@@ -1562,6 +1562,8 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
   // The people of the other groups are not left out: the result says whom it is about.
   const leftOut = result.only ? [] : (result.leftOut ?? []);
   const inAll: Pair = result.only ? ["People in this group", "عدد الأشخاص في هذه المجموعة"] : ["Rows in the file", "عدد الصفوف في الملف"];
+  const each = columnCounts(result);
+  const perColumn: Pair = each && each[0] < each[1] ? [`${each[0]} to ${each[1]}`, `من ${each[0]} إلى ${each[1]}`] : [String(each?.[0]), String(each?.[0])];
   const footnotes = [
     isStudies(result) || isJoint(result)
       ? L(["Calculated from the published numbers of these studies, typed by the researcher.", "محسوب من الأرقام المنشورة لهذه الدراسات، وقد كتبها الباحث بنفسه."])
@@ -1572,6 +1574,8 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
         ])
       : pairCounts(result)
       ? L([`${inAll[0]}: ${result.rowsTotal}. People behind each pair: ${peopleOf(result, "en")}, because some did not answer both columns.`, `${inAll[1]}: ${result.rowsTotal}. عدد المشاركين في كل ارتباط: ${peopleOf(result, "ar")}، لأن بعضهم لم يجب عن العمودين معًا.`])
+      : each
+      ? L([`${inAll[0]}: ${result.rowsTotal}. People behind each column: ${perColumn[0]}, because some did not answer all of them.`, `${inAll[1]}: ${result.rowsTotal}. عدد المشاركين في كل عمود: ${perColumn[1]}، لأن بعضهم لم يجب عن كل الأعمدة.`])
       : locale === "ar"
       ? `${inAll[1]}: ${result.rowsTotal}. المستخدم: ${result.rowsUsed}. المستبعد لنقص الإجابات: ${excluded}.`
       : `${inAll[0]}: ${result.rowsTotal}. Used: ${result.rowsUsed}. Left out for missing answers: ${excluded}.`,
@@ -1986,7 +1990,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
   const without = leftOut.length > 0 ? L([` (without ${leftOut.length} people)`, ` (من دون أشخاص عددهم ${leftOut.length})`]) : apartName(result);
   const facts: [string, string][] = [
     ...(result.fileName ? [[L(typed ? ["Source", "المصدر"] : ["Data file", "ملف البيانات"]), `${result.fileName}${sheet}`] as [string, string]] : []),
-    ...(typed ? [] : pairCounts(result) ? [[L(["People in each pair", "عدد المشاركين في كل ارتباط"]), peopleOf(result, locale)] as [string, string]] : [[L(["People used", "عدد المستخدم"]), L([`${result.rowsUsed} of ${result.rowsTotal}`, `${ltr(String(result.rowsUsed), locale)} من ${ltr(String(result.rowsTotal), locale)}`])] as [string, string]]),
+    ...(typed ? [] : pairCounts(result) ? [[L(["People in each pair", "عدد المشاركين في كل ارتباط"]), peopleOf(result, locale)] as [string, string]] : each ? [[L(["People in each column", "عدد المشاركين في كل عمود"]), L(perColumn)] as [string, string]] : [[L(["People used", "عدد المستخدم"]), L([`${result.rowsUsed} of ${result.rowsTotal}`, `${ltr(String(result.rowsUsed), locale)} من ${ltr(String(result.rowsTotal), locale)}`])] as [string, string]]),
     [L(["Calculated on", "تاريخ الحساب"]), Number.isNaN(ran.getTime()) ? day : ran.toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "long", timeStyle: "short" })],
     [L(["Programs", "البرامج"]), `Thesis Studio ${result.appVersion}, R ${result.rVersion}`],
   ];
