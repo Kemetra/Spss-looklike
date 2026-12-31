@@ -70,7 +70,8 @@ read <- function(file, sep = ",", above = FALSE) {
     d[] <- lapply(d, function(x) trimws(enc2utf8(x)))
     names(d) <- enc2utf8(names(d))
     # Excel leaves lines that are only commas.
-    d[rowSums(d != "") > 0, , drop = FALSE]
+    kept <- which(rowSums(d != "") > 0)
+    structure(d[kept, , drop = FALSE], kept = kept)
   }, warning = function(w) stop_with("A table could not be read to its end. It has to be a CSV file in UTF-8."), error = function(e) stop_with("A table could not be read. It has to be a CSV file in UTF-8, with every column once and in every line."))
 }
 print_of <- sha256(files[2])
@@ -100,6 +101,19 @@ below <- length(top) == 2 && !all(NEEDED %in% cells(top[1])) && all(NEEDED %in% 
 above <- length(top) == 2 && numbering(top[1])
 if (below && !above) stop_with("The headings are on the second line of the file, and the first line is not the numbering of a spreadsheet. A line of numbers may have been sorted above the headings: put the headings on the first line. Nothing was compared.")
 lines <- read(files[2], between(top[if (above) 2 else 1]), above)
+# The row of each line as a spreadsheet numbers it: a cell over two lines is one row, and an empty line is a row too.
+rows_of <- function(file, sep, above, kept) {
+  text <- readLines(file, warn = FALSE)
+  text <- gsub("[^\\x01-\\x7f]", "x", sub("^\xef\xbb\xbf", "", text, useBytes = TRUE), perl = TRUE, useBytes = TRUE)
+  if (above) text <- text[-1]
+  cells <- count.fields(textConnection(text), sep = sep, quote = "\"", comment.char = "", blank.lines.skip = FALSE)
+  # One count for each row, at its last line. The first row with cells has the headings.
+  cells <- cells[!is.na(cells)]
+  which(cells > 0)[-1][kept] + above
+}
+row_no <- rows_of(files[2], between(top[if (above) 2 else 1]), above, attr(lines, "kept"))
+# The ids that blank.R writes say nothing of the study, and can be shown.
+WRITTEN_ID <- "^(?:r[0-9]+-[0-9]+|W-preparation|[TF]-(?:(?:[A-Z]|[\u0623\u0627\u0628\u062c\u062f]|\u0647\u0640?)-)?(?:[0-9]+(?:-[0-9]+)*[A-Za-z\u0623\u0628\u062c\u062f]?|[IVXL]+)(?:-[0-9]+)?)$"
 if (length(missing <- setdiff(NEEDED, names(lines))) > 0) stop_with(paste("The file with the expected numbers has no column", paste(missing, collapse = ", ")))
 if (nrow(lines) == 0) stop_with("The file with the expected numbers has no lines.")
 # "Kind" for "kind" would be passed over without a word, and its targets with it.
@@ -118,8 +132,16 @@ left <- empty & grepl("=[[:space:]]*\\?[[:space:]]*(;|$)", lines$settings)
 unused <- sum(left)
 bare <- empty[!left]
 lines <- lines[!left, , drop = FALSE]
+row_no <- row_no[!left]
 if (nrow(lines) == 0) stop_with("No line of the file is filled in. Nothing was compared.")
-if (!all(lines$label %in% LABELS | bare)) stop_with(paste("The label of a line is one of:", paste(LABELS, collapse = ", ")))
+unlabelled <- !(lines$label %in% LABELS | bare)
+if (any(unlabelled)) {
+  own <- unlabelled & grepl(WRITTEN_ID, lines$id, perl = TRUE)
+  other <- unlabelled & !own
+  stop_with(paste0("The label of a line is one of: ", paste(LABELS, collapse = ", "), ". Lines that have none of these: ", sum(unlabelled), ".",
+    if (any(own)) paste0(" With the id ", paste(lines$id[own], collapse = ", "), "."),
+    if (any(other)) paste0(" In these rows of the file: ", paste(row_no[other], collapse = ", "), "."), " Nothing was compared."))
+}
 if (!all(lines$cover %in% COVERS)) stop_with(paste("The cover of a line is one of:", paste(COVERS, collapse = ", ")))
 seen <- tolower(optional("seen"))
 kind <- optional("kind")
@@ -193,6 +215,8 @@ tables <- lapply(results$result, function(n) read(file.path(pack, "results", n, 
 settings <- lapply(results$result, function(n) {
   path <- character()
   found <- character()
+  # How many objects a list has had at each depth.
+  objects <- integer()
   for (line in readLines(file.path(pack, "results", n, "settings.json"), encoding = "UTF-8", warn = FALSE)) {
     depth <- nchar(sub("^( *).*$", "\\1", line))
     text <- sub(",$", "", trimws(line))
@@ -201,6 +225,12 @@ settings <- lapply(results$result, function(n) {
     if (named) {
       path[depth] <- sub("^\"([^\"]+)\": .*$", "\\1", text)
       text <- sub("^\"[^\"]+\": ", "", text)
+    }
+    if (named && text == "[") objects[depth + 1] <- 0L
+    # An object of a list has its number in the key, so that what belongs together stays together: "constructs.2.items".
+    if (!named && depth > 0 && text %in% c("{", "{}")) {
+      objects[depth] <- sum(objects[depth], 1L, na.rm = TRUE)
+      path[depth] <- objects[depth]
     }
     # An empty list or object is a setting too: nothing was chosen.
     if (grepl("^[][{}]+$", text) && !(named && text %in% c("[]", "{}"))) next
@@ -373,12 +403,6 @@ FIXED <- c("people", "plan", "old", "file.sha256", "request.method", "request.ra
 NOT_ASKED <- c("request.analysis", "request.matters", "request.factoring.hideBelow", "request.map.nodes.x", "request.map.nodes.y",
   "request.only.groups", "request.shake.reason", "code.file", "code.why", "code.numbers", "code.same", "code.checked_with_r",
   "code.only_r", "code.data_sha256")
-# Chosen columns that the title of that kind of analysis always names, so that another choice gives another title.
-in_title <- function(analysis) c(
-  if (analysis %in% c("compare_groups", "factorial", "association", "regression", "logistic", "mediation", "moderation")) "request.outcome",
-  if (analysis %in% c("compare_groups", "factorial", "association")) "request.group",
-  if (analysis == "factorial") "request.second",
-  if (analysis %in% c("mediation", "moderation")) c("request.model.focal", "request.model.mediators", "request.model.moderator"))
 # Choices that the app writes as "false" for every analysis, and the only kinds that can have them as "true", as its
 # request is made. Elsewhere "false" says nothing.
 CAN_BE_TRUE <- list(
@@ -391,11 +415,14 @@ CAN_BE_TRUE <- list(
 # The settings that a line of a result names, from what its settings.json has.
 asked_keys <- function(found, analysis, plan) {
   keys <- names(found)[grepl("^(request|code)\\.", names(found))]
-  keys <- setdiff(keys, c(NOT_ASKED, in_title(analysis)))
+  # Without the numbers of the objects of a list.
+  keys <- keys[!gsub("\\.[0-9]+(?=\\.|$)", "", keys, perl = TRUE) %in% NOT_ASKED]
   # A way of being tried again has the choices of the analysis that it is about.
   kind <- if (analysis == "shake" && "request.shake.base" %in% names(found)) found[["request.shake.base"]] else analysis
   has_model <- any(startsWith(names(found), "request.model."))
   says <- vapply(keys, function(key) {
+    # The app writes a method for every analysis, left over from an earlier one. Only these read it.
+    if (key == "request.method" && !kind %in% c("correlation", "partial")) return(FALSE)
     value <- found[[key]]
     # Null, an empty list or an empty object: nothing was chosen.
     if (grepl("^(null|\\[\\]|\\{\\})(\\+(null|\\[\\]|\\{\\}))*$", value)) return(FALSE)
@@ -409,8 +436,28 @@ asked_keys <- function(found, analysis, plan) {
 WORDS <- c("pearson", "spearman", "kendall", "planned", "late", "changed", "exploratory", "outside", "before", "unknown", "broken",
   "true", "false", "yes", "no", "none", "rademacher", "webb", "cr1", "cr2", "parallel", "eigenvalue", "axis", "components",
   "promax", "oblimin", "varimax")
-# The settings that the app writes only when they are chosen: without the key they are "false".
+# What the app leaves out of settings.json when it is as it does by itself. Each value is taken only where the code of the app
+# shows that this kind of analysis then has it.
 BY_OMISSION <- paste0("request.details.", c("aroundMean", "contrasts", "shape", "corrected", "oneSided", "factorScheme", "fillMeans", "ordered", "everyone"))
+# The kinds whose intervals can have another level, as needs.json of the app says, and those that draw the people again.
+LEVEL_KINDS <- c("compare_groups", "repeated", "mixed_design", "known_number", "association", "many_choices", "weighted", "who_missing",
+  "preferences", "choices", "correlation", "partial", "outcomes", "manova", "pair_links", "regression", "blocks", "mediation", "moderation",
+  "pls", "sem", "fairness", "nested", "growth", "trend_change", "missing_answers", "readers", "agreement", "importance", "turning",
+  "logistic", "many_answers", "counts", "waiting", "factorial", "reliability", "steadiness", "test_items", "raters", "ask")
+DRAWN_KINDS <- c("mediation", "pls", "sem")
+# NA where nothing shows it, and then a key that is not there fits no value.
+left_out_value <- function(key, found, analysis) {
+  if (!any(startsWith(names(found), "request."))) return(NA_character_)
+  says <- function(name, value) name %in% names(found) && found[[name]] == value
+  kind <- if (analysis == "shake" && "request.shake.base" %in% names(found)) found[["request.shake.base"]] else analysis
+  drawn <- kind %in% DRAWN_KINDS && !says("request.details.ordered", "true") && !says("request.details.everyone", "true")
+  if (key %in% BY_OMISSION) return("false")
+  if (key == "request.details.level" && kind %in% LEVEL_KINDS && !says("request.rating.task", "experts")) return("95")
+  if (key == "request.details.seed" && drawn) return("20251225")
+  if (key == "request.details.samples" && drawn) return("5000")
+  if (key == "request.factoring.rule" && kind == "find_factors" && says("request.factoring.count", "null")) return("parallel")
+  NA_character_
+}
 # The name as it is written, and else a name of the app in other capitals.
 key_of <- function(key, there) {
   if (key %in% there) return(key)
@@ -463,8 +510,8 @@ cells_of <- function(line) {
     if (is.na(asked[i])) return(other)
     if (asked[i] == "?") next
     key <- key_of(names(asked)[i], there)
-    left_out <- !key %in% there && key %in% BY_OMISSION && any(startsWith(there, "request.")) && tolower(asked[[i]]) == "false"
-    if (!left_out && !same_value(unname(settings[[mine]][key]), asked[[i]])) return(other)
+    said <- if (key %in% there) unname(settings[[mine]][key]) else left_out_value(key, settings[[mine]], line$analysis)
+    if (is.na(said) || !same_value(said, asked[[i]])) return(other)
   }
   d <- tables[[mine]]
   # The rows that fit the labels as they are written, and as a spreadsheet would read them: more of the second is a doubt.
@@ -554,6 +601,11 @@ for (k in KINDS[KINDS %in% kind]) {
   whole <- tapply(lines$state[kind == k] %in% PASSED, one_name[kind == k], all)
   cat("Targets, ", k, ": ", sum(whole), " of ", length(whole), " passed\n", sep = "")
 }
+# Reversed items, codes of no answer and the like change numbers and stand in no setting: nothing is accepted before a
+# person has seen to them.
+looked <- lines$cover == "person" & kind == "workflow" & one_name == "preparation"
+unprepared <- !any(looked) || !all(lines$state[looked] == "SEEN BY A PERSON")
+if (unprepared) cat("To look at: no passed line says how the data were read and prepared. It takes a line of cover person, kind workflow and target Preparation, with seen yes and a source. blank.R writes it with the id W-preparation.\n")
 used <- vapply(seq_len(nrow(lines)), function(i) {
   mine <- which(lines$cover[i] == "app" & results$analysis == lines$analysis[i] & (lines$title[i] == "" | results$title == lines$title[i]))
   if (length(mine) == 1) mine else NA_integer_
@@ -589,8 +641,9 @@ short <- vapply(seq_len(nrow(lines)), function(i) {
   length(setdiff(asked_keys(settings[[mine]], lines$analysis[i], unname(settings[[mine]]["plan"])), named)) > 0
 }, NA)
 notice(sum(short), "lines leave out a setting that has a value in the pack and that blank.R asks for: what a line does not name is not compared")
-if (any(kind != "")) notice(sum(kind == ""), "lines belong to no target")
+# The line of the preparation alone makes nobody count by target.
+if (any(kind != "" & !looked)) notice(sum(kind == ""), "lines belong to no target")
 wrong <- again == 1 || !again %in% 0:2 || any(lines$state %in% WRONG)
-open <- again == 2 || any(lines$state %in% OPEN)
+open <- again == 2 || unprepared || any(lines$state %in% OPEN)
 cat("\n", if (wrong) "NOT ACCEPTED" else if (open) "INCOMPLETE: nothing is wrong, but not every line could be judged" else "ACCEPTED: every line passed", "\n", sep = "")
 quit(status = if (wrong) 1 else if (open) 2 else 0)

@@ -272,6 +272,8 @@ read <- function(file) {
 settings_of <- function(file) {
   path <- character()
   found <- character()
+  # How many objects a list has had at each depth.
+  objects <- integer()
   for (line in readLines(file, encoding = "UTF-8", warn = FALSE)) {
     depth <- nchar(sub("^( *).*$", "\\1", line))
     text <- sub(",$", "", trimws(line))
@@ -280,6 +282,12 @@ settings_of <- function(file) {
     if (named) {
       path[depth] <- sub("^\"([^\"]+)\": .*$", "\\1", text)
       text <- sub("^\"[^\"]+\": ", "", text)
+    }
+    if (named && text == "[") objects[depth + 1] <- 0L
+    # An object of a list has its number in the key, so that what belongs together stays together: "constructs.2.items".
+    if (!named && depth > 0 && text %in% c("{", "{}")) {
+      objects[depth] <- sum(objects[depth], 1L, na.rm = TRUE)
+      path[depth] <- objects[depth]
     }
     # An empty list or object is a setting too: nothing was chosen.
     if (grepl("^[][{}]+$", text) && !(named && text %in% c("[]", "{}"))) next
@@ -318,12 +326,6 @@ untyped <- function(title) sub("(\\(\u0645\u0646 \u062f\u0648\u0646 \u0623\u0634
 NOT_ASKED <- c("request.analysis", "request.matters", "request.factoring.hideBelow", "request.map.nodes.x", "request.map.nodes.y",
   "request.only.groups", "request.shake.reason", "code.file", "code.why", "code.numbers", "code.same", "code.checked_with_r",
   "code.only_r", "code.data_sha256")
-# Chosen columns that the title of that kind of analysis always names, so that another choice gives another title.
-in_title <- function(analysis) c(
-  if (analysis %in% c("compare_groups", "factorial", "association", "regression", "logistic", "mediation", "moderation")) "request.outcome",
-  if (analysis %in% c("compare_groups", "factorial", "association")) "request.group",
-  if (analysis == "factorial") "request.second",
-  if (analysis %in% c("mediation", "moderation")) c("request.model.focal", "request.model.mediators", "request.model.moderator"))
 # Choices that the app writes as "false" for every analysis, and the only kinds that can have them as "true", as its
 # request is made. Elsewhere "false" says nothing.
 CAN_BE_TRUE <- list(
@@ -336,11 +338,14 @@ CAN_BE_TRUE <- list(
 # The settings that a line of a result names, from what its settings.json has.
 asked_keys <- function(found, analysis, plan) {
   keys <- names(found)[grepl("^(request|code)\\.", names(found))]
-  keys <- setdiff(keys, c(NOT_ASKED, in_title(analysis)))
+  # Without the numbers of the objects of a list.
+  keys <- keys[!gsub("\\.[0-9]+(?=\\.|$)", "", keys, perl = TRUE) %in% NOT_ASKED]
   # A way of being tried again has the choices of the analysis that it is about.
   kind <- if (analysis == "shake" && "request.shake.base" %in% names(found)) found[["request.shake.base"]] else analysis
   has_model <- any(startsWith(names(found), "request.model."))
   says <- vapply(keys, function(key) {
+    # The app writes a method for every analysis, left over from an earlier one. Only these read it.
+    if (key == "request.method" && !kind %in% c("correlation", "partial")) return(FALSE)
     value <- found[[key]]
     # Null, an empty list or an empty object: nothing was chosen.
     if (grepl("^(null|\\[\\]|\\{\\})(\\+(null|\\[\\]|\\{\\}))*$", value)) return(FALSE)

@@ -162,25 +162,30 @@ def accept(folder, wanted, thesis, work, differs):
     """The numbers of a pack against numbers that this script has from elsewhere, by scripts/rehearsal/accept.R. Each planted fault stops it, and what it prints can be shown to others.
 
     `wanted`: (id, label, analysis, title, settings, row, column, number, claim). `differs`: the place in `wanted` whose number is changed."""
-    head = ["id", "label", "cover", "analysis", "title", "settings", "table", "row", "column", "expected", "tolerance", "source", "claim"]
+    head = ["id", "label", "cover", "analysis", "title", "settings", "table", "row", "column", "expected", "tolerance", "source", "claim", "kind", "target", "seen"]
+    # Nothing is accepted before a person has held the preparation of the data against the plan.
+    prepared = {"id": "prepared", "label": "supplementary", "cover": "person", "source": "the codebook, read by this script", "kind": "workflow", "target": "Preparation", "seen": "yes"}
     right = [dict(zip(head, (i, label, "app", kind, title, settings, "", row, column, repr(float(number)), "0.00001", "calculated outside the app", claim))) for i, label, kind, title, settings, row, column, number, claim in wanted]
     expected, details = work / "expected.csv", work / "details.csv"
 
-    def run(lines, *more):
+    def run(lines, *more, seen_to=True):
         with expected.open("w", encoding="utf-8-sig", newline="") as f:
             out = csv.DictWriter(f, head)
             out.writeheader()
-            out.writerows(lines)
+            out.writerows([*lines, prepared] if seen_to else lines)
         done = subprocess.run(["Rscript", "--vanilla", ROOT / "scripts/rehearsal/accept.R", folder, expected, thesis, f"--details={details}", *more], capture_output=True, text=True)
         assert done.stderr == "", done.stderr
         shown = [*(x[k] for x in lines for k in ("title", "expected", "claim") if len(x[k]) > 3), str(work)]
         assert not [x for x in shown if x in done.stdout], done.stdout
         with details.open(encoding="utf-8") as f:
-            return done.returncode, [x["state"] for x in csv.DictReader(f)], done.stdout
+            return done.returncode, [x["state"] for x in csv.DictReader(f) if x["id"] != "prepared"], done.stdout
 
     status, states, told = run(right)
     assert (status, set(states)) == (0, {"PASS"}) and "has code for is the same" in told, (told, states)
     agreed = hashlib.sha256(expected.read_bytes()).hexdigest()
+    status, _, told = run(right, seen_to=False)
+    assert status == 2 and "INCOMPLETE" in told and "how the data were read and prepared" in told, told
+    run(right)
     saved = hashlib.sha256((folder / "manifest-sha256.txt").read_bytes()).hexdigest()
     assert run(right, f"--sha256={agreed}", f"--pack-sha256={saved}")[0] == 0
     assert "Nothing was compared" in run([{**right[0], "tolerance": "9"}, *right[1:]], f"--sha256={agreed}")[2]

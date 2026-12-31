@@ -7,6 +7,9 @@
 #   - A wild cluster bootstrap test of "this coefficient is zero" (Cameron, Gelbach and Miller 2008),
 #     with Rademacher weights (+1 or -1 for a whole place) or Webb's six weights for very few places.
 #   - Prints a table and writes places.csv, one row for each tested coefficient.
+#   - With "rademacher" weights and few places (13 or fewer for 9999 draws), every pattern of +1 and -1
+#     is used once instead of random draws. The row then says draws=2^places (4096 for 12 places),
+#     enumerated=yes and seed=none, whatever draws and seed are filled in below.
 #
 # What to fill in: the block "Settings" below. Column names are written as in your file, in quotes.
 #

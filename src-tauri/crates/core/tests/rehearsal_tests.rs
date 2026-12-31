@@ -89,6 +89,22 @@ fn script(id: &str) -> Line {
     )
 }
 
+/// The line without which nothing is accepted: a person has held the preparation against the plan.
+fn prepared() -> Line {
+    line(
+        "prepared",
+        &[
+            // Counted apart from the lines of the tests.
+            ("label", "supplementary"),
+            ("cover", "person"),
+            ("source", "codebook held against the plan"),
+            ("kind", "workflow"),
+            ("target", "Preparation"),
+            ("seen", "yes"),
+        ],
+    )
+}
+
 fn file(name: &str, text: &str) -> PackFile {
     PackFile {
         name: name.into(),
@@ -200,7 +216,9 @@ impl Study {
                 .join(",")
         };
         let mut text = quoted(&mut HEAD.into_iter().take(columns)) + "\n";
-        for l in lines {
+        // A file without the columns of a kind cannot have it.
+        let seen_to = (columns == HEAD.len()).then(prepared);
+        for l in lines.iter().chain(&seen_to) {
             text += &(quoted(&mut l.0.iter().take(columns).map(String::as_str)) + "\n");
         }
         let expected = self.folder.join("expected.csv");
@@ -251,6 +269,7 @@ impl Study {
         let states = std::fs::read_to_string(details)
             .map(|text| {
                 (text.lines().skip(1))
+                    .filter(|l| !l.starts_with("\"prepared\""))
                     .map(|l| {
                         let fields: Vec<&str> = l.split(',').collect();
                         fields[fields.len() - 2].trim_matches('"').to_string()
@@ -316,13 +335,20 @@ fn right_lines_pass_and_each_planted_fault_is_caught() {
         said.contains("By a script, confirmatory: PASS (R SCRIPT) 1"),
         "{said}"
     );
-    assert!(!said.contains("Targets"), "{said}");
-    // A file without the optional columns says the same.
+    assert!(!said.contains("Targets, table"), "{said}");
+    // A file without the optional columns compares the same, and cannot have the line of the preparation.
     let plain = study.run_with(&good, NEEDED, &[]);
-    assert_eq!(plain.status, 0, "{}", plain.said);
-    // Only the fingerprint of the file is another one.
-    let after = |told: &str| told.split_once('\n').unwrap().1.to_string();
-    assert_eq!(after(&plain.said), after(&said));
+    assert_eq!(plain.status, 2, "{}", plain.said);
+    assert!(
+        plain.said.contains("In the app, confirmatory: PASS 3"),
+        "{}",
+        plain.said
+    );
+    assert!(
+        plain.said.contains("how the data were read and prepared"),
+        "{}",
+        plain.said
+    );
 
     let settings = |s: &str| app("x", "climate", "b", "0.412").set("settings", s);
     study.check(
@@ -1137,7 +1163,10 @@ fn the_blank_list_has_every_caption_and_every_number_and_accept_finds_each_line(
         assert_eq!(
             l[at("settings")],
             // "false" of a choice that this kind of analysis cannot make says nothing, and "true" is always asked.
-            "people=?; plan=?; request.method=?; request.robust=?",
+            match l[at("analysis")].as_str() {
+                "correlation" => "people=?; plan=?; request.method=?; request.robust=?",
+                _ => "people=?; plan=?; request.robust=?",
+            },
             "{l:?}"
         );
         assert!(!l[at("title")].is_empty(), "{l:?}");
@@ -1176,6 +1205,8 @@ fn the_blank_list_has_every_caption_and_every_number_and_accept_finds_each_line(
         }
         expected += &quoted_line(&l.iter().map(String::as_str).collect::<Vec<_>>());
     }
+    let looked = prepared();
+    expected += &quoted_line(&looked.0.iter().map(String::as_str).collect::<Vec<_>>());
     let accept = |lines: &str| {
         std::fs::write(folder.join("expected.csv"), lines).unwrap();
         command(&rscript, &folder, &["accept.R", "pack", "expected.csv"])
@@ -1191,7 +1222,7 @@ fn the_blank_list_has_every_caption_and_every_number_and_accept_finds_each_line(
         "{told}"
     );
     assert!(
-        told.contains(&format!("Expected numbers: {used} lines")),
+        told.contains(&format!("Expected numbers: {} lines", used + 1)),
         "{told}"
     );
     assert_eq!(status, 0, "{told}");
@@ -1316,6 +1347,7 @@ fn accepted(rscript: &Path, folder: &Path, expected: &str) -> (i32, String, Vec<
     let states = std::fs::read_to_string(folder.join("details.csv"))
         .map(|text| {
             (text.lines().skip(1))
+                .filter(|l| !l.starts_with("\"prepared\""))
                 .map(|l| {
                     let fields: Vec<&str> = l.split(',').map(|f| f.trim_matches('"')).collect();
                     (fields[0].to_string(), fields[fields.len() - 2].to_string())
@@ -1651,7 +1683,7 @@ fn semicolons_of_excel_are_read_and_a_decimal_comma_is_said_and_not_guessed() {
     let good = [app("h-1", "climate", "b", "0.412"), script("h-4")];
     let written = |lines: &[Line], between: &str| {
         let mut text = HEAD.join(between) + "\n";
-        for l in lines {
+        for l in lines.iter().chain([&prepared()]) {
             // As Excel writes it: a cell with a separator in it is quoted.
             let cells: Vec<String> = (l.0.iter())
                 .map(|v| {
@@ -1912,6 +1944,31 @@ const CHOSEN: &str = r#"{
   "ranks": false,
   "robust": false,
   "scheffe": false,
+  "structure": {
+   "constructs": [
+    {
+     "items": [
+      "V1",
+      "V2"
+     ],
+     "name": "A"
+    },
+    {
+     "items": [
+      "V3",
+      "V4",
+      "V5"
+     ],
+     "name": "B"
+    }
+   ],
+   "paths": [
+    [
+     0,
+     1
+    ]
+   ]
+  },
   "theories": {},
   "variables": [
    "V2",
@@ -1972,19 +2029,24 @@ fn every_choice_of_a_result_is_asked_for_and_held_against_it() {
         .collect();
     assert_eq!(numbers.len(), 1, "{}", blank.said);
     assert_eq!(numbers[0][at("title")], "Harvest");
-    // Nothing that stands empty, and no "false" of what a regression cannot choose.
+    // Nothing that stands empty, no "false" of what a regression cannot choose, and no method left over in it.
     let asked = [
         "people",
         "plan",
         "request.details.fillMeans",
         "request.details.level",
         "request.details.oneSided",
-        "request.method",
-        "request.missingCodes.column",
-        "request.missingCodes.value",
+        "request.missingCodes.1.column",
+        "request.missingCodes.1.value",
         "request.only.column",
         "request.only.text",
+        "request.outcome",
         "request.robust",
+        "request.structure.constructs.1.items",
+        "request.structure.constructs.1.name",
+        "request.structure.constructs.2.items",
+        "request.structure.constructs.2.name",
+        "request.structure.paths",
         "request.variables",
         "code.seeds",
     ];
@@ -1993,7 +2055,7 @@ fn every_choice_of_a_result_is_asked_for_and_held_against_it() {
         asked.map(|k| format!("{k}=?")).join("; ")
     );
 
-    let right = "people=186; plan=planned; request.categories=none; request.details.fillMeans=true; request.details.level=90; request.details.oneSided=TRUE; request.further.count=none; request.further.split=false; request.group=none; request.map=none; request.method=Pearson; request.missingCodes.column=V2; request.missingCodes.value=9; request.only.column=V4; request.only.text=North; request.robust=false; request.variables=V2 + V3; code.seeds=20261229";
+    let right = "people=186; plan=planned; request.categories=none; request.details.fillMeans=true; request.details.level=90; request.details.oneSided=TRUE; request.further.count=none; request.further.split=false; request.group=none; request.map=none; request.method=Pearson; request.missingCodes.1.column=V2; request.missingCodes.1.value=9; request.outcome=V1; request.structure.constructs.1.items=V1 + V2; request.structure.constructs.1.name=A; request.structure.constructs.2.items=V3+V4+V5; request.structure.constructs.2.name=B; request.structure.paths=0+1; request.only.column=V4; request.only.text=North; request.robust=false; request.variables=V2 + V3; code.seeds=20261229";
     let cases = [
         ("right", right.to_string(), "PASS"),
         // The app leaves this one out when it is not chosen.
@@ -2026,6 +2088,26 @@ fn every_choice_of_a_result_is_asked_for_and_held_against_it() {
         (
             "column",
             right.replace("column=V4", "column=v4"),
+            "OTHER SETTINGS",
+        ),
+        // The same items in the same order, and one of them in the other construct.
+        (
+            "grouping",
+            right
+                .replace("1.items=V1 + V2", "1.items=V1+V2+V3")
+                .replace("2.items=V3+V4+V5", "2.items=V4+V5"),
+            "OTHER SETTINGS",
+        ),
+        // A title of one's own does not say the column.
+        (
+            "outcome",
+            right.replace("outcome=V1", "outcome=V9"),
+            "OTHER SETTINGS",
+        ),
+        // A regression draws nothing, so no start is known of it.
+        (
+            "seed",
+            format!("{right}; request.details.seed=20251225"),
             "OTHER SETTINGS",
         ),
         // What stands empty is not asked for, and a plan that has it can still say it.
@@ -2101,4 +2183,144 @@ fn both_scripts_ask_for_the_same_settings() {
         blank,
         rule(include_str!("../../../../scripts/rehearsal/accept.R"))
     );
+}
+
+/// What is asked for and what the app leaves out, by the functions of the two scripts themselves.
+#[test]
+fn a_left_over_method_a_left_out_default_and_the_levels_of_the_app() {
+    let Some(study) = study() else {
+        return;
+    };
+    let needs: serde_json::Value =
+        serde_json::from_str(include_str!("../../../resources/analyses/needs.json")).unwrap();
+    let mut with_level: Vec<&str> = (needs.as_object().unwrap().iter())
+        .filter(|(_, v)| v["level"] == true)
+        .map(|(k, _)| k.as_str())
+        .collect();
+    with_level.sort_unstable();
+    let code = r#"for (e in parse("accept.R", encoding = "UTF-8"))
+  if (is.call(e) && identical(e[[1]], as.name("<-")) && deparse(e[[2]])[1] %in% c("NOT_ASKED", "CAN_BE_TRUE", "asked_keys", "BY_OMISSION", "LEVEL_KINDS", "DRAWN_KINDS", "left_out_value")) eval(e)
+cat(sort(LEVEL_KINDS, method = "radix"), "\n")
+says <- function(kind, ...) cat(sub("request.", "", asked_keys(c(request.method = "pearson", ...), kind, ""), fixed = TRUE), "\n")
+says("correlation")
+says("partial")
+says("regression")
+says("shake", request.shake.base = "correlation")
+says("shake", request.shake.base = "regression")
+left <- function(kind, key, ...) cat(left_out_value(paste0("request.", key), c(request.analysis = kind, ...), kind), "\n")
+left("regression", "details.level")
+left("descriptives", "details.level")
+left("raters", "details.level", request.rating.task = "experts")
+left("shake", "details.level", request.shake.base = "correlation")
+left("mediation", "details.seed")
+left("pls", "details.samples")
+left("sem", "details.samples", request.details.ordered = "true")
+left("moderation", "details.seed")
+left("find_factors", "factoring.rule", request.factoring.count = "null")
+left("find_factors", "factoring.rule", request.factoring.count = "3")
+"#;
+    std::fs::write(study.folder.join("asked.R"), code).unwrap();
+    let (status, told) = command(&study.rscript, &study.folder, &["asked.R"]);
+    assert_eq!(status, 0, "{told}");
+    let lines: Vec<&str> = told.lines().map(str::trim).collect();
+    assert_eq!(lines[0], with_level.join(" "));
+    assert_eq!(
+        lines[1..],
+        [
+            "people method",
+            "people method",
+            "people",
+            "people method shake.base",
+            "people shake.base",
+            "95",
+            "NA",
+            "NA",
+            "95",
+            "20251225",
+            "5000",
+            "NA",
+            "NA",
+            "parallel",
+            "NA",
+        ]
+    );
+}
+
+#[test]
+fn a_line_without_a_label_is_named_and_no_words_of_the_person_are() {
+    let Some(study) = study() else {
+        return;
+    };
+    let of = |id: &str| line(id, &[("cover", "none")]).set("label", "");
+    let came = study.run(&[
+        app("good", "climate", "b", "0.412"),
+        of("T-4-1").set("kind", "table").set("target", "Table 4-1"),
+        of("my own words"),
+        of("r01-12"),
+    ]);
+    assert_eq!(came.status, 1, "{}", came.said);
+    assert!(
+        (came.said).contains("Lines that have none of these: 3. With the id T-4-1, r01-12. In these rows of the file: 4."),
+        "{}",
+        came.said
+    );
+    assert!(!came.said.contains("my own"), "{}", came.said);
+}
+
+/// places.R uses every pattern once where there are no more of them than draws, and the row says so.
+#[test]
+fn the_example_of_the_guide_is_a_row_that_places_r_can_write() {
+    let guide = include_str!("../../../../docs/CHAPTER-REHEARSAL.md");
+    let examples: Vec<&str> = (guide.split('`'))
+        .filter(|s| s.contains("clusters=") && s.contains("draws="))
+        .collect();
+    assert!(!examples.is_empty());
+    for example in examples {
+        let of = |key: &str| {
+            (example.split("; "))
+                .find_map(|p| p.strip_prefix(key)?.strip_prefix('='))
+                .unwrap()
+        };
+        let patterns = 2_u64.pow(of("clusters").parse().unwrap());
+        if patterns <= 9999 {
+            assert_eq!(of("draws"), patterns.to_string(), "{example}");
+            assert_eq!(of("seed"), "none", "{example}");
+        }
+    }
+}
+
+/// Without the line of the preparation nothing is accepted.
+#[test]
+fn nothing_is_accepted_before_a_person_has_seen_to_the_preparation() {
+    let Some(study) = study() else {
+        return;
+    };
+    let good = app("good", "climate", "b", "0.412");
+    let quoted = |l: &Line| quoted_line(&l.0.iter().map(String::as_str).collect::<Vec<_>>());
+    let other = prepared().set("id", "other").set("target", "Cleaning");
+    for (lines, status, count_by_target) in [
+        (vec![good.clone()], 2, false),
+        (vec![good.clone(), other], 2, true),
+        (vec![good.clone(), prepared()], 0, false),
+    ] {
+        let text = quoted_line(&HEAD) + &lines.iter().map(quoted).collect::<String>();
+        std::fs::write(study.folder.join("expected.csv"), text).unwrap();
+        let (ended, told) = command(
+            &study.rscript,
+            &study.folder,
+            &["accept.R", "pack", "expected.csv"],
+        );
+        assert_eq!(ended, status, "{told}");
+        // The line of the preparation alone makes nobody count by target; a line of another task does.
+        assert_eq!(
+            told.contains("belong to no target"),
+            count_by_target,
+            "{told}"
+        );
+        assert_eq!(
+            told.contains("how the data were read and prepared"),
+            status != 0,
+            "{told}"
+        );
+    }
 }
