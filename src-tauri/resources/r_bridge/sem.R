@@ -643,8 +643,9 @@ sem <- function(data) {
     if (!enough) return(list(boot_low = NA_real_, boot_high = NA_real_))
     x <- sampled[[piece]][, i]
     has <- is.finite(x)
-    # What is missing in more than one sample in twenty has no interval, because those are the ones at one end.
-    if (mean(has) < 0.95) return(list(boot_low = NA_real_, boot_high = NA_real_))
+    # The samples without this number can all belong at one end. Once they are more than an interval leaves out there,
+    # it has no end to give (lostSamples.ts marks the other numbers from the same share on).
+    if (!all(has) && sum(has) < (1 - ENDS[[1L]]) * samples) return(list(boot_low = NA_real_, boot_high = NA_real_))
     ci <- boot_ends(x[has], whole[[piece]][[i]])
     list(boot_low = ci[[1L]], boot_high = ci[[2L]])
   }

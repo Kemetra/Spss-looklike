@@ -191,8 +191,8 @@ fn only_axes_that_stand_side_by_side_can_be_linked() {
     assert!(refused("pls", &SIDE_BY_SIDE, json!([[1, 2]])));
 }
 
-/// 250 made-up people whose M says the same as X, so in about half of the drawn samples nothing of M is left unexplained.
-fn nothing_left() -> String {
+/// 250 made-up people whose M is X and a little of its `own`: in some of the drawn samples nothing of M is left unexplained.
+fn nothing_left(own: f64) -> String {
     let mut state = 41u32;
     let mut mood = || {
         let mut chance = || {
@@ -206,12 +206,13 @@ fn nothing_left() -> String {
         let x = mood();
         let n = 0.4 * x + 0.9 * mood();
         let y = 0.4 * x + 0.3 * n + 0.7 * mood();
+        let m = x + own * mood();
         // The items of X and of M have a little more in common than the two axes, which lifts R2 above 1.
         let more = [mood(), mood(), mood()];
         let mut row = Vec::new();
-        for (a, axis) in [x, x, n, y].into_iter().enumerate() {
-            for own in more {
-                let shared = if a < 2 { 0.3 * own } else { 0.0 };
+        for (a, axis) in [x, m, n, y].into_iter().enumerate() {
+            for same in more {
+                let shared = if a < 2 { 0.3 * same } else { 0.0 };
                 row.push(format!("{:.3}", 0.7 * axis + shared + 0.6 * mood()));
             }
         }
@@ -220,34 +221,33 @@ fn nothing_left() -> String {
     text
 }
 
+/// The interval of the link, and that of HTMT with the link in the model and without it.
+fn ends_of(answers: &str) -> ([Option<f64>; 2], Vec<f64>, Vec<f64>) {
+    let data = file(answers);
+    let asked = |rests: Value| run(&data, "sem", &SIDE_BY_SIDE, rests, json!({ "seed": 5 }));
+    let (with, without) = (asked(json!([[1, 2]])).unwrap(), asked(Value::Null).unwrap());
+    let ends = |r: &DataAnalysisResult| cells(r, "htmt", "L1|L2", &["boot_low", "boot_high"]);
+    assert!(with
+        .notes
+        .iter()
+        .all(|n| n.code != "no_intervals" && n.code != "boot_dropped"));
+    let own = table(&with, "sem_rests");
+    let at = |c: &str| own.columns.iter().position(|x| x.key == c).unwrap();
+    let link = ["boot_low", "boot_high"].map(|c| own.rows[0].cells[at(c)]);
+    (link, ends(&with), ends(&without))
+}
+
 #[test]
 fn a_link_that_has_no_value_in_a_sample_does_not_cost_the_other_numbers_that_sample() {
     if !has_r() {
         return;
     }
-    let data = file(&nothing_left());
-    let with = run(
-        &data,
-        "sem",
-        &SIDE_BY_SIDE,
-        json!([[1, 2]]),
-        json!({ "seed": 5 }),
-    );
-    let without = run(
-        &data,
-        "sem",
-        &SIDE_BY_SIDE,
-        Value::Null,
-        json!({ "seed": 5 }),
-    );
-    let (with, without) = (with.unwrap(), without.unwrap());
-    // HTMT does not depend on the model at all, so its interval has to be the same.
-    let ends = |r: &DataAnalysisResult| cells(r, "htmt", "L1|L2", &["boot_low", "boot_high"]);
-    close(&ends(&with), &ends(&without), 0.01);
-    assert!(with.notes.iter().all(|n| n.code != "no_intervals"));
-    // The link itself is missing in too many of them for an interval.
-    let own = table(&with, "sem_rests");
-    let at = |c: &str| own.columns.iter().position(|x| x.key == c).unwrap();
-    assert_eq!(own.rows[0].cells[at("boot_low")], None);
-    assert_eq!(own.rows[0].cells[at("boot_high")], None);
+    // Missing in about half of the samples, and in 4%: fewer than one in twenty, but more than the 2.5% that an interval
+    // leaves out at one end.
+    for own in [0.0, 0.5] {
+        let (link, with, without) = ends_of(&nothing_left(own));
+        assert_eq!(link, [None, None]);
+        // HTMT does not depend on the model at all, so its interval has to be the same.
+        close(&with, &without, 0.01);
+    }
 }

@@ -348,7 +348,7 @@ export function restSentences(result: DataAnalysisResult, { locale, format, ltr,
     const sure = bySamples ? (ar ? `، وفترة الثقة 95% من ${from} إلى ${to}` : `, 95% interval ${from} to ${to}`) : p === null ? "" : `${ar ? "، " : ", "}${pText(p)}`;
     const found = clear ? ["So the two go together beyond what the arrows say: they share something outside the model, or one of them leads to the other. The number does not say which.", "فبين المحورين ارتباط لا تفسّره الأسهم: إما أن بينهما شيئًا مشتركًا خارج النموذج، أو أن أحدهما يؤدي إلى الآخر. ولا يبيّن الرقم أي الاحتمالين هو الصحيح."] : ["There is not enough evidence that the two go together beyond what the arrows say.", "ولا توجد أدلة كافية على أن بينهما ارتباطًا لا تفسّره الأسهم."];
     // In a sample that leaves almost nothing unexplained in one of the two, this number has no end.
-    const beyond = bySamples && Math.max(-low!, high!) > 1 ? [" The interval passes 1, which no correlation can: in some of the samples almost nothing was left unexplained in one of the two. So this link is uncertain.", " وتتجاوز فترة الثقة 1، ولا يمكن لارتباط أن يتجاوزه: ففي بعض العينات لم يبق في أحد المحورين جزء غير مفسَّر تقريبًا. لذلك فهذا الارتباط غير مؤكد."] : ["", ""];
+    const beyond = bySamples && Math.max(-low!, high!) > 1 ? [" The interval goes beyond what a correlation can be (−1 to 1): in some of the samples almost nothing was left unexplained in one of the two. So this link is uncertain.", " وتتجاوز فترة الثقة ما يمكن أن يصل إليه أي ارتباط (من \u200e−1\u200e إلى 1): ففي بعض العينات لم يبق في أحد المحورين جزء غير مفسَّر تقريبًا. لذلك فهذا الارتباط غير مؤكد."] : ["", ""];
     return ar
       ? `يسمح النموذج بارتباط ما لم تفسّره الأسهم في ${a} و${b}: ${ltr(text)}${sure}. ${found[1]}${beyond[1]}`
       : `The model lets what the arrows leave unexplained in ${a} and ${b} go together: r = ${ltr(text)}${sure}. ${found[0]}${beyond[0]}`;
@@ -368,13 +368,16 @@ export function semAdvice(result: DataAnalysisResult, { locale }: SemTools): str
       "الجداول الأخيرة تعرض ما لم يشرحه النموذج. لا تعدّل النموذج إلا إذا كان في النظرية أو في صياغة الفقرات سبب، واذكر في الرسالة أنك عدّلته بعد رؤية البيانات.",
     );
     const { find, at } = readers(result);
-    const offers = (id: string) => (find(id)?.rows ?? []).map((r, i) => ({ pair: pairOf(r.label.key), drop: at(find(id), i, "mi") ?? 0 }));
+    const offers = (id: string) => (find(id)?.rows ?? []).map((r, i) => ({ names: r.label.names, pair: pairOf(r.label.key), drop: at(find(id), i, "mi") ?? 0 }));
     const arrows = offers("sem_add_paths");
-    // Only where the two are worth the same: with other causes behind the two axes the data can tell them apart.
-    if (offers("sem_add_rests").some((link) => arrows.some((a) => a.pair === link.pair && Math.abs(a.drop - link.drop) <= SAME_DROP * link.drop))) {
+    // Only where both arrows are worth the same as the link: when one axis has a cause more, the data can tell one of them apart.
+    for (const link of offers("sem_add_rests")) {
+      const ways = arrows.filter((a) => a.pair === link.pair);
+      if (ways.length < 2 || ways.some((a) => Math.abs(a.drop - link.drop) > SAME_DROP * link.drop)) continue;
+      const [a, b] = link.names.map((n) => (locale === "ar" ? `«${n}»` : `“${n}”`));
       say(
-        "Two axes stand side by side here for which an arrow from one to the other and a link between their unexplained parts lower chi-square by as much. So the data cannot say which of the two is right. The link claims less: only that the two share something outside the model.",
-        "يوجد هنا محوران متجاوران، يخفض السهم من أحدهما إلى الآخر وربط جزأيهما غير المفسَّرين مربع كاي بالقدر نفسه. لذلك لا تستطيع البيانات أن تحدد الأصح. والربط يدّعي أقل: أن بينهما شيئًا مشتركًا خارج النموذج فقط.",
+        `${a} and ${b} stand side by side here: an arrow from either to the other and a link between their unexplained parts lower chi-square by as much. So the data cannot say which of the three is right. The link claims less: only that the two share something outside the model.`,
+        `${a} و${b} محوران متجاوران هنا: السهم من أي منهما إلى الآخر وربط جزأيهما غير المفسَّرين تخفض مربع كاي بالقدر نفسه. لذلك لا تستطيع البيانات أن تحدد الأصح من الثلاثة. والربط يدّعي أقل: أن بينهما شيئًا مشتركًا خارج النموذج فقط.`,
       );
     }
   }
@@ -444,6 +447,10 @@ export function semFootnotes(result: DataAnalysisResult, { locale, ltr }: SemToo
       `فترات الثقة 95% للقيم المعيارية بإعادة المعاينة (${bootstrapOf(result)[1]})، بعدد ${ltr(samples ?? "")} عينة وبداية ثابتة ${ltr(seed ?? "")}، فنفس الملف يعطي نفس الأرقام كل مرة.`,
     ],
     leftOutSamples(result, ltr, [": an item had one answer only in them, or the search found no solution", "، لأن فقرة أخذت فيها إجابة واحدة فقط، أو لأن البحث لم يجد حلًا"]) ?? undefined,
+    Boolean(samples) && restsOf(result, () => "").some((r) => r.low === null) && [
+      "The link between two unexplained parts has no interval here: in too many of the samples nothing was left unexplained in one of the two, and then there is no correlation.",
+      "ارتباط الجزأين غير المفسَّرين ليست له فترة ثقة هنا: ففي عدد كبير من العينات لم يبق في أحد المحورين جزء غير مفسَّر، وعندها لا يوجد ارتباط يُحسب.",
+    ],
     result.tables.some((t) => t.id === "sem_fit") && [
       "Guides for a good fit (Hu and Bentler, 1999): CFI and TLI at least 0.95, RMSEA at most 0.06, SRMR at most 0.08. The looser ones: 0.90, 0.90, 0.08 and 0.08. They are guides, not laws.",
       `حدود المطابقة الجيدة (Hu & Bentler, 1999): ${ltr("CFI")} و${ltr("TLI")} لا يقلان عن ${ltr("0.95")}، و${ltr("RMSEA")} لا يزيد عن ${ltr("0.06")}، و${ltr("SRMR")} لا يزيد عن ${ltr("0.08")}. والحدود المتساهلة بنفس الترتيب: ${ltr("0.90")} و${ltr("0.90")} و${ltr("0.08")} و${ltr("0.08")}. وهي إرشادات وليست قوانين.`,

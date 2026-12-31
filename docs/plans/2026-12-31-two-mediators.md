@@ -8,7 +8,7 @@
 
 - **A choice, off by itself.** Under the arrows of the covariance model stands a pair for each two axes that arrows lead to and that no way of arrows connects. A saved model without the choice has the same request, key and numbers as before.
 - **One more number.** The covariance of the two unexplained parts, with its error, z and p, and its correlation with an interval from the same samples as every other number. For ordered answers (WLSMV) the errors and the interval come from the robust covariance, as for the arrows.
-- **Offered.** Where the choice is not made, the link stands in a table of its own beside the arrows that could be added, with what chi-square would fall by. Where the two axes have the same causes, an arrow either way and the link lower chi-square by the same amount. Only then does the page say that the data cannot choose, and that the link claims less.
+- **Offered.** Where the choice is not made, the link stands in a table of its own beside the arrows that could be added, with what chi-square would fall by. Where the two axes have the same causes, an arrow either way and the link lower chi-square by the same amount. Only then, when both arrows are worth the same as the link, does the page say that the data cannot choose, and that the link claims less.
 - **Drawn.** A curve with two heads between the two axes, with the correlation, in the page, the saved files and two versions side by side.
 
 ## Rules
@@ -17,7 +17,7 @@
 - **It decides no hypothesis.** The sentence says how large the link is, whether there is evidence of it, and that the number does not say what the two share. It is no finding of the chapter and is not counted among the arrows.
 - **A solution that cannot be** (a negative variance) gives no sentence about the link, as for every other number.
 - While an arrow stands between the two, the link is out of the model and of the form. It waits, as pairs of items do: without the arrow it is there again, ticked, for everybody to see. An axis that is taken away takes the link with it.
-- **Lost samples.** A sample in which nothing of one of the two is left unexplained has no such correlation. It still counts for every other number, and where more than one sample in twenty is like that, the link has no interval and its p decides.
+- **Lost samples.** A sample in which nothing of one of the two is left unexplained has no such correlation. It still counts for every other number, and where more samples are like that than the interval leaves out at one end (2.5% at the 95% level), the link has no interval and its p decides, because all of them could belong at that end.
 
 ## Compared
 
