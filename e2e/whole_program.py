@@ -197,6 +197,10 @@ def accept(folder, wanted, thesis, work, differs):
     # With two numbers in a claim, "p < .001" would fit every estimate below zero: nobody can say which one is meant.
     status, states, told = run(changed(claim="B = 99.123, p < .001"))
     assert status == 2 and "INCOMPLETE" in told and states[differs] == "CLAIM NOT UNDERSTOOD", (states, told)
+    # A line that does not say the sample, and a number that is near enough and points the other way, stay open as well.
+    for new, state in (({"settings": ""}, "SETTINGS NOT CHECKED"), ({"expected": repr(-float(right[differs]["expected"])), "tolerance": "1e9", "claim": ""}, "DECISION DIFFERS")):
+        status, states, told = run(changed(**new))
+        assert status == 2 and "INCOMPLETE" in told and [states[differs], states.count("PASS")] == [state, len(right) - 1], (state, told)
     # What the program cannot do, and a number without a source, stay open and are not passed over.
     status, states, told = run([*changed(source=""), {**dict.fromkeys(head, ""), "id": "more", "label": "supplementary", "cover": "none"}])
     assert status == 2 and "INCOMPLETE" in told and sorted(states)[:2] == ["NO REFERENCE", "NOT COVERED"], told
@@ -542,7 +546,7 @@ def questionnaire(browser, work):
     wanted = [
         ("h1", "confirmatory", "correlation", name("correlation"), f"request.method=pearson;people={n};plan=planned", key("correlation", "correlation_pairs"), "r", mine["r"], f"ر({n - 2}) = {r}"),
         ("h2", "confirmatory", "mediation", name("mediation"), f"people={n};plan=planned", key("mediation", "indirect"), "b", mine["indirect"], ""),
-        *((f"alpha-{i}", "supplementary", "reliability", name("reliability", i), "", "scale", "alpha", a, "") for i, a in enumerate(mine["alphas"])),
+        *((f"alpha-{i}", "supplementary", "reliability", name("reliability", i), f"people={n}", "scale", "alpha", a, "") for i, a in enumerate(mine["alphas"])),
     ]
     print(f"map: {accept(folder, wanted, thesis, work, 0)} numbers of the pack accepted, and each planted fault stopped it", flush=True)
 

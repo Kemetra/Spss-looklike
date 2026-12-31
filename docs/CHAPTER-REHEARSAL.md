@@ -28,16 +28,18 @@ A line that differs is a question and not a fault of either side: another data f
 |---|---|
 | `id` | A name of your own for the line, such as `4-2-H1-b`. No two lines have the same one |
 | `label` | `confirmatory`, `exploratory` or `supplementary`, as the approved plan has it. They are counted apart |
-| `cover` | `app`: the app calculates it from its own screens. `script`: a script of the study does, and wrote a CSV file. `none`: nothing does yet, so the line stays open and is counted |
+| `cover` | `app`: the app calculates it from its own screens. `script`: an R script of yours does, and wrote a CSV file, usually on the page "R scripts" of the app. `person`: only a person can look at it, such as a figure, a page or a way of working. `none`: nothing does yet, so the line stays open and is counted |
 | `analysis` | The kind of analysis, as `results.csv` in the pack writes it, such as `mediation` |
 | `title` | The title of the result in the same file. It can stay empty when the pack has one result of this kind. For `script`: the CSV file, beside `expected.csv` |
-| `settings` | What has to be true of the result, with `;` between: `people=186; plan=planned; request.method=pearson; code.seeds=20261229`. Every key of `settings.json` can stand here, with a point between the levels. Several values have a `+` between them. `people`, `plan` and `old` come from `results.csv`. It stays empty for `script`, because nothing can check it there |
+| `settings` | What has to be true of the result, with `;` between, and always `people`: without it a line never passes, because nobody knows that it is about the same sample. For `app`: `people=186; plan=planned; request.method=pearson; code.seeds=20261229`. Every key of `settings.json` can stand here, with a point between the levels. Several values have a `+` between them. `people`, `plan` and `old` come from `results.csv`. For `script`: `people=186; clusters=12; draws=9999; seed=1`, where each key is a column of the CSV file and is compared with the cell in the same row, so let your script write these columns. `file.sha256=...` is the fingerprint of the CSV file, and finds a file that was written again |
 | `table` | The title of the table. It can stay empty when only one table has this row and column |
 | `row`, `column` | The row and the column in `tables.csv`: `row_key` and `column_key`, or the words that are shown. For `script`: what stands in the first column, and the name of the column |
 | `expected` | The agreed number, with a decimal point |
 | `tolerance` | How far the two can be apart. For a number printed with three digits that is 0.0005. For intervals from random samples it is wider, and the source should say why. The command counts the lines with a tolerance of more than a tenth of their number |
 | `source` | Where the agreed number stands: the table, the page, the output. A line without a source is not judged |
 | `claim` | The words of the thesis with this one number, such as `B = 0.476`, `t(184) = 2.31`, `27.1%` or `p < .001`. Its number has to be the expected one, as exactly as it is written there, and the words have to be in the Word file. It can stay empty; the command counts such lines. More about it below |
+| `kind`, `target` | Can be left out. What the line is part of: `analysis`, `table`, `figure`, `claim`, `appendix` or `workflow`, and its name, such as `Table 4-7`. A line names both or neither. The command then says for each kind how many targets passed out of all of them; a target passes only when all its lines pass |
+| `seen` | Can be left out. Only for `person`: `yes`, `no` or empty. `yes` needs a `source` that says who looked at what. `analysis`, `expected` and the other columns about numbers stay empty for such a line |
 
 **One number in each claim.** Of `B = 0.476, p < .001` make two lines, one for B and one for p. With two numbers nobody could say which one is meant. The whole claim has to have one of these forms: the name of a statistic with its number, or a limit. A claim with any other word is CLAIM NOT UNDERSTOOD and never passed, because a word such as "not" or "negative" can turn it round:
 
@@ -51,7 +53,11 @@ Arabic digits are read, and a decimal comma after a leading 0, as in `0,37`; `3,
 
 | Word | Meaning |
 |---|---|
-| PASS | The settings are as said, the number is within the tolerance, a clean R gave it again, and the claim has the number and is in the thesis |
+| PASS | The settings are as said and name `people`, the number is within the tolerance, a clean R gave it again, and the claim has the number and is in the thesis |
+| PASS (R SCRIPT) | The same for a `script` line, except that nothing calculates the number again. It counts as passed, and is never mixed with what the app calculated |
+| SEEN BY A PERSON | A `person` line with `seen` = `yes`. It counts as passed, on a line of its own |
+| REFUSED BY A PERSON | A `person` line with `seen` = `no`. It is wrong |
+| DECISION DIFFERS | The number is within the tolerance, and yet the conclusion is another one: of the agreed p and the p of the app one is below .05, .01 or .001 and the other is not (an agreed number that is the limit itself, such as .050, is taken as rounded), or an estimate has the opposite sign. It stays open: read both and decide |
 | DIFFERS | The number is further away |
 | OTHER SETTINGS | The result was calculated in another way than the line says, so the number was not compared |
 | NOT FOUND, AMBIGUOUS | No result, or no number, or more than one fits the line |
@@ -60,7 +66,7 @@ Arabic digits are read, and a decimal comma after a leading 0, as in `0,37`; `3,
 | NOT CALCULATED AGAIN | The number is right, and the pack has no code that gave it again. The app says in the pack why a result has none. For the p in a table of correlations name the row of the pair in the table of details, whose numbers all come out again |
 | NO REFERENCE, NOT COVERED, CLAIM NOT UNDERSTOOD, CLAIM NOT CHECKED, RESULT IS NO EVIDENCE, SETTINGS NOT CHECKED | It could not be judged. It is never counted as passed |
 
-It ends with **ACCEPTED** only when every line passed and a clean R gave again every number that the pack has code for. One wrong line, or a pack that is not as its list of files says, is **NOT ACCEPTED**; no code of such a pack runs. It also counts the lines whose result is marked as old or is not as planned: these can pass, so look at them. A confirmatory line never passes on a result that is no evidence, because its model came to an impossible solution, its rows go together, or a warning leaves the question not settled: it is RESULT IS NO EVIDENCE. Averages and counts of such a result can pass, and so can the other lines; they are counted. A line that could not be judged leaves it **INCOMPLETE**.
+It ends with **ACCEPTED** only when every line passed (PASS, PASS (R SCRIPT) or SEEN BY A PERSON) and a clean R gave again every number that the pack has code for. One wrong line, or a pack that is not as its list of files says, is **NOT ACCEPTED**; no code of such a pack runs. It also counts the lines whose result is marked as old or is not as planned: these can pass, so look at them. A confirmatory line never passes on a result that is no evidence, because its model came to an impossible solution, its rows go together, or a warning leaves the question not settled: it is RESULT IS NO EVIDENCE. Averages and counts of such a result can pass, and so can the other lines; they are counted. A line that could not be judged leaves it **INCOMPLETE**.
 
 ## What the made-up studies show
 
@@ -79,4 +85,7 @@ Other methods are held against other programs in a check of their own; [the veri
 - It finds a number by its place. It does not judge whether the plan suits the question; that stays with the researcher and the supervisor.
 - A pack that was changed together with its list of files is only found with `--pack-sha256`.
 - A claim is found by its words anywhere in the main text. Footnotes and endnotes are not read, and text that only a style hides counts as text. Whether the sentence around it says the right thing is what "Check the numbers in my thesis" looks at.
-- Results of your own R scripts are not in the pack with their numbers. Their lines are `script`, and what the script calculated is not calculated again here.
+- Results of your own R scripts are not in the pack with their numbers. Their lines are `script`: the command reads the CSV file that lies beside `expected.csv`, and nothing calculates it again. `people` and the other settings are what the script wrote into that file, not something that was checked against the data, and `file.sha256` only says that the file did not change since you wrote its fingerprint down.
+- A `person` line is as good as the person who looked. The command holds only that `seen` says `yes` and that `source` is not empty.
+- Targets are what `expected.csv` lists. A table or a figure that has no line is not counted as missing, so list every one of the chapter, with `none` where nothing covers it.
+- An estimate agreed as exactly 0 has no sign, and DECISION DIFFERS looks only at .05, .01 and .001.

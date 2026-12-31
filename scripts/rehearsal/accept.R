@@ -78,9 +78,20 @@ if (length(missing <- setdiff(NEEDED, names(lines))) > 0) stop_with(paste("The f
 if (nrow(lines) == 0) stop_with("The file with the expected numbers has no lines.")
 if (anyDuplicated(lines$id) || any(lines$id == "")) stop_with("Every line needs an id of its own.")
 LABELS <- c("confirmatory", "exploratory", "supplementary")
-COVERS <- c("app", "script", "none")
+COVERS <- c("app", "script", "none", "person")
+KINDS <- c("analysis", "table", "figure", "claim", "appendix", "workflow")
 if (!all(lines$label %in% LABELS)) stop_with(paste("The label of a line is one of:", paste(LABELS, collapse = ", ")))
 if (!all(lines$cover %in% COVERS)) stop_with(paste("The cover of a line is one of:", paste(COVERS, collapse = ", ")))
+# The columns "seen", "kind" and "target" can be left out, which is the same as leaving them empty.
+optional <- function(name) paste0(lines[[name]], character(nrow(lines)))
+seen <- tolower(optional("seen"))
+kind <- optional("kind")
+target <- optional("target")
+if (!all(seen %in% c("", "yes", "no"))) stop_with("The column seen holds yes, no or nothing.")
+# A "no" that nobody reads would pass for agreement.
+if (any(seen != "" & lines$cover != "person")) stop_with("Only a line of cover person has something in the column seen.")
+if (!all(kind %in% c("", KINDS))) stop_with(paste("The kind of a line is one of:", paste(KINDS, collapse = ", ")))
+if (any((kind == "") != (target == ""))) stop_with("A line names both a kind and a target, or neither.")
 
 # "1,5", "0x1" and "Inf" are no numbers here.
 number <- function(x) ifelse(grepl("^[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)([eE][-+]?[0-9]+)?$", x), suppressWarnings(as.numeric(x)), NA_real_)
@@ -225,9 +236,21 @@ NAMES <- "(?<![\\p{L}])(?:[\u0394\u03b7](?=[R\u03b7]?p?\u00b2|R))?(R|Q|f|X|\u03c
 FREEDOM <- "(?<!\\p{L})(t|F|r|x|z|H|W|\u062a|\u0641|\u0631) ?\\( ?[1-9][0-9]*(\\.[0-9]+)?( ?, ?(N ?= ?)?[1-9][0-9]*(\\.[0-9]+)?)? ?\\)(?= ?[=<>\u2264\u2265])"
 # One spelling of Arabic letters, without vowel marks.
 letters_of <- function(text) chartr("\u0623\u0625\u0622\u0629", "\u0627\u0627\u0627\u0647", gsub("[\u064b-\u0652\u0640]", "", text))
+is_p <- function(column) grepl("(^|_)p($|_)|^p[ -]?value|^sig($|[^a-z])", column, perl = TRUE, ignore.case = TRUE)
+# A number agreed as .050 is the limit .05 in rounded form, and says nothing about the side it was on.
+at_limit <- function(expected, limit) {
+  step <- 0.5 * 10^-nchar(sub("^[^.]*\\.?", "", format(expected, digits = 15, scientific = FALSE)))
+  abs(expected - limit) <= step + 1e-14
+}
+# Near enough, and yet another conclusion: a p on the other side of a usual limit, or an estimate in the other direction.
+# Zero has no direction, and a p agreed as 0 is no limit in rounded form.
+turns <- function(expected, got, column) {
+  if (!is_p(column)) return(expected * got < 0)
+  limits <- c(0.05, 0.01, 0.001)
+  any((expected < limits) != (got < limits) & !(expected > 0 & at_limit(expected, limits)))
+}
 says <- function(claim, expected, column, got) {
   has <- function(pattern, text) grepl(pattern, text, perl = TRUE, ignore.case = TRUE)
-  is_p <- has("(^|_)p($|_)|^p[ -]?value|^sig($|[^a-z])", column)
   claim <- letters_of(gsub(FREEDOM, "x", gsub(NAMES, "x", claim, perl = TRUE), perl = TRUE))
   at <- gregexpr(NUMBER, claim, perl = TRUE)[[1]]
   if (length(at) != 1 || at < 0) return("unclear")
@@ -246,13 +269,12 @@ says <- function(claim, expected, column, got) {
   is_below <- whole("(", p_name, " ?)?", BELOW, " ?\\(?#\\)?\\*{0,3}") || whole("# ?(>=?|\u2265) ?", p_name, "?") || has(LEVEL, form)
   is_above <- whole("(", p_name, " ?)?", ABOVE, " ?\\(?#\\)?\\*{0,3}") || whole("# ?(<=?|\u2264) ?", p_name, "?")
   if (is_below || is_above) {
-    if (!is_p || value < 0) return("unclear")
+    if (!is_p(column) || value < 0) return("unclear")
     # A limit is held against the number of the result itself: .0504 is not below .05, although it is agreed as .050.
     # The agreed number has to keep it too, unless it is the limit itself in rounded form.
     can_equal <- grepl("=|\u2264|\u2265", form)
     keeps <- function(x) (can_equal && x == value) || (if (is_above) x > value else x < value)
-    step <- 0.5 * 10^-nchar(sub("^[^.]*\\.?", "", format(expected, digits = 15, scientific = FALSE)))
-    return(if (keeps(got) && (keeps(expected) || abs(expected - value) <= step + 1e-14)) "same" else "other")
+    return(if (keeps(got) && (keeps(expected) || at_limit(expected, value))) "same" else "other")
   }
   percent <- whole("(", letters_of(NAME), " ?[=:]? ?)?\\(?(#\\)?", PERCENT, "|% ?#)")
   if (!percent && !whole("((", letters_of(NAME), "|", p_name, ") ?[=:]? ?)?\\(?#\\)? ?\\*{0,3}")) return("unclear")
@@ -272,35 +294,59 @@ says <- function(claim, expected, column, got) {
 }
 
 # 3. Each line by itself. The first thing that is wrong decides what is said of it.
+# "people=186; seed=1" as values with their keys. A piece without "=" has no value, and fits nothing.
+asked_of <- function(text) {
+  one <- trimws(strsplit(text, ";", fixed = TRUE)[[1]])
+  one <- one[nzchar(one)]
+  value <- sub("^[^=]*=", "", one)
+  value[!grepl("=", one, fixed = TRUE)] <- NA
+  names(value) <- sub("=.*$", "", one)
+  value
+}
 cells_of <- function(line) {
+  asked <- asked_of(line$settings)
+  other <- list(state = "OTHER SETTINGS")
   if (line$cover == "script") {
     file <- file.path(dirname(files[2]), line$title)
     if (!file.exists(file) || identical(real(file), real(files[2]))) return(list(state = "NOT FOUND"))
-    if (line$settings != "") return(list(state = "SETTINGS NOT CHECKED"))
     d <- read(file)
+    row <- which(d[[1]] == line$row)
+    # A setting is a column of this CSV, held against the same row as the number, or the fingerprint of the whole file.
+    for (i in seq_along(asked)) {
+      key <- names(asked)[i]
+      if (is.na(asked[i])) return(other)
+      if (key == "file.sha256") {
+        if (!identical(tolower(asked[[i]]), sha256(file))) return(other)
+      } else if (!key %in% names(d) || length(row) == 1 && d[row, key] != asked[[i]]) {
+        return(other)
+      }
+    }
     if (!line$column %in% names(d)) return(list(state = "NOT FOUND"))
-    return(list(values = d[d[[1]] == line$row, line$column], name = line$column))
+    return(list(values = d[row, line$column], name = line$column, asked = asked))
   }
   mine <- which(results$analysis == line$analysis & (line$title == "" | results$title == line$title))
   if (length(mine) == 0) return(list(state = "NOT FOUND"))
   if (length(mine) > 1) return(list(state = "AMBIGUOUS"))
-  asked <- strsplit(line$settings, ";", fixed = TRUE)[[1]]
-  for (one in trimws(asked[nzchar(trimws(asked))])) {
-    key <- sub("=.*$", "", one)
-    if (!grepl("=", one, fixed = TRUE) || !identical(unname(settings[[mine]][key]), sub("^[^=]*=", "", one))) return(list(state = "OTHER SETTINGS"))
-  }
+  for (i in seq_along(asked)) if (is.na(asked[i]) || !identical(unname(settings[[mine]][names(asked)[i]]), asked[[i]])) return(other)
   d <- tables[[mine]]
   d <- d[(d$row_key == line$row | d$row == line$row) & (d$column_key == line$column | d$column == line$column) & (line$table == "" | d$title == line$table), ]
   # The number of this cell came out again, and not only others of the same result.
   again <- sure[[mine]]
   value <- number(d$number)
   known <- nrow(d) == 1 && !is.na(value) && !is.null(again) && any((again$column == d$column_key | grepl("^[0-9]+$", again$column)) & abs(number(again$value) - value) <= 1e-9 * max(1e-300, abs(value)))
-  list(values = d$number, known = known, name = d$column_key[1], evidence = if (is.null(results$evidence)) "" else results$evidence[mine])
+  list(values = d$number, known = known, asked = asked, name = d$column_key[1], evidence = if (is.null(results$evidence)) "" else results$evidence[mine])
 }
 DESCRIBES <- "^(n|count|((valid|cum)_)?percent|df[12]?|mean|sd|median|min|max|alpha)$"
 judge <- function(line) {
   said <- function(state, got = NA_real_) list(state = state, got = got)
   if (line$cover == "none") return(said("NOT COVERED"))
+  # What only a person can judge, such as a figure: "seen" says what came of it, and "source" who looked at what.
+  if (line$cover == "person") {
+    seen <- tolower(paste0(line[["seen"]], ""))
+    if (seen == "no") return(said("REFUSED BY A PERSON"))
+    if (seen == "") return(said("NOT COVERED"))
+    return(said(if (line$source == "") "NO REFERENCE" else "SEEN BY A PERSON"))
+  }
   found <- cells_of(line)
   if (!is.null(found$state)) return(said(found$state))
   if (length(found$values) > 1) return(said("AMBIGUOUS"))
@@ -320,10 +366,14 @@ judge <- function(line) {
     if (is.null(thesis)) return(said("CLAIM NOT CHECKED", got))
     if (!in_thesis(claim)) return(said("CLAIM NOT IN THESIS", got))
   }
+  if (turns(expected, got, found$name)) return(said("DECISION DIFFERS", got))
   if (identical(found$known, FALSE)) return(said("NOT CALCULATED AGAIN", got))
   # What decides on a hypothesis cannot rest on such a result. Averages describe the answers, whatever a test makes of them.
   if (line$label == "confirmatory" && line$cover == "app" && found$evidence %in% c("impossible", "rows", "unsettled") && !grepl(DESCRIBES, found$name)) return(said("RESULT IS NO EVIDENCE", got))
-  said("PASS", got)
+  # Without the number of people nobody knows that the number is about the same sample.
+  if (!any(nzchar(found$asked[names(found$asked) == "people"]))) return(said("SETTINGS NOT CHECKED", got))
+  # What the app calculated and what a script of the researcher wrote are never counted together.
+  said(if (line$cover == "script") "PASS (R SCRIPT)" else "PASS", got)
 }
 came <- lapply(seq_len(nrow(lines)), function(i) judge(lines[i, ]))
 lines$state <- vapply(came, `[[`, "", "state")
@@ -335,8 +385,9 @@ if (length(details) > 0) {
 }
 
 # 4. What can be shown to others: counts, and the fingerprints that say what was compared.
-WRONG <- c("DIFFERS", "OTHER SETTINGS", "AMBIGUOUS", "NOT FOUND", "CLAIM HAS ANOTHER NUMBER", "CLAIM NOT IN THESIS")
-OPEN <- c("NO REFERENCE", "NOT COVERED", "CLAIM NOT UNDERSTOOD", "CLAIM NOT CHECKED", "SETTINGS NOT CHECKED", "NOT CALCULATED AGAIN", "RESULT IS NO EVIDENCE")
+PASSED <- c("PASS", "PASS (R SCRIPT)", "SEEN BY A PERSON")
+WRONG <- c("REFUSED BY A PERSON", "DIFFERS", "OTHER SETTINGS", "AMBIGUOUS", "NOT FOUND", "CLAIM HAS ANOTHER NUMBER", "CLAIM NOT IN THESIS")
+OPEN <- c("DECISION DIFFERS", "NO REFERENCE", "NOT COVERED", "CLAIM NOT UNDERSTOOD", "CLAIM NOT CHECKED", "SETTINGS NOT CHECKED", "NOT CALCULATED AGAIN", "RESULT IS NO EVIDENCE")
 cat("Expected numbers: ", nrow(lines), " lines, sha256 ", print_of, if (length(agreed) == 0) " (not held against an agreed one)" else " (as agreed)", "\n", sep = "")
 cat("Pack: ", nrow(results), " results, sha256 of its list of files ", pack_print, if (length(kept) == 0) " (not held against an agreed one)" else " (as agreed)", "\n", sep = "")
 if (length(files) == 3) cat("Thesis: sha256 ", sha256(files[3]), "\n", sep = "")
@@ -345,9 +396,14 @@ cat("Calculated again by R alone: ", if (again == 0) "every number that the pack
 for (cover in COVERS) for (label in LABELS) {
   some <- lines[lines$cover == cover & lines$label == label, ]
   if (nrow(some) == 0) next
-  counted <- table(factor(some$state, c("PASS", WRONG, OPEN)))
+  counted <- table(factor(some$state, c(PASSED, WRONG, OPEN)))
   counted <- counted[counted > 0]
-  cat(switch(cover, app = "In the app", script = "By a script", none = "Not covered"), ", ", label, ": ", paste(names(counted), counted, collapse = ", "), "\n", sep = "")
+  cat(switch(cover, app = "In the app", script = "By a script", none = "Not covered", person = "Looked at by a person"), ", ", label, ": ", paste(names(counted), counted, collapse = ", "), "\n", sep = "")
+}
+# A table or a figure passes only when each of its lines does, and one that is not covered is still counted.
+for (k in KINDS[KINDS %in% kind]) {
+  whole <- tapply(lines$state[kind == k] %in% PASSED, target[kind == k], all)
+  cat("Targets, ", k, ": ", sum(whole), " of ", length(whole), " passed\n", sep = "")
 }
 used <- vapply(seq_len(nrow(lines)), function(i) {
   mine <- which(lines$cover[i] == "app" & results$analysis == lines$analysis[i] & (lines$title[i] == "" | results$title == lines$title[i]))
@@ -361,7 +417,8 @@ notice(sum(results$evidence[used] %in% "unsettled_part", na.rm = TRUE), "lines r
 if (is.null(results$evidence) && nrow(results) > 0) cat("To look at: this older pack does not say which results are no evidence\n")
 notice(sum(results$plan[used] %in% c("changed", "late", "before", "broken")), "lines rest on a result that is not as planned")
 notice(sum(number(lines$tolerance) > abs(number(lines$expected)) / 10, na.rm = TRUE), "lines have a tolerance of more than a tenth of their number")
-notice(sum(lines$claim == "" & lines$cover != "none"), "lines name no words of the thesis")
+notice(sum(lines$claim == "" & lines$cover %in% c("app", "script")), "lines name no words of the thesis")
+if (any(kind != "")) notice(sum(kind == ""), "lines belong to no target")
 wrong <- again == 1 || !again %in% 0:2 || any(lines$state %in% WRONG)
 open <- again == 2 || any(lines$state %in% OPEN)
 cat("\n", if (wrong) "NOT ACCEPTED" else if (open) "INCOMPLETE: nothing is wrong, but not every line could be judged" else "ACCEPTED: every line passed", "\n", sep = "")
