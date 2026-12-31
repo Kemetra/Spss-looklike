@@ -228,7 +228,9 @@ impl Writer<'_> {
         let mut from = 0;
         while from < on.len() {
             let rows = 1 + on[from + 1..].iter().take_while(|o| **o).count();
-            if heights[from + 1..=from + rows].iter().sum::<f64>() > 300.0 {
+            // The headings stand over them again on each page.
+            let high = heights[from + 1..=from + rows].iter().sum::<f64>();
+            if high > 300.0 || heights[0] + high > 480.0 {
                 on[from..from + rows].fill(false);
             }
             from += rows;
@@ -247,10 +249,12 @@ impl Writer<'_> {
         let mut code = self.title(&table.name(), table.term.as_deref(), rtl);
         let _ = write!(
             code,
-            "set text(size: {}pt)\ntable(columns: ({},), inset: (x: {}pt, y: 5pt),\ntable.header(\n",
+            "set text(size: {}pt)\ntable(columns: ({},), inset: (x: {}pt, y: 5pt),\ntable.header(repeat: {},\n",
             shape.size,
             widths.join(", "),
-            SIDE / 20.0
+            SIDE / 20.0,
+            // Headings that fill a page themselves would leave no room for any row.
+            heights[0] <= 480.0,
         );
         let letters = match look.heads_bold() {
             true => format!("weight: \"bold\", fill: rgb(\"#{}\"), ", look.inks().0),
@@ -752,6 +756,41 @@ mod tests {
             let text = read(serde_json::json!(rows), style).join(" ");
             for word in ["end0", "0.111", "0.222", "0.333", "0.444", "0.555", "last"] {
                 assert!(text.contains(word), "{style}: {word}");
+            }
+        }
+    }
+
+    #[test]
+    fn long_headings_do_not_push_rows_off_the_page() {
+        for style in ["app", "spss"] {
+            for words in [40, 55, 90] {
+                let head = "it is so ".repeat(words);
+                let headers: Vec<&str> = std::iter::once("").chain([head.as_str(); 9]).collect();
+                let rows: Vec<Vec<String>> = (0..24)
+                    .map(|r| {
+                        let name = match r % 6 {
+                            0 => format!("Trust in the management {r}: r"),
+                            _ => format!("row{r}"),
+                        };
+                        std::iter::once(name)
+                            .chain((0..9).map(|c| format!("0.{}", 100 + r * 9 + c)))
+                            .collect()
+                    })
+                    .collect();
+                let doc = serde_json::json!({
+                    "locale": "en", "title": "t", "paragraphs": [], "footnotes": [],
+                    "tables": [{"title": "T", "headers": headers, "rows": rows}],
+                });
+                let look = serde_json::json!({"style": style, "font": "Arial", "textSize": 12, "tableSize": 10});
+                let docs = [serde_json::from_value(doc).unwrap()];
+                let document = set(&docs, &serde_json::from_value(look).unwrap()).unwrap();
+                let mut text = String::new();
+                for page in document.pages() {
+                    words_in(&page.frame, 0.0, page.frame.height().to_pt(), &mut text);
+                }
+                for n in 100..100 + 24 * 9 {
+                    assert!(text.contains(&format!("0.{n}")), "{style} {words}: 0.{n}");
+                }
             }
         }
     }
