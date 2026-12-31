@@ -591,11 +591,11 @@ sem <- function(data) {
     e <- effects(z$B)
     list(
       loadings = z$L[inside], parts = z$B[cbind(made$part, made$of)], paths = z$B[cbind(u$i[arrows], u$j[arrows])],
-      joined = z$C[cbind(u$i[joined], u$j[joined])], rests = z$rests[cbind(u$i[rests], u$j[rests])], tied = z$errors[cbind(u$i[tied], u$j[tied])],
+      joined = z$C[cbind(u$i[joined], u$j[joined])], tied = z$errors[cbind(u$i[tied], u$j[tied])],
       r2 = 1 - z$left[match(m$explained, m$lv)],
       routes = vapply(routes, function(r) route_product(e$B, r), 0),
       indirect = e$total[between] - e$B[between], total = e$total[reached], htmt = pls_htmt(R, m)[pairs],
-      htmt2 = pls_htmt2(R, m)[pairs]
+      rests = z$rests[cbind(u$i[rests], u$j[rests])], htmt2 = pls_htmt2(R, m)[pairs]
     )
   }
   # As in pls.R; and with 70 items one sample takes so long that 5,000 pass the limit of the app.
@@ -615,8 +615,9 @@ sem <- function(data) {
     b <- sem_fit(S, a, fit$x, 1e-9, inverse, SEM_ROUNDS, tries = tries)
     if (is.null(b)) return(NULL)
     one <- unlist(pieces(b$M, sem_standard(b$M), S), use.names = FALSE)
-    # HTMT2, the last piece, can be missing in a sample that is good for all the rest.
-    if (all(is.finite(one[seq_len(length(one) - nrow(pairs))]))) one
+    # The last two pieces can be missing in a sample that is good for all the rest: HTMT2, and what two axes share
+    # beside their arrows when nothing of one of them is left unexplained.
+    if (all(is.finite(one[seq_len(length(one) - nrow(pairs) - length(rests))]))) one
   }
   solved <- function(found) sum(lengths(found) > 0L)
   # What the first samples show decides about the others, so they are never shared.
@@ -639,7 +640,11 @@ sem <- function(data) {
   sampled <- if (enough) lapply(setNames(nm = names(whole)), function(s) boot[, piece_of == s, drop = FALSE])
   interval <- function(piece, i) {
     if (!enough) return(list(boot_low = NA_real_, boot_high = NA_real_))
-    ci <- boot_ends(sampled[[piece]][, i], whole[[piece]][[i]])
+    x <- sampled[[piece]][, i]
+    has <- is.finite(x)
+    # What is missing in more than one sample in twenty has no interval, because those are the ones at one end.
+    if (mean(has) < 0.95) return(list(boot_low = NA_real_, boot_high = NA_real_))
+    ci <- boot_ends(x[has], whole[[piece]][[i]])
     list(boot_low = ci[[1L]], boot_high = ci[[2L]])
   }
   # The estimate in the units of the items with its test, then the standardised value.

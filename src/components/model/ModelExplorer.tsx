@@ -542,7 +542,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           <p className="xp-large" dir="ltr">
             <strong>{pair.text}</strong>
           </p>
-          <p className="xp-says">{pair.rest ? tx("The correlation of what the arrows leave unexplained in the two axes. They share something that is not in the model.", "ارتباط ما لم تفسّره الأسهم في المحورين. فبينهما شيء مشترك ليس في النموذج.") : tx("The correlation of the two axes, without the error of their items.", "ارتباط المحورين ببعضهما بعد استبعاد خطأ قياس الفقرات.")}</p>
+          <p className="xp-says">{pair.rest ? tx("The correlation of what the arrows leave unexplained in the two axes. Where it is clear, they share something outside the model, or one leads to the other.", "ارتباط ما لم تفسّره الأسهم في المحورين. فإذا كان واضحًا، فبينهما شيء مشترك خارج النموذج، أو أن أحدهما يؤدي إلى الآخر.") : tx("The correlation of the two axes, without the error of their items.", "ارتباط المحورين ببعضهما بعد استبعاد خطأ قياس الفقرات.")}</p>
         </>
       )}
       {axis && picked && (

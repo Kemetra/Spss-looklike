@@ -317,7 +317,10 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
   return out;
 }
 
-const restKeys = (t: ResultTable | undefined) => new Set((t?.rows ?? []).map((r) => r.label.key.split("|").sort().join("|")));
+const pairOf = (key: string) => key.split("|").sort().join("|");
+
+/** What the curve of such a pair means, under a drawing. */
+export const REST_CURVE: Pair = ["A curve with two heads joins what is left unexplained in two axes, and its number is their correlation.", "والمنحنى ذو الرأسين يصل بين الجزأين غير المفسَّرين في محورين، ورقمه هو الارتباط بينهما."];
 
 /** Pairs whose unexplained parts go together: their correlation, and whether there is evidence of it. */
 export function restsOf(result: DataAnalysisResult, format: SemTools["format"]) {
@@ -338,12 +341,17 @@ export function restSentences(result: DataAnalysisResult, { locale, format, ltr,
     const [a, b] = names.map((n) => (ar ? `«${n}»` : `“${n}”`));
     const [from, to] = [format("r", low), format("r", high)].map(ltr);
     const sure = bySamples ? (ar ? `، وفترة الثقة 95% من ${from} إلى ${to}` : `, 95% interval ${from} to ${to}`) : p === null ? "" : `${ar ? "، " : ", "}${pText(p)}`;
-    const found = clear ? ["So the two share something that is not in the model. The number does not say what it is.", "فبين المحورين شيء مشترك ليس في النموذج، ولا يبيّن الرقم ما هو."] : ["There is not enough evidence that the two share something outside the model.", "ولا توجد أدلة كافية على أن بينهما شيئًا مشتركًا خارج النموذج."];
+    const found = clear ? ["So the two go together beyond what the arrows say: they share something outside the model, or one of them leads to the other. The number does not say which.", "فبين المحورين ارتباط لا تفسّره الأسهم: إما أن بينهما شيئًا مشتركًا خارج النموذج، أو أن أحدهما يؤدي إلى الآخر. ولا يبيّن الرقم أي الاحتمالين هو الصحيح."] : ["There is not enough evidence that the two go together beyond what the arrows say.", "ولا توجد أدلة كافية على أن بينهما ارتباطًا لا تفسّره الأسهم."];
+    // In a sample that leaves almost nothing unexplained in one of the two, this number has no end.
+    const beyond = bySamples && Math.max(-low!, high!) > 1 ? [" The interval passes 1, which no correlation can: in some of the samples almost nothing was left unexplained in one of the two. So this link is uncertain.", " وتتجاوز فترة الثقة 1، ولا يمكن لارتباط أن يتجاوزه: ففي بعض العينات لم يبق في أحد المحورين جزء غير مفسَّر تقريبًا. لذلك فهذا الارتباط غير مؤكد."] : ["", ""];
     return ar
-      ? `يسمح النموذج بارتباط ما لم تفسّره الأسهم في ${a} و${b}: ${ltr(text)}${sure}. ${found[1]}`
-      : `The model lets what the arrows leave unexplained in ${a} and ${b} go together: r = ${ltr(text)}${sure}. ${found[0]}`;
+      ? `يسمح النموذج بارتباط ما لم تفسّره الأسهم في ${a} و${b}: ${ltr(text)}${sure}. ${found[1]}${beyond[1]}`
+      : `The model lets what the arrows leave unexplained in ${a} and ${b} go together: r = ${ltr(text)}${sure}. ${found[0]}${beyond[0]}`;
   });
 }
+
+/** Two changes whose modification indices differ by less than this share are two forms of one model, up to rounding. */
+const SAME_DROP = 0.001;
 
 /** What a person may want to change, with the reason left to them. */
 export function semAdvice(result: DataAnalysisResult, { locale }: SemTools): string[] {
@@ -354,12 +362,14 @@ export function semAdvice(result: DataAnalysisResult, { locale }: SemTools): str
       "The last tables show what the model leaves over. Change the model only where your theory or the wording of the items gives a reason, and say in the thesis that you changed it after seeing the data.",
       "الجداول الأخيرة تعرض ما لم يشرحه النموذج. لا تعدّل النموذج إلا إذا كان في النظرية أو في صياغة الفقرات سبب، واذكر في الرسالة أنك عدّلته بعد رؤية البيانات.",
     );
-    const { find } = readers(result);
-    const rests = restKeys(find("sem_add_rests"));
-    if ([...restKeys(find("sem_add_paths"))].some((key) => rests.has(key))) {
+    const { find, at } = readers(result);
+    const offers = (id: string) => (find(id)?.rows ?? []).map((r, i) => ({ pair: pairOf(r.label.key), drop: at(find(id), i, "mi") ?? 0 }));
+    const arrows = offers("sem_add_paths");
+    // Only where the two are worth the same: with other causes behind the two axes the data can tell them apart.
+    if (offers("sem_add_rests").some((link) => arrows.some((a) => a.pair === link.pair && Math.abs(a.drop - link.drop) <= SAME_DROP * link.drop))) {
       say(
-        "Where two axes stand side by side, an arrow from one to the other and a link between their unexplained parts lower chi-square by about as much. So the data cannot say which of them is right. The link claims less: only that the two share something outside the model.",
-        "إذا كان المحوران متجاورين، فالسهم من أحدهما إلى الآخر وربط جزأيهما غير المفسَّرين يخفضان مربع كاي بالقدر نفسه تقريبًا. لذلك لا تستطيع البيانات أن تحدد الأصح. والربط يدّعي أقل: أن بينهما شيئًا مشتركًا خارج النموذج فقط.",
+        "Two axes stand side by side here for which an arrow from one to the other and a link between their unexplained parts lower chi-square by as much. So the data cannot say which of the two is right. The link claims less: only that the two share something outside the model.",
+        "يوجد هنا محوران متجاوران، يخفض السهم من أحدهما إلى الآخر وربط جزأيهما غير المفسَّرين مربع كاي بالقدر نفسه. لذلك لا تستطيع البيانات أن تحدد الأصح. والربط يدّعي أقل: أن بينهما شيئًا مشتركًا خارج النموذج فقط.",
       );
     }
   }
