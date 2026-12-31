@@ -857,6 +857,11 @@ impl AppService {
             .map_err(|e| CoreError::not_saved("save_failed", e))
     }
 
+    /// How many pages the same results fill as a PDF. Writes nothing.
+    pub fn count_pages(&self, docs: &[SimpleDoc], look: &Look) -> CoreResult<usize> {
+        crate::export_pdf::pages(docs, look).map_err(CoreError::UnsupportedFormat)
+    }
+
     /// Writes one drawing of the app: `data` is an SVG file as text, or a PNG in base64. A PDF is made from an SVG.
     pub fn save_picture(&self, dest: &str, data: &str) -> CoreResult<()> {
         let dest = Path::new(dest);

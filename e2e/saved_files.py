@@ -159,6 +159,24 @@ def model_browse(browser, file):
     page.close()
 
 
+def main_tables(page, work):
+    """The number of pages, before anything is saved, is the number in the file, and the file without the detailed tables says what it leaves out."""
+    out = work / "out.pdf"
+    out.unlink(missing_ok=True)
+    shell.all_act(page, "pages")
+    said = page.locator("[role=status]", has_text="عدد الصفحات في ملف PDF")
+    expect(said).to_be_visible(timeout=60000)
+    everything, short = (int(n) for n in re.findall(r"\d+", said.inner_text())[:2])
+    assert not out.exists() and short < everything, (short, everything)
+    for name, act, pages in (("all", "pdf", everything), ("main", "pdf-main", short)):
+        shell.all_act(page, act)
+        expect(page.locator("[role=status]", has_text="out.pdf")).to_be_visible(timeout=60000)
+        file = out.rename(work / "model" / f"{name}.pdf")
+        if shutil.which("pdfinfo"):
+            there = int(re.search(r"Pages:\s+(\d+)", subprocess.run(["pdfinfo", file], capture_output=True, check=True, text=True).stdout).group(1))
+            assert there == pages, (name, there, pages)
+
+
 def main():
     work = Path(os.environ.get("KEEP") or tempfile.mkdtemp())
     looks = os.environ.get("ONLY", " ".join(LOOKS)).split()
@@ -211,6 +229,7 @@ def main():
             if "html" in kinds:
                 page.locator("[data-language-switch]").click()
                 model_page(page, work)
+                main_tables(page, work)
             assert not errors, errors
             for file in sorted(work.glob("*.html")):
                 browse(browser, file)

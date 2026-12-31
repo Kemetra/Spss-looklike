@@ -655,6 +655,17 @@ fn dispatch(svc: &AppService, cmd: &str, args: &Value) -> Result<Value, String> 
                 .map_err(|e| e.to_string())?;
             serde_json::to_value(saved).map_err(|e| e.to_string())
         }
+        "count_pages" => {
+            let docs: Vec<SimpleDoc> =
+                serde_json::from_value(args.get("docs").cloned().ok_or("Missing docs")?)
+                    .map_err(|e| e.to_string())?;
+            let look: Look =
+                serde_json::from_value(args.get("look").cloned().ok_or("Missing look")?)
+                    .map_err(|e| e.to_string())?;
+            svc.count_pages(&docs, &look)
+                .map(Value::from)
+                .map_err(|e| e.to_string())
+        }
         "export_reports" => {
             let docs: Vec<SimpleDoc> =
                 serde_json::from_value(args.get("docs").cloned().ok_or("Missing docs")?)

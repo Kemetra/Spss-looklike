@@ -9,7 +9,7 @@ import { PRESETS, newChoice } from "./publication";
 import { AFTER, GROUPS, LATER, locked, ran, real, request } from "./testData/plans";
 import { useExport } from "./useExport";
 import { useOutputs } from "./useOutputs";
-import type { useTheses } from "./useTheses";
+import type { Notice, useTheses } from "./useTheses";
 
 vi.mock("../drawPicture", () => ({ drawPicture: async () => ({ data: "x", width: 7, height: 5 }) }));
 
@@ -48,6 +48,30 @@ describe("a file of single results", () => {
     }
     await act(async () => result.current.one(items[2]).find((a) => a.id === "docx")!.run!());
     expect(footnotes().map((f) => f.at(-2))).toEqual([EXPLORATORY]);
+  });
+
+  it("counts the pages of all and of the main tables only, and saves nothing", async () => {
+    const items: OutputItem[] = [real(ran(GROUPS, AFTER)), real(ran(RELATED, AFTER))];
+    let notice: Notice | null = null;
+    const setNotice = vi.fn((next: Notice | null | ((now: Notice | null) => Notice | null)) => void (notice = typeof next === "function" ? next(notice) : next));
+    const theses = { exporting: false, setExporting: () => {}, setNotice, name: null } as unknown as ReturnType<typeof useTheses>;
+    const said = () => notice?.lines.map((line) => line(null as never, "en")).join(" ");
+    const count = vi.spyOn(api, "countPages").mockResolvedValueOnce(80).mockResolvedValueOnce(22).mockResolvedValue(5);
+    const { result, rerender } = renderHook(({ list }) => useExport(list, theses), { wrapper: within([], items), initialProps: { list: items } });
+    await act(async () => result.current.pages().run());
+    await waitFor(() => expect(count).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(said()).toBe("All the results fill 80 pages as a PDF, and the main tables only 22 pages. Word may differ by a few pages."));
+    expect(write).not.toHaveBeenCalled();
+    const tables = (n: number) => (count.mock.calls[n][0] as { tables: unknown[] }[]).flatMap((r) => r.tables).length;
+    expect(tables(1)).toBeLessThanOrEqual(tables(0));
+    // The file of the main tables is the one that was counted.
+    await act(async () => result.current.main().find((a) => a.id === "pdf-main")!.run());
+    expect((write.mock.calls.at(-1) as unknown as [string, { tables: unknown[] }[]])[1].flatMap((r) => r.tables)).toHaveLength(tables(1));
+    // The numbers are of the results of that time.
+    await act(async () => result.current.pages().run());
+    await waitFor(() => expect(said()).toContain("Word may differ"));
+    rerender({ list: [...items] });
+    expect(notice).toBeNull();
   });
 
   it("keeps the line whatever was chosen for the file, on the page and in the file", async () => {
