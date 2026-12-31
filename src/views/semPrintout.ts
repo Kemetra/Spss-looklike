@@ -317,7 +317,7 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
         caption: [L([
           `All numbers are ${ordered ? "z values" : "t values with robust errors"}. From 1.96 up, a relationship is clear at the 5% level. The first item of each axis has none, because its loading is fixed at 1.`,
           `كل الأرقام هي قيم ${ordered ? "\u200ez\u200e" : "ت بأخطاء معيارية متينة"}. من \u200e1.96\u200e فأكثر تكون العلاقة واضحة عند مستوى 5%. وأول فقرة في كل محور ليس لها قيمة ${ordered ? "\u200ez\u200e" : "ت"}، لأن تشبعها ثابت ويساوي 1.`,
-        ]), ...(whole.rests?.length ? [L(["The number on a curve with two heads belongs to what is left unexplained in two axes and goes together.", "والرقم على المنحنى ذي الرأسين يخص ارتباط الجزأين غير المفسَّرين في محورين."])] : [])].join(" "),
+        ]), ...(whole.rests?.length ? [L(["The number on a curve with two heads is about the link between what is left unexplained in two axes.", "والرقم على المنحنى ذي الرأسين يخص ارتباط الجزأين غير المفسَّرين في محورين."])] : [])].join(" "),
         paths: whole.paths.map((p) => {
           const v = t.paths.get(`${outer[p.from]}|${outer[p.to]}`) ?? null;
           return { ...p, text: format("t", v), clear: v !== null && Math.abs(v) >= 1.96 };

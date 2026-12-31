@@ -106,10 +106,10 @@ describe("the result of a model with such a pair", () => {
       expect(drawnIn(apart, locale).rests).toBeUndefined();
       expect(drawnIn(apart, locale).caption).not.toMatch(/two heads|ذو الرأسين/);
       expect(report.tables.some((t) => t.of?.id === "sem_add_rests")).toBe(true);
-      expect(report.paragraphs.join("\n")).toMatch(locale === "en" ? /the data cannot say which of the two is right/ : /لا تستطيع البيانات أن تحدد الأصح/);
+      expect(report.paragraphs.join("\n")).toMatch(locale === "en" ? /the data cannot say which of the three is right/ : /لا تستطيع البيانات أن تحدد الأصح/);
     }
     // Once it is in the model, there is nothing to choose.
-    expect(buildReport(joined, "en").paragraphs.join("\n")).not.toContain("which of the two is right");
+    expect(buildReport(joined, "en").paragraphs.join("\n")).not.toContain("which of the three is right");
   });
 
   it("says that the data cannot choose only where the arrow and the link are worth the same", () => {
@@ -117,8 +117,12 @@ describe("the result of a model with such a pair", () => {
     const told = structuredClone(apart);
     const arrows = told.tables.find((t) => t.id === "sem_add_paths")!;
     const mi = arrows.columns.findIndex((c) => c.key === "mi");
-    for (const r of arrows.rows) r.cells[mi] = 1.5 * r.cells[mi]!;
-    for (const locale of LOCALES) expect(buildReport(told, locale).paragraphs.join("\n")).not.toMatch(/which of the two is right|أن تحدد الأصح/);
+    const same = arrows.rows.map((r) => r.cells[mi]!);
+    // Both arrows differ from the link, or only the one from the axis that has a cause more.
+    for (const times of [[1.5, 1.5], [1, 1.5], [1.5, 1]]) {
+      arrows.rows.forEach((r, i) => (r.cells[mi] = times[i % 2] * same[i]));
+      for (const locale of LOCALES) expect(buildReport(told, locale).paragraphs.join("\n")).not.toMatch(/which of the three is right|أن تحدد الأصح/);
+    }
   });
 
   it("says so when the interval passes what a correlation can be", () => {
@@ -126,9 +130,9 @@ describe("the result of a model with such a pair", () => {
     const own = wide.tables.find((t) => t.id === "sem_rests")!;
     own.rows[0].cells[own.columns.findIndex((c) => c.key === "boot_high")] = 1.35;
     expect(clean(buildReport(wide, "en").paragraphs.join("\n"))).toContain("to 1.350. ");
-    expect(buildReport(wide, "en").paragraphs.join("\n")).toContain("passes 1, which no correlation can");
-    expect(buildReport(wide, "ar").paragraphs.join("\n")).toContain("ولا يمكن لارتباط أن يتجاوزه");
-    expect(buildReport(joined, "en").paragraphs.join("\n")).not.toContain("passes 1");
+    expect(buildReport(wide, "en").paragraphs.join("\n")).toContain("goes beyond what a correlation can be");
+    expect(buildReport(wide, "ar").paragraphs.join("\n")).toContain("ما يمكن أن يصل إليه أي ارتباط");
+    expect(buildReport(joined, "en").paragraphs.join("\n")).not.toContain("goes beyond what");
   });
 
   it("has its z value where the drawing shows z values, and is explained under the whole model", () => {
