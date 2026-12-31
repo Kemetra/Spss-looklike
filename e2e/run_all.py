@@ -77,6 +77,16 @@ def run(job, keep, limit):
     return job, took, why
 
 
+def ending(said):
+    """The end of a log. The picture in words that Playwright adds is long, and would push the line that failed out of sight."""
+    begins = max((i for i, line in enumerate(said) if line.startswith("Traceback")), default=None)
+    if begins is None:
+        return said[-25:]
+    fault = said[begins:]
+    page = next((i for i, line in enumerate(fault) if line.strip().lower().startswith("aria snapshot")), len(fault))
+    return fault[:page][-40:]
+
+
 def main():
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument("names", nargs="*", help="names of scripts, without .py")
@@ -118,7 +128,7 @@ def main():
     failed = [(job, why) for job, _, why in done if why]
     for job, why in failed:
         said = (keep / job.replace(":", "-") / "log.txt").read_text(encoding="utf-8", errors="replace").splitlines()
-        print(f"\n--- {job}: {why}", *said[-25:], sep="\n")
+        print(f"\n--- {job}: {why}", *ending(said), sep="\n")
     words = f"{len(done) - len(failed)} of {len(done)} browser scripts passed"
     print(f"\n{words}. Logs and pictures: {keep}")
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):

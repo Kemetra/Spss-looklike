@@ -18,9 +18,10 @@ const prepareWith = vi.fn(async (change: (p: Preparation) => Partial<Preparation
 });
 const page = (token: string) => (
   <I18nProvider initialLocale="en">
-    <PreparePanel session={{ data: file(token), preparation: now, prepareWith, busy: null, change: () => {}, setTab: () => {} } as unknown as Parameters<typeof PreparePanel>[0]["session"]} planning={{ library: null } as unknown as Parameters<typeof PreparePanel>[0]["planning"]} />
+    <PreparePanel session={{ data: file(token), preparation: now, prepareWith, busy: null, change: () => {}, setTab: () => {} } as unknown as Parameters<typeof PreparePanel>[0]["session"]} planning={{ library: null } as unknown as Parameters<typeof PreparePanel>[0]["planning"]} onMap={toMap} />
   </I18nProvider>
 );
+const toMap = vi.fn();
 const all = () => screen.getByRole("button", { name: "Make both axes" });
 const fine = { notes: [] } as unknown as DataAnalysisResult;
 
@@ -54,4 +55,13 @@ it("makes nothing of columns that changed meanwhile, and lets the person press a
   expect(all()).toBeEnabled();
   await act(async () => void fireEvent.click(all()));
   expect(now.axes.map((a) => a.name)).toEqual(["Support", "Trust"]);
+});
+
+it("points to the short way from the questionnaire file until there is an axis", () => {
+  const { rerender } = render(page("one"));
+  fireEvent.click(screen.getByRole("button", { name: "Read them in the thesis map" }));
+  expect(toMap).toHaveBeenCalledTimes(1);
+  now = { ...now, axes: [{ key: "S1", name: "Support", items: ["V1", "V2", "V3"], reversed: [], min: 1, max: 5, minAnswered: 0.8 }] };
+  rerender(page("two"));
+  expect(screen.queryByRole("button", { name: "Read them in the thesis map" })).toBeNull();
 });

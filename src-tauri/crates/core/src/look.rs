@@ -2,7 +2,7 @@
 //! never touches a number.
 
 use crate::export_docs::{w_line, xml_escape, SimpleTable};
-use crate::table_shape::{has_two_rows, one_letter, plain, sentences, shape, term_of, PAGE, SIDE};
+use crate::table_shape::{has_two_rows, plain, sentences, shape, term_of, PAGE, SIDE};
 use rust_xlsxwriter::{Color, Format, FormatAlign, FormatBorder};
 use std::fmt::Write as _;
 
@@ -315,13 +315,14 @@ impl Look {
         matches!(self.style, LookStyle::App | LookStyle::Thesis)
     }
 
-    pub(crate) fn word_table(&self, table: &SimpleTable, rtl: bool) -> String {
+    /// `size`: of the letters, which get smaller where the columns need it.
+    pub(crate) fn word_table(&self, table: &SimpleTable, size: f64, rtl: bool) -> String {
         let columns = table.headers.len();
         if columns == 0 {
             return String::new();
         }
         let usual = f64::from(self.sizes().1);
-        let shape = shape(table, usual, self.wide());
+        let shape = shape(table, size, self.wide());
         let mut own = String::new();
         if shape.size < usual {
             let half = (shape.size * 2.0).round();
@@ -433,7 +434,7 @@ impl Look {
                     over: false,
                     part: false,
                 };
-                let inside = match shape.after_number(column, text, self.numbers_centred()) {
+                let inside = match shape.after_number(r, column, text, self.numbers_centred()) {
                     // A number is read from the left in both languages, and its decimal point stands under the others.
                     Some(after) => w_line(
                         &plain(text),
@@ -444,7 +445,7 @@ impl Look {
                         ),
                         &own,
                     ),
-                    None if column == 0 => w_line(&one_letter(text), "CellName", rtl, "", &own),
+                    None if column == 0 => w_line(&shape.row_name(text), "CellName", rtl, "", &own),
                     None if told.get(column) == Some(&true) => {
                         w_line(text, "CellName", rtl, "", &own)
                     }
