@@ -193,6 +193,8 @@ const en = {
     notTested: "Not tested yet.",
     notTestedLacks: (what: string) => `Not tested, because the file has nothing for this: ${what}.`,
     notTestedFailed: "Not tested, because the analysis did not run:",
+    otherQuestion: (strays: number, linked: number) =>
+      `${linked === 1 ? "This result answers" : strays === linked ? "These results all answer" : strays === 1 ? "One of these results answers" : "Some of these results answer"} another question, not this one.`,
     positive: "A positive relationship",
     negative: "A negative relationship",
     supported: "The data support it",
@@ -388,6 +390,8 @@ const ar: typeof en = {
     notTested: "لم تُختبر بعد.",
     notTestedLacks: (what) => `لم تُختبر، لأن الملف ليس فيه ما يخص هذا: ${what}.`,
     notTestedFailed: "لم تُختبر، لأن التحليل لم يعمل:",
+    otherQuestion: (strays, linked) =>
+      `${linked === 1 ? "هذه النتيجة تجيب" : strays === linked ? "هذه النتائج كلها تجيب" : strays === 1 ? "إحدى هذه النتائج تجيب" : "بعض هذه النتائج يجيب"} عن سؤال آخر غير هذا.`,
     positive: "علاقة موجبة",
     negative: "علاقة عكسية",
     supported: "تدعمها البيانات",

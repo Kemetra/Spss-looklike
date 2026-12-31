@@ -5,6 +5,7 @@ import { loadAiSettings } from "../ai";
 import { api } from "../api/client";
 import type { AiChangeReply, AiChanges, AiReply, AiStep, AiTask } from "../types/ai";
 import type { DataAnalysisRequest, DataAnalysisResult, DataColumn, DatasetSummary, PlanFile, PlanLine } from "../types/dataAnalysis";
+import type { Hypothesis } from "./chapter";
 import sample from "./testData/sampleResults.json";
 import { NO_CHOICES, NO_PREPARATION, readChoices, sessionOf } from "./analysisChoices";
 import { newLink } from "./chapter";
@@ -541,6 +542,27 @@ describe("the results of a map", () => {
     fireEvent.click(within(road).getByRole("button", { name: "R code" }));
     expect(on.table).toHaveBeenCalledWith(now.outputs.items[2].id);
     expect(on.code).toHaveBeenCalledWith(now.outputs.items[2].id);
+  });
+
+  it("say beside an answer that its result answers another question, until the person keeps it", async () => {
+    await finished();
+    const row = (n: number) => within(screen.getByRole("list", { name: "Your hypotheses and their results" })).getAllByRole("button")[n];
+    const link = (edit: (own: Hypothesis["results"], other: Hypothesis["results"]) => Partial<Hypothesis>) =>
+      act(() => now.outputs.changeChapter((c) => ({ ...c, hypotheses: c.hypotheses.map((h, i) => (i === 0 ? { ...h, ...edit(h.results, c.hypotheses[1].results) } : h)) })));
+    expect(screen.queryByText(/another question/)).toBeNull();
+    const { text } = now.outputs.chapter!.hypotheses[0];
+    link(() => ({ text: "Ease, satisfaction and support are related" }));
+    expect(screen.queryByText(/another question/)).toBeNull(); // Tested in part, which is not another question.
+    link(() => ({ text: "Support is related to ease" }));
+    link((own, other) => ({ results: [...own, ...other] }));
+    expect(row(0)).toHaveTextContent("These results all answer another question, not this one.");
+    link(() => ({ text }));
+    expect(row(0)).toHaveTextContent("One of these results answers another question, not this one.");
+    link((own) => ({ results: own.slice(1) }));
+    expect(row(0)).toHaveTextContent("This result answers another question, not this one.");
+    expect(row(1)).not.toHaveTextContent("another question");
+    link((own) => ({ kept: own.map((l) => l.itemId) }));
+    expect(screen.queryByText(/another question/)).toBeNull();
   });
 
   it("take a second map without doubling a hypothesis or an answer to the same question", async () => {

@@ -63,6 +63,21 @@ def main():
             decision = second.locator(".ch-decision").inner_text()
             expect(second.locator("h2")).to_contain_text("راجع نتيجته")
             page.screenshot(path=SHOTS / "fit-2-another.png")
+            # The map says it beside the answer, in both languages, and only there.
+            for language, said in (("ar", "هذه النتيجة تجيب عن سؤال آخر غير هذا."), ("en", "This result answers another question, not this one.")):
+                shell.go(page, "map")
+                rows = page.locator(".tm-results button")
+                expect(rows.nth(1)).to_contain_text(said)
+                expect(page.locator(".tm-stray")).to_have_count(1)
+                page.screenshot(path=SHOTS / f"fit-map-{language}.png")
+                for width in (640, 400):
+                    page.set_viewport_size({"width": width, "height": 860})
+                    assert rows.nth(1).evaluate("(e) => [e, ...e.querySelectorAll('.tm-stray')].every((x) => x.scrollWidth <= x.clientWidth + 1)"), (language, width)
+                page.set_viewport_size({"width": 1280, "height": 860})
+                page.locator("[data-language-switch]").click()
+            shell.thesis(page, "اكتب فصل النتائج")
+            second = shell.part(page, 1)
+            fit = second.locator(".ch-fit")
             second.get_by_role("button", name="أبقِ النتائج المرتبطة").click()
             expect(fit).to_have_count(0)
             assert second.locator(".ch-decision").inner_text() == decision
