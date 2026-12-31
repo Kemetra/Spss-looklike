@@ -52,7 +52,6 @@ import { AskResultsView } from "./views/AskResultsView";
 import { NO_TALK, type ResultsTalk } from "./views/askStudy";
 import { isQuestion } from "./views/questionOrRequest";
 import { ThesisMapView } from "./views/ThesisMapView";
-import type { TrayAt } from "./views/questionTray";
 import { PlansContext, usePlans } from "./views/plansNow";
 import { allToday } from "./views/readToday";
 import { usePlan } from "./views/usePlan";
@@ -450,8 +449,6 @@ const WorkspaceApp: React.FC = () => {
   const openPage = (section: "chapter" | "prior" | "papers") => (section === "papers" ? openPapers("method") : handleNavigate({ section }));
   /** What stands on the start page about a template: what the open thesis would give, or one that was opened. */
   const [template, setTemplate] = useState<{ open: Template; name: string } | "save" | null>(null);
-  // The map page goes away while the person looks at a table or the chapter, and comes back to where they were.
-  const [tray, setTray] = useState<TrayAt>({ open: false, at: null });
   const theses = useTheses({
     outputs,
     analysis: dataAnalysis,
@@ -464,7 +461,6 @@ const WorkspaceApp: React.FC = () => {
       setQuestion(null);
       setTalk(NO_TALK);
       setTemplate(null);
-      setTray({ open: false, at: null });
       plan.clear();
       map.clear();
       change.clear();
@@ -733,8 +729,6 @@ const WorkspaceApp: React.FC = () => {
             onComments={showComment}
             answers={talk.answers.length}
             onAnswers={() => handleNavigate({ section: "ask" })}
-            tray={tray}
-            onTray={setTray}
           />
         )}
         {activeSection === "plan" && <PlanView planning={planning} onAnalyse={analyseResponses} />}

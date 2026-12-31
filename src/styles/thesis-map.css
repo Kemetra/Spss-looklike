@@ -187,15 +187,6 @@
 .tm-trace li > div { min-width: 0; }
 .tm-number { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--text-on-accent); font-size: var(--text-xs); }
 
-/* What the answer rests on */
-.qt { display: grid; gap: var(--sp-4); min-width: 0; padding-block-end: var(--sp-4); line-height: 1.6; overflow-wrap: anywhere; }
-.qt h3 { font-size: var(--text-sm); font-weight: 650; }
-.qt-question { font-family: var(--font-read); font-size: 1.03rem; }
-.qt ul { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
-.qt li, .qt section, .qt-results li > div { display: grid; justify-items: start; gap: 4px; min-width: 0; }
-.qt-results li { padding-inline-start: 12px; border-inline-start: 2px solid var(--border-subtle); }
-.qt-comment { white-space: pre-line; }
-
 @container (max-width: 60rem) {
   .tm-split { grid-template-columns: minmax(0, 1fr); }
 }

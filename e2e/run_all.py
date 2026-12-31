@@ -27,7 +27,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 # Other scripts import these; they do nothing by themselves.
-HELPERS = {"pdf_rows", "question_study", "run_all", "sav", "shell"}
+HELPERS = {"pdf_rows", "run_all", "sav", "shell"}
 # Run by hand only: it asks a real assistant app, which needs a signed-in account and uses part of its owner's quota.
 # GitHub has no such account, and what a model answers differs from run to run. e2e/same_by_claude.py checks the same way there.
 BY_HAND = {"real_client"}

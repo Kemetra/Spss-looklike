@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Check, CircleHelp, CircleX, FileDown, History, Minus, Undo2 } from "lucide-react";
 import { loadAiSettings } from "../ai";
 import { api } from "../api/client";
@@ -9,7 +9,6 @@ import { MiniResult } from "../components/MiniResult";
 import { InOrder, Mixed, PiecesInOrder } from "../components/Mixed";
 import { NumberRoad, PressNumber } from "../components/NumberRoad";
 import { PageHeader } from "../components/PageHeader";
-import { QuestionTray } from "../components/QuestionTray";
 import { RequestBar } from "../components/RequestBar";
 import { OldMark, useBeside } from "../components/OldNumbers";
 import { ReportTable } from "../components/ReportBody";
@@ -32,7 +31,6 @@ import { unbroken } from "./findings";
 import { useDataToday } from "./filesNow";
 import { numberPlaces, piecesOf } from "./numberTrace";
 import { sameHypothesis } from "./planText";
-import type { TrayAt } from "./questionTray";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
 import { reportWith, itemsIn } from "./thesisWords";
 import { useTerms } from "./thesisFiles";
@@ -63,10 +61,7 @@ export const MapResults: React.FC<{
   /** How many questions were answered already. */
   answers: number;
   onAnswers: () => void;
-  /** What the answer of a hypothesis rests on: kept by the app while the person is on another page. */
-  tray?: TrayAt;
-  onTray?: (tray: TrayAt) => void;
-}> = ({ chapter, items, data, open, map, change, busy, onShowResult, onCode, onChapter, onData, onAgain, onAsk, answers, onAnswers, tray: kept, onTray }) => {
+}> = ({ chapter, items, data, open, map, change, busy, onShowResult, onCode, onChapter, onData, onAgain, onAsk, answers, onAnswers }) => {
   const { locale } = useI18n();
   const t = thesisMapText[locale].results;
   const c = mapChangeText[locale];
@@ -94,18 +89,7 @@ export const MapResults: React.FC<{
   const { latest } = change;
   const compared = latest ? entries.filter((e) => e.linked.length > 0 && !latest.added.includes(e.h.id)).length : 0;
   const tested = entries.filter((e) => e.linked.length > 0);
-  const [own, setOwn] = useState<TrayAt>({ open: false, at: null });
-  const [tray, setTray] = [kept ?? own, onTray ?? setOwn];
-  // Someone who left with the tray open comes back to the same hypothesis, where the keyboard was.
-  const [chosen, setChosen] = useState<string | null>(() => (tray.open && entries.some((e) => e.h.id === tray.at) ? tray.at : null));
-  const list = useRef<HTMLUListElement>(null);
-  const back = useRef(chosen !== null);
-  useEffect(() => {
-    if (!back.current) return;
-    const button = list.current?.querySelector<HTMLElement>('button[aria-pressed="true"]');
-    button?.focus();
-    button?.scrollIntoView?.({ block: "nearest" });
-  }, []);
+  const [chosen, setChosen] = useState<string | null>(null);
   const at = Math.max(0, entries.findIndex((e) => e.h.id === (chosen ?? tested[0]?.h.id)));
   const entry = entries[at];
 
@@ -209,17 +193,14 @@ export const MapResults: React.FC<{
       )}
 
       <div className="tm-split">
-        <ul ref={list} className="sheet tm-results" aria-label={t.list}>
+        <ul className="sheet tm-results" aria-label={t.list}>
           {entries.map((e, i) => {
             const verdict = e.linked.length > 0 ? verdictOf(e, chapter.feminine, locale) : null;
             const [first] = e.linked;
             const stat = e.linked.flatMap((l) => l.chosen)[0]?.stat;
             return (
               <li key={e.h.id}>
-                <button type="button" aria-pressed={i === at} onClick={() => {
-                  setChosen(e.h.id);
-                  if (tray.open) setTray({ open: true, at: e.h.id });
-                }}>
+                <button type="button" aria-pressed={i === at} onClick={() => setChosen(e.h.id)}>
                   <span className="tm-hypothesis">
                     <Mixed>{e.h.text}</Mixed>
                     {e.linked.map((l) => (
@@ -258,20 +239,6 @@ export const MapResults: React.FC<{
         {entry && (
           <section className="sheet tm-chapter" aria-label={t.chapter(entry.name)}>
             <p className="tm-muted">{t.chapter(entry.name)}</p>
-            <QuestionTray
-              entry={entry}
-              chapter={chapter}
-              items={items}
-              data={data}
-              reason={whyNot(entry.h)}
-              busy={busy || change.going}
-              open={tray.open}
-              onOpen={(to) => setTray({ open: to, at: entry.h.id })}
-              onShowResult={onShowResult}
-              onCode={onCode}
-              onChapter={onChapter}
-              onRun={(choices) => change.test(entry.h, choices)}
-            />
             <div className="tm-text">
               {texts.map((block, b) => {
                 // The sentence is ours: it goes the way of the page, also where it begins with a name that does not.

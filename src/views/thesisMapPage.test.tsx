@@ -13,10 +13,6 @@ import { readPlan, standingOf } from "./planRecord";
 import type { Step } from "./repeat";
 import { isQuestion } from "./questionOrRequest";
 import { ThesisMapView } from "./ThesisMapView";
-import { QuestionTray } from "../components/QuestionTray";
-import { I18nProvider } from "../i18n";
-import { entriesOf } from "./chapterEntries";
-import type { TrayAt } from "./questionTray";
 import { useDataAnalysis } from "./useDataAnalysis";
 import { useOutputs } from "./useOutputs";
 import { typedCards, type CommentCard } from "./comments";
@@ -1308,107 +1304,5 @@ describe("the ready example", () => {
     await begin(null);
     expect(screen.queryByRole("button", { name: offer })).toBeNull();
     expect(screen.queryByText(/This is an example/)).toBeNull();
-  });
-});
-
-describe("what an answer rests on", () => {
-  const offer = /^What does this answer rest on\?/;
-  const panel = () => screen.getByRole("region", { name: /^Results chapter/ });
-  const second = () => within(screen.getByRole("list", { name: "Your hypotheses and their results" })).getByRole("button", { name: new RegExp(`^${TEXTS[1]}`) });
-  /** The app keeps what is open while the person is on another page. */
-  const Kept = ({ there }: { there: boolean }) => {
-    const [tray, setTray] = useState<TrayAt>({ open: false, at: null });
-    const outputs = useOutputs();
-    const session = useDataAnalysis({ onResult: outputs.add, onDraft: outputs.setDraft });
-    const map = useThesisMap(session, outputs);
-    const plan = usePlan(session, outputs);
-    const change = useMapChange(session, outputs, (items) => items);
-    now = { session, outputs, map, plan, change, comments: () => {} };
-    if (!there) return null;
-    return <ThesisMapView map={map} change={change} session={session} outputs={outputs} tray={tray} onTray={setTray} onShowResult={on.table} onCode={on.code} onChapter={on.chapter} onData={on.data} onCheck={on.check} onSettings={on.settings} onAsk={() => {}} onQuestion={on.question} onAnswer={() => {}} onComments={() => {}} answers={0} onAnswers={on.answers} empty={false} onOwn={on.own} />;
-  };
-  /** The results of two hypotheses, on a page that can be left and opened again. */
-  const finished = async () => {
-    localStorage.setItem("thesis-studio-ai", JSON.stringify({ ...loadAiSettings(), on: true }));
-    ask.mockResolvedValue(reply([correlation, groups]));
-    const page = render(<Kept there />);
-    await act(async () => {});
-    await act(() => now.map.readPlan("/plan.docx"));
-    await act(async () => void (await now.session.openAt("/f.csv")));
-    await press("Send and draw the map");
-    await screen.findByRole("table", { name: "Thesis map" });
-    alone();
-    fireEvent.click(screen.getByLabelText("Yes"));
-    await press("Approve, and run 2 analyses");
-    await screen.findByText(/Hypotheses with a result: 2 of 3/);
-    return {
-      again: () => {
-        page.rerender(<Kept there={false} />);
-        page.rerender(<Kept there />);
-      },
-    };
-  };
-
-  it("is closed until it is pressed, and opening it changes and calculates nothing", async () => {
-    await finished();
-    const button = within(panel()).getByRole("button", { name: offer });
-    expect(button).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText("No remark here does not mean that the result is right.")).toBeNull();
-    const before = panel().textContent;
-    const chapter = now.outputs.chapter;
-    vi.mocked(api.runDataAnalysis).mockClear();
-    vi.mocked(api.saveOutputsDraft).mockClear();
-    fireEvent.click(button);
-    expect(button).toHaveAttribute("aria-expanded", "true");
-    expect(within(panel()).getByText("No remark here does not mean that the result is right.")).toBeInTheDocument();
-    expect(within(panel()).getByText(`“${TEXTS[0]}”`)).toBeInTheDocument();
-    fireEvent.click(second());
-    expect(within(panel()).getByText(`“${TEXTS[1]}”`)).toBeInTheDocument();
-    expect(api.runDataAnalysis).not.toHaveBeenCalled();
-    for (const [draft] of vi.mocked(api.saveOutputsDraft).mock.calls) expect((draft as { chapter: unknown }).chapter).toEqual(chapter);
-    expect(now.outputs.chapter).toBe(chapter);
-    fireEvent.click(second());
-    fireEvent.click(within(panel()).getByRole("button", { name: offer }));
-    fireEvent.click(within(screen.getByRole("list", { name: "Your hypotheses and their results" })).getAllByRole("button")[0]);
-    expect(panel().textContent).toBe(before);
-  });
-
-  it("shows the analysis that the words ask for, to be approved, and runs nothing", async () => {
-    await finished();
-    act(() => now.outputs.changeChapter((c) => ({ ...c, hypotheses: c.hypotheses.map((h, i) => (i === 0 ? { ...h, results: c.hypotheses[1].results } : h)) })));
-    fireEvent.click(within(panel()).getByRole("button", { name: offer }));
-    vi.mocked(api.runDataAnalysis).mockClear();
-    await press("See the analysis that it asks for");
-    expect(await screen.findByRole("button", { name: "I agree, make the changes" })).toBeInTheDocument();
-    expect(api.runDataAnalysis).not.toHaveBeenCalled();
-  });
-
-  it("brings the person back to the same hypothesis when it was left open, and not when it was closed", async () => {
-    const page = await finished();
-    fireEvent.click(second());
-    fireEvent.click(within(panel()).getByRole("button", { name: offer }));
-    page.again();
-    expect(second()).toHaveAttribute("aria-pressed", "true");
-    expect(second()).toHaveFocus();
-    expect(within(panel()).getByRole("button", { name: offer })).toHaveAttribute("aria-expanded", "true");
-    fireEvent.click(within(panel()).getByRole("button", { name: offer }));
-    page.again();
-    expect(second()).toHaveAttribute("aria-pressed", "false");
-    expect(document.body).toHaveFocus();
-  });
-
-  it("speaks Arabic", async () => {
-    await finished();
-    cleanup();
-    const chapter = { ...now.outputs.chapter!, hypotheses: now.outputs.chapter!.hypotheses };
-    const entry = entriesOf(chapter, now.outputs.items, "ar")[0];
-    render(
-      <I18nProvider initialLocale="ar">
-        <QuestionTray entry={entry} chapter={chapter} items={now.outputs.items} data={data} reason="" busy={false} open onOpen={() => {}} onShowResult={on.table} onCode={on.code} onChapter={on.chapter} onRun={() => {}} />
-      </I18nProvider>,
-    );
-    expect(screen.getByRole("button", { name: /^على ماذا تقوم هذه الإجابة؟/ })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "ما يحتاج إلى نظر" })).toHaveTextContent("عدم وجود ملاحظة هنا لا يعني أن النتيجة صحيحة.");
-    expect(screen.getByText("لم يذكر أحد كيف جُمعت هذه الإجابات.", { exact: false })).toBeInTheDocument();
   });
 });
