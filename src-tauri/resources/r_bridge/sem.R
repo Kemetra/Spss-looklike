@@ -120,8 +120,9 @@ sem_columns <- function(u, p, k) {
 }
 
 # Half the slope of the discrepancy.
-sem_slope <- function(M, S, W, w) {
-  gap <- W %*% (M$S - S) %*% W
+sem_slope <- function(M, S, W, w) sem_slope_of(M, W %*% (M$S - S) %*% W, w)
+# The same from what is left of each covariance, already weighted.
+sem_slope_of <- function(M, gap, w) {
   # The same products for all numbers at once; each number then takes its own cell.
   I <- gap %*% M$LI
   C <- gap %*% M$LC
@@ -384,11 +385,11 @@ sem_changes <- function(M, S, W, u, more, n, above = 4, most = CHANGES_SHOWN) {
 
 # The first item gives an axis its unit and its direction. When it is worded against most of the others,
 # the whole axis would be turned round, so the first item that runs with most of them takes its place.
-sem_leading_items <- function(m, X) {
+sem_leading_items <- function(m, S) {
   for (l in m$lv) {
     b <- m$items[[l]]
     if (length(b) == 0L) next
-    lead <- which(directions_of(X[, b, drop = FALSE]) > 0)[[1L]]
+    lead <- which(directions_in(S[b, b, drop = FALSE]) > 0)[[1L]]
     if (lead == 1L) next
     note("other_first_item", paste(l, b[[1L]], b[[lead]], sep = "|"))
     m$items[[l]] <- c(b[[lead]], b[-lead])
@@ -470,7 +471,7 @@ sem <- function(data) {
     if (n <= p) fail("too_few_rows")
     fail("overlapping_predictors", keys[[basis$pivot[[basis$rank + 1L]]]])
   }
-  m <- sem_leading_items(m, X)
+  m <- sem_leading_items(m, R)
   made <- sem_parts(m)
   # Two parts have one covariance, and with nothing else in the model it cannot give two loadings.
   for (l in names(m$parts)) {
