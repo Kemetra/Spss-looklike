@@ -31,9 +31,9 @@ const TOGETHER: { kinds: AnalysisKind[]; says: (ltr: Ltr) => Pair }[] = [
   },
   {
     kinds: ["sem", "fairness"],
-    says: () => [
-      "Measurement invariance tests whether the items mean the same in the groups, and moderation whether a relationship differs.",
-      "واختبار ما إذا كانت الفقرات تعني الشيء نفسه في المجموعات يكون بثبات القياس (Measurement invariance)، واختبار اختلاف العلاقة يكون بتحليل التعديل (Moderation).",
+    says: (ltr) => [
+      "Measurement invariance tests whether the items mean the same in the groups, and the comparison of the groups inside the CB-SEM model tests whether a relationship differs.",
+      `واختبار ما إذا كانت الفقرات تعني الشيء نفسه في المجموعات يكون بتكافؤ القياس (${ltr("Measurement invariance")})، واختبار اختلاف العلاقة يكون بمقارنة المجموعات داخل نموذج ${ltr("CB-SEM")}.`,
     ],
   },
 ];

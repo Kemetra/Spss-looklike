@@ -56,10 +56,20 @@ const ITEMS_NAMED = 3;
 
 type Step = "loadings" | "intercepts" | "errors";
 /** `open`: the two guides disagree. */
-type Holds = boolean | "open" | null;
+export type Holds = boolean | "open" | null;
 
 const cell = (t: ResultTable | undefined, row: string, column: string): number | null =>
   t?.rows.find((r) => r.label.key === row)?.cells[t.columns.findIndex((c) => c.key === column)] ?? null;
+
+/** Whether a step holds by the usual guides, from what it costs beside the one before; null when it could not be calculated. */
+export function stepHolds(changes: ResultTable | undefined, step: Step): Holds {
+  const [cfi, rmsea] = ["cfi_change", "rmsea_change"].map((c) => cell(changes, step, c));
+  if (cfi === null) return null;
+  const near = cfi >= -MOST_CFI_FALL;
+  // A pattern with nothing left to test has no RMSEA of its own to compare with.
+  if (rmsea === null) return near;
+  return near === rmsea <= MOST_RMSEA_RISE ? near : "open";
+}
 
 /** What the usual guides say about each step; null for a step that could not be calculated. */
 export function fairSteps(result: DataAnalysisResult) {
@@ -68,15 +78,7 @@ export function fairSteps(result: DataAnalysisResult) {
     const v = cell(steps, "pattern", k);
     return v !== null && (k === "cfi" ? v < FAIR[k] : v > FAIR[k]);
   });
-  const holds = (step: Step): Holds => {
-    const [cfi, rmsea] = ["cfi_change", "rmsea_change"].map((c) => cell(changes, step, c));
-    if (cfi === null) return null;
-    const near = cfi >= -MOST_CFI_FALL;
-    // A pattern with nothing left to test has no RMSEA of its own to compare with.
-    if (rmsea === null) return near;
-    return near === rmsea <= MOST_RMSEA_RISE ? near : "open";
-  };
-  const [loadings, intercepts, errors] = [holds("loadings"), holds("intercepts"), holds("errors")];
+  const [loadings, intercepts, errors] = (["loadings", "intercepts", "errors"] as const).map((step) => stepHolds(changes, step));
   const doubtful = hasImpossibleSolution(result);
   const pattern = outside.length === 0 && !doubtful;
   return { outside, pattern, loadings, intercepts, errors, relationships: pattern && loadings === true, averages: pattern && loadings === true && intercepts === true };

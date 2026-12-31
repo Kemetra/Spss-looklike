@@ -129,6 +129,60 @@ fair_release <- function(fit, row, weight, n) {
   list(chi2 = n * max(-sum(shift * g), 0), df = length(others), change = shift)
 }
 
+# What one group brings: its averages and covariances, in the units of everybody together. `X`: its answers.
+fair_group_of <- function(X, ref, n, table) {
+  size <- nrow(X)
+  put(table, ref, n = size, percent = 100 * size / n)
+  if (size <= ncol(X) + 1L) fail("model_group_too_small", ref)
+  for (v in colnames(X)) if (is_constant(X[, v])) fail("constant_in_group", paste(v, ref, sep = "|"))
+  if (size < 100L) note("small_fair_group", ref)
+  mean <- colMeans(X)
+  S <- crossprod(X) / size - tcrossprod(mean)
+  root <- tryCatch(chol(cov2cor(S)), error = function(e) NULL)
+  if (is.null(root) || min(diag(root)) < 1e-5) fail("overlapping_in_group", ref)
+  list(mean = mean, S = S, size = size, weight = size / n, det = as.numeric(determinant(S)$modulus), alone = sum(log(diag(S))))
+}
+
+# The best of several searches, each from its own place. NULL when none finds a solution.
+fair_best <- function(a, groups, starts, names) {
+  tries <- lapply(starts, function(x) fair_fit(a, groups, x, names))
+  tries <- tries[lengths(tries) > 0L]
+  if (length(tries) > 0L) tries[[which.min(vapply(tries, `[[`, 0, "f"))]]
+}
+
+# How well one step fits everybody.
+fair_measures <- function(fit, groups, n) {
+  G <- length(groups)
+  p <- ncol(groups[[1L]]$S)
+  weight <- vapply(groups, `[[`, 0, "weight")
+  best <- sum(weight * vapply(groups, `[[`, 0, "det")) + p
+  # Nothing related at all: what CFI compares with.
+  chi0 <- n * sum(weight * vapply(groups, function(s) s$alone - s$det, 0))
+  df0 <- G * p * (p - 1) / 2
+  df <- G * p * (p + 3) / 2 - length(fit$t)
+  chi <- if (df == 0) 0 else n * max(fit$f - best, 0)
+  over <- max(chi - df, 0)
+  over0 <- max(chi0 - df0, over)
+  # Bentler (1995), with the averages; the groups count by their size.
+  srmr <- sum(weight * vapply(seq_len(G), function(g) {
+    s <- groups[[g]]
+    width <- sqrt(diag(s$S))
+    gap <- (s$S - fit$each[[g]]$M$S) / tcrossprod(width)
+    sqrt((sum(gap[lower.tri(gap, diag = TRUE)]^2) + sum((fit$each[[g]]$gap / width)^2)) / (p * (p + 3) / 2))
+  }, 0))
+  # Steiger (1998): with several groups RMSEA is multiplied by the root of their number.
+  list(chi2 = chi, df = df, p = if (df > 0) pchisq(chi, df, lower.tail = FALSE) else NA_real_,
+    cfi = if (over0 > 0) 1 - over / over0 else 1, rmsea = if (df > 0) sqrt(G * over / (df * n)) else NA_real_, srmr = srmr)
+}
+
+# What the equalities of a step cost against the step before.
+fair_cost <- function(one, before) {
+  gain <- max(one$chi2 - before$chi2, 0)
+  more <- one$df - before$df
+  list(chi2 = gain, df = more, p = pchisq(gain, more, lower.tail = FALSE),
+    cfi_change = one$cfi - before$cfi, rmsea_change = one$rmsea - before$rmsea, srmr_change = one$srmr - before$srmr)
+}
+
 fairness <- function(data) {
   m <- read_pls_model()
   keys <- rownames(m$member)
@@ -173,34 +227,18 @@ fairness <- function(data) {
   # Two places to start the first step from: each group's own solution, and the same for all groups.
   own <- same <- matrix(0, nrow(u) + p + k, G)
   groups <- lapply(seq_len(G), function(g) {
-    of <- X[data[[group_key]] == levels[[g]], , drop = FALSE]
-    size <- nrow(of)
-    put("fair_groups", refs[[g]], n = size, percent = 100 * size / n)
-    if (size <= p + 1L) fail("model_group_too_small", refs[[g]])
-    for (v in keys) if (is_constant(of[, v])) fail("constant_in_group", paste(v, refs[[g]], sep = "|"))
-    if (size < 100L) note("small_fair_group", refs[[g]])
-    mean <- colMeans(of)
-    S <- crossprod(of) / size - tcrossprod(mean)
-    root <- tryCatch(chol(cov2cor(S)), error = function(e) NULL)
-    if (is.null(root) || min(diag(root)) < 1e-5) fail("overlapping_in_group", refs[[g]])
-    alone <- sem_fit(S, simple, start, 1e-9)
-    own[, g] <<- from(if (is.null(alone)) start else alone$x, mean)
-    same[, g] <<- from(start, mean)
-    list(mean = mean, S = S, size = size, weight = size / n, det = as.numeric(determinant(S)$modulus), alone = sum(log(diag(S))))
+    s <- fair_group_of(X[data[[group_key]] == levels[[g]], , drop = FALSE], refs[[g]], n, "fair_groups")
+    alone <- sem_fit(s$S, simple, start, 1e-9)
+    own[, g] <<- from(if (is.null(alone)) start else alone$x, s$mean)
+    same[, g] <<- from(start, s$mean)
+    s
   })
   weight <- vapply(groups, `[[`, 0, "weight")
-  best <- sum(weight * vapply(groups, `[[`, 0, "det")) + p
-
-  # Nothing related at all: what CFI compares with.
-  chi0 <- n * sum(weight * vapply(groups, function(s) s$alone - s$det, 0))
-  df0 <- G * p * (p - 1) / 2
   results <- list()
   told <- FALSE
   for (step in seq_along(FAIR_STEPS)) {
     names <- fair_names(step, u, marks, released, G)
-    tries <- lapply(if (step == 1L) list(own, same) else list(results[[step - 1L]]$fit$values, same), function(x) fair_fit(a, groups, x, names))
-    tries <- tries[lengths(tries) > 0L]
-    fit <- if (length(tries) > 0L) tries[[which.min(vapply(tries, `[[`, 0, "f"))]]
+    fit <- fair_best(a, groups, if (step == 1L) list(own, same) else list(results[[step - 1L]]$fit$values, same), names)
     if (is.null(fit)) {
       if (step == 1L) fail("no_solution")
       note("fair_step_missing", FAIR_STEPS[[step]])
@@ -210,28 +248,9 @@ fairness <- function(data) {
       size <- sqrt(diag(fit$J))
       if (min(eigen(fit$J / tcrossprod(size), symmetric = TRUE, only.values = TRUE)$values) < 1e-9) fail("not_identified")
     }
-    df <- G * p * (p + 3) / 2 - length(fit$t)
-    chi <- if (df == 0) 0 else n * max(fit$f - best, 0)
-    over <- max(chi - df, 0)
-    over0 <- max(chi0 - df0, over)
-    # Bentler (1995), with the averages; the groups count by their size.
-    srmr <- sum(weight * vapply(seq_len(G), function(g) {
-      s <- groups[[g]]
-      width <- sqrt(diag(s$S))
-      gap <- (s$S - fit$each[[g]]$M$S) / tcrossprod(width)
-      sqrt((sum(gap[lower.tri(gap, diag = TRUE)]^2) + sum((fit$each[[g]]$gap / width)^2)) / (p * (p + 3) / 2))
-    }, 0))
-    # Steiger (1998): with several groups RMSEA is multiplied by the root of their number.
-    one <- list(chi2 = chi, df = df, p = if (df > 0) pchisq(chi, df, lower.tail = FALSE) else NA_real_,
-      cfi = if (over0 > 0) 1 - over / over0 else 1, rmsea = if (df > 0) sqrt(G * over / (df * n)) else NA_real_, srmr = srmr)
+    one <- fair_measures(fit, groups, n)
     do.call(put, c(list("fair_steps", FAIR_STEPS[[step]]), one))
-    if (step > 1L) {
-      before <- results[[step - 1L]]$one
-      gain <- max(chi - before$chi2, 0)
-      more <- df - before$df
-      do.call(put, list("fair_changes", FAIR_STEPS[[step]], chi2 = gain, df = more, p = pchisq(gain, more, lower.tail = FALSE),
-        cfi_change = one$cfi - before$cfi, rmsea_change = one$rmsea - before$rmsea, srmr_change = one$srmr - before$srmr))
-    }
+    if (step > 1L) do.call(put, c(list("fair_changes", FAIR_STEPS[[step]]), fair_cost(one, results[[step - 1L]]$one)))
     results[[step]] <- list(fit = fit, one = one)
     # Every step has a solution of its own. The averages come from the third, and the judgement from all of them.
     for (g in seq_len(G)) {

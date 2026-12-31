@@ -97,6 +97,7 @@ python3 e2e/pls_moderator.py  # needs R; a PLS-SEM axis that changes an arrow: p
 python3 e2e/model_drawing.py  # needs R; a model that is changed on its drawing, and two versions of it side by side
 python3 e2e/two_mediators.py  # needs R; two mediators whose unexplained parts go together: offered, chosen, drawn and saved
 python3 e2e/everybody_counts.py  # needs R; people who skipped an item stay in the covariance model (FIML), when the person chooses so
+python3 e2e/paths_between_groups.py  # needs R; whether a relationship of the covariance model differs between two and three groups
 python3 e2e/theories.py  # needs R; two theories, about groups and about factors
 python3 e2e/six_questions.py  # needs R; two people, limits, careless answers, shares, turning points, published studies
 python3 e2e/classic_analyses.py  # needs R; two answers, two groupings, axes behind items, check-up of a regression

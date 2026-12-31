@@ -277,7 +277,7 @@ export const GUIDE: Record<Kind, Guide> = {
   sem: {
     method: ["Confirmatory factor analysis and covariance-based SEM, by maximum likelihood, with everybody who skipped an item (FIML) if you choose so, or for ordered answers (WLSMV)", "التحليل العاملي التوكيدي والنمذجة البنائية (CB-SEM)، بالأرجحية العظمى، ومع إبقاء من ترك فقرة (FIML) إذا اخترت ذلك، أو للإجابات المرتبة (WLSMV)"],
     needs: ["Axes with their items, arrows if you wish, and about 200 people", "محاور بفقراتها، وأسهم إن أردت، ونحو 200 شخص"],
-    gives: ["Fit of the model, loadings, validity and paths, on a drawing to explore", "مطابقة النموذج والتشبعات والصدق والمسارات، على رسم تستكشفه"],
+    gives: ["Fit of the model, loadings, validity and paths, on a drawing to explore, and whether the paths differ between groups if you ask", "مطابقة النموذج والتشبعات والصدق والمسارات، على رسم تستكشفه، وهل تختلف المسارات بين المجموعات إذا طلبت ذلك"],
     mind: ["A model that fits is possible, not proved.", "النموذج المطابق ممكن، وليس مثبتًا."],
   },
   cause_map: {

@@ -408,6 +408,11 @@ fn newer_questions() {
     everyone["details"] = json!({"everyone": true});
     let code = repeats(&data, nothing(), everyone, false);
     assert!(code.code.contains("(FIML)"));
+    // The model of everybody, and after it one test for each arrow.
+    let mut groups = sem.clone();
+    groups["group"] = json!("V1");
+    let code = repeats(&data, nothing(), groups, false);
+    assert!(code.code.contains("sem_groups(ready)"));
     let mut ordered = sem;
     ordered["details"] = json!({"ordered": true, "level": 99});
     repeats(&data, nothing(), ordered, false);

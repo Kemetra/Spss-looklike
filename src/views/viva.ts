@@ -11,6 +11,7 @@ import { reasonsOf } from "./chapterReasons";
 import { decide, disagreements, resolve, tableKeys, type Chapter } from "./chapter";
 import { cell, find, findingsOf, hasErrorsByPlace, hasGaps, noEvidence, peopleOf, saidWithNumbers, testName, type Finding } from "./findings";
 import { byFormula, keepsEveryone, peopleKept } from "./everyoneCounts";
+import { arrowTests, groupsDoubt, testsGroups } from "./semGroupsReport";
 import { isOrdered } from "./orderedAnswers";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -643,6 +644,27 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
       L("A good fit does not show that the arrows point the right way.", "المطابقة الجيدة لا تدل على أن اتجاه الأسهم صحيح."),
     ],
     misfit ? "limitation" : undefined,
+  );
+  const doubted = used.map((i) => i.result).filter(testsGroups).some((r) => groupsDoubt(r) !== null);
+  method(
+    "groups_paths",
+    testsGroups,
+    doubted
+      ? L("Do the axes mean the same in your groups, so that their relationships can be compared at all?", "هل للمحاور نفس المعنى في مجموعاتك حتى يمكن مقارنة علاقاتها أصلًا؟")
+      : L("How do you know whether a relationship differs between your groups?", "كيف تعرف هل تختلف علاقة بين مجموعاتك؟"),
+    ({ result }) => {
+      const costs = find(result, "sem_group_changes");
+      return [
+        named(L("Equal loadings", "تساوي التشبعات"), facts(is("ΔCFI", "cfi", cell(costs, "loadings", "cfi_change")), is("ΔRMSEA", "rmsea", cell(costs, "loadings", "rmsea_change"))) || null),
+        ...arrowTests(result).map((t) => `${t.label.names.join(L(" \u200e→\u200e ", " \u200f←\u200f "))}: ${facts(`Δχ²(${num("df", t.df)}) = ${num("chi2", t.chi2)}`, pIs(t.p))}`),
+      ];
+    },
+    [
+      L("The tests stand on equal loadings: an axis has to mean the same in the groups before its relationships are compared.", "الاختبارات مبنية على تساوي التشبعات: يجب أن يكون للمحور نفس المعنى في المجموعات قبل مقارنة علاقاته."),
+      L("A clear relationship in one group and none in another does not show that the two differ. Only the test of the difference does.", "ظهور العلاقة في مجموعة وعدم ظهورها في أخرى لا يدل على أنهما مختلفتان. اختبار الفرق وحده يدل على ذلك."),
+      L("No evidence of a difference does not prove that the relationships are the same.", "عدم وجود أدلة على فرق لا يثبت أن العلاقات متساوية."),
+    ],
+    doubted ? "limitation" : undefined,
   );
   method(
     "axes",
