@@ -1,6 +1,7 @@
 //! `scripts/rehearsal/accept.R` on a small pack of invented numbers: each planted fault is caught, the
 //! good line beside it passes, and nothing of the study is printed. The folder has a space and Arabic
-//! letters in its name, as a researcher's own folder can.
+//! letters in its name, as a researcher's own folder can. The commands run in it with plain names, because
+//! Arabic names do not arrive reliably as arguments on every Windows.
 
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
@@ -135,6 +136,14 @@ fn files() -> Vec<PackFile> {
     ]
 }
 
+/// As the researcher does: the scripts are copied into the folder of the study.
+fn copy_scripts(folder: &Path) {
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../scripts/rehearsal");
+    for script in ["accept.R", "blank.R"] {
+        std::fs::copy(from.join(script), folder.join(script)).unwrap();
+    }
+}
+
 struct Study {
     rscript: PathBuf,
     _temporary: tempfile::TempDir,
@@ -155,7 +164,7 @@ impl Study {
         let mut archive = zip::ZipArchive::new(Cursor::new(zip)).unwrap();
         for i in 0..archive.len() {
             let mut entry = archive.by_index(i).unwrap();
-            let path = folder.join("النتائج").join(&*entry.name().unwrap());
+            let path = folder.join("pack").join(&*entry.name().unwrap());
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             let mut bytes = vec![];
             entry.read_to_end(&mut bytes).unwrap();
@@ -163,7 +172,7 @@ impl Study {
         }
         std::fs::write(folder.join(CSV), DRAWS).unwrap();
         let mut thesis =
-            zip::ZipWriter::new(std::fs::File::create(folder.join("الرسالة.docx")).unwrap());
+            zip::ZipWriter::new(std::fs::File::create(folder.join("thesis.docx")).unwrap());
         thesis
             .start_file(
                 "word/document.xml",
@@ -174,6 +183,7 @@ impl Study {
             .write_all(b"<w:document><w:body><w:p><w:r><w:t>Climate, B = 0.412, p &lt; .05.</w:t></w:r></w:p></w:body></w:document>")
             .unwrap();
         thesis.finish().unwrap();
+        copy_scripts(&folder);
         Study {
             rscript,
             _temporary: temporary,
@@ -197,16 +207,18 @@ impl Study {
         std::fs::write(&expected, text).unwrap();
         let details = self.folder.join("details.csv");
         let _ = std::fs::remove_file(&details);
-        let script =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../scripts/rehearsal/accept.R");
+        // In the folder, with plain names: the folder itself has Arabic letters, the arguments do not.
         let done = Command::new(&self.rscript)
-            .arg("--vanilla")
-            .arg(script)
-            .arg(self.folder.join("النتائج"))
-            .arg(&expected)
-            .arg(self.folder.join("الرسالة.docx"))
-            .arg(format!("--details={}", details.display()))
+            .args([
+                "--vanilla",
+                "accept.R",
+                "pack",
+                "expected.csv",
+                "thesis.docx",
+                "--details=details.csv",
+            ])
             .args(more)
+            .current_dir(&self.folder)
             .output()
             .unwrap();
         let said = String::from_utf8_lossy(&done.stdout).into_owned();
@@ -403,7 +415,7 @@ fn right_lines_pass_and_each_planted_fault_is_caught() {
     );
 
     // A value that was changed inside the pack.
-    let tables = study.folder.join("النتائج/results/01/tables.csv");
+    let tables = study.folder.join("pack/results/01/tables.csv");
     let kept = std::fs::read_to_string(&tables).unwrap();
     std::fs::write(&tables, kept.replace("0.412", "0.414")).unwrap();
     let altered = study.run(&good);
@@ -414,7 +426,7 @@ fn right_lines_pass_and_each_planted_fault_is_caught() {
         altered.said
     );
     std::fs::write(&tables, kept).unwrap();
-    assert!(study.folder.join("النتائج").join(MANIFEST).exists());
+    assert!(study.folder.join("pack").join(MANIFEST).exists());
 }
 
 #[test]
@@ -513,6 +525,126 @@ fn targets_are_counted_whole_and_what_a_person_saw_counts_apart() {
             came.said
         );
     }
+}
+
+#[test]
+fn what_a_line_leaves_unsaid_is_counted_and_what_it_cannot_say_stops() {
+    let Some(study) = study() else {
+        return;
+    };
+    let good = app("a", "climate", "b", "0.412");
+    let only = "lines name the sample and nothing of the method";
+    // The sample alone can pass, and is counted. A plan says nothing of the method either.
+    let bare = good.clone().set("settings", "people=186");
+    let said = study.check(
+        &[
+            (bare.clone(), "PASS"),
+            (script("b").set("settings", "people=186"), "PASS (R SCRIPT)"),
+            (good.clone().set("id", "c"), "PASS"),
+        ],
+        0,
+    );
+    assert!(said.contains(&format!("To look at: 2 {only}")), "{said}");
+    let said = study.check(&[(good.clone(), "PASS")], 0);
+    assert!(!said.contains(only), "{said}");
+
+    // The number of people is a whole number above 0, also where the file of a script says "NA".
+    std::fs::write(study.folder.join(CSV), DRAWS.replace("186", "NA")).unwrap();
+    study.check(
+        &[(
+            script("d").set("settings", "people=NA"),
+            "SETTINGS NOT CHECKED",
+        )],
+        2,
+    );
+    // One number, written in two ways.
+    std::fs::write(study.folder.join(CSV), DRAWS.replace("9999", "1e+05")).unwrap();
+    let draws = |id: &str, n: &str| script(id).set("settings", &format!("people=186.0;draws={n}"));
+    study.check(&[(draws("e", "100000"), "PASS (R SCRIPT)")], 0);
+    study.check(&[(draws("f", "100001"), "OTHER SETTINGS")], 1);
+    std::fs::write(study.folder.join(CSV), DRAWS).unwrap();
+
+    // One target, in other letters, spaces and digits.
+    let of = |id: &str, target: &str| {
+        good.clone()
+            .set("id", id)
+            .set("kind", "table")
+            .set("target", target)
+    };
+    let said = study.check(
+        &[
+            (of("g", "Table 4-1"), "PASS"),
+            (of("h", "table  4 - 1"), "PASS"),
+            (of("i", "Table \u{664}-\u{661}"), "PASS"),
+        ],
+        0,
+    );
+    assert!(said.contains("Targets, table: 1 of 1 passed"), "{said}");
+
+    for column in [
+        "analysis",
+        "table",
+        "row",
+        "column",
+        "expected",
+        "tolerance",
+        "claim",
+    ] {
+        let seen = line(
+            "p",
+            &[("cover", "person"), ("seen", "yes"), ("source", "x")],
+        );
+        let came = study.run(&[seen.set(column, "1")]);
+        assert_eq!(came.status, 1, "{column}: {}", came.said);
+        assert!(
+            came.said.contains("A line of cover person has nothing"),
+            "{column}: {}",
+            came.said
+        );
+    }
+
+    // A heading in capitals would be passed over without a word.
+    let came = study.run(&[good]);
+    assert_eq!(came.status, 0, "{}", came.said);
+    let file = study.folder.join("expected.csv");
+    let text = std::fs::read_to_string(&file).unwrap();
+    for heading in ["Kind", "TARGET", "seen "] {
+        let small = heading.trim().to_lowercase();
+        std::fs::write(
+            &file,
+            text.replacen(&format!("\"{small}\""), &format!("\"{heading}\""), 1),
+        )
+        .unwrap();
+        let (status, told) = command(
+            &study.rscript,
+            &study.folder,
+            &["accept.R", "pack", "expected.csv"],
+        );
+        assert_eq!(status, 1, "{heading}: {told}");
+        assert!(told.contains("in other letters"), "{heading}: {told}");
+    }
+}
+
+/// Only what the command defines by name is taken from it.
+#[test]
+fn a_p_value_is_known_by_the_usual_headings_of_r() {
+    let Some(study) = study() else {
+        return;
+    };
+    let code = r#"for (e in parse("accept.R", encoding = "UTF-8"))
+  if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name("is_p"))) eval(e)
+cat(is_p(c("p", "p_two", "p.value", "P.Value", "pvalue", "Pr(>|t|)", "Pr(>F)", "padj", "p.adj", "p_adj", "p_boot", "holm", "p (Holm)", "Sig.")), "\n")
+cat(is_p(c("parts", "phi", "percent", "np", "pairs", "predicted", "precision", "b", "partial_eta2", "npar", "slope", "step")), "\n")
+"#;
+    std::fs::write(study.folder.join("p.R"), code).unwrap();
+    let (status, told) = command(&study.rscript, &study.folder, &["p.R"]);
+    assert_eq!(status, 0, "{told}");
+    let lines: Vec<Vec<&str>> = told
+        .lines()
+        .map(|l| l.split_whitespace().collect())
+        .collect();
+    assert_eq!(lines[0], ["TRUE"; 14], "{told}");
+    assert_eq!(lines[1], ["FALSE"; 12], "{told}");
 }
 
 // --- blank.R: the list that the researcher starts from ---
@@ -816,10 +948,7 @@ fn set_up(folder: &Path, files: &[PackFile]) {
         word.write_all(text.as_bytes()).unwrap();
     }
     word.finish().unwrap();
-    for script in ["accept.R", "blank.R"] {
-        let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../scripts/rehearsal");
-        std::fs::copy(from.join(script), folder.join(script)).unwrap();
-    }
+    copy_scripts(folder);
 }
 
 fn command(rscript: &Path, folder: &Path, args: &[&str]) -> (i32, String) {

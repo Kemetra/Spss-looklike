@@ -12,6 +12,7 @@
 #               somebody changed the pack and its list of files together.
 # --details     where to write what came of each line, with its numbers. Without it only counts are said.
 #
+# Open the terminal in the folder of these files and use plain names: on some Windows computers Arabic names do not reach R.
 # What it prints has no number, name or path of the study, so it can be shown to others. It sends nothing anywhere.
 # Ends with 0 when every line passed, 1 when something is wrong, 2 when nothing is wrong but not every line could be judged.
 
@@ -77,6 +78,8 @@ lines <- read(files[2])
 NEEDED <- c("id", "label", "cover", "analysis", "title", "settings", "table", "row", "column", "expected", "tolerance", "source", "claim")
 if (length(missing <- setdiff(NEEDED, names(lines))) > 0) stop_with(paste("The file with the expected numbers has no column", paste(missing, collapse = ", ")))
 if (nrow(lines) == 0) stop_with("The file with the expected numbers has no lines.")
+# "Kind" for "kind" would be passed over without a word, and its targets with it.
+if (any(tolower(gsub("[[:space:]]", "", names(lines))) %in% c("seen", "kind", "target") & !names(lines) %in% c("seen", "kind", "target"))) stop_with("A column heading is seen, kind or target in other letters. Write these three in small letters, without spaces.")
 if (anyDuplicated(lines$id) || any(lines$id == "")) stop_with("Every line needs an id of its own.")
 LABELS <- c("confirmatory", "exploratory", "supplementary")
 COVERS <- c("app", "script", "none", "person")
@@ -96,6 +99,8 @@ target <- optional("target")
 if (!all(seen %in% c("", "yes", "no"))) stop_with("The column seen holds yes, no or nothing.")
 # A "no" that nobody reads would pass for agreement.
 if (any(seen != "" & lines$cover != "person")) stop_with("Only a line of cover person has something in the column seen.")
+# What a person looks at has no number: a number on such a line would look as if it had been held against the app.
+if (any(lines$cover == "person" & paste0(lines$analysis, lines$table, lines$row, lines$column, lines$expected, lines$tolerance, lines$claim) != "")) stop_with("A line of cover person has nothing under analysis, table, row, column, expected, tolerance and claim.")
 if (!all(kind %in% c("", KINDS))) stop_with(paste("The kind of a line is one of:", paste(KINDS, collapse = ", ")))
 if (any((kind == "") != (target == ""))) stop_with("A line names both a kind and a target, or neither.")
 
@@ -242,7 +247,8 @@ NAMES <- "(?<![\\p{L}])(?:[\u0394\u03b7](?=[R\u03b7]?p?\u00b2|R))?(R|Q|f|X|\u03c
 FREEDOM <- "(?<!\\p{L})(t|F|r|x|z|H|W|\u062a|\u0641|\u0631) ?\\( ?[1-9][0-9]*(\\.[0-9]+)?( ?, ?(N ?= ?)?[1-9][0-9]*(\\.[0-9]+)?)? ?\\)(?= ?[=<>\u2264\u2265])"
 # One spelling of Arabic letters, without vowel marks.
 letters_of <- function(text) chartr("\u0623\u0625\u0622\u0629", "\u0627\u0627\u0627\u0647", gsub("[\u064b-\u0652\u0640]", "", text))
-is_p <- function(column) grepl("(^|_)p($|_)|^p[ -]?value|^sig($|[^a-z])", column, perl = TRUE, ignore.case = TRUE)
+# A column of p-values, as the app and as the usual tables of R name it: "p", "p_two", "p.value", "Pr(>|t|)", "padj", "p_boot", "holm".
+is_p <- function(column) grepl("(^|[_. ])p($|[_. ])|(^|[_. ])p[_. -]?(value|val|adj)|^pr ?\\(>|^holm($|[_. ])|^sig($|[^a-z])", column, perl = TRUE, ignore.case = TRUE)
 # A number agreed as .050 is the limit .05 in rounded form, and says nothing about the side it was on.
 at_limit <- function(expected, limit) {
   step <- 0.5 * 10^-nchar(sub("^[^.]*\\.?", "", format(expected, digits = 15, scientific = FALSE)))
@@ -309,6 +315,8 @@ asked_of <- function(text) {
   names(value) <- sub("=.*$", "", one)
   value
 }
+# "100000" and "1e+05" are one number.
+same_value <- function(said, asked) identical(said, asked) || isTRUE(number(said) == number(asked))
 cells_of <- function(line) {
   asked <- asked_of(line$settings)
   other <- list(state = "OTHER SETTINGS")
@@ -323,7 +331,7 @@ cells_of <- function(line) {
       if (is.na(asked[i])) return(other)
       if (key == "file.sha256") {
         if (!identical(tolower(asked[[i]]), sha256(file))) return(other)
-      } else if (!key %in% names(d) || length(row) == 1 && d[row, key] != asked[[i]]) {
+      } else if (!key %in% names(d) || length(row) == 1 && !same_value(d[row, key], asked[[i]])) {
         return(other)
       }
     }
@@ -333,7 +341,7 @@ cells_of <- function(line) {
   mine <- which(results$analysis == line$analysis & (line$title == "" | results$title == line$title))
   if (length(mine) == 0) return(list(state = "NOT FOUND"))
   if (length(mine) > 1) return(list(state = "AMBIGUOUS"))
-  for (i in seq_along(asked)) if (is.na(asked[i]) || !identical(unname(settings[[mine]][names(asked)[i]]), asked[[i]])) return(other)
+  for (i in seq_along(asked)) if (is.na(asked[i]) || !same_value(unname(settings[[mine]][names(asked)[i]]), asked[[i]])) return(other)
   d <- tables[[mine]]
   d <- d[(d$row_key == line$row | d$row == line$row) & (d$column_key == line$column | d$column == line$column) & (line$table == "" | d$title == line$table), ]
   # The number of this cell came out again, and not only others of the same result.
@@ -377,7 +385,8 @@ judge <- function(line) {
   # What decides on a hypothesis cannot rest on such a result. Averages describe the answers, whatever a test makes of them.
   if (line$label == "confirmatory" && line$cover == "app" && found$evidence %in% c("impossible", "rows", "unsettled") && !grepl(DESCRIBES, found$name)) return(said("RESULT IS NO EVIDENCE", got))
   # Without the number of people nobody knows that the number is about the same sample.
-  if (!any(nzchar(found$asked[names(found$asked) == "people"]))) return(said("SETTINGS NOT CHECKED", got))
+  people <- number(found$asked[names(found$asked) == "people"])
+  if (!any(!is.na(people) & people >= 1 & people == round(people))) return(said("SETTINGS NOT CHECKED", got))
   # What the app calculated and what a script of the researcher wrote are never counted together.
   said(if (line$cover == "script") "PASS (R SCRIPT)" else "PASS", got)
 }
@@ -408,8 +417,10 @@ for (cover in COVERS) for (label in LABELS) {
   cat(switch(cover, app = "In the app", script = "By a script", none = "Not covered", person = "Looked at by a person"), ", ", label, ": ", paste(names(counted), counted, collapse = ", "), "\n", sep = "")
 }
 # A table or a figure passes only when each of its lines does, and one that is not covered is still counted.
+# "Table 4-1", "table 4 - 1" and the same in Arabic digits are one target.
+one_name <- gsub(" ", "", tolower(letters_of(vapply(target, plain, "", USE.NAMES = FALSE))), fixed = TRUE)
 for (k in KINDS[KINDS %in% kind]) {
-  whole <- tapply(lines$state[kind == k] %in% PASSED, target[kind == k], all)
+  whole <- tapply(lines$state[kind == k] %in% PASSED, one_name[kind == k], all)
   cat("Targets, ", k, ": ", sum(whole), " of ", length(whole), " passed\n", sep = "")
 }
 used <- vapply(seq_len(nrow(lines)), function(i) {
@@ -425,6 +436,12 @@ if (is.null(results$evidence) && nrow(results) > 0) cat("To look at: this older 
 notice(sum(results$plan[used] %in% c("changed", "late", "before", "broken")), "lines rest on a result that is not as planned")
 notice(sum(number(lines$tolerance) > abs(number(lines$expected)) / 10, na.rm = TRUE), "lines have a tolerance of more than a tenth of their number")
 notice(sum(lines$claim == "" & lines$cover %in% c("app", "script")), "lines name no words of the thesis")
+# The sample alone does not say how a number was calculated: another method can give one within the tolerance.
+sample_only <- vapply(seq_len(nrow(lines)), function(i) {
+  keys <- names(asked_of(lines$settings[i]))
+  lines$cover[i] %in% c("app", "script") && "people" %in% keys && all(keys %in% c("people", "plan", "old", "file.sha256"))
+}, NA)
+notice(sum(sample_only), "lines name the sample and nothing of the method")
 if (any(kind != "")) notice(sum(kind == ""), "lines belong to no target")
 wrong <- again == 1 || !again %in% 0:2 || any(lines$state %in% WRONG)
 open <- again == 2 || any(lines$state %in% OPEN)

@@ -10,6 +10,7 @@
 # No number of the app is written into the file or shown. An agreed number has to come from the approved outputs: a number that
 # is copied from the app would only be compared with itself. So label, expected, tolerance, source, claim, kind and target of
 # every line for a number stay empty, and a line that you leave wholly empty is not counted by accept.R.
+# Open the terminal in the folder of these files and use plain names: on some Windows computers Arabic names do not reach R.
 # What it prints has no number, name or path of the study, only counts. It sends nothing anywhere. It needs R from 4.0 on.
 
 if (!l10n_info()[["UTF-8"]]) invisible(suppressWarnings(Sys.setlocale("LC_CTYPE", "C.UTF-8")))
@@ -154,6 +155,7 @@ for (paragraph in paragraphs) {
     next
   }
   kind <- if (grepl("^(table|(\u0627\u0644)?\u062c\u062f\u0648\u0644)", at[2], ignore.case = TRUE)) "table" else "figure"
+  at[3] <- toupper(at[3])
   name <- paste0(at[3], if (at[3] != "") "-", gsub(" ?[.\\-/] ?", "-", at[4], perl = TRUE))
   found[[length(found) + 1]] <- list(kind = kind, name = name, way = way)
 }
@@ -215,10 +217,10 @@ for (i in which(!joined & !twin)) {
   if (!any(value)) next
   said_of <- settings_of(file.path(folder, "settings.json"))
   # How the result was calculated: what settings.json has of the method, a "false" too.
-  method <- c("request.method", "request.ranks", "request.robust", "request.completeRows", "request.paired")
+  method <- c("request.method", "request.ranks", "request.robust", "request.completeRows", "request.paired", "request.scheffe")
   how <- c(people = results$people[i], plan = results$plan[i], said_of[intersect(method, names(said_of))])
   how <- how[nzchar(how) & !grepl(";", how, fixed = TRUE)]
-  settings <- paste(paste(names(how), how, sep = "=", recycle0 = TRUE), collapse = "; ")
+  settings <- paste(paste(names(how), how, sep = "="), collapse = "; ")
   title <- if (sum(results$analysis == results$analysis[i]) > 1) results$title[i] else ""
   taken <- taken + 1
   # The spellings of a cell, the readable one first. The first that accept.R would find, and only there, is taken.
