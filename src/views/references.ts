@@ -313,7 +313,7 @@ const PARTS: { is: (r: DataAnalysisResult) => boolean; name: readonly [en: strin
   { is: (r) => has(r, "pls_moderation"), name: ["A moderator inside PLS-SEM (two-stage approach)", "المتغير المعدِّل داخل نموذج PLS-SEM (Two-stage approach)"], sources: ["henselerChin", "becker"] },
   { is: (r) => r.analysis === "pls" && hasParts(r), name: ["Axes made of axes (higher-order constructs)", "المحاور المكوَّنة من محاور (Higher-order constructs)"], sources: ["sarstedtAxes"] },
   { is: (r) => r.analysis === "sem" && hasParts(r), name: ["Axes made of axes (second-order factors)", "المحاور المكوَّنة من محاور (عوامل من الدرجة الثانية)"], sources: ["rindskopf"] },
-  { is: (r) => has(r, "sem_group_sizes"), name: ["Whether the relationships differ between groups (multi-group analysis)", "اختلاف العلاقات بين المجموعات (Multi-group analysis)"], sources: ["joreskogGroups", "chen"] },
+  { is: (r) => has(r, "sem_group_paths"), name: ["Whether the relationships differ between groups (multi-group analysis)", "اختلاف العلاقات بين المجموعات (Multi-group analysis)"], sources: ["joreskogGroups", "chen"] },
   { is: (r) => has(r, "pls_invariance"), name: ["Whether the axes mean the same in both groups (MICOM)", "تكافؤ المحاور بين المجموعتين (MICOM)"], sources: ["micom"] },
   { is: (r) => has(r, "pls_predict"), name: ["Predicting people the model has not seen (PLSpredict and CVPAT)", "توقع أشخاص لم يرهم النموذج (PLSpredict وCVPAT)"], sources: ["shmueli", "sharma"] },
   { is: (r) => has(r, "little"), name: ["Little's test of the missing answers", "اختبار ليتل للإجابات الناقصة"], sources: ["little"] },

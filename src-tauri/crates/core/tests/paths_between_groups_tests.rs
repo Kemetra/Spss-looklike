@@ -235,6 +235,20 @@ fn what_cannot_be_compared_is_refused_with_its_reason() {
         said.contains("model_group_too_small") && said.contains("Village"),
         "{said}"
     );
+    // A group in which nobody answered one of the items does not drop out in silence.
+    let (head, rows) = ANSWERS.split_once('\n').unwrap();
+    let unanswered: String = rows
+        .lines()
+        .map(|line| match line.split_once(',') {
+            Some((_, rest)) if line.contains("Village") => format!(",{rest}\n"),
+            _ => format!("{line}\n"),
+        })
+        .collect();
+    let said = compared(&file(&format!("{head}\n{unanswered}")), "V10").unwrap_err();
+    assert!(
+        said.contains("model_group_too_small") && said.contains("Village"),
+        "{said}"
+    );
     let one = file(&some(|_, c| c[9] == "City"));
     let said = compared(&one, "V10").unwrap_err();
     assert!(said.contains("one_group_only"), "{said}");

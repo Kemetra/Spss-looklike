@@ -47,7 +47,7 @@ describe("whether a relationship differs between groups", () => {
     ["loadings", unlike, /not tied to their axes alike/, /equal loadings are not supported/],
     ["open", withCells(two, "sem_group_changes", "loadings", { cfi_change: -0.04, rmsea_change: 0.001 }), /not clear whether the items are tied/, /not clear whether the loadings are equal/],
     ["misfit", withCells(two, "sem_group_steps", "pattern", { cfi: 0.7 }), /does not fit the groups well enough \(CFI = 0.700\)/, /the model does not fit the groups/],
-    ["impossible", withNote(two, "impossible_group", "V10=2", ["Village"]), /The comparison of the groups cannot be relied on yet.*“Village”/, /the solution cannot be/],
+    ["impossible", withNote(two, "impossible_group", "V10=2", ["Village"]), /The comparison of the groups cannot be relied on yet.*“Village”/, /the solution is impossible/],
   ])("says before the tests, in their title and in the chapter that they are in doubt: %s", (doubt, result, sentence, title) => {
     expect(groupsDoubt(result)).toBe(doubt);
     for (const locale of LOCALES) {
@@ -60,13 +60,25 @@ describe("whether a relationship differs between groups", () => {
     expect(saidIn(result)).toMatch(sentence);
     expect(buildReport(result, "en").tables.find((t) => t.of?.id === "sem_group_paths")!.title).toMatch(title);
     expect(limitsOf(result, "en").map(clean).join("\n")).toMatch(sentence);
+    // Nothing after it says the opposite.
+    expect(saidIn(result)).not.toContain("so relationships can be compared");
+    expect(saidIn(result, "ar")).not.toContain("فيمكن مقارنة العلاقات");
+    expect(/This relationship differs|no sufficient evidence that any/.test(saidIn(result))).toBe(["open", "unchecked"].includes(groupsDoubt(result)!));
+    expect(buildReport(result, "en").tables.filter((t) => t.of?.id.startsWith("sem_group_arrows")).every((t) => title.test(t.title))).toBe(true);
   });
 
   it("gives every trouble its own sentence", () => {
     expect(saidIn(withNote(two, "small_fair_group", "V10=2", ["Village"]))).toContain("Fewer than 100 people in: “Village”");
     expect(saidIn(withNote(two, "group_arrow_unsolved", "L1|L2", ["X", "M"]))).toContain("could not be calculated for: X → M");
     const none = { ...two, tables: two.tables.filter((t) => !["sem_group_paths", "sem_group_arrows", "sem_group_changes"].includes(t.id)) };
-    expect(saidIn(withNote(none, "groups_unsolved", "loadings", []))).toContain("The groups could not be compared");
+    const lost = withNote(none, "groups_unsolved", "pattern", []);
+    expect(saidIn(lost)).toContain("The groups could not be compared");
+    expect(saidIn(withNote(lost, "group_alone_unsolved", "V10=2", ["Village"]))).toContain("The model has none by itself in: “Village”.");
+    // Nothing says that they were compared.
+    const item = { kind: "analysis", id: "a", at: "2026-12-31T00:00:00Z", result: lost, made: null } as unknown as AnalysisItem;
+    expect(JSON.stringify(buildMethod([item], "en"))).not.toContain("compared between the groups");
+    expect(buildReport(lost, "en").footnotes.join()).not.toContain("group.equal");
+    expect(partsOf(lost).flatMap((p) => p.sources)).not.toContain("joreskogGroups");
   });
 
   it("shows no code instead of a name, in both languages", () => {
@@ -92,7 +104,11 @@ describe("whether a relationship differs between groups", () => {
     for (const locale of LOCALES) {
       const text = JSON.stringify(buildMethod([item], locale));
       expect(text).toContain("Jöreskog, 1971");
+      expect(text).toMatch(/Holm|هولم/);
+      const one = { ...two, tables: two.tables.map((t) => (t.id === "sem_group_paths" ? { ...t, rows: t.rows.slice(0, 1) } : t)) };
+      expect(JSON.stringify(buildMethod([{ ...item, result: one } as AnalysisItem], locale))).not.toMatch(/correction of Holm|بتصحيح هولم/);
     }
+    expect(clean(buildReport(two, "en").footnotes.join())).toContain("p (Holm) decides here");
     expect(partsOf(two).flatMap((p) => p.sources)).toContain("joreskogGroups");
     expect(partsOf({ ...two, tables: [] }).flatMap((p) => p.sources)).not.toContain("joreskogGroups");
   });

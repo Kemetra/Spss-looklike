@@ -11,7 +11,7 @@ import { reasonsOf } from "./chapterReasons";
 import { decide, disagreements, resolve, tableKeys, type Chapter } from "./chapter";
 import { cell, find, findingsOf, hasErrorsByPlace, hasGaps, noEvidence, peopleOf, saidWithNumbers, testName, type Finding } from "./findings";
 import { byFormula, keepsEveryone, peopleKept } from "./everyoneCounts";
-import { arrowTests, comparesGroups, groupsDoubt } from "./semGroupsReport";
+import { arrowTests, groupsDoubt, testsGroups } from "./semGroupsReport";
 import { isOrdered } from "./orderedAnswers";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -645,10 +645,10 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
     ],
     misfit ? "limitation" : undefined,
   );
-  const doubted = used.map((i) => i.result).filter(comparesGroups).some((r) => groupsDoubt(r) !== null);
+  const doubted = used.map((i) => i.result).filter(testsGroups).some((r) => groupsDoubt(r) !== null);
   method(
     "groups_paths",
-    comparesGroups,
+    testsGroups,
     doubted
       ? L("Do the axes mean the same in your groups, so that their relationships can be compared at all?", "هل للمحاور نفس المعنى في مجموعاتك حتى يمكن مقارنة علاقاتها أصلًا؟")
       : L("How do you know whether a relationship differs between your groups?", "كيف تعرف هل تختلف علاقة بين مجموعاتك؟"),

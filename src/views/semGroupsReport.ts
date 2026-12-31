@@ -53,6 +53,9 @@ const readers = (result: DataAnalysisResult) => ({
 /** Whether groups were compared, or should have been. */
 export const comparesGroups = (result: DataAnalysisResult) => result.analysis === "sem" && result.tables.some((t) => t.id === "sem_group_sizes");
 
+/** Whether the tests of the relationships are there. Without them nothing may say that the groups were compared. */
+export const testsGroups = (result: DataAnalysisResult) => comparesGroups(result) && result.tables.some((t) => t.id === "sem_group_paths");
+
 /**
  * Why the tests of the arrows cannot be relied on, the gravest first; null when nothing speaks against them.
  * `unchecked`: every axis has one item, so nothing shows whether it means the same.
@@ -73,14 +76,14 @@ const outsideGuides = (result: DataAnalysisResult) =>
 
 /** What stands in the title of the tests itself, so that nobody reads a p without it, here or in a saved file. */
 const BESIDE: Record<NonNullable<ReturnType<typeof groupsDoubt>>, Pair> = {
-  impossible: ["not to be relied on: the solution cannot be", "لا يُعتمد عليها: الحل غير ممكن"],
+  impossible: ["not to be relied on: the solution is impossible", "لا يُعتمد عليها: الحل غير ممكن"],
   misfit: ["not to be relied on: the model does not fit the groups", "لا يُعتمد عليها: النموذج لا يطابق إجابات المجموعات"],
   loadings: ["not to be relied on: equal loadings are not supported", "لا يُعتمد عليها: تساوي التشبعات غير مدعوم"],
   open: ["with caution: it is not clear whether the loadings are equal", "بحذر: ليس واضحًا هل التشبعات متساوية"],
   unchecked: ["with caution: equal loadings could not be checked", "بحذر: لم يمكن فحص تساوي التشبعات"],
 };
 export const semGroupTitle = (result: DataAnalysisResult, id: string): Pair | undefined => {
-  const doubt = id === "sem_group_paths" ? groupsDoubt(result) : null;
+  const doubt = id === "sem_group_paths" || id === "sem_group_arrows" ? groupsDoubt(result) : null;
   if (!doubt) return undefined;
   const [en, ar] = SEM_GROUP_TABLES[id];
   return [`${en} (${BESIDE[doubt][0]})`, `${ar} (${BESIDE[doubt][1]})`];
@@ -145,9 +148,10 @@ export function describeSemGroups(result: DataAnalysisResult, { locale, pText, l
   // Before any arrow: whether the comparison can be relied on.
   const lost = noted("groups_unsolved").map((d) => d.key);
   if (lost.some((s) => s !== "paths")) {
+    const alone = noted("group_alone_unsolved").map(groupName);
     warn(
-      "The groups could not be compared: the calculation of the model in all groups at once did not come to one clear solution. It often comes from a small group, or from an axis with few items.",
-      "لم يمكن مقارنة المجموعات: حساب النموذج في كل المجموعات معًا لم يصل إلى حل واحد واضح. السبب في العادة مجموعة صغيرة، أو محور له فقرات قليلة.",
+      `The groups could not be compared: the calculation of the model in all groups at once did not come to one clear solution. ${alone.length > 0 ? `The model has none by itself in: ${list(alone)}.` : "It often comes from a small group, or from an axis with few items."}`,
+      `لم يمكن مقارنة المجموعات: حساب النموذج في كل المجموعات معًا لم يصل إلى حل واحد واضح. ${alone.length > 0 ? `وليس للنموذج حل واضح وحده في: ${list(alone)}.` : "السبب في العادة مجموعة صغيرة، أو محور له فقرات قليلة."}`,
     );
   }
   const impossible = noted("impossible_group").map(groupName);
@@ -167,9 +171,10 @@ export function describeSemGroups(result: DataAnalysisResult, { locale, pText, l
   }
   const holds = stepHolds(changes, "loadings");
   if (holds === true) {
+    const fair = groupsDoubt(result) === null;
     say(
-      `The items are tied to their axes alike in the groups by the usual guides (${cost()}), so relationships can be compared.`,
-      `ارتباط الفقرات بمحاورها متشابه في المجموعات حسب الحدود الإرشادية المعتادة (${cost()})، فيمكن مقارنة العلاقات.`,
+      `The items are tied to their axes alike in the groups by the usual guides (${cost()})${fair ? ", so relationships can be compared" : ""}.`,
+      `ارتباط الفقرات بمحاورها متشابه في المجموعات حسب الحدود الإرشادية المعتادة (${cost()})${fair ? "، فيمكن مقارنة العلاقات" : ""}.`,
     );
   } else if (holds === "open") {
     warn(
@@ -190,8 +195,8 @@ export function describeSemGroups(result: DataAnalysisResult, { locale, pText, l
 
   const tests = arrowTests(result);
   const found = tests.filter((t) => t.p !== null && t.p < 0.05);
-  // From numbers that cannot be, no relationship is said to differ.
-  if (tests.length > 0 && impossible.length === 0) {
+  // Where the tests cannot be relied on, nothing is said from them.
+  if (tests.length > 0 && !["impossible", "misfit", "loadings"].includes(groupsDoubt(result) ?? "")) {
     found.slice(0, MOST).forEach((t) => {
       const values = t.sizes.map((s) => (ar ? `${ltr(format("b", s.b))} في ${quote(s.group)}` : `${format("b", s.b)} in ${quote(s.group)}`)).join(and);
       say(`This relationship differs between the groups: ${route(t.label)}. It is ${values} (${pText(t.p!)}).`, `علاقة تختلف بين المجموعات: ${route(t.label)}. قيمتها ${values} (${pText(t.p!)}).`);
@@ -213,17 +218,25 @@ export function describeSemGroups(result: DataAnalysisResult, { locale, pText, l
   const small = noted("small_fair_group").map(groupName);
   if (small.length > 0) warn(`Fewer than 100 people in: ${list(small)}. With small groups, real differences between them are easily missed.`, `أقل من 100 شخص في: ${list(small)}. ومع المجموعات الصغيرة يسهل ألا تظهر فروق حقيقية بينها.`);
 
+  // The footnotes explain the tests, so they stay away with them.
+  if (tests.length === 0) return { paragraphs, footnotes, cautions };
   foot(
     "Comparison of the groups: the model in all groups at once (multi-group analysis), by maximum likelihood. The loadings are made equal first. Then each relationship is made equal by itself, and the rise in chi-square is its test (chi-square difference test). Chi-square uses the number of people itself here, and not that number less one as in the model of everybody.",
     `مقارنة المجموعات: النموذج في كل المجموعات معًا (${ltr("Multi-group analysis")}) بالأرجحية العظمى. تُثبَّت التشبعات متساوية أولًا، ثم تُثبَّت كل علاقة متساوية وحدها، والزيادة في مربع كاي هي اختبارها (${ltr("Chi-square difference test")}). ويستخدم مربع كاي هنا عدد الأشخاص نفسه، وليس العدد ناقص واحد كما في نموذج الجميع.`,
   );
-  if (tests.length > 0) {
-    foot(
-      "The values in the groups are not standardised: they are in the units of the first item of each axis, from the step with equal loadings. The standardised values can differ between groups although the test finds nothing, because the answers of one group are more spread out than those of another.",
-      "قيم العلاقات في المجموعات غير معيارية: بوحدة أول فقرة في كل محور، ومن الخطوة التي تتساوى فيها التشبعات. وقد تختلف القيم المعيارية بين المجموعات مع أن الاختبار لا يجد فرقًا، لأن تشتت الإجابات يختلف من مجموعة إلى أخرى.",
-    );
+  foot(
+    "The values in the groups are not standardised: they are in the units of the first item of each axis, from the step with equal loadings. The standardised values can differ between groups although the test finds nothing, because the answers of one group are more spread out than those of another.",
+    "قيم العلاقات في المجموعات غير معيارية: بوحدة أول فقرة في كل محور، ومن الخطوة التي تتساوى فيها التشبعات. وقد تختلف القيم المعيارية بين المجموعات مع أن الاختبار لا يجد فرقًا، لأن تشتت الإجابات يختلف من مجموعة إلى أخرى.",
+  );
+  if (tests.length > 1) {
+    foot("p (Holm) allows for the number of relationships that were tested.", "القيمة الاحتمالية المصححة (هولم) تراعي عدد العلاقات التي تم اختبارها.");
+    if (tests.some((t) => t.low !== null)) {
+      foot(
+        "The confidence interval of a difference is for that relationship alone and does not allow for their number. So it can leave out zero while p (Holm) is above .05: p (Holm) decides here.",
+        "فترة الثقة للفرق تخص علاقة واحدة ولا تراعي عدد العلاقات. لذلك قد لا تشمل الصفر مع أن القيمة الاحتمالية المصححة (هولم) أكبر من 0.05، والحكم هنا للقيمة المصححة.",
+      );
+    }
   }
-  if (tests.length > 1) foot("p (Holm) allows for the number of relationships that were tested.", "القيمة الاحتمالية المصححة (هولم) تراعي عدد العلاقات التي تم اختبارها.");
   foot(
     "Guides for equal loadings (Cheung and Rensvold, 2002; Chen, 2007): CFI falls by 0.010 at most, and RMSEA rises by 0.015 at most. They are not supported when both are passed, and not clear when only one is.",
     `الحدود الإرشادية لتساوي التشبعات (${ltr("Cheung & Rensvold, 2002")}؛ ${ltr("Chen, 2007")}): ألا يقل ${ltr("CFI")} بأكثر من ${ltr("0.010")}، وألا يزيد ${ltr("RMSEA")} بأكثر من ${ltr("0.015")}. يكون غير مدعوم إذا تجاوز الحدين معًا، وغير واضح إذا تجاوز أحدهما فقط.`,

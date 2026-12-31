@@ -254,8 +254,9 @@ sem_find <- function(R, m, a) {
   if (any(tied)) sem_find_from(R, a, tied, sem_find(R, m, sem_layout(m, a$u[!tied, ])), fit) else fit
 }
 
-# The model with links between what is left unexplained. The same model without them lies inside it, so it can never fit worse.
-# With few people the search from the first guess can end above that model, so it also starts there, and the lower point counts.
+# The model with links between what is left unexplained. The same model without them lies inside it, so its lowest point is
+# never higher. With few people the search from the first guess can end above that model, so it also starts there, and the lower
+# point counts. When that search finds no solution either, the first one stays.
 sem_find_from <- function(R, a, tied, without, fit) {
   if (is.null(without)) return(fit)
   x <- numeric(length(tied))

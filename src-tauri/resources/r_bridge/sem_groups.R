@@ -22,12 +22,14 @@ sem_groups_ready <- function(data) {
   if (sum(whole & !there) > 0L) note("without_group", sum(whole & !there))
   answers <- as.matrix(data[there, keys, drop = FALSE])
   of <- data[[key]][there]
-  levels <- sort(unique(of))
+  # A group in which nobody answered every item would drop out of the comparison without a word.
+  levels <- sort(unique(data[[key]][!is.na(data[[key]])]))
   if (length(levels) < 2L) fail("one_group_only", key)
   if (length(levels) > 6L) fail("too_many_compared", key)
+  refs <- vapply(levels, function(l) level_ref(key, l), "")
+  for (l in seq_along(levels)) if (!any(of == levels[[l]])) fail("model_group_too_small", refs[[l]])
   for (v in keys) if (is_constant(answers[, v])) fail("constant_column", v)
   X <- scale(answers)
-  refs <- vapply(levels, function(l) level_ref(key, l), "")
   groups <- lapply(seq_along(levels), function(g) fair_group_of(X[of == levels[[g]], , drop = FALSE], refs[[g]], nrow(X), "sem_group_sizes"))
   all <- as.matrix(data[whole, keys, drop = FALSE])
   list(m = m, keys = keys, refs = refs, groups = groups, n = nrow(X), spread = attr(X, "scaled:scale"), R = crossprod(X) / (nrow(X) - 1), all = cor(all))
@@ -40,6 +42,9 @@ sem_group_names <- function(u, p, k, groups, alike) {
     c(ifelse(alike, name, paste(name, g, sep = "@")), paste("M", seq_len(p), g, sep = "@"), rep("", k))
   })
 }
+
+# From how many people in every group one start is enough.
+SEM_LARGE_GROUP <- 200L
 
 sem_groups <- function(ready) {
   groups <- ready$groups
@@ -62,11 +67,21 @@ sem_groups <- function(ready) {
   start <- if (is.null(together)) sem_start(ready$R, m, a) else together$x
   from <- function(x, s) c(x, s$mean, numeric(k))
   same <- vapply(groups, function(s) from(start, s), numeric(nrow(u) + p + k))
-  own <- vapply(groups, function(s) {
-    alone <- sem_fit(s$S, a, start, 1e-9)
-    from(if (is.null(alone)) start else alone$x, s)
-  }, numeric(nrow(u) + p + k))
-  solve_with <- function(alike, starts) fair_best(a, groups, starts, sem_group_names(u, p, k, G, alike))
+  alone <- lapply(groups, function(s) sem_fit(s$S, a, start, 1e-9))
+  own <- mapply(function(one, s) from(if (is.null(one)) start else one$x, s), alone, groups)
+  # With few people there can be several low points, so the search starts at two places and the lower point counts. In large
+  # groups the second place only costs time, and serves where the first leads nowhere.
+  large <- min(vapply(groups, `[[`, 0, "size")) >= SEM_LARGE_GROUP
+  solve_with <- function(alike, starts) {
+    names <- sem_group_names(u, p, k, G, alike)
+    first <- if (large) fair_best(a, groups, starts[1L], names)
+    if (is.null(first)) fair_best(a, groups, if (large) starts[-1L] else starts, names) else first
+  }
+  # Where all groups at once have no clear solution, the groups that have none by themselves are named.
+  no_pattern <- function() {
+    for (g in seq_len(G)) if (is.null(alone[[g]]) || sem_flat(alone[[g]], a)) note("group_alone_unsolved", refs[[g]])
+    note("groups_unsolved", "pattern")
+  }
   # A solution with a variance below zero, or with axes that go together by more than 1, is said once for each group.
   told <- character()
   look <- function(fit) for (g in seq_len(G)) if (!refs[[g]] %in% told && length(sem_impossible(fit$each[[g]]$M, ready$keys, m$lv)) > 0L) {
@@ -75,9 +90,9 @@ sem_groups <- function(ready) {
   }
 
   pattern <- solve_with(logical(nrow(u)), list(own, same))
-  if (is.null(pattern)) return(note("groups_unsolved", "pattern"))
+  if (is.null(pattern)) return(no_pattern())
   size <- sqrt(diag(pattern$J))
-  if (min(eigen(pattern$J / tcrossprod(size), symmetric = TRUE, only.values = TRUE)$values) < 1e-9) return(note("groups_unsolved", "pattern"))
+  if (min(eigen(pattern$J / tcrossprod(size), symmetric = TRUE, only.values = TRUE)$values) < 1e-9) return(no_pattern())
   look(pattern)
   first <- fair_measures(pattern, groups, n)
   do.call(put, c(list("sem_group_steps", "pattern"), first))
