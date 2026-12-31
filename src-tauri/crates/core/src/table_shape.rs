@@ -907,21 +907,30 @@ pub(crate) fn goes_on(table: &SimpleTable) -> Vec<bool> {
     out
 }
 
+/// The room that a heading asks for where it may go on to a second line.
+fn on_two_lines(text: &str, wide: bool) -> f64 {
+    let text = plain(text);
+    (text.match_indices(' '))
+        .map(|(at, _)| width(&text[..at], wide).max(width(&text[at + 1..], wide)))
+        .fold(width(&text, wide), f64::min)
+}
+
 /// What each column asks for, the headings over several columns included.
 fn asked(table: &SimpleTable, heads: &[String], wide: bool) -> Vec<Wants> {
     let mut each: Vec<Wants> = (0..table.headers.len().max(1))
         .map(|c| wants(table, heads, c, wide))
         .collect();
     if has_two_rows(table) {
-        // A heading over several columns stands in one line.
+        // A heading over several columns stands in one line, and in two where the page has no room.
         let mut column = 0;
         for head in &table.heads {
             let count = head.parts.len().max(1);
             if count > 1 {
                 let part = width(&plain(&head.text), wide) * 1.25 / count as f64;
+                let least = on_two_lines(&head.text, wide) * 1.2 / count as f64;
                 for one in &mut each[column..column + count] {
                     (one.need, one.want) = (one.need.max(part), one.want.max(part));
-                    one.tight = one.tight.max(part);
+                    one.tight = one.tight.max(least);
                 }
             }
             column += count;
@@ -1093,7 +1102,15 @@ pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
     let heads = lowest_heads(table);
     let each = asked(table, &heads, wide);
     let sides = SIDES;
-    let least = |size: f64| -> f64 { each.iter().map(|w| w.need * size * 20.0 + sides).sum() };
+    let sum = |of: fn(&Wants) -> f64, size: f64| -> f64 {
+        each.iter().map(|w| of(w) * size * 20.0 + sides).sum()
+    };
+    // Where the smallest letters leave the headings no spare room, larger ones do without it too.
+    let spare = sum(|w| w.need, SMALLEST.min(size)) <= PAGE;
+    let least = |size: f64| match spare {
+        true => sum(|w| w.need, size),
+        false => sum(|w| w.tight, size),
+    };
     // Beside columns of numbers, only the names of the rows can use more room than they need.
     let numbers = columns > 1 && (1..columns).all(|c| numbers_of(table, c, wide).is_some());
     let mut size = size;
@@ -1683,6 +1700,51 @@ mod tests {
                 assert_eq!(notes.last(), Some(&"Below."));
             }
         }
+    }
+
+    #[test]
+    fn a_heading_over_columns_goes_on_two_lines_before_the_table_is_divided() {
+        let group = |text: &str| Head {
+            text: text.into(),
+            parts: vec!["Lower".into(), "Upper".into()],
+        };
+        let one = |text: &str| Head {
+            text: text.into(),
+            parts: vec![],
+        };
+        // Six columns of short numbers under long headings.
+        let heads = vec![
+            one(""),
+            one("Model 1: Standardised"),
+            group("Model 1: 95% CI of the standardised value"),
+            one("Model 2: Standardised"),
+            group("Model 2: 95% CI of the standardised value"),
+        ];
+        let t = SimpleTable {
+            headers: vec![String::new(); 7],
+            heads,
+            ..table(
+                &[],
+                &[
+                    &["Ease", "0.626", "0.442", "0.772", "0.626", "0.442", "0.772"],
+                    &["Use", "0.309", "0.079", "0.518", "0.309", "0.079", "0.518"],
+                ],
+            )
+        };
+        let t = SimpleTable {
+            numbers: vec![vec![Some(1.0); 6]; 2],
+            ..t
+        };
+        let (parts, size) = on_pages(&t, 10.0, true, false);
+        assert_eq!(parts.len(), 1);
+        let s = shape(&parts[0], size, true);
+        assert!(s.size >= 8.0, "{}", s.size);
+        assert!((s.widths.iter().sum::<f64>() - PAGE).abs() < 1.0);
+        // Each half of the heading has its room, and so has every word under it.
+        let em = s.size * 20.0;
+        let over = s.widths[2] + s.widths[3] - 2.0 * SIDE;
+        assert!(over >= on_two_lines("Model 1: 95% CI of the standardised value", true) * em);
+        assert!(s.widths[1] - 2.0 * SIDE >= width("Standardised", true) * em);
     }
 
     #[test]

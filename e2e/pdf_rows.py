@@ -261,8 +261,59 @@ class Paper:
                 at = here
             starts.append(at)
         for t, start, end in zip(tables, starts, [*starts[1:], (10**6, 0.0)]):
-            wrong += self.table(t, start, end)
+            further = [p.at for p in self.cells(continued(t, self.rtl)) if start < p.at < end] if bare(t["title"]) else []
+            wrong += self.divided(t, [start, *further], end) if further else self.table(t, start, end)
         return wrong
+
+    def divided(self, table, starts, end):
+        """What is not right with a table whose columns go on in further parts, each under its own title. The parts hold every column once and in order, but the page alone
+        knows where one ends and the next begins. So each way to share them out is tried, and the one that the page shows best is the measure. Nothing is let pass:
+        whatever that one lacks is wrong."""
+        columns, places = len(table["headers"]), list(zip(starts, [*starts[1:], end]))
+        used = self.used
+        # How much is not there of the columns from `a` to `b` in one part, and the column without which its rows would be there.
+        known = {}
+
+        def lost(n, a, b):
+            if (n, a, b) not in known:
+                self.used = defaultdict(list)
+                there = lambda own: sum(self.found(some(table, own), *places[n]))
+                own = list(range(a, b))
+                rows, gone = there(own), None
+                if not rows and len(own) > 1:
+                    gone = next((c for c in own if there([x for x in own if x != c])), None)
+                known[n, a, b] = (len(table["rows"]) - rows - (0.5 if gone else 0), gone)
+            return known[n, a, b]
+
+        # The best way to put the first columns into the first parts: what is lost, and where each part begins.
+        best = {1: (0, [])}
+        for n in range(len(places)):
+            best = {
+                b: min((best[a][0] + lost(n, a, b)[0], [*best[a][1], (a, b)]) for a in best if a < b)
+                for b in range(n + 2, columns + 1)
+                if (b == columns or n + 1 < len(places)) and any(a < b for a in best)
+            }
+        self.used = used
+        if columns not in best:
+            return [("more parts than columns", table["title"])]
+        wrong = []
+        for n, (a, b) in enumerate(best[columns][1]):
+            own, gone = list(range(a, b)), lost(n, a, b)[1]
+            self.used = used
+            if gone:
+                wrong.append(("a column is missing", table["title"], table["headers"][gone]))
+                own.remove(gone)
+            wrong += self.table(some(table, own), *places[n])
+        return wrong
+
+    def found(self, table, start, end):
+        """Which rows are there, one under the other."""
+        at, there = start, []
+        for cells in table["rows"]:
+            here, _ = self.row(cells, at, end)
+            there.append(here is not None)
+            at = here or at
+        return there
 
     def table(self, table, start, end):
         wrong, rows, at = [], [], start
@@ -302,7 +353,19 @@ class Paper:
                     low, high = strips[c]
                     if any(p.page == here[0] and abs(p.y - here[1]) < LINE and self.span(p)[0] < high and low < self.span(p)[1] for p in self.all):
                         wrong.append(("something in an empty cell", table["title"], cells))
-        return wrong + self.more(table, rows, strips, start, end)
+        return wrong + self.beside(table, rows) + self.more(table, rows, strips, start, end)
+
+    def beside(self, table, rows):
+        """What stands on the lines of the rows and is in no cell of them: a column too many. It is named where another column has the same cells."""
+        extra = defaultdict(dict)
+        for r, (_, (page, y), _) in enumerate(rows):
+            for p in self.all:
+                if p.page == page and abs(p.y - y) < LINE and not any(abs(u.y - p.y) < LINE and u.x0 < p.x1 and p.x0 < u.x1 for u in self.used[page]):
+                    at = next((x for x in extra if abs(x - (p.x0 + p.x1) / 2) < 12), (p.x0 + p.x1) / 2)
+                    extra[at][r] = p.text
+        whole = table.get("whole", table)
+        name = lambda cells: next((h for c, h in enumerate(whole["headers"]) if all(any(row[0] == rows[r][0][0] and bare(row[c]) == text for row in whole["rows"]) for r, text in cells.items())), "")
+        return [("a column too many", table["title"], name(cells), *cells.values()) for cells in extra.values()]
 
     def more(self, table, rows, strips, start, end):
         """Lines between the rows of the table, or right over or under one, with a number under a heading and something else beside it, that no row of the report has."""
@@ -327,6 +390,29 @@ class Paper:
                 if len(within) == 1:
                     lines[p.page, round(p.y)].add((within[0], bool(within[0] and re.search(r"\d", p.text))))
         return [("a row too many", table["title"], where) for where, columns in lines.items() if len({c for c, _ in columns}) > 1 and any(number for _, number in columns)]
+
+
+def continued(table, rtl):
+    """The title over a further part of a table, as `table_shape.rs` writes it."""
+    title = table["title"].replace(f" ({table.get('term')})", "", 1)
+    first, line, rest = title.partition("\n")
+    if rtl:
+        return f"تابع {title}".replace("\n", " ") if first.startswith("جدول") else f"تابع: {title}".replace("\n", " ")
+    return f"{first} (continued){line}{rest}".replace("\n", " ")
+
+
+def some(table, columns):
+    """A part of a table: the names of its rows and these columns, under their own headings."""
+    heads, c = [table["heads"][0]], 0
+    for head in table["heads"]:
+        parts = [(part, c + i) for i, part in enumerate(head["parts"])]
+        if own := [part for part, at in parts if at in columns]:
+            heads.append({"text": head["text"], "parts": own})
+        elif not parts and c in columns:
+            heads.append(head)
+        c += len(parts) or 1
+    pick = lambda row: [row[0], *(row[c] if c < len(row) else "" for c in columns)]
+    return {**table, "headers": pick(table["headers"]), "heads": heads, "rows": [pick(row) for row in table["rows"]], "whole": table}
 
 
 def lowest(table):
