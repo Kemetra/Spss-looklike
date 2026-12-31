@@ -190,3 +190,64 @@ fn only_axes_that_stand_side_by_side_can_be_linked() {
     assert!(refused("sem", &[], json!([[1, 2]])));
     assert!(refused("pls", &SIDE_BY_SIDE, json!([[1, 2]])));
 }
+
+/// 250 made-up people whose M says the same as X, so in about half of the drawn samples nothing of M is left unexplained.
+fn nothing_left() -> String {
+    let mut state = 41u32;
+    let mut mood = || {
+        let mut chance = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            f64::from(state >> 8) / f64::from(1u32 << 24)
+        };
+        1.7 * (chance() + chance() + chance() + chance() - 2.0)
+    };
+    let mut text = String::from("x1,x2,x3,m1,m2,m3,n1,n2,n3,y1,y2,y3\n");
+    for _ in 0..250 {
+        let x = mood();
+        let n = 0.4 * x + 0.9 * mood();
+        let y = 0.4 * x + 0.3 * n + 0.7 * mood();
+        // The items of X and of M have a little more in common than the two axes, which lifts R2 above 1.
+        let more = [mood(), mood(), mood()];
+        let mut row = Vec::new();
+        for (a, axis) in [x, x, n, y].into_iter().enumerate() {
+            for own in more {
+                let shared = if a < 2 { 0.3 * own } else { 0.0 };
+                row.push(format!("{:.3}", 0.7 * axis + shared + 0.6 * mood()));
+            }
+        }
+        text += &(row.join(",") + "\n");
+    }
+    text
+}
+
+#[test]
+fn a_link_that_has_no_value_in_a_sample_does_not_cost_the_other_numbers_that_sample() {
+    if !has_r() {
+        return;
+    }
+    let data = file(&nothing_left());
+    let with = run(
+        &data,
+        "sem",
+        &SIDE_BY_SIDE,
+        json!([[1, 2]]),
+        json!({ "seed": 5 }),
+    );
+    let without = run(
+        &data,
+        "sem",
+        &SIDE_BY_SIDE,
+        Value::Null,
+        json!({ "seed": 5 }),
+    );
+    let (with, without) = (with.unwrap(), without.unwrap());
+    // HTMT does not depend on the model at all, so its interval has to be the same.
+    let ends = |r: &DataAnalysisResult| cells(r, "htmt", "L1|L2", &["boot_low", "boot_high"]);
+    close(&ends(&with), &ends(&without), 0.01);
+    assert!(with.notes.iter().all(|n| n.code != "no_intervals"));
+    // The link itself is missing in too many of them for an interval.
+    let own = table(&with, "sem_rests");
+    let at = |c: &str| own.columns.iter().position(|x| x.key == c).unwrap();
+    assert_eq!(own.rows[0].cells[at("boot_low")], None);
+    assert_eq!(own.rows[0].cells[at("boot_high")], None);
+}

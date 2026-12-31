@@ -92,7 +92,7 @@ describe("the result of a model with such a pair", () => {
       expect(link).toMatchObject({ from: 1, to: 2, clear: true });
       expect(link.text).toMatch(/^0\.4\d\d$/);
       expect(text).toContain(locale === "en" ? `in “M” and “N” go together: r = ${link.text}` : `في «M» و«N»: ${link.text}`);
-      expect(text).toContain(locale === "en" ? "The number does not say what it is." : "ولا يبيّن الرقم ما هو");
+      expect(text).toContain(locale === "en" ? "or one of them leads to the other. The number does not say which." : "أو أن أحدهما يؤدي إلى الآخر. ولا يبيّن الرقم");
       expect(drawnIn(r, locale).caption).toContain(locale === "en" ? "A curve with two heads" : "المنحنى ذو الرأسين");
       const own = report.tables.find((t) => t.of?.id === "sem_rests")!;
       expect(own.rows).toHaveLength(1);
@@ -106,10 +106,44 @@ describe("the result of a model with such a pair", () => {
       expect(drawnIn(apart, locale).rests).toBeUndefined();
       expect(drawnIn(apart, locale).caption).not.toMatch(/two heads|ذو الرأسين/);
       expect(report.tables.some((t) => t.of?.id === "sem_add_rests")).toBe(true);
-      expect(report.paragraphs.join("\n")).toMatch(locale === "en" ? /the data cannot say which of them is right/ : /لا تستطيع البيانات أن تحدد الأصح/);
+      expect(report.paragraphs.join("\n")).toMatch(locale === "en" ? /the data cannot say which of the two is right/ : /لا تستطيع البيانات أن تحدد الأصح/);
     }
     // Once it is in the model, there is nothing to choose.
-    expect(buildReport(joined, "en").paragraphs.join("\n")).not.toContain("which of them is right");
+    expect(buildReport(joined, "en").paragraphs.join("\n")).not.toContain("which of the two is right");
+  });
+
+  it("says that the data cannot choose only where the arrow and the link are worth the same", () => {
+    // With other causes behind the two, one of them lowers chi-square by more.
+    const told = structuredClone(apart);
+    const arrows = told.tables.find((t) => t.id === "sem_add_paths")!;
+    const mi = arrows.columns.findIndex((c) => c.key === "mi");
+    for (const r of arrows.rows) r.cells[mi] = 1.5 * r.cells[mi]!;
+    for (const locale of LOCALES) expect(buildReport(told, locale).paragraphs.join("\n")).not.toMatch(/which of the two is right|أن تحدد الأصح/);
+  });
+
+  it("says so when the interval passes what a correlation can be", () => {
+    const wide = structuredClone(joined);
+    const own = wide.tables.find((t) => t.id === "sem_rests")!;
+    own.rows[0].cells[own.columns.findIndex((c) => c.key === "boot_high")] = 1.35;
+    expect(clean(buildReport(wide, "en").paragraphs.join("\n"))).toContain("to 1.350. ");
+    expect(buildReport(wide, "en").paragraphs.join("\n")).toContain("passes 1, which no correlation can");
+    expect(buildReport(wide, "ar").paragraphs.join("\n")).toContain("ولا يمكن لارتباط أن يتجاوزه");
+    expect(buildReport(joined, "en").paragraphs.join("\n")).not.toContain("passes 1");
+  });
+
+  it("has its z value where the drawing shows z values, and is explained under the whole model", () => {
+    const printed = structuredClone(ordered);
+    printed.printout ??= [];
+    if (printed.printout.length === 0) printed.printout.push({ id: "sem_items_covariance", subject: null, columns: [], rows: [] });
+    const own = printed.tables.find((t) => t.id === "sem_rests")!;
+    const z = own.rows[0].cells[own.columns.findIndex((c) => c.key === "z")]!;
+    const whole = buildReport(printed, "en", true);
+    const figures = [...(whole.more?.figures ?? []), ...(whole.printout?.figures ?? [])].filter((f): f is Drawn => f.type === "structure");
+    const [plain, tested] = [figures.find((f) => f.caption.startsWith("Beside"))!, figures.find((f) => f.caption.startsWith("All numbers"))!];
+    expect(Number(clean(tested.rests![0].text))).toBeCloseTo(z, 2);
+    expect(tested.rests![0].clear).toBe(z >= 1.96);
+    for (const f of [plain, tested]) expect(f.caption).toContain("curve with two heads");
+    expect(Math.abs(Number(clean(plain.rests![0].text)))).toBeLessThan(1);
   });
 
   it("is seen in the model to look into, beside its arrows", () => {

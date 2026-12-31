@@ -11,7 +11,7 @@ import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigur
 import { joinedReport } from "./joinedReport";
 import { asItIs, detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
 import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests, notProof, pairedTitle } from "./testsReport";
-import { SEM_ARROWS, hasImpossibleSolution, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, madeSentences, measurementFigure, restSentences, restsOf, semAdvice, semFootnotes, semHeading, semLimits, semOpening, semTitle } from "./semReport";
+import { SEM_ARROWS, hasImpossibleSolution, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, madeSentences, measurementFigure, restSentences, REST_CURVE, restsOf, semAdvice, semFootnotes, semHeading, semLimits, semOpening, semTitle } from "./semReport";
 
 import { axesNamed, columnsNamed } from "./resultNames";
 import { SIX_TABLES, SIX_TITLES, SIX_WORDS, describeLimits, describeSix, shapeSix } from "./sixReport";
@@ -1111,7 +1111,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
     const outer = outerModel(structure);
     const rests = restsOf(result, semTools.format);
     const withCurves = (text: string) =>
-      outer.rests.length > 0 ? `${text} ${L(["A curve with two heads joins what is left unexplained in two axes, and its number is their correlation.", "والمنحنى ذو الرأسين يصل بين الجزأين غير المفسَّرين في محورين، ورقمه هو الارتباط بينهما."])}` : text;
+      outer.rests.length > 0 ? `${text} ${L(REST_CURVE)}` : text;
     const share = (name: string) => r2?.rows.findIndex((r) => label(r.label) === name) ?? -1;
     if (structure.paths.length > 0) figures.push({
       type: "structure",
