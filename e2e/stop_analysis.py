@@ -95,7 +95,8 @@ def main():
             slow.touch()
             shell.choices(page)
             other = page.locator("#da-outcome option:not(:checked):not([value=''])", has_text="متوسط").first
-            page.locator("#da-outcome").select_option(other.get_attribute("value"))
+            first, left = page.locator("#da-outcome").input_value(), other.get_attribute("value")
+            page.locator("#da-outcome").select_option(left)
             bar.wait_for()
             shot("3-update")
             before = len(runs())
@@ -105,6 +106,24 @@ def main():
             assert len(runs()) == before, "a stopped update began again"
             expect(bar).to_have_count(0)
             shot("4-update-stopped")
+
+            # Whoever goes back to choices that have a result sees it without R, and a calculation of choices that were left ends by itself.
+            title, asked = page.locator(".an-result-title"), page.locator("#da-outcome")
+            asked.select_option(first)
+            title.wait_for()
+            assert len(runs()) == before, "R worked again for a result that was there"
+            asked.select_option(left)
+            bar.wait_for()
+            until = time.time() + 10
+            while len(runs()) == before:
+                assert time.time() < until, "R did not begin"
+                time.sleep(0.1)
+            asked.select_option(first)
+            expect(bar).to_have_count(0)
+            title.wait_for()
+            ended(before)
+            expect(page.get_by_text("أوقفت الحساب، ولم يُحفظ منه شيء.")).to_have_count(0)
+            shot("4-back-again")
 
             # 3. A repeat stops at once too, and goes on later with the result that was stopped.
             shell.go(page, shell.OUTPUT)
