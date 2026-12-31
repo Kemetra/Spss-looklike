@@ -221,7 +221,7 @@ impl Study {
             .current_dir(&self.folder)
             .output()
             .unwrap();
-        let said = String::from_utf8_lossy(&done.stdout).into_owned();
+        let said = String::from_utf8_lossy(&done.stdout).replace("\r\n", "\n");
         let errors = String::from_utf8_lossy(&done.stderr);
         assert!(errors.is_empty(), "{said}{errors}");
         // Counts and fingerprints only: no number, name, target or path of the study.
@@ -427,6 +427,37 @@ fn right_lines_pass_and_each_planted_fault_is_caught() {
     );
     std::fs::write(&tables, kept).unwrap();
     assert!(study.folder.join("pack").join(MANIFEST).exists());
+}
+
+#[test]
+fn spaces_and_capitals_in_the_words_of_a_setting_do_not_matter() {
+    let Some(study) = study() else {
+        return;
+    };
+    std::fs::write(
+        study.folder.join(CSV),
+        "effect,estimate,people,weights,factors,enumerated\nbetween,0.2137,186,webb,a+b,no\n",
+    )
+    .unwrap();
+    let typed = app("a", "climate", "b", "0.412").set(
+        "settings",
+        " People = 186 ; request.method = Pearson ;request.group= mother",
+    );
+    let written = script("b").set(
+        "settings",
+        "people = 186; weights = Webb; factors = a + b; enumerated=NO",
+    );
+    // The name of a group is a word of the study, and its capitals count.
+    let other =
+        app("c", "climate", "b", "0.412").set("settings", "people=186;request.group=Mother");
+    study.check(
+        &[
+            (typed, "PASS"),
+            (written, "PASS (R SCRIPT)"),
+            (other, "OTHER SETTINGS"),
+        ],
+        1,
+    );
 }
 
 #[test]
@@ -642,6 +673,8 @@ cat(is_p(c("p", "p_two", "p.value", "P.Value", "pvalue", "Pr(>|t|)", "Pr(>F)", "
 cat(is_p(c("parts", "phi", "percent", "np", "pairs", "predicted", "precision", "b", "partial_eta2", "npar", "slope", "step")), "\n")
 cat(is_p(c("Pr...t..", "Pr..F.", "Pr..Chisq.", "P>|t|", "P>|z|", "Asymp. Sig.", "Asymp..Sig...2.sided.", "Exact Sig. (2-tailed)", "Prob>F", "Prob > |t|", "fdr", "BH", "pboot", "pclose", "PValue")), "\n")
 cat(is_p(c("pre", "partial", "price", "B", "beta", "significant", "Significance flag", "prob", "Pr", "asymp", "exact", "bhat", "prop.t")), "\n")
+cat(is_p(c("\u03b7p\u00b2", "\u03b7\u00b2p", "\u03c9\u00b2p", "sig^2", "sig.sq", "P.I. low", "p-tau", "partial eta p2")), "\n")
+cat(is_p(c("Sig. (2-tailed)", "p_tau", "p_beta")), "\n")
 "#;
     std::fs::write(study.folder.join("p.R"), code).unwrap();
     let (status, told) = command(&study.rscript, &study.folder, &["p.R"]);
@@ -654,6 +687,8 @@ cat(is_p(c("pre", "partial", "price", "B", "beta", "significant", "Significance 
     assert_eq!(lines[1], ["FALSE"; 12], "{told}");
     assert_eq!(lines[2], ["TRUE"; 15], "{told}");
     assert_eq!(lines[3], ["FALSE"; 13], "{told}");
+    assert_eq!(lines[4], ["FALSE"; 8], "{told}");
+    assert_eq!(lines[5], ["TRUE"; 3], "{told}");
 }
 
 // --- blank.R: the list that the researcher starts from ---
@@ -965,7 +1000,8 @@ fn command(rscript: &Path, folder: &Path, args: &[&str]) -> (i32, String) {
         .output()
         .unwrap();
     let errors = String::from_utf8_lossy(&done.stderr);
-    let said = String::from_utf8_lossy(&done.stdout).into_owned();
+    // R on Windows ends its lines with "\r\n".
+    let said = String::from_utf8_lossy(&done.stdout).replace("\r\n", "\n");
     assert!(errors.is_empty(), "{said}{errors}");
     for secret in [
         MARK,
@@ -1068,9 +1104,16 @@ fn the_blank_list_has_every_caption_and_every_number_and_accept_finds_each_line(
         ["r01-1", "r01-2", "r01-3", "r01-4", "r02-1", "r03-1", "r03-2", "r03-3", "r07-1"]
     );
     for l in &numbers {
+        // Only what the calculation of this kind of analysis reads.
+        let used = match l[at("analysis")].as_str() {
+            "correlation" => "; request.method=?",
+            "regression" => "; request.robust=?",
+            _ => "",
+        };
         assert_eq!(
             l[at("settings")],
-            "people=?; plan=?; request.method=?; request.ranks=?; request.robust=?",
+            format!("people=?; plan=?{used}"),
+            "{l:?}"
         );
         let single = ["reliability", "regression"].contains(&l[at("analysis")].as_str());
         assert_eq!(l[at("title")].is_empty(), single, "{l:?}");
@@ -1129,7 +1172,7 @@ fn the_blank_list_has_every_caption_and_every_number_and_accept_finds_each_line(
     );
     assert_eq!(status, 0, "{told}");
     // Filled in, and the settings left as they came: nothing of them is passed, the sample neither.
-    let untouched = expected.replace(typed, &numbers[0][at("settings")]);
+    let untouched = expected.replace(typed, "people=?; plan=?; request.method=?");
     let (status, told) = accept(&untouched);
     assert_eq!(status, 2, "{told}");
     assert!(
@@ -1259,18 +1302,20 @@ fn accepted(rscript: &Path, folder: &Path, expected: &str) -> (i32, String, Vec<
     (status, said, states)
 }
 
+/// The runs of a numbering field of Word with its words around it.
+fn field(sequence: &str, before: &str, number: &str, after: &str) -> String {
+    run_of(before)
+        + &mark("begin")
+        + &instruction(&format!(" SEQ {sequence} "))
+        + &mark("separate")
+        + &run_of(number)
+        + &mark("end")
+        + &run_of(after)
+}
+
 /// A caption as a numbering field of Word writes it.
 fn numbered(sequence: &str, before: &str, number: &str, after: &str) -> String {
-    paragraph(
-        "",
-        &(run_of(before)
-            + &mark("begin")
-            + &instruction(&format!(" SEQ {sequence} "))
-            + &mark("separate")
-            + &run_of(number)
-            + &mark("end")
-            + &run_of(after)),
-    )
+    paragraph("", &field(sequence, before, number, after))
 }
 
 #[test]
@@ -1599,6 +1644,16 @@ fn semicolons_of_excel_are_read_and_a_decimal_comma_is_said_and_not_guessed() {
     };
     let text = written(&good, ";");
     assert!(text.contains(&format!("\"{RIGHT}\"")), "{text}");
+    // A table of Excel writes a line of its own above the headings.
+    let arabic = "\u{639}\u{645}\u{648}\u{62f}";
+    for (between, word) in [(";", "Column"), (",", arabic), (";", "Field ")] {
+        let above: Vec<String> = (1..=HEAD.len()).map(|i| format!("{word}{i}")).collect();
+        let text = written(&good, between).replacen('\u{feff}', "", 1);
+        let text = format!("\u{feff}{}\n{text}", above.join(between));
+        let (status, told, states) = accepted(&study.rscript, &study.folder, &text);
+        assert_eq!(status, 0, "{word}: {told}");
+        assert_eq!(states.len(), 2, "{told}");
+    }
     let (status, told, states) = accepted(&study.rscript, &study.folder, &text);
     assert_eq!(status, 0, "{told}");
     assert_eq!(states.len(), 2, "{told}");
@@ -1629,7 +1684,7 @@ fn a_bootstrap_p_of_zero_is_not_below_one_divided_by_its_draws() {
     };
     std::fs::write(
         study.folder.join(CSV),
-        "effect,p_boot,p_cr2,people,draws\nbetween,0,0.0000001,186,199\n",
+        "effect,p_boot,p_cr2,people,draws\nbetween,0,0.0000001,186,199\nwithin,0,1,186,1000\nbelow,0,1,186,999\n",
     )
     .unwrap();
     let claim = |id: &str, column: &str, expected: &str, claim: &str| {
@@ -1647,6 +1702,15 @@ fn a_bootstrap_p_of_zero_is_not_below_one_divided_by_its_draws() {
                 claim("b", "p_boot", "0", "p < .001"),
                 "CLAIM HAS ANOTHER NUMBER",
             ),
+            // 1 of 1000 is .001 itself, which can be said; 1 of 999 is above it. (The thesis lacks the words.)
+            (
+                claim("d", "p_boot", "0", "p < .001").set("row", "within"),
+                "CLAIM NOT IN THESIS",
+            ),
+            (
+                claim("e", "p_boot", "0", "p < .001").set("row", "below"),
+                "CLAIM HAS ANOTHER NUMBER",
+            ),
             // Not from draws, so held against the number itself.
             (
                 claim("c", "p_cr2", "0.0000001", "p < .001"),
@@ -1654,5 +1718,106 @@ fn a_bootstrap_p_of_zero_is_not_below_one_divided_by_its_draws() {
             ),
         ],
         1,
+    );
+}
+
+/// A paragraph in the caption style, with these lines and line breaks between them.
+fn captioned(lines: &[&str]) -> String {
+    let runs: Vec<String> = lines.iter().map(|l| run_of(l)).collect();
+    paragraph("a3", &runs.join("<w:r><w:br/></w:r>"))
+}
+
+#[test]
+fn every_caption_of_a_paragraph_is_found_and_every_one_without_a_line_is_counted() {
+    let two_figures = paragraph(
+        "",
+        &("<w:r><w:drawing></w:drawing></w:r>".to_string()
+            + &run_of("Figure 4-1: Beds")
+            + "<w:r><w:br/></w:r>"
+            + &run_of("Figure 4-2: Paths")),
+    );
+    let paragraphs = [
+        two_figures,
+        captioned(&["Table 5-1: Water", "Table 5-2: Light"]),
+        // One is understood and one is not: the paragraph is counted.
+        paragraph(
+            "",
+            &(field("Figure", "Figure ", "6", ": Soils")
+                + "<w:r><w:br/></w:r>"
+                + &field("Figure", "Graph ", "7", "")),
+        ),
+        // A label of the author's own, in Latin and in Arabic letters, and a style without a known word.
+        paragraph("a3", &field("Map", "Map ", "1", ": The garden")),
+        numbered(
+            "\u{635}\u{648}\u{631}\u{629}",
+            "\u{635}\u{648}\u{631}\u{629} ",
+            "2",
+            "",
+        ),
+        paragraph(
+            "a3",
+            &(run_of("Graph 4-1") + "<w:r><w:tab/></w:r>" + &run_of("2020")),
+        ),
+        // An equation, and a line of a list of contents, are not asked for.
+        paragraph("a3", &field("Equation", "Equation ", "3", "")),
+        paragraph(
+            "a9",
+            &(run_of("Graph 9") + "<w:r><w:tab/></w:r>" + &run_of("7")),
+        ),
+    ];
+    let Some(blank) = Blank::of(&listed_files().0, &paragraphs) else {
+        return;
+    };
+    let targets: Vec<&str> = blank.targets().iter().map(|t| t.1).collect();
+    assert_eq!(
+        targets,
+        [
+            "Figure 4-1",
+            "Figure 4-2",
+            "Table 5-1",
+            "Table 5-2",
+            "Figure 6"
+        ],
+        "{}",
+        blank.said
+    );
+    assert!(
+        blank.said.contains("Not understood: 4 paragraphs"),
+        "{}",
+        blank.said
+    );
+}
+
+#[test]
+fn a_number_after_a_spaced_dash_belongs_to_the_caption_only_where_it_shows() {
+    let paragraphs = [
+        said("Table 2 - 12 items of the scale"),
+        said("Table 3 \u{2013} 95% intervals"),
+        said("Figure 1 - 3 groups compared"),
+        said("Table 4 - 2: Means"),
+        said("Table 4 - 3"),
+        said("(Table 4 - 4) Means"),
+        // A numbering field tells which digits are the number.
+        numbered("Table", "Table 4 - ", "6", " Means of the plots"),
+        numbered("Table", "Table ", "7", " - 12 items of the scale"),
+    ];
+    let Some(blank) = Blank::of(&listed_files().0, &paragraphs) else {
+        return;
+    };
+    let targets: Vec<&str> = blank.targets().iter().map(|t| t.1).collect();
+    assert_eq!(
+        targets,
+        [
+            "Table 2",
+            "Table 3",
+            "Figure 1",
+            "Table 4-2",
+            "Table 4-3",
+            "Table 4-4",
+            "Table 4-6",
+            "Table 7",
+        ],
+        "{}",
+        blank.said
     );
 }

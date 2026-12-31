@@ -111,20 +111,38 @@ SENTENCE <- "^(?:[\u0648\u0641])?(?:(?:[\u064a\u062a](?:\u0648\u0636\u062d|\u062
 # A continued caption says so with a whole word: at its start, at its end, or in brackets.
 MORE <- "(?:continued|cont\\.|cont['\u2019]d|\u062a\u0627\u0628\u0639|\u064a\u062a\u0628\u0639)(?!\\p{L})"
 CONTINUED <- paste0("^[\\-:.,]? ?", MORE, " ?(?:$|[:.,\\-])|\\( ?", MORE, "[^()]*\\)|[\\-:,] ?", MORE, "\\.?$")
-# The caption at the start of a text, if there is one.
-caption_of <- function(text) {
+# The caption at the start of a text, if there is one. "shown" is what the numbering fields of its paragraph show.
+caption_of <- function(text, shown = character()) {
   # "(Table 4-12)" is the name in brackets.
   bare <- sub("^\\( ?([^()]{1,40}?) ?\\)", "\\1", text, perl = TRUE)
+  closed <- if (bare == text) -1 else nchar(regmatches(text, regexpr("^\\( ?([^()]{1,40}?) ?\\)", text, perl = TRUE))) - nchar(text) + nchar(bare)
   appendix <- regmatches(bare, regexec(APPENDIX, bare, perl = TRUE, ignore.case = TRUE))[[1]]
-  if (length(appendix) > 0) bare <- appendix[3]
+  if (length(appendix) > 0) {
+    closed <- closed - nchar(bare) + nchar(appendix[3])
+    bare <- appendix[3]
+  }
   at <- regmatches(bare, regexec(IN_BRACKETS, bare, perl = TRUE, ignore.case = TRUE))[[1]]
   if (length(at) == 0) at <- regmatches(bare, regexec(BARE, bare, perl = TRUE, ignore.case = TRUE))[[1]]
   if (length(at) == 0) return(NULL)
   letter <- toupper(at[3])
   if (letter == "" && length(appendix) > 0) letter <- toupper(appendix[2])
-  name <- paste0(letter, if (letter != "") "-", gsub(" ?[.\\-/] ?", "-", at[4], perl = TRUE))
+  number <- at[4]
+  rest <- substring(bare, nchar(at[1]) + 1)
+  # "4 - 2: Means" is Table 4-2, and "2 - 12 items" is Table 2 and its words. A numbering field tells which digits are the
+  # number; without one the second belongs to it only before a colon, a full stop, a bracket, the end or "continued".
+  dash <- regmatches(number, regexec("^(.*[^ -])(?: +- *| *- +)([^ -]+)$", number))[[1]]
+  if (length(dash) > 0 && !endsWith(at[1], ")")) {
+    first <- sub("^.*[ ./-]", "", dash[2])
+    whole <- if (xor(first %in% shown, dash[3] %in% shown)) dash[3] %in% shown else
+      nchar(at[1]) >= closed && closed >= 0 || grepl(paste0("^ ?($|[:.\\])]|\\(? ?", MORE, ")"), rest, perl = TRUE, ignore.case = TRUE)
+    if (!whole) {
+      number <- dash[2]
+      rest <- substring(bare, nchar(at[1]) - nchar(at[4]) + nchar(number) + 1)
+    }
+  }
+  name <- paste0(letter, if (letter != "") "-", gsub(" ?[.\\-/] ?", "-", number, perl = TRUE))
   kind <- if (grepl("^(table|(\u0627\u0644)?\u062c\u062f\u0648\u0644)", at[2], ignore.case = TRUE)) "table" else "figure"
-  list(kind = kind, name = name, rest = trimws(substring(bare, nchar(at[1]) + 1)))
+  list(kind = kind, name = name, rest = trimws(rest))
 }
 
 found <- list()
@@ -135,10 +153,15 @@ unclear <- 0
 fields <- character()
 for (paragraph in paragraphs) {
   # The fields of Word: a list of contents runs over many paragraphs, and SEQ numbers a caption.
-  marks <- regmatches(paragraph, gregexpr("<w:fldChar[^>]*>|<w:instrText(?: [^>]*)?>[^<]*</w:instrText>|<w:fldSimple [^>]*>", paragraph, perl = TRUE))[[1]]
+  marks <- regmatches(paragraph, gregexpr("<w:fldChar[^>]*>|<w:instrText(?: [^>]*)?>[^<]*</w:instrText>|<w:fldSimple [^>]*>|</w:fldSimple>|<w:t(?: [^>]*)?>[^<]*</w:t>", paragraph, perl = TRUE))[[1]]
   in_list <- any(grepl("^ *TOC( |$)", fields))
   numbered <- FALSE
   sequences <- character()
+  # What the numbering fields show: it stands after the instruction, up to the end of the field.
+  shown <- character()
+  result <- ""
+  separated <- FALSE
+  simple <- FALSE
   for (mark in marks) {
     if (startsWith(mark, "<w:instrText")) {
       if (length(fields) > 0) fields[length(fields)] <- paste0(fields[length(fields)], sub("</w:instrText>$", "", sub("^[^>]*>", "", mark)))
@@ -147,17 +170,31 @@ for (paragraph in paragraphs) {
       if (grepl("^ *SEQ ", instruction)) {
         numbered <- TRUE
         sequences <- c(sequences, instruction)
+        simple <- !endsWith(mark, "/>")
       }
       if (grepl("^ *TOC( |$)", instruction)) in_list <- TRUE
+    } else if (mark == "</w:fldSimple>") {
+      shown <- c(shown, plain(result))
+      result <- ""
+      simple <- FALSE
+    } else if (startsWith(mark, "<w:t")) {
+      if (simple || separated && any(grepl("^ *SEQ ", fields[length(fields)]))) result <- paste0(result, gsub("<[^>]+>", "", mark))
     } else if (grepl("\"begin\"", mark, fixed = TRUE)) {
       fields <- c(fields, "")
+      separated <- FALSE
     } else {
       if (any(grepl("^ *SEQ ", fields[length(fields)]))) {
         numbered <- TRUE
-        sequences <- c(sequences, fields[length(fields)])
+        # Once for each field, at its end: it has a mark in its middle too.
+        if (grepl("\"end\"", mark, fixed = TRUE)) sequences <- c(sequences, fields[length(fields)])
       }
       if (any(grepl("^ *TOC( |$)", fields))) in_list <- TRUE
-      if (grepl("\"end\"", mark, fixed = TRUE)) fields <- fields[-length(fields)]
+      separated <- grepl("\"separate\"", mark, fixed = TRUE)
+      if (grepl("\"end\"", mark, fixed = TRUE)) {
+        shown <- c(shown, plain(result))
+        result <- ""
+        fields <- fields[-length(fields)]
+      }
     }
   }
   # Only the text of the paragraph, without hidden runs: a drawing has numbers of its own between its marks.
@@ -169,44 +206,54 @@ for (paragraph in paragraphs) {
   pieces[pieces == "<w:noBreakHyphen/>"] <- "-"
   text <- paste(gsub("<[^>]+>", "", pieces), collapse = "")
   for (sign in list(c("&lt;", "<"), c("&gt;", ">"), c("&quot;", "\""), c("&apos;", "'"), c("&amp;", "&"))) text <- gsub(sign[1], sign[2], text, fixed = TRUE)
-  # In the paragraph of a picture a caption can also stand after a line break.
-  lines <- strsplit(text, "\n", fixed = TRUE)[[1]]
-  texts <- text
-  if (grepl("<w:(drawing|pict|object)[ >/]", paragraph)) texts <- c(texts, vapply(seq_along(lines)[-1], function(i) paste(lines[i:length(lines)], collapse = "\n"), ""))
-  for (candidate in texts) {
-    tabbed <- plain(gsub("\t", "\u00a6", candidate, fixed = TRUE))
-    text <- plain(candidate)
-    at <- caption_of(text)
-    if (!is.null(at)) break
-  }
   styled <- names_of(first_of(paragraph, "(?s)^.*<w:pStyle w:val=\"([^\"]*)\""))
-  # A list at the front: a field or a style of Word says so, or a line that was typed ends with its page.
-  in_list <- in_list || any(grepl("^(toc ?[0-9]|table of figures|tableoffigures)", styled)) || grepl("(\u00a6|\\.{4,}|\u2026{2,}) ?[0-9]+$", tabbed)
-  if (is.null(at)) {
-    # Numbered or styled as a caption of a table or figure, and not understood. "\h" hides a field that only sets a number.
-    sequences <- sequences[!grepl("\\h", sequences, fixed = TRUE)]
-    ours <- grepl("^ *SEQ +\"?(table|fig|chart|exhibit|graph|(\u0627\u0644)?(\u062c\u062f\u0648\u0644|\u0634\u0643\u0644|\u0631\u0633\u0645|\u0645\u062e\u0637\u0637))", sequences, ignore.case = TRUE)
-    if (!in_list && (any(ours) || length(sequences) == 0 && text != "" && any(grepl("caption", styled, fixed = TRUE)))) unclear <- unclear + 1
-    next
+  caption <- any(grepl("caption", styled, fixed = TRUE))
+  marked <- numbered || caption
+  # A list at the front: a field or a style of Word says so.
+  in_list <- in_list || any(grepl("^(toc ?[0-9]|table of figures|tableoffigures)", styled))
+  # Each line of the paragraph that begins with a caption gives one: two pictures can share a paragraph.
+  parts <- strsplit(text, "\n", fixed = TRUE)[[1]]
+  from <- function(i, to = length(parts)) paste(parts[i:to], collapse = "\n")
+  starts <- which(vapply(seq_along(parts), function(i) plain(parts[i]) != "" && !is.null(caption_of(plain(from(i)), shown)), NA))
+  # A later line of an ordinary paragraph is not looked at, unless there is a picture in it.
+  if (!marked && !grepl("<w:(drawing|pict|object)[ >/]", paragraph) && !(1 %in% starts)) starts <- integer()
+  gave <- 0
+  doubt <- FALSE
+  for (k in seq_along(starts)) {
+    one <- from(starts[k], c(starts[-1] - 1, length(parts))[k])
+    at <- caption_of(plain(one), shown)
+    if (is.null(at)) next
+    # A line that was typed for a list ends with its page. A caption that Word numbers or styles is none.
+    if (in_list || !marked && grepl("(\u00a6|\\.{4,}|\u2026{2,}) ?[0-9]+$", plain(gsub("\t", "\u00a6", one, fixed = TRUE)))) {
+      listed <- listed + 1
+      gave <- gave + 1
+      next
+    }
+    rest <- at$rest
+    # Only the same number again can be a continuation: "Continued professional development" is a title.
+    before <- any(vapply(found, function(x) x$kind == at$kind && x$name == at$name, NA))
+    if (before && grepl(CONTINUED, rest, perl = TRUE, ignore.case = TRUE)) {
+      continued <- continued + 1
+      gave <- gave + 1
+      next
+    }
+    way <- if (numbered) "field" else if (caption) "style" else "start"
+    # Without a field or a style only the words can tell: a sentence goes on in small letters or with a verb, and is long.
+    # So it is for a second caption of a paragraph too.
+    if ((way == "start" || k > 1) && rest != "" && !grepl("^[:.\\-(|]", rest, perl = TRUE) && (grepl("^[a-z]", rest) || grepl(SENTENCE, chartr("\u0623\u0625\u0622", "\u0627\u0627\u0627", rest), perl = TRUE) || nchar(plain(one)) > 200)) {
+      if (marked) doubt <- TRUE else said <- said + 1
+      next
+    }
+    found[[length(found) + 1]] <- list(kind = at$kind, name = at$name, way = way)
+    gave <- gave + 1
   }
-  if (in_list) {
-    listed <- listed + 1
-    next
-  }
-  rest <- at$rest
-  # Only the same number again can be a continuation: "Continued professional development" is a title.
-  before <- any(vapply(found, function(x) x$kind == at$kind && x$name == at$name, NA))
-  if (before && grepl(CONTINUED, rest, perl = TRUE, ignore.case = TRUE)) {
-    continued <- continued + 1
-    next
-  }
-  way <- if (numbered) "field" else if (any(grepl("caption", styled, fixed = TRUE))) "style" else "start"
-  # Without a field or a style only the words can tell: a sentence goes on in small letters or with a verb, and is long.
-  if (way == "start" && rest != "" && !grepl("^[:.\\-(|]", rest, perl = TRUE) && (grepl("^[a-z]", rest) || grepl(SENTENCE, chartr("\u0623\u0625\u0622", "\u0627\u0627\u0627", rest), perl = TRUE) || nchar(text) > 200)) {
-    said <- said + 1
-    next
-  }
-  found[[length(found) + 1]] <- list(kind = at$kind, name = at$name, way = way)
+  # Numbered or styled as a caption, and not every one of them understood. "\h" hides a field that only sets a number, "\c"
+  # repeats one, and equations are not asked for.
+  sequences <- sequences[!grepl("\\h", sequences, fixed = TRUE)]
+  other <- sequences[!grepl("^ *SEQ +\"?(equation|eq |(\u0627\u0644)?\u0645\u0639\u0627\u062f\u0644\u0629)", sequences, ignore.case = TRUE)]
+  words <- plain(text)
+  none <- gave == 0 && (length(other) > 0 || caption && length(sequences) == 0 && words != "" && !grepl("^\\(?(equation|eq\\.|(\u0627\u0644)?\u0645\u0639\u0627\u062f\u0644\u0629)", words, ignore.case = TRUE))
+  if (!in_list && (none || doubt || gave > 0 && sum(!grepl("\\c", other, fixed = TRUE)) > gave)) unclear <- unclear + 1
 }
 
 # 2. What the pack has.
@@ -288,7 +335,16 @@ for (i in which(!joined & !twin)) {
   }
   said_of <- settings_of(file.path(folder, "settings.json"))
   # How the result was calculated: what settings.json has of the method, a "false" too.
-  method <- c("request.method", "request.ranks", "request.robust", "request.completeRows", "request.paired", "request.scheffe")
+  # Only those that its calculation reads, as the program of the app has it: the pack writes every one for every analysis.
+  asked <- results$analysis[i]
+  if (asked == "shake" && !is.na(said_of["request.shake.base"])) asked <- unname(said_of["request.shake.base"])
+  method <- c(
+    if (asked %in% c("correlation", "partial")) "request.method",
+    if (asked %in% c("compare_groups", "repeated")) "request.ranks",
+    if (asked %in% c("regression", "blocks", "factorial", "nested", "ask", "checkup") || asked != "turning" && any(startsWith(names(said_of), "request.model."))) "request.robust",
+    if (asked %in% c("correlation", "outcomes")) "request.completeRows",
+    if (asked == "association") "request.paired",
+    if (asked == "compare_groups") "request.scheffe")
   # Only the names, each with "?": a value of the app, the number of people too, would only be compared with itself.
   how <- c("people", if (results$plan[i] != "") "plan", method[method %in% names(said_of)[nzchar(said_of)]])
   settings <- paste(paste0(how, "=?"), collapse = "; ")

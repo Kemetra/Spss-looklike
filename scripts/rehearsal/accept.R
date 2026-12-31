@@ -60,10 +60,11 @@ sha256 <- function(file) {
   if (length(found) > 0) tolower(found[1]) else NA_character_
 }
 # A file that cannot be read to its end must not look like a shorter one, so a warning stops here too.
-read <- function(file, sep = ",") {
+read <- function(file, sep = ",", above = FALSE) {
   tryCatch({
     text <- readLines(file, encoding = "UTF-8", warn = FALSE)
     text[1] <- sub("^\ufeff", "", text[1])
+    if (above) text <- text[-1]
     d <- read.csv(text = text, sep = sep, colClasses = "character", na.strings = character(), encoding = "UTF-8", check.names = FALSE, blank.lines.skip = TRUE, fill = FALSE)
     if (anyDuplicated(names(d))) stop()
     d[] <- lapply(d, function(x) trimws(enc2utf8(x)))
@@ -76,10 +77,19 @@ print_of <- sha256(files[2])
 agreed <- option("sha256")
 if (length(agreed) > 0 && !identical(tolower(agreed), print_of)) stop_with("The file with the expected numbers is not the one that was agreed. Nothing was compared.")
 
-# Excel on some computers separates with ";" and not with ",". Only the line of headings decides, outside its quotes.
-headings <- gsub("\"[^\"]*\"", "", paste(readLines(files[2], 1, warn = FALSE, encoding = "UTF-8"), collapse = ""))
-lines <- read(files[2], if (grepl(";", headings, fixed = TRUE) && !grepl(",", headings, fixed = TRUE)) ";" else ",")
 NEEDED <- c("id", "label", "cover", "analysis", "title", "settings", "table", "row", "column", "expected", "tolerance", "source", "claim")
+# Excel on some computers separates with ";" and not with ",". Only the line of headings decides, outside its quotes. And a
+# table of Excel can write a line of its own above the headings: "Column1", "Column2" and so on, in Arabic too.
+top <- readLines(files[2], 2, warn = FALSE, encoding = "UTF-8")
+top[1] <- sub("^\ufeff", "", top[1])
+between <- function(line) {
+  bare <- gsub("\"[^\"]*\"", "", paste(line, collapse = ""))
+  if (grepl(";", bare, fixed = TRUE) && !grepl(",", bare, fixed = TRUE)) ";" else ","
+}
+cells <- function(line) trimws(scan(text = line, what = "", sep = between(line), quote = "\"", quiet = TRUE, encoding = "UTF-8"))
+above <- length(top) == 2 && (length(cells(top[1])) > 0 && all(grepl("^(Column|\u0639\u0645\u0648\u062f) ?[0-9\u0660-\u0669]+$", cells(top[1]))) ||
+  !all(NEEDED %in% cells(top[1])) && all(NEEDED %in% cells(top[2])) && all(cells(top[2]) %in% c(NEEDED, "kind", "target", "seen", "")))
+lines <- read(files[2], between(top[if (above) 2 else 1]), above)
 if (length(missing <- setdiff(NEEDED, names(lines))) > 0) stop_with(paste("The file with the expected numbers has no column", paste(missing, collapse = ", ")))
 if (nrow(lines) == 0) stop_with("The file with the expected numbers has no lines.")
 # "Kind" for "kind" would be passed over without a word, and its targets with it.
@@ -265,9 +275,11 @@ letters_of <- function(text) chartr("\u0623\u0625\u0622\u0629", "\u0627\u0627\u0
 # read.csv makes of it ("Pr...t.."), "P>|t|", "Prob>F", "padj", "p_boot", "pclose", "holm", "fdr", "BH", "Asymp. Sig.".
 # Small letters, and one point for whatever stands between them.
 is_p <- function(column) {
-  name <- gsub("^\\.|\\.$", "", gsub("[^a-z0-9]+", ".", tolower(column)))
-  grepl(paste0("(^|\\.)p($|\\.|value|val|adj|boot|close|holm)|^(pr|prob)\\.(t|f|z|chi|chisq|chi2)($|\\.)|^(holm|sig)($|\\.|[0-9])|",
-    "(^|\\.)(fdr|bh)($|\\.)|(^|\\.)(asymp|exact|monte\\.carlo)\\.?sig($|\\.)"), name, perl = TRUE) | grepl("^pr ?\\(>", column, ignore.case = TRUE)
+  name <- gsub("^\\.|\\.$", "", gsub("[^\\p{L}\\p{N}]+", ".", tolower(column), perl = TRUE))
+  # Effect sizes (with eta or omega), a variance ("sig^2"), a prediction interval ("P.I.") and the protein p-tau are no p.
+  no_p <- grepl("[\u03b7\u03c9]|^(partial\\.)?(eta|omega)(sq|2)?\\.p(2|sq)?$|^sig(ma)?\\.?(2|sq|squared|\u00b2)($|\\.(?!tail|sid))|^p\\.i($|\\.)", name, perl = TRUE) | grepl("^p-tau", tolower(column))
+  !no_p & (grepl(paste0("(^|\\.)p($|\\.|value|val|adj|boot|close|holm)|^(pr|prob)\\.(t|f|z|chi|chisq|chi2)($|\\.)|^(holm|sig)($|\\.|[0-9])|",
+    "(^|\\.)(fdr|bh)($|\\.)|(^|\\.)(asymp|exact|monte\\.carlo)\\.?sig($|\\.)"), name, perl = TRUE) | grepl("^pr ?\\(>", column, ignore.case = TRUE))
 }
 # A number agreed as .050 is the limit .05 in rounded form, and says nothing about the side it was on.
 at_limit <- function(expected, limit) {
@@ -281,7 +293,7 @@ turns <- function(expected, got, column) {
   limits <- c(0.05, 0.01, 0.001)
   any((expected < limits) != (got < limits) & !(expected > 0 & at_limit(expected, limits)))
 }
-# "least": what a p of 0 from random draws stands for at most, 1 divided by their number. A limit below it cannot be said.
+# "least": 1 divided by the number of random draws, where p is 0. A limit below it cannot be said; the limit itself can.
 says <- function(claim, expected, column, got, least = 0) {
   has <- function(pattern, text) grepl(pattern, text, perl = TRUE, ignore.case = TRUE)
   claim <- letters_of(gsub(FREEDOM, "x", gsub(NAMES, "x", claim, perl = TRUE), perl = TRUE))
@@ -307,7 +319,8 @@ says <- function(claim, expected, column, got, least = 0) {
     # The agreed number has to keep it too, unless it is the limit itself in rounded form.
     can_equal <- grepl("=|\u2264|\u2265", form)
     keeps <- function(x) (can_equal && x == value) || (if (is_above) x > value else x < value)
-    return(if (keeps(if (is_below) max(got, least) else got) && (keeps(expected) || at_limit(expected, value))) "same" else "other")
+    too_low <- is_below && value < least * (1 - 1e-9)
+    return(if (!too_low && keeps(got) && (keeps(expected) || at_limit(expected, value))) "same" else "other")
   }
   percent <- whole("(", letters_of(NAME), " ?[=:]? ?)?\\(?(#\\)?", PERCENT, "|% ?#)")
   if (!percent && !whole("((", letters_of(NAME), "|", p_name, ") ?[=:]? ?)?\\(?#\\)? ?\\*{0,3}")) return("unclear")
@@ -331,16 +344,24 @@ says <- function(claim, expected, column, got, least = 0) {
 asked_of <- function(text) {
   one <- trimws(strsplit(text, ";", fixed = TRUE)[[1]])
   one <- one[nzchar(one)]
-  value <- sub("^[^=]*=", "", one)
+  # "a + b" is "a+b", as settings.json has it.
+  value <- gsub("[[:space:]]*\\+[[:space:]]*", "+", trimws(sub("^[^=]*=", "", one)))
   value[!grepl("=", one, fixed = TRUE)] <- NA
-  value[trimws(value) %in% "?"] <- "?"
-  names(value) <- sub("=.*$", "", one)
+  name <- trimws(sub("=.*$", "", one))
+  known <- match(tolower(name), tolower(FIXED))
+  name[!is.na(known)] <- FIXED[known[!is.na(known)]]
+  names(value) <- name
   value
 }
+# The settings whose names and words are the app's and not the study's: capitals do not matter in them.
+FIXED <- c("people", "plan", "old", "file.sha256", "request.method", "request.ranks", "request.robust", "request.completeRows", "request.paired", "request.scheffe", "weights", "enumerated", "null", "statistic")
 # A title with a count of the app, as blank.R writes it until the person has typed the number.
 UNTYPED <- "\\((without \\? people|\u0645\u0646 \u062f\u0648\u0646 \u0623\u0634\u062e\u0627\u0635 \u0639\u062f\u062f\u0647\u0645 \\?)\\)$"
-# "100000" and "1e+05" are one number.
-same_value <- function(said, asked) identical(said, asked) || isTRUE(number(said) == number(asked))
+# "100000" and "1e+05" are one number, and "TRUE" is "true".
+same_value <- function(said, asked, key) {
+  words <- tolower(key) %in% tolower(FIXED) || tolower(asked) %in% c("true", "false")
+  identical(said, asked) || words && identical(tolower(said), tolower(asked)) || isTRUE(number(said) == number(asked))
+}
 cells_of <- function(line) {
   asked <- asked_of(line$settings)
   other <- list(state = "OTHER SETTINGS")
@@ -358,7 +379,7 @@ cells_of <- function(line) {
       if (asked[i] == "?") next
       if (key == "file.sha256") {
         if (!identical(tolower(asked[[i]]), sha256(file))) return(other)
-      } else if (!key %in% names(d) || length(row) == 1 && !same_value(d[row, key], asked[[i]])) {
+      } else if (!key %in% names(d) || length(row) == 1 && !same_value(d[row, key], asked[[i]], key)) {
         return(other)
       }
     }
@@ -370,7 +391,7 @@ cells_of <- function(line) {
   mine <- which(results$analysis == line$analysis & (line$title == "" | results$title == line$title))
   if (length(mine) == 0) return(list(state = "NOT FOUND"))
   if (length(mine) > 1 || line$title != "" && sum(results$analysis == line$analysis & like(results$title) == like(line$title)) > 1) return(list(state = "AMBIGUOUS"))
-  for (i in seq_along(asked)) if (is.na(asked[i]) || asked[i] != "?" && !same_value(unname(settings[[mine]][names(asked)[i]]), asked[[i]])) return(other)
+  for (i in seq_along(asked)) if (is.na(asked[i]) || asked[i] != "?" && !same_value(unname(settings[[mine]][names(asked)[i]]), asked[[i]], names(asked)[i])) return(other)
   d <- tables[[mine]]
   # The rows that fit the labels as they are written, and as a spreadsheet would read them: more of the second is a doubt.
   fits <- function(as) which((as(d$row_key) == as(line$row) | as(d$row) == as(line$row)) & (as(d$column_key) == as(line$column) | as(d$column) == as(line$column)) & (line$table == "" | as(d$title) == as(line$table)))
