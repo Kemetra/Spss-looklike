@@ -331,6 +331,25 @@ fn too_many_gaps_blame_no_item() {
     assert!(said.contains("too_many_gaps|"), "{said}");
 }
 
+/// So few people answered every item that the best covariances make one item out of the others, although nobody's
+/// answers do. Which way the search for them ends then hangs on the last digits, so the reason must not.
+#[test]
+fn covariances_that_alone_repeat_an_item_blame_nothing() {
+    if !has_r() {
+        return;
+    }
+    let gaps = changed(|r, c, v| {
+        if (r + c * 9 + (r / 3) * c) % 10 < 1 {
+            String::new()
+        } else {
+            v.into()
+        }
+    });
+    let few: Vec<&str> = gaps.lines().take(21).collect();
+    let said = everyone(&file(&few.join("\n"))).unwrap_err();
+    assert!(said.contains("too_many_gaps|"), "{said}");
+}
+
 /// An item that repeats another is named also where the gaps are many.
 #[test]
 fn a_repeated_item_is_named_behind_many_gaps() {
