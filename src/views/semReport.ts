@@ -430,7 +430,7 @@ export function semFootnotes(result: DataAnalysisResult, { locale, ltr }: SemToo
     const [method, ...rest] = orderedMethod(result, ltr);
     return [method, ratio, ...rest].map((p) => p[locale === "ar" ? 1 : 0]);
   }
-  const everyone = keepsEveryone(result) ? everyoneMethod(ltr) : null;
+  const everyone = keepsEveryone(result) ? everyoneMethod(result, ltr) : null;
   const pairs: (Pair | false | undefined)[] = [
     everyone?.[0] ?? [
       "Method: maximum likelihood on the covariances of the items. As in AMOS, chi-square uses the number of people minus one, and the first item of each axis has an estimate of 1.",

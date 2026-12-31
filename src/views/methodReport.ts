@@ -203,7 +203,7 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
   }
   const results = chosen.map((i) => i.result);
   const holm = results.some((r) => r.tables.some((t) => t.columns.some((c) => c.key === "p_holm")));
-  const gaps = results.some((r) => r.analysis !== "published" && r.analysis !== "trend_change" && hasGaps(r));
+  const gaps = results.some((r) => r.analysis !== "published" && r.analysis !== "trend_change" && !keepsEveryone(r) && hasGaps(r));
   if (gaps) say(L("Each analysis used the people who had answers in the columns that it needed, so the number of people can differ from one analysis to another.", "دخل في كل تحليل من لديه إجابات في الأعمدة التي يحتاجها، ولذلك قد يختلف عدد الأشخاص من تحليل إلى آخر."));
   say(
     L("The significance level is 0.05.", "مستوى الدلالة المعتمد هو \u200e0.05\u200e."),

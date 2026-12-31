@@ -4,7 +4,7 @@
  * and what it takes for granted (docs/plans/2026-12-31-everybody-counts.md).
  */
 import type { DataAnalysisResult } from "../types/dataAnalysis";
-import { isOrdered } from "./orderedAnswers";
+import { isOrdered, isTurned } from "./orderedAnswers";
 
 type Pair = readonly [en: string, ar: string];
 type Ltr = (s: string) => string;
@@ -50,16 +50,17 @@ export function everyoneLimits(result: DataAnalysisResult, ltr: Ltr): Pair[] {
   if (few) {
     const [a, b] = few.names;
     const share = few.key.split("|").at(-1) ?? "";
+    const none = share === "0";
     out.push([
-      `Few people answered both “${a}” and “${b}”: ${share}% of those who count. What the model says about the two together rests on them alone, so it is uncertain.`,
-      `عدد قليل أجاب عن «${a}» و«${b}» معًا: ${ltr(`${share}%`)} ممن دخلوا الحساب. وما يقوله النموذج عن الفقرتين معًا يعتمد على هؤلاء وحدهم، فهو غير مؤكد.`,
+      `Few people answered both “${a}” and “${b}”: ${none ? "less than 1" : share}% of those who count. What the model says about the two together rests on them alone, so it is uncertain.`,
+      `عدد قليل أجاب عن «${a}» و«${b}» معًا: ${none ? "أقل من " : ""}${ltr(`${none ? 1 : share}%`)} ممن دخلوا الحساب. وما يقوله النموذج عن الفقرتين معًا يعتمد على هؤلاء وحدهم، فهو غير مؤكد.`,
     ]);
   }
   return out;
 }
 
 /** How the numbers were made, under the tables. */
-export function everyoneMethod(ltr: Ltr): Pair[] {
+export function everyoneMethod(result: DataAnalysisResult, ltr: Ltr): Pair[] {
   return [
     [
       "Method: maximum likelihood from every answer that is there (full information maximum likelihood, FIML), as AMOS does once means and intercepts are estimated. Nobody is left out for one missing answer, and no answer is made up. The means of the items are estimated too, and the first item of each axis has an estimate of 1.",
@@ -74,11 +75,11 @@ export function everyoneMethod(ltr: Ltr): Pair[] {
       `يقارن مربع كاي هذا النموذج بالمتوسطات والتغايرات الأنسب لكل الإجابات، ويستخدم عدد الأشخاص نفسه. وعندما لا يوجد نقص يساوي القيمة المعتادة مضروبة في ${ltr("n / (n − 1)")}. ومن هذه التغايرات تُحسب ${ltr("SRMR")} وألفا و${ltr("HTMT")} والبواقي. ولا تظهر ${ltr("GFI")} و${ltr("AGFI")} ومؤشرات التعديل، لأنها تحتاج إلى إجابات الجميع.`,
     ],
     [
-      `For whoever wants to check it, this line of lavaan gives the same numbers in R: ${FIML_LINE}`,
-      `لمن يريد المراجعة، هذا السطر من ${ltr("lavaan")} يعطي نفس الأرقام في ${ltr("R")}: ${ltr(FIML_LINE)}`,
+      `For whoever wants to check it, this line of lavaan gives the same numbers in R${isTurned(result) ? ", when the item that took the place of the first one is written first" : ""}: ${FIML_LINE}`,
+      `لمن يريد المراجعة، هذا السطر من ${ltr("lavaan")} يعطي نفس الأرقام في ${ltr("R")}${isTurned(result) ? "، بشرط كتابة الفقرة التي حلت محل الأولى في أول محورها" : ""}: ${ltr(FIML_LINE)}`,
     ],
   ];
 }
 
-/** The line of lavaan that gives the same numbers. */
-export const FIML_LINE = 'sem(model, data, missing = "fiml")';
+/** The line of lavaan that gives the same numbers. Without the last words it joins results that no arrow connects. */
+export const FIML_LINE = 'sem(model, data, missing = "fiml", auto.cov.y = FALSE)';

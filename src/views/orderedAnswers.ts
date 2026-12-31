@@ -132,7 +132,7 @@ export function orderedLimits(result: DataAnalysisResult): Pair[] {
 export const LAVAAN_LINE = 'sem(model, data, ordered = TRUE, estimator = "WLSMV", auto.cov.lv.x = TRUE, auto.cov.y = FALSE)';
 
 /** Whether an axis took its unit from another item than its first, which lavaan does only when that item is written first. */
-const isTurned = ({ notes }: DataAnalysisResult) => notes.some((n) => n.code === "other_first_item");
+export const isTurned = ({ notes }: DataAnalysisResult) => notes.some((n) => n.code === "other_first_item");
 
 /** How the numbers were made, under the tables. */
 export const orderedMethod = (result: DataAnalysisResult, ltr: Ltr): Pair[] => [

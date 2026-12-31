@@ -10,7 +10,7 @@ import { buildReport, formatNumber, formatP, levelLimits } from "./analysisRepor
 import { reasonsOf } from "./chapterReasons";
 import { decide, disagreements, resolve, tableKeys, type Chapter } from "./chapter";
 import { cell, find, findingsOf, hasErrorsByPlace, hasGaps, noEvidence, peopleOf, saidWithNumbers, testName, type Finding } from "./findings";
-import { byFormula, keepsEveryone } from "./everyoneCounts";
+import { byFormula, keepsEveryone, peopleKept } from "./everyoneCounts";
 import { isOrdered } from "./orderedAnswers";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -207,12 +207,24 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
       L("How the size was planned before the answers were collected, or that it was not.", "كيف تم تحديد العدد قبل جمع الإجابات، أو أنه لم يُحدد مسبقًا."),
       L("To whom the results do not extend.", "من لا تنطبق عليهم النتائج."),
     ]);
-    const short = own.filter((i) => hasGaps(i.result));
+    const short = own.filter((i) => !keepsEveryone(i.result) && hasGaps(i.result));
     if (short.length > 0) {
       add("study", "missing", L("Some analyses use fewer cases than the file has. What happened to the others?", "بعض التحليلات تستخدم عددًا أقل مما في الملف. ماذا حدث للباقين؟"), short.map(counted), [
         L("How many answers are missing, and in which questions.", "عدد الإجابات الناقصة، وفي أي أسئلة."),
         L("Why those cases were left out of the analysis.", "لماذا استُبعدت هذه الحالات من التحليل."),
         L("Whether the people who left out answers may differ from the others.", "هل يمكن أن يختلف من تركوا إجابات عن الباقين."),
+      ]);
+    }
+    const kept = own.filter((i) => keepsEveryone(i.result) && peopleKept(i.result).some > 0);
+    if (kept.length > 0) {
+      const who = (i: AnalysisItem) => {
+        const { used, some, none } = peopleKept(i.result);
+        return fact(i, L(`Counted: ${used}. Skipped at least one item: ${some}. Answered none, and not counted: ${none}.`, `دخل في الحساب: ${used}. ترك فقرة واحدة على الأقل بدون إجابة: ${some}. لم يجب عن أي فقرة، ولم يدخل في الحساب: ${none}.`));
+      };
+      add("study", "kept", L("You kept people who skipped some items. Why may you do that, and what does it take for granted?", "أبقيت في الحساب من تركوا بعض الفقرات. لماذا يجوز ذلك، وما الذي يفترضه؟"), kept.map(who), [
+        L("That no answer was made up: every person counts with the answers that are there.", "لم تُكتب أي إجابة بدل الناقصة: كل شخص يدخل بالإجابات التي كتبها."),
+        L("That it is right only when skipping depends on nothing but the answers in the model, and that the data cannot show this.", "هذا صحيح فقط إذا كان ترك الفقرة لا يعتمد إلا على الإجابات الموجودة في النموذج، والبيانات لا تستطيع أن تبيّن ذلك."),
+        L("Why people may have skipped these items.", "لماذا قد يكون الأشخاص تركوا هذه الفقرات."),
       ]);
     }
     const excluding = own.filter((i) => (i.result.preparation.excluded?.total ?? 0) > 0 || (i.result.leftOut?.length ?? 0) > 0);

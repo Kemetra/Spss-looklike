@@ -15,6 +15,7 @@ import { modelChecks } from "./modelChecks";
 import type { AnalysisItem } from "./outputs";
 import { sourcesOf } from "./references";
 import made from "./testData/everyone.json";
+import { vivaQuestions } from "./viva";
 
 const { kept, few, usual } = structuredClone(made) as unknown as Record<string, DataAnalysisResult>;
 const LOCALES = ["en", "ar"] as const;
@@ -155,7 +156,40 @@ describe("a result that kept everybody", () => {
     }
   });
 
-  it("explains the two errors of its own in both languages", () => {
+  it("gives a line of lavaan that joins no results by itself, and says when the first item was replaced", () => {
+    expect(FIML_LINE).toBe('sem(model, data, missing = "fiml", auto.cov.y = FALSE)');
+    const turned = { ...kept, notes: [...kept.notes, { code: "other_first_item", detail: { key: "L1|V2", names: ["X", "x2"] } }] };
+    expect(saidIn(turned, "en")).toContain("written first: sem(model");
+    expect(saidIn(turned, "ar")).toContain("بشرط كتابة الفقرة");
+    expect(saidIn(kept, "en")).not.toContain("is written first");
+  });
+
+  it("says when the normal shape could not be looked at", () => {
+    const unseen = { ...kept, notes: [...kept.notes, { code: "shape_unseen", detail: { key: "", names: [] } }] };
+    expect(modelChecks(unseen).map((c) => c[0]).join(" ")).toMatch(/Could not be looked for in these data: .*not normally distributed together/);
+    expect(modelChecks(unseen).map((c) => c[1]).join(" ")).toContain("التوزيع الطبيعي");
+    expect(modelChecks(kept).map((c) => c[0]).join(" ")).not.toContain("normally distributed");
+  });
+
+  it("never says 0% of those who count", () => {
+    const rare = { ...few, notes: few.notes.map((n) => (n.code === "few_together" ? { ...n, detail: { ...n.detail, key: "V1|V9|0" } } : n)) };
+    expect(saidIn(rare, "en")).toContain("“y3”: less than 1% of those who count.");
+    expect(saidIn(rare, "ar")).toContain("أقل من 1%");
+  });
+
+  it("is no gap of the method, and the viva room asks what it takes for granted", () => {
+    const none = { ...kept, rowsTotal: kept.rowsUsed + 3 };
+    const item = { id: "a", kind: "analysis", createdAt: "", starred: false, note: "", result: none } as unknown as AnalysisItem;
+    for (const locale of LOCALES) {
+      expect(clean(JSON.stringify(buildMethod([item], locale).blocks))).not.toMatch(/had answers in the columns|من لديه إجابات في الأعمدة/);
+      const asked = clean(JSON.stringify(vivaQuestions([item], null, locale)));
+      expect(asked).toMatch(locale === "en" ? /You kept people who skipped some items/ : /أبقيت في الحساب من تركوا بعض الفقرات/);
+      expect(asked).not.toMatch(/Why those cases were left out|لماذا استُبعدت هذه الحالات/);
+    }
+  });
+
+  it("explains the errors of its own in both languages", () => {
+    for (const locale of LOCALES) expect(explainError("data_error|too_many_gaps|", locale)).toMatch(locale === "en" ? /^Too few people answered these items together/ : /^عدد من أجابوا عن هذه الفقرات معًا قليل/);
     for (const locale of LOCALES) for (const code of ["never_together", "overlap_too_small"]) expect(explainError(`data_error|${code}|“x1”, “x2”`, locale)).toMatch(/: “x1”, “x2”$/);
   });
 });
