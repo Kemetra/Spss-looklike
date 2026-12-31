@@ -29,6 +29,7 @@ import { entriesOf, placesOf, verdictOf } from "./chapterEntries";
 import { describingLeft, yoursIn } from "./chapterNeeds";
 import { unbroken } from "./findings";
 import { useDataToday } from "./filesNow";
+import { askedBy, fitOf, isKept } from "./hypothesisFit";
 import { numberPlaces, piecesOf } from "./numberTrace";
 import { sameHypothesis } from "./planText";
 import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./outputs";
@@ -85,6 +86,11 @@ export const MapResults: React.FC<{
     }
     return answers;
   }, [chapter, items, entries, locale]);
+  /** How many linked results of a hypothesis certainly answer another question. Whoever chose to keep them knows. A hypothesis that is only tested in part is left to the chapter page. */
+  const strayed = useMemo(
+    () => new Map(data ? entries.filter(({ h, linked }) => linked.length > 0 && !isKept(h)).map(({ h, linked }) => [h.id, fitOf(askedBy(data, h), linked, data)?.strays.length ?? 0]) : []),
+    [entries, data],
+  );
   const later = new Set((chapter.changes ?? []).filter((c) => c.seen).flatMap((c) => c.added));
   const { latest } = change;
   const compared = latest ? entries.filter((e) => e.linked.length > 0 && !latest.added.includes(e.h.id)).length : 0;
@@ -218,6 +224,7 @@ export const MapResults: React.FC<{
                             {verdict.yes ? <Check size={15} aria-hidden="true" /> : e.decision.kind === "unsettled" ? <CircleHelp size={15} aria-hidden="true" /> : <Minus size={15} aria-hidden="true" />} {verdict.text}
                           </strong>
                         )}
+                        {!!strayed.get(e.h.id) && <small className="tm-stray">{t.otherQuestion(strayed.get(e.h.id)!, e.linked.length)}</small>}
                         {earlier.has(e.h.id) && <small className="ch-was">{c.last.was(earlier.get(e.h.id)!)}</small>}
                         {stat && <small dir="ltr">{unbroken(stat)}</small>}
                       </span>

@@ -250,6 +250,7 @@
 .ch-last { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .ch-last > svg { flex: none; color: var(--accent); }
 .ch-last > div { flex: 1 1 20rem; display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.tm-verdict .tm-stray { color: var(--state-warn-fg); font-weight: 600; }
 .tm-verdict .ch-was { padding-inline-start: 0; color: var(--state-warn-fg); font-weight: 600; }
 @container (max-width: 60rem) {
   .ch-split { grid-template-columns: minmax(0, 1fr); }
