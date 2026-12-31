@@ -249,7 +249,21 @@ sem_find <- function(R, m, a) {
   fit <- sem_fit(R, a, start)
   if (is.null(fit)) fit <- sem_find_led(R, m, a, start)
   if (is.null(fit)) fit <- sem_find_slowly(R, a, start)
-  fit
+  tied <- is_rest(m, a$u)
+  if (any(tied)) sem_find_from(R, a, tied, sem_find(R, m, sem_layout(m, a$u[!tied, ])), fit) else fit
+}
+
+# The model with links between what is left unexplained. The same model without them lies inside it, so it can never fit worse.
+# With few people the search from the first guess can end above that model, so it also starts there, and the lower point counts.
+sem_find_from <- function(R, a, tied, without, fit) {
+  if (is.null(without)) return(fit)
+  x <- numeric(length(tied))
+  x[!tied] <- without$x
+  other <- sem_fit(R, a, x)
+  if (is.null(other) && (is.null(fit) || fit$f > without$f + 1e-9)) other <- sem_find_slowly(R, a, x)
+  if (is.null(other) || (!is.null(fit) && other$f > fit$f - 1e-9)) return(fit)
+  other$start <- x
+  other
 }
 
 # The same model with the strongest item of every construct in front, where the first one hardly moves with it.
