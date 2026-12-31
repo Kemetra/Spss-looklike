@@ -20,7 +20,7 @@ HELD = ("quick", "whole", "stored", "nowhere")
 CHECKS = HERE.parents[1] / "src-tauri/resources/checks/checks.json"
 MATRIX = HERE.parents[1] / "docs/VERIFICATION-MATRIX.md"
 # Each column that nothing holds needs a reason below. In these analyses a column with a stored value needs one too.
-COMPLETE = ("sem", "sem ordered", "pls", "fairness", "who_missing")
+COMPLETE = ("sem", "sem ordered", "sem everyone", "pls", "fairness", "who_missing")
 REASONS = {
     ("sem", "sem_rounds/round#/*"): "The way of the app to the solution, round by round. Every program goes its own way; where it ends is compared: every unknown, every implied covariance and chi-square.",
     ("sem", "sem_settings/*rounds/value"): "How many rounds the app allows and how many it took on its own way.",

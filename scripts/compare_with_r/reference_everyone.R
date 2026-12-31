@@ -2,15 +2,14 @@
 # and by reference_files.R for the files with an axis that is made of axes, both after reference_sem.R, whose models it uses.
 #
 # lavaan with missing = "fiml" gives the solution, its errors, its tests and everything that follows from both.
-# The line that repeats a result of the app is the first one in kept_settled() below.
+# The line that repeats a result of the app is sem(model, data, missing = "fiml").
 KEPT_MODELS <- list(kept = SEM_MODELS$cfa, keptw = SEM_MODELS$cfaw, keptt = SEM_MODELS$cfat)
 
 # The means and covariances that fit all answers best come from steps that shrink slowly, so they go on until nothing moves.
 kept_steps <- if ("em.h1.tol" %in% names(lavOptions())) list(em.h1.tol = 1e-13, em.h1.iter.max = 20000L) else list(em.h1.args = list(tol = 1e-13, max_iter = 20000L))
-# lavaan stops its search a little early. Its own slopes and curvature lead on to the point where nothing changes any more.
+# The lowest of several searches of lavaan, which stops each a little early. Its own slopes and curvature lead on to the point where nothing changes any more.
 kept_settled <- function(words, d) {
-  m <- suppressWarnings(do.call("sem", c(list(words, d, missing = "fiml"), kept_steps)))
-  if (!lavInspect(m, "converged")) stop("no solution"); x <- as.numeric(coef(m))
+  m <- search(words, d, missing = "fiml"); x <- as.numeric(coef(m))
   still <- suppressWarnings(do.call("sem", c(list(words, d, missing = "fiml", optim.method = "none", optim.force.converged = TRUE), kept_steps)))
   at <- function(x) suppressWarnings(lavaan(slotOptions = still@Options, slotParTable = still@ParTable, slotSampleStats = still@SampleStats, slotData = still@Data, slotModel = lav_model_set_parameters(still@Model, x)))
   for (round in 1:30) {
