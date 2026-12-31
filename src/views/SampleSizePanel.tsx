@@ -39,7 +39,7 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
     setSample(patch);
   };
   const hintOf = (field: keyof SampleForm) =>
-    field === "effect" ? t.effectHint(t.unit({ question: sample.question, single: sample.single, alpha: 0, power: 0 })) : field === "population" ? t.populationHint : field === "available" ? t.availableHint : null;
+    field === "alike" ? t.alikeHint : field === "effect" && sample.question === "groups_twice" ? t.twiceEffectHint : field === "effect" ? t.effectHint(t.unit({ question: sample.question, single: sample.single, alpha: 0, power: 0 })) : field === "population" ? t.populationHint : field === "available" ? t.availableHint : null;
 
   const save = async () => {
     if (!sampled) return;
@@ -55,7 +55,8 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
 
   // The number of the main sentence goes to the rehearsal.
   const main = mainNumber(sampled?.result ?? null);
-  const rehearsable = !describe && main !== null && main >= 10 && main <= MAX_REHEARSED;
+  // A rehearsal knows no second measurement.
+  const rehearsable = !describe && sampled?.plan.question !== "groups_twice" && main !== null && main >= 10 && main <= MAX_REHEARSED;
   const withMain = withPeople(planning.study ?? NO_STUDY, String(main));
 
   return (
@@ -84,6 +85,17 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
                 <label key={String(v)} className="da-check">
                   <input type="radio" name="sample-single" checked={sample.single === v} onChange={() => write({ single: v })} />
                   <span>{v ? t.singleYes : t.singleNo}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {sample.question === "groups_twice" && (
+            <fieldset className="da-question">
+              <legend>{t.covariate}</legend>
+              {[false, true].map((v) => (
+                <label key={String(v)} className="da-check">
+                  <input type="radio" name="sample-covariate" checked={sample.covariate === v} onChange={() => write({ covariate: v })} />
+                  <span>{v ? t.covariateYes : t.covariateNo}</span>
                 </label>
               ))}
             </fieldset>

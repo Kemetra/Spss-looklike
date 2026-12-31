@@ -14,6 +14,15 @@ describe("sample size", () => {
     expect(readSample({ ...NO_SAMPLE, question: "many_groups", groups: "2" }).problem).toBe("groups");
     expect(readSample({ ...NO_SAMPLE, question: "describe", population: "10.5" }).problem).toBe("population");
   });
+  it("asks two groups before and after how alike the two scores of a person are, and says in the report what was compared", () => {
+    const form = { ...NO_SAMPLE, question: "groups_twice" as const, alike: "٠٫٦", effect: "0.5" };
+    const { plan } = readSample(form);
+    expect(plan).toEqual({ question: "groups_twice", alpha: 0.05, power: 0.8, effect: 0.5, alike: 0.6, share: 0.5, usable: 1, covariate: false });
+    expect([readSample({ ...form, alike: "" }).problem, readSample({ ...form, alike: "1" }).problem]).toEqual(["alike", "alike"]);
+    const said = (covariate: boolean) => sampleReport({ ...plan!, covariate }, result([["needed", "own", { effect: 0.5, n: 104, invite: 104, smaller: 52, larger: 52 }]]), "en").footnotes.join(" ");
+    expect(said(false)).toContain("interaction of group and time in a mixed design, correlation of the two scores r = 0.6");
+    expect(said(true)).toContain("analysis of covariance");
+  });
   it("leads with the medium size, and with one's own when it is given", () => {
     const plan = readSample({ ...NO_SAMPLE, usable: "80" }).plan!;
     const report = sampleReport(plan, result([["needed", "small", { effect: 0.2, n: 788, invite: 985, smaller: 394, larger: 394 }], ["needed", "medium", { effect: 0.5, n: 128, invite: 160, smaller: 64, larger: 64 }]]), "en");

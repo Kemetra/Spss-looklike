@@ -64,6 +64,18 @@ design_of <- function(name, alpha) {
   tested <- if (identical(opts[["single"]], "yes")) 1 else p
   to_share <- function(f) f^2 / (1 + f^2)
   from_share <- function(e) sqrt(e / (1 - e))
+  if (name == "groups_twice") {
+    # Two groups, each person measured before and after. d is in standard deviations of the scores, and `alike` is the
+    # correlation of the two scores of a person. The interaction of the mixed design is a t test of the changes, whose
+    # spread is sqrt(2 (1 - r)); with the first score as a covariate the spread left is sqrt(1 - r^2), for one more df.
+    design <- design_of("two_groups", alpha)
+    r <- num("alike", 0.5)
+    after <- identical(opts[["covariate"]], "yes")
+    spread <- if (after) sqrt(1 - r^2) else sqrt(2 * (1 - r))
+    second <- function(m) design$parts(m)[["larger"]]
+    design$power <- function(d, m, n2 = second(m)) t_power(d / spread / sqrt(1 / m + 1 / n2), m + n2 - 2 - after, alpha)
+    return(design)
+  }
   switch(name,
     two_groups = {
       # m counts the smaller group.

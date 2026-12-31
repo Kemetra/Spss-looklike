@@ -61,6 +61,44 @@ fn sizes_are_the_published_ones() {
 }
 
 #[test]
+fn two_groups_measured_twice_need_what_their_design_says() {
+    let Some(r) = rscript() else { return };
+    let of = |extra: Value| {
+        let mut plan_of = json!({ "question": "groups_twice", "effect": 0.5 });
+        for (k, v) in extra.as_object().unwrap() {
+            plan_of[k] = v.clone();
+        }
+        plan(&r, plan_of).unwrap()
+    };
+    // In R, power.t.test(delta = 0.5, sd = sqrt(2 * (1 - r)), power = 0.8) gives 88.88 and 51.21 in each group.
+    for (alike, each) in [(0.3, 89.), (0.6, 52.)] {
+        let result = of(json!({ "alike": alike }));
+        assert_eq!(result.value("needed", "own", "smaller"), Some(each));
+        assert_eq!(result.value("needed", "own", "n"), Some(2. * each));
+    }
+    // With the first scores as a covariate the spread is sqrt(1 - r^2), and never more people are needed.
+    let covariate = of(json!({ "alike": 0.6, "covariate": true }));
+    assert_eq!(covariate.value("needed", "own", "smaller"), Some(42.));
+    // Scores that have nothing to do with one another: the first ones help nobody, and the changes cost twice the people.
+    let without = plan(&r, json!({ "question": "two_groups" })).unwrap();
+    let nothing = of(json!({ "alike": 0.0, "covariate": true }));
+    assert_eq!(
+        nothing.value("needed", "medium", "n"),
+        without.value("needed", "medium", "n")
+    );
+    assert_eq!(
+        of(json!({ "alike": 0.0 })).value("needed", "own", "smaller"),
+        Some(127.)
+    );
+    // The effect that these people can show needs these people.
+    let seen = of(json!({ "alike": 0.6, "share": 0.3, "available": 120 }))
+        .value("available", "available", "effect")
+        .unwrap();
+    let back = of(json!({ "alike": 0.6, "share": 0.3, "effect": seen }));
+    assert_eq!(back.value("needed", "own", "n"), Some(120.));
+}
+
+#[test]
 fn a_population_needs_a_known_number_of_answers() {
     let Some(r) = rscript() else { return };
     let of = |extra: Value| plan(&r, extra).unwrap();

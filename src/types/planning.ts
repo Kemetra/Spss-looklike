@@ -23,7 +23,7 @@ export interface Scale {
   total: string | null;
 }
 
-export type SampleQuestion = "describe" | "two_groups" | "paired" | "many_groups" | "relationship" | "regression" | "categories";
+export type SampleQuestion = "describe" | "two_groups" | "paired" | "groups_twice" | "many_groups" | "relationship" | "regression" | "categories";
 
 export interface SamplePlan {
   question: SampleQuestion;
@@ -31,6 +31,10 @@ export interface SamplePlan {
   power: number;
   effect?: number;
   share?: number;
+  /** The correlation of the two scores of one person. */
+  alike?: number;
+  /** The last scores with the first ones as a covariate, instead of the changes. */
+  covariate?: boolean;
   groups?: number;
   predictors?: number;
   single?: boolean;

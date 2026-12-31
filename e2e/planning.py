@@ -99,6 +99,20 @@ def main():
             cells = [[clean(c) for c in r.locator("td, th").all_inner_texts()] for r in sample.locator("tbody tr").all()]
             assert [r[2] for r in cells[:3]] == ["788", "128", "52"], cells
             shot("3-sample")
+            page.get_by_role("radio", name=re.compile("^مقارنة مجموعتين قبل وبعد")).check()
+            page.get_by_label(re.compile("^معامل الارتباط بين درجتي")).fill("0.6")
+            button("احسب").click()
+            twice = report("حجم العينة: مقارنة مجموعتين قبل وبعد")
+            twice.wait_for(timeout=30000)
+            middle = lambda: [clean(c) for c in twice.locator("tbody tr").nth(1).locator("td, th").all_inner_texts()][2:]
+            assert middle() == ["104", "52"], middle()
+            expect(button("جرّب الدراسة بهذا العدد")).to_have_count(0)
+            shot("3-sample-twice")
+            page.get_by_role("radio", name=re.compile("^بالدرجات البعدية")).check()
+            expect(twice).to_have_count(0)
+            button("احسب").click()
+            twice.wait_for(timeout=30000)
+            assert middle() == ["84", "42"], middle()
             page.get_by_role("radio", name=re.compile("^وصف مجتمع كامل")).check()
             expect(sample).to_have_count(0)
             page.get_by_label("عدد المجتمع كله (اختياري)").fill("٥٠٠")

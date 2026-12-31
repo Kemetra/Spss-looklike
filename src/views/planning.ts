@@ -26,7 +26,7 @@ export function mainNumber(result: PlanResult | null): number | null {
 
 // ---- How many people ----------------------------------------------------------------------------
 
-export const QUESTIONS: SampleQuestion[] = ["describe", "two_groups", "paired", "many_groups", "relationship", "regression", "categories"];
+export const QUESTIONS: SampleQuestion[] = ["describe", "two_groups", "paired", "groups_twice", "many_groups", "relationship", "regression", "categories"];
 
 /** What the person wrote. Kept as text, so that a half-written number is not lost. */
 export interface SampleForm {
@@ -34,6 +34,8 @@ export interface SampleForm {
   effect: string;
   /** Percent of the people in the smaller of two groups. */
   share: string;
+  alike: string;
+  covariate: boolean;
   groups: string;
   predictors: string;
   single: boolean;
@@ -48,13 +50,13 @@ export interface SampleForm {
 }
 
 export const NO_SAMPLE: SampleForm = {
-  question: "two_groups", effect: "", share: "50", groups: "3", predictors: "3", single: true, rows: "2", cols: "2",
+  question: "two_groups", effect: "", share: "50", alike: "0.5", covariate: false, groups: "3", predictors: "3", single: true, rows: "2", cols: "2",
   population: "", margin: "5", usable: "100", available: "", power: "80", alpha: "5",
 };
 
 /** Lowest and highest value of each field that the calculation accepts, as the person writes it. */
 const LIMITS: Partial<Record<keyof SampleForm, [low: number, high: number, whole: boolean]>> = {
-  share: [5, 50, false], groups: [3, 20, true], predictors: [1, 50, true], rows: [2, 20, true], cols: [2, 20, true],
+  share: [5, 50, false], alike: [0, 0.95, false], groups: [3, 20, true], predictors: [1, 50, true], rows: [2, 20, true], cols: [2, 20, true],
   population: [2, 4e9, true], margin: [0.5, 30, false], usable: [5, 100, false], available: [2, 1e6, true],
 };
 
@@ -62,6 +64,7 @@ const FIELDS: Record<SampleQuestion, (keyof SampleForm)[]> = {
   describe: ["population", "margin", "usable", "available"],
   two_groups: ["effect", "share", "usable", "available"],
   paired: ["effect", "usable", "available"],
+  groups_twice: ["effect", "alike", "share", "usable", "available"],
   many_groups: ["effect", "groups", "usable", "available"],
   relationship: ["effect", "usable", "available"],
   regression: ["effect", "predictors", "usable", "available"],
@@ -78,7 +81,7 @@ export function readSample(form: SampleForm): { plan: SamplePlan; problem: null 
     const text = String(form[field]);
     if (text.trim() === "" && OPTIONAL.includes(field)) continue;
     const value = readNumber(text);
-    const [low, high, mustBeWhole] = field === "effect" ? [0.01, question === "two_groups" || question === "paired" ? 5 : 0.95, false] : LIMITS[field]!;
+    const [low, high, mustBeWhole] = field === "effect" ? [0.01, ["two_groups", "paired", "groups_twice"].includes(question) ? 5 : 0.95, false] : LIMITS[field]!;
     // The direction of an expected effect does not change the number of people.
     const size = field === "effect" && value !== null ? Math.abs(value) : value;
     if (size === null || size < low || size > high || (mustBeWhole && !Number.isInteger(size))) return { plan: null, problem: field };
@@ -86,6 +89,7 @@ export function readSample(form: SampleForm): { plan: SamplePlan; problem: null 
     Object.assign(plan, { [field]: percent ? size / 100 : size });
   }
   if (question === "regression") plan.single = form.single;
+  if (question === "groups_twice") plan.covariate = form.covariate;
   return { plan, problem: null };
 }
 
@@ -145,7 +149,7 @@ export function sampleReport(plan: SamplePlan, result: PlanResult, locale: Local
   }
   const footnotes = [
     describe ? t.notes.describe : t.notes.test(t.tests[plan.question](plan), percent(plan.alpha)),
-    ...(describe ? [] : [t.notes.measurement]),
+    ...(describe ? [] : plan.question === "groups_twice" ? [t.notes.twice] : [t.notes.measurement]),
     t.notes.places,
     t.notes.made(result.rVersion, result.appVersion),
   ];
