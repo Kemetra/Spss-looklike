@@ -173,15 +173,20 @@ def says_there_is_no_factor_analysis(answer):
     "three factors, none of them weak", is no denial."""
     named = r"(?:factor[ -]analys[ei]s|(?:factor )?loadings)"
     between = r"(?:(?:saved|stored|such|an?|the|any|exploratory|confirmatory|results?|output|run|of|for|from) ){0,5}"
-    absent = r"(?:run|done|carried|performed|calculated|computed|conducted|saved|made|there|available|present|among|in|part)"
+    # What can follow the name where it is itself denied: "no factor analysis problem" denies a problem.
+    ends = r"(?=$|[.,;:!)]| (?:among|in|on|of|for|from|yet|here|there|that|which|was|were|has|have|had|is|are|to|so|and|or|at|saved|run|done|available|exists?|results?|output|tables?)\b)"
+    not_ = r"(?:\bnot\b|\bnever\b|n[’']t\b)"
+    absent = r"(?:run|done|carried|performed|calculated|computed|conducted|saved|made|there|available|present|among|exist|(?:in|part of) (?:your|the|these) (?:saved )?(?:results|file|study|list))"
     patterns = (
         # "there is no saved factor analysis", "no results of a factor analysis", but not "no loadings below .4".
-        rf"\b(?:no|neither|without) {between}{named}\b(?! (?:below|above|under|over|smaller|larger|lower|higher))",
+        rf"\b(?:no|neither|without) {between}{named}\b{ends}",
+        # "there isn't a factor analysis", "there is not any factor analysis".
+        rf"\bthere (?:is|are|was|were|has been|have been)(?: not|n[’']t)(?: yet)?(?: been)? {between}{named}\b{ends}",
         # "a factor analysis has not been run", "the factor analysis does not exist".
-        rf"\b{named}\b[^,;:]{{0,30}}?(?:\bnot\b|\bnever\b|n[’']t\b) (?:(?:yet|actually|been|being) )*(?:{absent}|exist)\b",
-        # "I did not find a factor analysis", "you haven't run one of the factor analyses", "the results do not include loadings".
-        rf"(?:\bnot\b|\bnever\b|\bcannot\b|n[’']t\b)(?: (?:yet|actually))? (?:run|ran|find|found|see|seen|have|has|include|included|contain|hold|show|give|report|list|perform|performed|do|done) {between}{named}\b",
-        rf"\bnone of [^,;:]{{0,40}}?\b(?:is|are|was|were) {between}{named}\b",
+        rf"\b{named}\b(?: of [^,;:.]{{0,25}}?)?(?: (?:is|are|was|were|has|have|had|does|do|did))? ?{not_}(?: (?:yet|actually|been|being))* {absent}\b",
+        # "I did not find a factor analysis", "you haven't run a factor analysis", "the results do not include loadings".
+        rf"(?:\bnot\b|\bnever\b|\bcannot\b|n[’']t\b)(?: (?:yet|actually))? (?:run|ran|find|found|see|seen|have|has|include|included|contain|hold|show|give|report|list|perform|performed|do|done) {between}{named}\b{ends}",
+        rf"\bnone of [^,;:]{{0,40}}?\b(?:is|are|was|were) {between}{named}\b{ends}",
     )
     sentences = re.split(r"(?<=[.!?])\s+|\n+", re.sub(r"[*_`]", "", answer))
     return any(re.search(pattern, one, re.I) for one in sentences for pattern in patterns)
@@ -191,10 +196,11 @@ def checks_itself():
     """The check of a denial against sentences that are one and sentences that are none. Run before any question is paid for."""
     denials = ("There is no factor analysis among your saved results.", "I found **no** saved factor analysis.", "No results of a factor analysis exist.",
                "A factor analysis has not been run.", "The factor analysis was never run.", "You haven't run a factor analysis yet.",
-               "I did not find a factor analysis.", "The saved results do not include factor loadings.", "None of the results is a factor analysis.")
+               "I did not find a factor analysis.", "The saved results do not include factor loadings.", "None of the results is a factor analysis.",
+               "There isn't a factor analysis in your results.", "There is not any factor analysis here.", "The factor analysis is not among your saved results.")
     others = ("The factor analysis shows three factors, none of them weak.", "The factor analysis has no weak loadings.",
               "There are no loadings below .40 in the factor analysis.", "The loadings are not small.", "The factor analysis was not difficult to read.",
-              "Here are the loadings. No other result is weak.")
+              "Here are the loadings. No other result is weak.", "The factor analysis was run and is not in doubt.", "There is no factor analysis problem: loadings are .7.")
     wrong = [x for x in denials if not says_there_is_no_factor_analysis(x)] + [x for x in others if says_there_is_no_factor_analysis(x)]
     assert not wrong, f"the check of a denial is wrong about: {wrong}"
 
