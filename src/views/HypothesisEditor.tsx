@@ -226,7 +226,7 @@ export const HypothesisEditor: React.FC<{
           ))}
         </div>
       )}
-      {linked.length === 0 && suggested.length === 0 && !fit && (
+      {linked.length === 0 && suggested.length === 0 && (
         <p className="row-wrap">
           <button type="button" className="btn btn-sm" onClick={onChooser}>
             <CircleHelp size={16} aria-hidden="true" />

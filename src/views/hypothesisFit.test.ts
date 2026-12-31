@@ -55,7 +55,11 @@ describe("a mediation", () => {
     const model = (...items: string[][]) => item("pls", { structure: { constructs: items.map(one), paths: [] } }, {}, { columns: fileColumnNames(data) });
     const left = (i: AnalysisItem) => fitOf(askedBy(data, { text: MEDIATION, kind: "research" }), [linked(i)], data);
     expect(left(model(["V2", "V3"], ["V4", "V5"], ["V6", "V7"]))).toBeNull();
-    expect(left(model(["V2", "V3"], ["V4", "V5"], ["V6"]))?.strays).toHaveLength(1);
+    // A weak item that was left out does not make it another axis.
+    expect(left(model(["V2", "V3"], ["V4", "V5"], ["V6"]))).toBeNull();
+    expect(left(model(["V2", "V3"], ["V6", "V7"]))?.strays).toHaveLength(1);
+    // The scores can stand in a model as they are.
+    expect(left(model(["S1"], ["S2"], ["S3"]))).toBeNull();
   });
 });
 
@@ -85,6 +89,59 @@ describe("the columns", () => {
     expect(fitOf(asked, [right], firm)).toBeNull();
     expect(fitOf(asked, [right, linked(beside, false)], firm)).toBeNull();
     expect(fitOf(asked, [right, linked(correlation("S1", "S4"))], firm)?.strays).toHaveLength(1);
+  });
+});
+
+describe("a result that may be right", () => {
+  const more: DatasetSummary = {
+    ...firm,
+    columns: [
+      ...firm.columns.map((c) => (c.key === "S3" ? score("S3", "Job satisfaction", ["V6", "V7"]) : c)),
+      column("V6", "q5", { distinct: 5 }), column("V7", "q6", { distinct: 5 }),
+      column("V8", "Smoking", { kind: "text", categorical: true, distinct: 2, answers: ["No", "Yes"].map((text, i) => ({ value: i + 1, text, count: 50 })) }),
+      column("V9", "Age"),
+      column("V10", "Age group", { kind: "text", categorical: true, distinct: 3, answers: ["20s", "30s", "40s"].map((text, i) => ({ value: i + 1, text, count: 33 })) }),
+      column("C8", "Smoking as numbers", { distinct: 2, origin: { type: "coded", from: "V8", answers: [] } }),
+      score("S5", "Work climate", ["V2", "V3", "V4", "V5"]),
+    ],
+  };
+  const of = (data: DatasetSummary, text: string, i: AnalysisItem) => {
+    const asked = askedBy(data, { text, kind: "research" });
+    expect(asked, text).not.toBeNull();
+    const here = { ...i, made: { ...i.made!, work: { ...i.made!.work, columns: fileColumnNames(data) } } } as AnalysisItem;
+    expect(onlyFitting([here], asked, data), text).toHaveLength(fitOf(asked, [linked(here)], data)?.strays.length ? 0 : 1);
+    return fitOf(asked, [linked(here)], data)?.strays.length ?? 0;
+  };
+  it("gets no remark when the words name a relationship without a direction", () => {
+    const smoking = item("logistic", { outcome: "V8", variables: ["S3"] });
+    expect(of(more, "There is a relationship between job satisfaction and smoking", smoking)).toBe(0);
+    expect(of(more, "There is a relationship between smoking and job satisfaction", smoking)).toBe(0);
+    expect(of(more, "There is a relationship between gender and smoking", item("logistic", { outcome: "V8", variables: ["V1"] }))).toBe(0);
+    expect(of(more, "Platform quality mediates the relationship between job satisfaction and perceived support", mediation("S1", "S2", "S3"))).toBe(0);
+    expect(of(more, "Trust moderates the relationship between job satisfaction and perceived support", item("moderation", { outcome: "S3", model: { focal: "S1", mediators: [], moderator: "S4", serial: false } }))).toBe(0);
+    // Another column in the middle is another question all the same.
+    expect(of(more, "Platform quality mediates the relationship between job satisfaction and perceived support", mediation("S1", "S4", "S3"))).toBe(1);
+  });
+  it("gets no remark when it holds the axis in parts, as a whole, by its items or in groups", () => {
+    expect(of(more, "Work climate affects job satisfaction", regression("S3", "S1", "S2"))).toBe(0);
+    expect(of(more, "Perceived support affects job satisfaction", regression("S3", "S5"))).toBe(0);
+    expect(of(more, "Job satisfaction differs by gender", item("manova", { group: "V1", variables: ["V6", "V7"] }))).toBe(0);
+    expect(of(more, "What is the level of job satisfaction?", item("descriptives", { variables: ["V6", "V7"] }))).toBe(0);
+    expect(of(more, "Job satisfaction differs by age", item("compare_groups", { outcome: "S3", group: "V10" }))).toBe(0);
+  });
+  it("gets no remark when it was made for each group, or tests the first path of a route", () => {
+    expect(of(more, "Gender moderates the effect of perceived support on job satisfaction", { ...regression("S3", "S1"), made: { ...regression("S3", "S1").made!, request: { ...regression("S3", "S1").made!.request, only: { column: "V1", text: "Male", groups: 2 } } } })).toBe(0);
+    expect(of(more, "Perceived support affects platform quality", mediation("S1", "S2", "S3"))).toBe(0);
+  });
+  it("gets no remark when a column of it is not there any more", () => {
+    const text = "There is a relationship between smoking and job satisfaction";
+    const coded = item("correlation", { variables: ["C8", "S3"] });
+    expect(of(more, text, coded)).toBe(0);
+    expect(of({ ...more, columns: more.columns.filter((c) => c.key !== "C8") }, text, coded)).toBe(0);
+  });
+  it("still gets one when it is about another column", () => {
+    expect(of(more, "Job satisfaction differs by smoking", item("compare_groups", { outcome: "S3", group: "V1" }))).toBe(1);
+    expect(of(more, "Trust affects job satisfaction", regression("S3", "S1"))).toBe(1);
   });
 });
 

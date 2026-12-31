@@ -86,8 +86,13 @@ def main():
             page.screenshot(path=SHOTS / "fit-5-linked.png")
 
             # 4. English has its own words, and nothing is wider than the window.
-            page.evaluate("localStorage.setItem('thesis-studio-locale', 'en')")
-            page.reload()
+            page.locator("[data-language-switch]").click()
+            second = shell.part(page, 1)
+            second.locator("textarea").first.fill("توجد فروق في الرضا تبعًا للنوع")
+            fit = second.locator(".ch-fit")
+            expect(fit).to_contain_text("answer another question")
+            expect(fit.get_by_role("button", name="Run it")).to_be_visible()
+            page.screenshot(path=SHOTS / "fit-6-english.png")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             assert not errors, errors
             browser.close()
