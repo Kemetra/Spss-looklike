@@ -292,18 +292,6 @@ settings_of <- function(file) {
 number <- function(x) ifelse(grepl("^[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)([eE][-+]?[0-9]+)?$", x), suppressWarnings(as.numeric(x)), NA_real_)
 # The lists of people who went up or down have only the number of a row, so their title has to say what they are.
 BY_ROW <- c("People who clearly went up", "People who clearly went down", "\u0645\u0646 \u0627\u0631\u062a\u0641\u0639\u0648\u0627 \u0628\u0648\u0636\u0648\u062d", "\u0645\u0646 \u0627\u0646\u062e\u0641\u0636\u0648\u0627 \u0628\u0648\u0636\u0648\u062d")
-# The settings of a result that are not asked for, each checked in the code of the app: the kind of analysis stands in its
-# own column; what only changes what is shown or where it is drawn; and what says how the R code of the pack was checked.
-# A key that is not listed here is asked for.
-NOT_ASKED <- c("request.analysis", "request.matters", "request.factoring.hideBelow", "request.map.nodes.x", "request.map.nodes.y",
-  "request.only.groups", "request.shake.reason", "code.file", "code.why", "code.numbers", "code.same", "code.checked_with_r",
-  "code.only_r", "code.data_sha256")
-# Chosen columns that the title of that kind of analysis always names, so that another choice gives another title.
-in_title <- function(analysis) c(
-  if (analysis %in% c("compare_groups", "factorial", "association", "regression", "logistic", "mediation", "moderation")) "request.outcome",
-  if (analysis %in% c("compare_groups", "factorial", "association")) "request.group",
-  if (analysis == "factorial") "request.second",
-  if (analysis %in% c("mediation", "moderation")) c("request.model.focal", "request.model.mediators", "request.model.moderator"))
 # What a spreadsheet makes of a label: "1.10" and "1.1" are one number to it, and "true" is TRUE. As in accept.R.
 like <- function(x) {
   short <- ifelse(grepl("^[-+]?[0-9]{1,3}(,[0-9]{3})+(\\.[0-9]*)?$", x), gsub(",", "", x, fixed = TRUE), x)
@@ -323,6 +311,45 @@ spoiled <- function(x) {
 # A title can say how many people the app left out. The person types that number, like the settings.
 untyped <- function(title) sub("(\\(\u0645\u0646 \u062f\u0648\u0646 \u0623\u0634\u062e\u0627\u0635 \u0639\u062f\u062f\u0647\u0645) [0-9]+\\)$", "\\1 ?)", sub("\\(without [0-9]+ people\\)$", "(without ? people)", title))
 
+# --- What is asked for. The same lines stand in blank.R and in accept.R, and a test holds them together. ---
+# The settings of a result that are not asked for, each checked in the code of the app: the kind of analysis stands in its
+# own column; what only changes what is shown or where it is drawn; and what says how the R code of the pack was checked.
+# A key that is not listed here is asked for.
+NOT_ASKED <- c("request.analysis", "request.matters", "request.factoring.hideBelow", "request.map.nodes.x", "request.map.nodes.y",
+  "request.only.groups", "request.shake.reason", "code.file", "code.why", "code.numbers", "code.same", "code.checked_with_r",
+  "code.only_r", "code.data_sha256")
+# Chosen columns that the title of that kind of analysis always names, so that another choice gives another title.
+in_title <- function(analysis) c(
+  if (analysis %in% c("compare_groups", "factorial", "association", "regression", "logistic", "mediation", "moderation")) "request.outcome",
+  if (analysis %in% c("compare_groups", "factorial", "association")) "request.group",
+  if (analysis == "factorial") "request.second",
+  if (analysis %in% c("mediation", "moderation")) c("request.model.focal", "request.model.mediators", "request.model.moderator"))
+# Choices that the app writes as "false" for every analysis, and the only kinds that can have them as "true", as its
+# request is made. Elsewhere "false" says nothing.
+CAN_BE_TRUE <- list(
+  request.completeRows = c("correlation", "outcomes"),
+  request.ranks = c("compare_groups", "repeated"),
+  request.scheffe = "compare_groups",
+  request.paired = "association",
+  request.further.split = "nested",
+  request.robust = c("regression", "blocks", "factorial", "nested", "ask", "checkup", "mediation", "moderation"))
+# The settings that a line of a result names, from what its settings.json has.
+asked_keys <- function(found, analysis, plan) {
+  keys <- names(found)[grepl("^(request|code)\\.", names(found))]
+  keys <- setdiff(keys, c(NOT_ASKED, in_title(analysis)))
+  # A way of being tried again has the choices of the analysis that it is about.
+  kind <- if (analysis == "shake" && "request.shake.base" %in% names(found)) found[["request.shake.base"]] else analysis
+  has_model <- any(startsWith(names(found), "request.model."))
+  says <- vapply(keys, function(key) {
+    value <- found[[key]]
+    # Null, an empty list or an empty object: nothing was chosen.
+    if (grepl("^(null|\\[\\]|\\{\\})(\\+(null|\\[\\]|\\{\\}))*$", value)) return(FALSE)
+    if (value != "false" || is.null(CAN_BE_TRUE[[key]])) return(TRUE)
+    kind %in% CAN_BE_TRUE[[key]] || key == "request.robust" && has_model && kind != "turning"
+  }, NA)
+  c("people", if (!is.na(plan) && nzchar(plan)) "plan", keys[says])
+}
+# --- The end of what is asked for. ---
 results <- read(file.path(pack, "results.csv"))
 joined <- results$analysis == "joined"
 # accept.R finds a result by its kind and title, so two with the same ones cannot be told apart.
@@ -347,11 +374,9 @@ for (i in which(!joined & !twin)) {
     next
   }
   said_of <- settings_of(file.path(folder, "settings.json"))
-  # How the result was calculated: every choice that settings.json has, "false" and "none" too.
-  keys <- names(said_of)[grepl("^(request|code)\\.", names(said_of))]
-  keys <- setdiff(keys, c(NOT_ASKED, in_title(results$analysis[i])))
+  # How the result was calculated: every choice that settings.json has a value for.
   # Only the names, each with "?": a value of the app, the number of people too, would only be compared with itself.
-  how <- c("people", if (results$plan[i] != "") "plan", keys)
+  how <- asked_keys(said_of, results$analysis[i], results$plan[i])
   settings <- paste(paste0(how, "=?"), collapse = "; ")
   # Always the title: it names the columns and the groups.
   title <- untyped(results$title[i])
@@ -413,6 +438,8 @@ for (i in seq_along(ids)) {
 ids <- taken_ids
 lines <- c(
   lapply(seq_along(found), function(i) c(id = ids[i], cover = if (found[[i]]$kind == "figure") "person" else "none", kind = found[[i]]$kind, target = targets[i])),
+  # How the data were read and prepared changes numbers, and no setting says it: a person holds it against the plan.
+  list(c(id = "W-preparation", cover = "person", kind = "workflow", target = "Preparation")),
   numbers
 )
 quoted <- function(values) paste(paste0("\"", gsub("\"", "\"\"", values, fixed = TRUE), "\""), collapse = ",")
@@ -440,4 +467,6 @@ if (people_tables > 0) cat("Left out: ", people_tables, " tables with a line for
 if (any(twin)) cat("Left out: ", sum(twin), " results with the same kind and title as another one, or titles that a spreadsheet would make the same, which accept.R could not tell apart. Give each a title of its own in the app and save the pack again.\n", sep = "")
 if (any(joined)) cat("Left out: ", sum(joined), " results that only join numbers of other results. Use the lines of those.\n", sep = "")
 if (untold > 0) cat("Left out: ", untold, " numbers that have no row and column of their own, or only ones that a spreadsheet would write differently.\n", sep = "")
-cat("No number of the app is in the file. Where it says \"?\", in settings or a title, type what the approved plan says, and none where it chooses nothing.\n")
+cat("No number of the app is in the file. Where it says \"?\", in settings or a title, type what the approved plan says.\n")
+cat("Choices that stand empty in the app, such as no group, no weight or no gaps filled, are not asked for. If the approved plan has one that a line does not name, write it in: the line will then be OTHER SETTINGS.\n")
+cat("How the data were read and prepared is no setting. Hold it against the plan, and say what you saw on the line W-preparation.\n")

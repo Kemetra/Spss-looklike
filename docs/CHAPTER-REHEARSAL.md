@@ -19,10 +19,11 @@ The order matters. The list of targets and the agreed numbers are written, and `
    & $R --vanilla blank.R pack thesis.docx blank.csv
    ```
 
-   It writes one line for each table and figure whose caption it found, and one for each number of the pack, spelled as `accept.R` needs it. It never writes or shows a number of the app, the number of people neither, and it never writes over a file. Compare its count of captions with yours, and add what is missing. It says how many paragraphs look like a caption and were not understood. It does not see a caption whose number Word makes from a numbered list, or one in a footnote or header.
+   It writes one line for each table and figure whose caption it found, one for each number of the pack, spelled as `accept.R` needs it, and one, `W-preparation`, for [how the data were prepared](#how-the-data-were-prepared). It never writes or shows a number of the app, the number of people neither, and it never writes over a file. Compare its count of captions with yours, and add what is missing. It says how many paragraphs look like a caption and were not understood. It does not see a caption whose number Word makes from a numbered list, or one in a footnote or header.
 6. **Fill it in** and save it as `expected.csv` (in Excel: "CSV UTF-8"). Take every number from the approved outputs. If Excel shows the whole list in one column, close it and open the file from an empty workbook with Data, From Text/CSV; in the window that opens choose "Do not detect data types", so that every column stays text. Excel can then put a line of its own above the headings, `Column1`, `Column2` and so on (`عمود1` in an Arabic Excel): you may leave it, `accept.R` passes over it. It passes over no other line above the headings: it stops, because a line of numbers may have been sorted up there. On some computers Excel saves with `;` between the columns, which `accept.R` reads too. Write every number with a point, such as `0.5`, also where your computer writes a comma: a number with a comma is not guessed at, and the command says how many lines have one.
    - For each number that the chapter needs, find its line by `analysis`, `title`, `table`, `row` and `column`. Fill in `label`, `expected`, `tolerance`, `source`, and if you like `claim`, and `kind` and `target` (copy the target from the line of its table).
-   - In `settings` of that line, type each value from the approved plan in the place of its `?`: `people=?; request.method=?; request.group=?` becomes, for example, `people=186; request.method=pearson; request.group=none`. Type `none` where the plan chooses nothing. [The settings](#the-settings-that-blankr-writes) are explained below, also how to fill them down for all lines of one result. Delete a setting that the plan says nothing about, but never `people`. A line with a `?` left never passes. A title with `(without ? people)` needs that number typed too.
+   - In `settings` of that line, type each value from the approved plan in the place of its `?`: `people=?; request.method=?` becomes, for example, `people=186; request.method=pearson`. If the plan has a choice that the line does not name, such as a group, a weight, a control or gaps filled, write it in. [The settings](#the-settings-that-blankr-writes) are explained below, also how to fill them down for all lines of one result. Delete a setting that the plan says nothing about, but never `people`. A line with a `?` left never passes. A title with `(without ? people)` needs that number typed too.
+   - On the line `W-preparation`, give it a `label`, [hold the preparation against the plan](#how-the-data-were-prepared), and write `yes` or `no` in `seen` and in `source` who looked at what. Never delete this line: nothing else holds the preparation against the plan.
    - Leave every other line of a number as it came, with its `?` and nothing filled in. It is not judged and not counted as passed; the command says how many there were.
    - Every line of a table or figure needs a `label`. Once all numbers of a table have their own lines with its `kind` and `target`, delete its line with `none`. Keep that line if some number of the table is covered by nothing. Never delete the only line of a target.
    - Add the lines that the pack cannot give: `script` lines, and numbers that `blank.R` said it left out.
@@ -67,7 +68,9 @@ Arabic digits are read, and a decimal comma after a leading 0, as in `0,37`; `3,
 
 ## The settings that `blank.R` writes
 
-For each result it writes `people`, `plan` where the pack has a word for it, and every choice that `settings.json` of that result has under `request` and `code`, because any of them can change a number. That is often about twenty. It leaves out only what the kind of analysis already says, what changes only what is shown or drawn, what says how the R code of the pack was checked, and, for the common comparisons, regressions, mediation and moderation, chosen columns that the title already names.
+For each result it writes `people`, `plan` where the pack has a word for it, and each choice under `request` and `code` in `settings.json` of that result that has a value. It does not ask for a choice that stands empty (`null`, `[]` or `{}`), for `false` of a choice that this kind of analysis cannot make, for what the kind of analysis already says, for what changes only what is shown or drawn, for what says how the R code of the pack was checked, or, for the common comparisons, regressions, mediation and moderation, for chosen columns that the title already names.
+
+**If the approved plan has a choice that the line does not name (a group, a weight, a control, gaps filled), write it in.** When the app did not make that choice, the line is then OTHER SETTINGS. A choice that stands empty in the app and is not written in is not compared. A setting that `blank.R` asks for and that you delete is not compared either: the command says how many lines leave one out.
 
 The table below is not the whole list: an analysis can have keys of its own, and any key of `settings.json` can be typed, with a point between the levels. Spaces round `=`, `;` and `+` do not matter. Capitals do not matter in the names of the settings in this table, or in words that are chosen from a list, such as `pearson`, `planned`, `true` or `webb`. They do matter in a column, such as `V3`, and in words of your study, such as the name of a group. `none` stands for what `settings.json` writes as `null`, `[]` or `{}`. A column is written as `settings.json` writes it: `V3` is the third column of the data file. Several values have a `+` between them.
 
@@ -78,31 +81,46 @@ The table below is not the whole list: an analysis can have keys of its own, and
 | `plan` | How the result stands beside the plans that were approved in the app | `planned`: as approved, before any test of these data. `late`: as approved, when tests of these data were there already. `changed`: something is not as approved. `exploratory`: there was a plan, and this is not in it. `outside`: a kind of analysis that no plan of the app can hold. `before`: calculated before any plan. `unknown`: the plan is from an older version. `broken`: the text of a plan was changed outside the app. Delete it if your approved plan is not one that was approved in the app |
 | **Who is counted** | | |
 | `request.completeRows` | Whether only people who answered every chosen column count | `true` or `false` |
-| `request.missingCodes`, or `request.missingCodes.column` and `.value` | Numbers that mean "no answer" | `none`, or the columns and the numbers |
-| `request.only.column`, `request.only.text` | The one group that the analysis was run on | The column and the answer. These keys are written only when one group was chosen |
-| `request.leaveOut` | Rows that were left out | The numbers of the rows. Written only when rows were left out |
+| `request.missingCodes`, or `request.missingCodes.column` and `.value` | Numbers that mean "no answer" | The columns and the numbers |
+| `request.only.column`, `request.only.text` | The one group that the analysis was run on | The column and the answer |
+| `request.leaveOut` | Rows that were left out | The numbers of the rows |
 | `request.details.fillMeans` | Whether gaps are filled with the mean of the column | `true` or `false` |
 | **The columns** | | |
-| `request.variables`, `request.outcome`, `request.group` | The chosen columns | The columns, or `none` |
-| `request.categories` | Columns of numbers that are taken as categories | `none`, or the columns |
-| `request.model`, `request.structure`, `request.map`, `request.theories` | A model, constructs, a drawing of causes or two theories | `none` for an analysis that has none. Otherwise the keys under them, such as `request.model.focal` |
+| `request.variables`, `request.outcome`, `request.group` | The chosen columns | The columns |
+| `request.categories` | Columns of numbers that are taken as categories | The columns |
+| `request.model`, `request.structure`, `request.map`, `request.theories` | A model, constructs, a drawing of causes or two theories | The keys under them, such as `request.model.focal` |
 | **The method** | | |
 | `request.method` | Which correlation | `pearson`, `spearman` or `kendall` |
 | `request.ranks` | Whether ranks are compared instead of averages | `true` or `false` |
-| `request.robust` | Whether the standard errors allow uneven spread (HC3); for people inside places, whether the errors go by place | `true` or `false`. Asked for every kind of analysis. It changes numbers in regression, regression in steps, two factors, people inside places when they have factors, mediation and moderation, and in what is asked, checked or tried again about a regression or such a model. In every other analysis it is `false` |
+| `request.robust` | Whether the standard errors allow uneven spread (HC3); for people inside places, whether the errors go by place | `true` or `false`. It changes numbers in regression, regression in steps, two factors, people inside places when they have factors, mediation and moderation, and in what is asked, checked or tried again about a regression or such a model. For these it is written when it is `false` too |
 | `request.paired` | Whether two columns of categories are one question asked twice of the same people | `true` or `false` |
 | `request.scheffe` | Whether Scheffé's comparisons are shown too | `true` or `false` |
-| `request.further.split`, `.times`, `.others`, `.count` | Choices of some later analyses | `true` or `false` for `split`; otherwise the values, or `none` |
-| **Small choices**, written only when one was made | | |
+| `request.further.split`, `.times`, `.others`, `.count` | Choices of some later analyses | `true` or `false` for `split`; otherwise the values |
+| **Small choices** | | |
 | `request.details.level` | The level of the intervals instead of 95 | `90` or `99` |
 | `request.details.oneSided` | Whether the test is one-sided | `true` or `false` |
 | `request.details.seed`, `.samples`, `.corrected` | The start and the number of the random samples, and whether their interval is corrected | The numbers; `true` or `false` |
 | **Seeds of the R code** | | |
-| `code.seeds` | The numbers that the random draws of the code start from | The number, or `none` |
+| `code.seeds` | The numbers that the random draws of the code start from | The number |
 
 A choice that was not made is often not in `settings.json` at all. You can still ask that one of `request.details.aroundMean`, `contrasts`, `shape`, `corrected`, `oneSided`, `factorScheme`, `fillMeans`, `ordered` or `everyone` is `false`, because the app leaves these out when they are off. Any other key that is not there makes the line OTHER SETTINGS.
 
 All lines of one result have the same `settings`, and their `id` starts the same way, such as `r03-`. Fill in the first of them. Then, in Excel, select that cell together with the cells under it up to the last line of the result, and press Ctrl+D. Do not drag the small square at the corner of the cell: Excel can count the last number up.
+
+## How the data were prepared
+
+Reversed items, the number of answers that a score needs, codes that mean "no answer" and the way the file was read all change numbers, and no setting says them. `blank.R` writes one line for them, `W-preparation`, and nothing is ACCEPTED until a person has written `seen` as `yes` with a `source`. Hold these against the approved plan, without reading the numbers of the results:
+
+| What to hold against the plan | Where the pack shows it |
+|---|---|
+| Who is included: rows left out, one group only | `preparation.left_out` in `results/NN/settings.json`, and `request.only` |
+| Reversed items, and which items make each score | `preparation.scales` in `settings.json`: `items` and `reversed`. The codebook (`codebook/`, column `made`) says in words what each score was made from |
+| How many answers a score needs | `preparation.scales`: `minAnswered`, such as `0.8` for 80%. The codebook says it in the column `made` |
+| Codes that mean "no answer", and other changed codes | The column `no_answer` of the codebook, and `preparation.no_answer`, `codes`, `changed_answers` and `order_of_answers` |
+| Which row is which person of a pair | `preparation.two_people`, and the column `role` of the codebook |
+| How the file was read, such as a decimal comma or where the headings stand | `data_file.reading` in `settings.json` |
+
+The keys, and the headings of the codebook, are in English. Do not take the number of people for your line from `settings.json`: it comes from the plan.
 
 ## What comes of a line
 

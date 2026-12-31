@@ -1125,6 +1125,7 @@ fn the_blank_list_has_every_caption_and_every_number_and_accept_finds_each_line(
             ("T-A-1", "none", "table", "Table A-1"),
             ("T-أ-1", "none", "table", "Table أ-1"),
             ("T-4-4-2", "none", "table", "Table 4-4"),
+            ("W-preparation", "person", "workflow", "Preparation"),
         ]
     );
     let ids: Vec<&str> = numbers.iter().map(|l| l[at("id")].as_str()).collect();
@@ -1135,7 +1136,8 @@ fn the_blank_list_has_every_caption_and_every_number_and_accept_finds_each_line(
     for l in &numbers {
         assert_eq!(
             l[at("settings")],
-            "people=?; plan=?; request.method=?; request.ranks=?; request.robust=?",
+            // "false" of a choice that this kind of analysis cannot make says nothing, and "true" is always asked.
+            "people=?; plan=?; request.method=?; request.robust=?",
             "{l:?}"
         );
         assert!(!l[at("title")].is_empty(), "{l:?}");
@@ -1292,7 +1294,7 @@ impl Blank {
     /// Of the lines of the chapter: id and target.
     fn targets(&self) -> Vec<(&str, &str)> {
         (self.lines.iter())
-            .filter(|l| l[at("cover")] != "app")
+            .filter(|l| l[at("cover")] != "app" && l[at("kind")] != "workflow")
             .map(|l| (l[at("id")].as_str(), l[at("target")].as_str()))
             .collect()
     }
@@ -1879,6 +1881,7 @@ const CHOSEN: &str = r#"{
  "request": {
   "analysis": "regression",
   "categories": [],
+  "completeRows": false,
   "details": {
    "fillMeans": true,
    "level": 90,
@@ -1886,6 +1889,7 @@ const CHOSEN: &str = r#"{
   },
   "further": {
    "count": null,
+   "others": [],
    "split": false
   },
   "group": null,
@@ -1904,7 +1908,11 @@ const CHOSEN: &str = r#"{
    "text": "North"
   },
   "outcome": "V1",
+  "paired": false,
+  "ranks": false,
   "robust": false,
+  "scheffe": false,
+  "theories": {},
   "variables": [
    "V2",
    "V3"
@@ -1964,17 +1972,13 @@ fn every_choice_of_a_result_is_asked_for_and_held_against_it() {
         .collect();
     assert_eq!(numbers.len(), 1, "{}", blank.said);
     assert_eq!(numbers[0][at("title")], "Harvest");
+    // Nothing that stands empty, and no "false" of what a regression cannot choose.
     let asked = [
         "people",
         "plan",
-        "request.categories",
         "request.details.fillMeans",
         "request.details.level",
         "request.details.oneSided",
-        "request.further.count",
-        "request.further.split",
-        "request.group",
-        "request.map",
         "request.method",
         "request.missingCodes.column",
         "request.missingCodes.value",
@@ -2006,7 +2010,7 @@ fn every_choice_of_a_result_is_asked_for_and_held_against_it() {
         // Any other key that is not there says nothing.
         (
             "absent",
-            format!("{right}; request.paired=false"),
+            format!("{right}; request.further.times=false"),
             "OTHER SETTINGS",
         ),
         (
@@ -2023,6 +2027,18 @@ fn every_choice_of_a_result_is_asked_for_and_held_against_it() {
             "column",
             right.replace("column=V4", "column=v4"),
             "OTHER SETTINGS",
+        ),
+        // What stands empty is not asked for, and a plan that has it can still say it.
+        (
+            "written-in",
+            format!("{right}; request.group=V7"),
+            "OTHER SETTINGS",
+        ),
+        // Deleted: it passes, and is counted.
+        (
+            "deleted",
+            right.replace("; request.only.text=North", ""),
+            "PASS",
         ),
     ];
     let mut expected = quoted_line(&HEAD);
@@ -2045,4 +2061,44 @@ fn every_choice_of_a_result_is_asked_for_and_held_against_it() {
         .map(|(a, b)| (a.as_str(), b.as_str()))
         .collect();
     assert_eq!(states, cases.map(|(id, _, state)| (id, state)), "{told}");
+    assert!(
+        told.contains("To look at: 1 lines leave out a setting that has a value in the pack"),
+        "{told}"
+    );
+
+    // The numbers can all pass, and nothing is accepted before a person has looked at the preparation.
+    let csv = |l: &[String]| quoted_line(&l.iter().map(String::as_str).collect::<Vec<_>>());
+    let right_only = expected.lines().take(2).collect::<Vec<_>>().join("\n") + "\n";
+    let mut looked = (blank.lines.iter())
+        .find(|l| l[at("id")] == "W-preparation")
+        .unwrap()
+        .clone();
+    looked[at("label")] = "confirmatory".into();
+    for (seen, source, status) in [("", "", 2), ("yes", "codebook held against the plan", 0)] {
+        looked[at("seen")] = seen.into();
+        looked[at("source")] = source.into();
+        let lines = format!("{right_only}{}", csv(&looked));
+        let (ended, told, _) = accepted(&blank.rscript, &blank.folder, &lines);
+        assert_eq!(ended, status, "{told}");
+        assert!(!told.contains("leave out a setting"), "{told}");
+    }
+}
+
+/// blank.R says what it asks for and accept.R what was left out: one rule, written in both.
+#[test]
+fn both_scripts_ask_for_the_same_settings() {
+    let rule = |script: &str| {
+        let script = script.replace("\r\n", "\n");
+        let from = script.find("# --- What is asked for.").unwrap();
+        let to = script
+            .find("# --- The end of what is asked for. ---")
+            .unwrap();
+        script[from..to].to_string()
+    };
+    let blank = rule(include_str!("../../../../scripts/rehearsal/blank.R"));
+    assert!(blank.contains("asked_keys <- function"));
+    assert_eq!(
+        blank,
+        rule(include_str!("../../../../scripts/rehearsal/accept.R"))
+    );
 }

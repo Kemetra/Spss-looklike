@@ -366,6 +366,45 @@ asked_of <- function(text) {
 }
 # The settings whose names are the app's and not the study's: capitals do not matter in them.
 FIXED <- c("people", "plan", "old", "file.sha256", "request.method", "request.ranks", "request.robust", "request.completeRows", "request.paired", "request.scheffe", "weights", "enumerated", "null", "statistic")
+# --- What is asked for. The same lines stand in blank.R and in accept.R, and a test holds them together. ---
+# The settings of a result that are not asked for, each checked in the code of the app: the kind of analysis stands in its
+# own column; what only changes what is shown or where it is drawn; and what says how the R code of the pack was checked.
+# A key that is not listed here is asked for.
+NOT_ASKED <- c("request.analysis", "request.matters", "request.factoring.hideBelow", "request.map.nodes.x", "request.map.nodes.y",
+  "request.only.groups", "request.shake.reason", "code.file", "code.why", "code.numbers", "code.same", "code.checked_with_r",
+  "code.only_r", "code.data_sha256")
+# Chosen columns that the title of that kind of analysis always names, so that another choice gives another title.
+in_title <- function(analysis) c(
+  if (analysis %in% c("compare_groups", "factorial", "association", "regression", "logistic", "mediation", "moderation")) "request.outcome",
+  if (analysis %in% c("compare_groups", "factorial", "association")) "request.group",
+  if (analysis == "factorial") "request.second",
+  if (analysis %in% c("mediation", "moderation")) c("request.model.focal", "request.model.mediators", "request.model.moderator"))
+# Choices that the app writes as "false" for every analysis, and the only kinds that can have them as "true", as its
+# request is made. Elsewhere "false" says nothing.
+CAN_BE_TRUE <- list(
+  request.completeRows = c("correlation", "outcomes"),
+  request.ranks = c("compare_groups", "repeated"),
+  request.scheffe = "compare_groups",
+  request.paired = "association",
+  request.further.split = "nested",
+  request.robust = c("regression", "blocks", "factorial", "nested", "ask", "checkup", "mediation", "moderation"))
+# The settings that a line of a result names, from what its settings.json has.
+asked_keys <- function(found, analysis, plan) {
+  keys <- names(found)[grepl("^(request|code)\\.", names(found))]
+  keys <- setdiff(keys, c(NOT_ASKED, in_title(analysis)))
+  # A way of being tried again has the choices of the analysis that it is about.
+  kind <- if (analysis == "shake" && "request.shake.base" %in% names(found)) found[["request.shake.base"]] else analysis
+  has_model <- any(startsWith(names(found), "request.model."))
+  says <- vapply(keys, function(key) {
+    value <- found[[key]]
+    # Null, an empty list or an empty object: nothing was chosen.
+    if (grepl("^(null|\\[\\]|\\{\\})(\\+(null|\\[\\]|\\{\\}))*$", value)) return(FALSE)
+    if (value != "false" || is.null(CAN_BE_TRUE[[key]])) return(TRUE)
+    kind %in% CAN_BE_TRUE[[key]] || key == "request.robust" && has_model && kind != "turning"
+  }, NA)
+  c("people", if (!is.na(plan) && nzchar(plan)) "plan", keys[says])
+}
+# --- The end of what is asked for. ---
 # Words that the app or a script chooses from. Capitals do not matter in them, and do in every other value.
 WORDS <- c("pearson", "spearman", "kendall", "planned", "late", "changed", "exploratory", "outside", "before", "unknown", "broken",
   "true", "false", "yes", "no", "none", "rademacher", "webb", "cr1", "cr2", "parallel", "eigenvalue", "axis", "components",
@@ -540,6 +579,16 @@ sample_only <- vapply(seq_len(nrow(lines)), function(i) {
   lines$cover[i] %in% c("app", "script") && "people" %in% keys && all(keys %in% c("people", "plan", "old", "file.sha256"))
 }, NA)
 notice(sum(sample_only), "lines name the sample and nothing of the method")
+# A setting that blank.R asks for and that was deleted is held against nothing, so such lines are counted.
+short <- vapply(seq_len(nrow(lines)), function(i) {
+  if (lines$cover[i] != "app") return(FALSE)
+  mine <- which(results$analysis == lines$analysis[i] & (lines$title[i] == "" | results$title == lines$title[i]))
+  if (length(mine) != 1) return(FALSE)
+  there <- names(settings[[mine]])
+  named <- vapply(names(asked_of(lines$settings[i])), key_of, "", there = there)
+  length(setdiff(asked_keys(settings[[mine]], lines$analysis[i], unname(settings[[mine]]["plan"])), named)) > 0
+}, NA)
+notice(sum(short), "lines leave out a setting that has a value in the pack and that blank.R asks for: what a line does not name is not compared")
 if (any(kind != "")) notice(sum(kind == ""), "lines belong to no target")
 wrong <- again == 1 || !again %in% 0:2 || any(lines$state %in% WRONG)
 open <- again == 2 || any(lines$state %in% OPEN)
