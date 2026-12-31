@@ -169,6 +169,8 @@ figcaption, .name { margin-bottom: 8px; font-weight: 600; }
 .rows input { flex: 0 1 260px; min-height: 30px; padding: 2px 11px; font-size: 13.5px; }
 .rows .left { flex: 1; }
 .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+/* A wide table in parts, for paper alone. */
+.sheets { display: none; }
 .scroll.long { max-height: 620px; overflow-y: auto; }
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; line-height: 1.5; }
 th, td { padding: 4px 13px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: middle; }
@@ -245,6 +247,12 @@ html:not(.js) main { margin-inline-start: 0; }
   .has-tabs .pane + .pane { margin-top: 18px; }
   .card { padding: 0 0 10px; border: 0; box-shadow: none; }
   .scroll, .scroll.long { max-height: none; overflow: visible; border: 0; }
+  [data-wide] > .scroll { display: none; }
+  .sheets { display: block; }
+  .sheets > div + div { margin-top: 14px; }
+  .sheets p { margin-bottom: 8px; font-weight: 600; break-after: avoid; break-inside: avoid; }
+  /* The p and the N of a correlation stay with it. */
+  tr.on { break-before: avoid; }
   thead { position: static; }
   th, td { padding: 4px 7px; font-size: 9pt; }
   h2, h3, .part-title, .pane-title, figcaption { break-after: avoid; break-inside: avoid; }
