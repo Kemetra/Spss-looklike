@@ -1,3 +1,4 @@
+import { leastShare } from "./questionnaire";
 import { sayMended } from "../i18n/mends";
 import { whoIsOut } from "../i18n/questionnaire";
 import { keepTogether } from "../look";
@@ -127,10 +128,13 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
     }
     // Axes made in the same way need one sentence.
     const kinds = new Map<string, typeof scores>();
-    for (const s of scores) kinds.set(`${s.total === true}|${s.minAnswered}|${s.min}|${s.max}`, [...(kinds.get(`${s.total === true}|${s.minAnswered}|${s.min}|${s.max}`) ?? []), s]);
+    for (const s of scores) {
+      const made = `${s.total === true}|${leastShare(s.minAnswered, s.items)}|${s.min}|${s.max}`;
+      kinds.set(made, [...(kinds.get(made) ?? []), s]);
+    }
     for (const group of kinds.values()) {
-      const [{ total, minAnswered, min, max }] = group;
-      const share = ltr(`${Math.round(100 * minAnswered)}%`);
+      const [{ total, items, minAnswered, min, max }] = group;
+      const share = ltr(leastShare(minAnswered, items));
       const names = group.map((s) => `${quote(s.name)} (${total ? L(`${s.items} axes`, `عدد المحاور ${s.items}`) : L(`${s.items} items`, `عدد الفقرات ${s.items}`)})`).join(comma);
       const range = L(`from ${min} to ${max}`, `من ${ltr(min)} إلى ${ltr(max)}`);
       say(

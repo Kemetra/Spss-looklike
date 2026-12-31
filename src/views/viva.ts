@@ -1,3 +1,4 @@
+import { leastShare } from "./questionnaire";
 import { biasChecks } from "./biasReport";
 import { intervalDecides, sayLevel } from "./chosenSettings";
 import { withoutEmptyIntervals } from "./emptyInterval";
@@ -246,8 +247,8 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
       item: i,
       is: "fact" as const,
       text: L(
-        `${quote(s.name)}: the mean of ${s.items} ${s.total ? "axes" : "items"}, for people who answered ${s.minAnswered < 1 ? `at least ${Math.round(100 * s.minAnswered)}% of them` : "all of them"}.${s.partial > 0 ? ` Scores from fewer than all items: ${s.partial}.` : ""}`,
-        `${quote(s.name)}: متوسط ${s.total ? "المحاور" : "الفقرات"} (عددها ${s.items})، لمن أجاب عن${s.minAnswered < 1 ? ` ${Math.round(100 * s.minAnswered)}% منها على الأقل` : "ها كلها"}.${s.partial > 0 ? ` درجات محسوبة من بعض الفقرات فقط: ${s.partial}.` : ""}`,
+        `${quote(s.name)}: the mean of ${s.items} ${s.total ? "axes" : "items"}, for people who answered ${s.minAnswered < 1 ? `at least ${leastShare(s.minAnswered, s.items)} of them` : "all of them"}.${s.partial > 0 ? ` Scores from fewer than all items: ${s.partial}.` : ""}`,
+        `${quote(s.name)}: متوسط ${s.total ? "المحاور" : "الفقرات"} (عددها ${s.items})، لمن أجاب عن${s.minAnswered < 1 ? ` ${leastShare(s.minAnswered, s.items)} منها على الأقل` : "ها كلها"}.${s.partial > 0 ? ` درجات محسوبة من بعض الفقرات فقط: ${s.partial}.` : ""}`,
       ),
     })),
   );

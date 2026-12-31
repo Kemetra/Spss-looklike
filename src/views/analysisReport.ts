@@ -2,7 +2,7 @@ import { numbersFollow } from "../i18n/direction";
 import { madeOfAxes, outerModel } from "./axesOfAxes";
 import { columnCounts, pairCounts, peopleOf } from "./findings";
 import { whoIsOut } from "../i18n/questionnaire";
-import { neededAnswers } from "./questionnaire";
+import { leastShare, neededAnswers } from "./questionnaire";
 import { formatChance, formatRatio, theoryNames, theoryReport } from "./theoryReport";
 import { OTHERS, columnOf, describeFactors } from "./factorWords";
 import { SMALL_D, intervalBesideP, isVeryWeak, midSentence } from "./effectWords";
@@ -1585,17 +1585,23 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
   // A second reader often judges only a part of the cases, on purpose.
   if (excluded > MANY_EXCLUDED * result.rowsTotal && result.analysis !== "readers") {
     // The counts of an axis are of the whole file, so they say nothing of one group or of a run without some rows.
-    const lost = result.only || result.leftOut?.length ? [] : result.preparation.scores.filter((s) => s.unscored > 0);
-    const strict = lost.some((s) => s.minAnswered < 1 && neededAnswers(s.minAnswered, s.items) === s.items);
+    // The mean stands for a missing score with `fillMeans`. The axes inside a total are listed beside it, and a total can do without some of them.
+    const all = result.only || result.leftOut?.length || result.details?.fillMeans ? [] : result.preparation.scores;
+    const direct = all.some((s) => s.total) ? all.filter((s) => s.total) : all;
+    const lost = direct.filter((s) => s.unscored > 0 && s.unscored <= excluded);
+    const others = excluded - lost.reduce((n, s) => n + s.unscored, 0);
+    const strict = lost.some((s) => !s.total && s.minAnswered < 1 && neededAnswers(s.minAnswered, s.items) === s.items);
     const share = Math.round((100 * excluded) / result.rowsTotal);
     const who = (own: Locale) =>
       lost.map((s) => {
         const needed = neededAnswers(s.minAnswered, s.items);
-        return own === "ar" ? `${s.unscored} في «${s.name}» (المطلوب ${needed} من ${s.items})` : `${s.unscored} in “${s.name}” (${needed} of ${s.items} needed)`;
+        return own === "ar"
+          ? `${s.unscored} في «${s.name}» (المطلوب ${s.total ? "درجات" : "إجابات"} ${needed} من ${s.items}${s.total ? " محاور" : ""})`
+          : `${s.unscored} in “${s.name}” (${s.total ? `scores in ${needed} of ${s.items} axes` : `${needed} of ${s.items} answers`} needed)`;
       });
     const many = L([
-      `More than 5% of the rows were left out: ${excluded} of ${result.rowsTotal} (${share}%).${lost.length > 0 ? ` People without a score, because they answered too few items: ${who("en").join(", ")}.${lost.length > 1 ? " One person can be counted in more than one of them." : ""}${strict ? " Where all items are needed, one blank answer is enough to leave a person out." : ""}` : ""} Check that these people are not different from the rest.`,
-      `تم استبعاد أكثر من 5% من الصفوف: ${excluded} من ${result.rowsTotal} (${share}%).${lost.length > 0 ? ` من لا درجة لهم لقلة إجاباتهم: ${who("ar").join("، ")}.${lost.length > 1 ? " وقد يُحسب الشخص الواحد في أكثر من محور." : ""}${strict ? " وحيث تُطلب كل الفقرات، تكفي إجابة واحدة ناقصة لاستبعاد الشخص." : ""}` : ""} تأكد أن أصحابها لا يختلفون عن الباقين.`,
+      `More than 5% of the rows were left out: ${excluded} of ${result.rowsTotal} (${share}%).${lost.length > 0 ? ` People without a score: ${who("en").join(", ")}.${lost.length > 1 ? " One person can be counted in more than one of them." : ""}${strict ? " Where all items are needed, one blank answer is enough to leave a person out." : ""}${others > 0 ? ` The rest, at least ${others}, lack an answer or a score in another column.` : ""}` : ""} Check that these people are not different from the rest.`,
+      `تم استبعاد أكثر من 5% من الصفوف: ${excluded} من ${result.rowsTotal} (${share}%).${lost.length > 0 ? ` من لا درجة لهم: ${who("ar").join("، ")}.${lost.length > 1 ? " وقد يُحسب الشخص الواحد في أكثر من محور." : ""}${strict ? " وحيث تُطلب كل الفقرات، تكفي إجابة واحدة ناقصة لاستبعاد الشخص." : ""}${others > 0 ? ` أما الباقون، وعددهم ${others} على الأقل، فتنقصهم إجابة أو درجة في عمود آخر.` : ""}` : ""} تأكد أن أصحابها لا يختلفون عن الباقين.`,
     ]);
     footnotes.push(many);
     cautions.push(many);
@@ -1929,7 +1935,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
     }
   }
   for (const s of scores) {
-    const share = ltr(`${Math.round(100 * s.minAnswered)}%`, locale);
+    const share = ltr(leastShare(s.minAnswered, s.items), locale);
     if (s.total) {
       footnotes.push(
         locale === "ar"

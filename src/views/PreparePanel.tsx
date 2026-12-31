@@ -287,7 +287,7 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
             const said = t.shares[String(s)];
             return (
               <option key={s} value={String(s)}>
-                {said ? (of > 1 && s < 1 ? `${said} ${t.needs(needed, of)}` : said) : s === start.minAnswered ? t.share(Math.ceil(s * start.items.length - 1e-9), start.items.length) : t.atLeast(needed, of)}
+                {said ? (of > 1 && s < 1 ? `${said} ${t.needs(needed, of)}` : said) : t.atLeast(needed, of)}
               </option>
             );
           })}

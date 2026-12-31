@@ -118,6 +118,7 @@ describe("a result that may be right", () => {
     expect(of(more, "There is a relationship between smoking and job satisfaction", smoking)).toBe(0);
     expect(of(more, "There is a relationship between gender and smoking", item("logistic", { outcome: "V8", variables: ["V1"] }))).toBe(0);
     expect(of(more, "Platform quality mediates the relationship between job satisfaction and perceived support", mediation("S1", "S2", "S3"))).toBe(0);
+    for (const between of ["There is an effect between gender and smoking", "توجد علاقة تأثير بين Gender و Smoking", "يوجد أثر بين Gender و Smoking"]) expect(of(more, between, item("logistic", { outcome: "V1", variables: ["V8"] }))).toBe(0);
     expect(of(more, "Trust moderates the relationship between job satisfaction and perceived support", item("moderation", { outcome: "S3", model: { focal: "S1", mediators: [], moderator: "S4", serial: false } }))).toBe(0);
     // Another column in the middle is another question all the same.
     expect(of(more, "Platform quality mediates the relationship between job satisfaction and perceived support", mediation("S1", "S4", "S3"))).toBe(1);

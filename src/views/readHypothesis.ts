@@ -269,7 +269,7 @@ const FEW_STEPS = 8;
 /** Whether the words say what acts on what. "A relationship between A and B" has no direction, whatever the app proposes for it. */
 export function saysDirection(data: DatasetSummary, text: string): boolean {
   const { said } = sketchOf(text, candidatesOf(data));
-  return /(?:^| )(?:AFFECT|AFFECTED|PREDICTING)(?= |$)/.test(said) && !/(?:^| )RELATE BETWEEN /.test(said);
+  return /(?:^| )(?:AFFECT|AFFECTED|PREDICTING)(?= |$)/.test(said) && !/(?:^| )(?:RELATE|AFFECT) BETWEEN /.test(said);
 }
 
 export function readHypothesis(data: DatasetSummary, text: string, kind: HypothesisKind, candidates = candidatesOf(data)): Reading {

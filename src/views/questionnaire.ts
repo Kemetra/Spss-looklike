@@ -420,6 +420,11 @@ export function widestRange(columns: DataColumn[]): [number, number] {
   return [Math.min(low, 1), TOPS.find((top) => high <= top) ?? high];
 }
 
+/** "80%", or "2" where the share is no whole percent: 67% of 3 items would be all of them. */
+export const leastShare = (share: number, items: number): string => {
+  const percent = Math.round(100 * share);
+  return Math.abs(percent - 100 * share) < 1e-6 ? `${percent}%` : String(neededAnswers(share, items));
+};
 /** How many answers a person needs for a score. `prepare.rs` counts them in the same way. */
 export const neededAnswers = (share: number, items: number) => Math.max(1, Math.ceil(share * items - 1e-9));
 /** The rules to choose from, each once: with four items, 80% of them are all four, so one that lets a single answer be missing stands beside it. */
