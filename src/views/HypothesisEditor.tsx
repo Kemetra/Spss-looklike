@@ -1,17 +1,22 @@
 import React from "react";
-import { ArrowDown, ArrowUp, Check, CircleHelp, Link2, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, CircleHelp, Link2, Play, Trash2 } from "lucide-react";
 import { LinkEditor } from "../components/LinkEditor";
 import { Mixed, NameOption } from "../components/Mixed";
 import { OldNumbers } from "../components/OldNumbers";
 import { useI18n } from "../i18n";
 import { chapterText, documentText } from "../i18n/chapter";
+import { dataAnalysisText } from "../i18n/dataAnalysis";
+import { quoted } from "../i18n/mends";
 import type { DatasetSummary } from "../types/dataAnalysis";
+import type { Choices } from "./analysisChoices";
 import { isOpen, disagreements, kindOf, newLink, suggest, type Chapter, type Hypothesis, type HypothesisKind, type LinkedResult } from "./chapter";
 import { disagreeing, leftOutLine, limitsOf, plannedFor, rereadOf } from "./chapterCautions";
 import { decisionWithReasons, reasonsOf } from "./chapterReasons";
 import type { ChapterEntry } from "./chapterEntries";
+import { isKept, onlyFitting, type AskedStep, type Fit } from "./hypothesisFit";
 import { asksForNull } from "./hypothesisWords";
 import type { AnalysisItem, OutputItem } from "./outputs";
+import { columnsOf } from "./PlanPanel";
 
 const KINDS: HypothesisKind[] = ["research", "null", "question"];
 
@@ -30,20 +35,26 @@ export const HypothesisEditor: React.FC<{
   onRemove: () => void;
   onShowResult: (itemId: string) => void;
   onChooser: () => void;
+  /** What the words ask for, and what the results leave of it. */
+  asked: { steps: AskedStep[] | null; fit: Fit | null } | null;
+  /** Shows these analyses, to be approved. */
+  onRun: (choices: Choices[]) => void;
+  busy: boolean;
   /** The hypothesis after it. */
   next: { name: string; onOpen: () => void } | null;
-}> = ({ entry: { h, linked, decision }, chapter, items, data, titleShown, onEdit, onUp, onDown, onRemove, onShowResult, onChooser, next }) => {
+}> = ({ entry: { h, linked, decision }, chapter, items, data, titleShown, onEdit, onUp, onDown, onRemove, onShowResult, onChooser, asked, onRun, busy, next }) => {
   const { locale } = useI18n();
   const t = chapterText[locale];
   const d = documentText(locale, chapter.feminine);
   const free = items.filter((i): i is AnalysisItem => i.kind === "analysis" && !h.results.some((l) => l.itemId === i.id));
-  const suggested = linked.length === 0 ? suggest(h.text, h.results, items) : [];
+  const suggested = linked.length === 0 ? suggest(h.text, h.results, items, 3, (all) => onlyFitting(all, asked?.steps ?? null, data)) : [];
   const others = disagreements(linked, items, locale);
   const own = disagreeing(linked, d, locale);
   const planned = [...new Set(linked.map((l) => plannedFor(chapter, l.item, locale)).filter(Boolean))];
   const limits = [...new Set(linked.filter((l) => l.chosen.length > 0).flatMap((l) => limitsOf(l.item.result, locale)))];
   const narrowed = h.kind === "question" ? "" : leftOutLine(linked, h.text, d, locale);
   const again = rereadOf(h, chapter, items, locale);
+  const fit = asked?.fit && (linked.length === 0 || !isKept(h)) ? asked.fit : null;
   const now = () => new Date().toISOString();
   const link = (id: string) => id && onEdit({ results: [...h.results, newLink(id)] });
   const isGone = (l: LinkedResult) => !items.some((i) => i.id === l.itemId);
@@ -55,7 +66,7 @@ export const HypothesisEditor: React.FC<{
         dir="auto"
         aria-label={t.hypothesisText}
         value={h.text}
-        onChange={(e) => onEdit({ text: e.target.value, ...(h.kind === kindOf(h.text) ? { kind: kindOf(e.target.value) } : {}) })}
+        onChange={(e) => onEdit({ text: e.target.value, kept: undefined, ...(h.kind === kindOf(h.text) ? { kind: kindOf(e.target.value) } : {}) })}
       />
       <label className="da-field">
         <span>{t.kind}</span>
@@ -87,6 +98,52 @@ export const HypothesisEditor: React.FC<{
           <button type="button" className="btn btn-sm" onClick={() => onEdit({ results: h.results.filter((l) => !isGone(l)) })}>
             {t.forget}
           </button>
+        </div>
+      )}
+      {fit && data && (
+        <div className={linked.length > 0 ? "callout callout-warn ch-fit" : "callout ch-fit"} role="group" aria-label={linked.length > 0 ? t.checkIt : t.asksFor}>
+          {fit.strays.length > 0 && (
+            <>
+              <p>{t.stray}</p>
+              <ul>
+                {fit.strays.map((i) => (
+                  <li key={i.id}>
+                    <Mixed>{titleShown(i)}</Mixed>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {fit.open.length > 0 && (
+            <>
+              <p>{linked.length > 0 ? t.asksMore : t.asksFor}</p>
+              <ul>
+                {fit.open.map(({ choices, without }, n) => (
+                  <li key={n}>
+                    <strong>{dataAnalysisText[locale].kinds[choices.kind][0]}</strong>{". "}
+                    <Mixed>{columnsOf(data, { choices }, locale).map(([label, names]) => `${label}: ${names}`).join(locale === "ar" ? "؛ " : "; ")}</Mixed>
+                    {without.length > 0 && <Mixed>{` (${t.without(without.map((w) => quoted(w, locale)).join(locale === "ar" ? "، " : ", "))})`}</Mixed>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <div className="row-wrap">
+            {fit.open.length > 0 && (
+              // All that is asked: the new results take the place of the linked ones, also of those that answer a part.
+              <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onRun((asked?.steps ?? []).map((s) => s.choices))}>
+                <Play size={15} aria-hidden="true" />
+                {t.runIt}
+              </button>
+            )}
+            {linked.length > 0 && (
+              <button type="button" className="btn btn-sm" onClick={() => onEdit({ kept: h.results.map((l) => l.itemId) })}>
+                <Check size={15} aria-hidden="true" />
+                {t.keepIt}
+              </button>
+            )}
+          </div>
+          {fit.open.length > 0 && <p className="sheet-meta">{linked.length > 0 ? t.runInstead : t.runHint}</p>}
         </div>
       )}
       {suggested.length > 0 && (
@@ -169,7 +226,7 @@ export const HypothesisEditor: React.FC<{
           ))}
         </div>
       )}
-      {linked.length === 0 && suggested.length === 0 && (
+      {linked.length === 0 && suggested.length === 0 && !fit && (
         <p className="row-wrap">
           <button type="button" className="btn btn-sm" onClick={onChooser}>
             <CircleHelp size={16} aria-hidden="true" />

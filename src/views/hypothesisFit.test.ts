@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import type { ColumnOrigin, DataAnalysisRequest, DataColumn, DatasetSummary } from "../types/dataAnalysis";
+import { fileColumnNames, type Made } from "./analysisChoices";
+import { newLink, type Linked } from "./chapter";
+import type { Finding } from "./findings";
+import { askedBy, fitOf, isKept, onlyFitting } from "./hypothesisFit";
+import type { AnalysisItem } from "./outputs";
+
+/** All names and sentences here are invented. */
+const column = (key: string, name: string, over: Partial<DataColumn> = {}): DataColumn => ({
+  key, name, description: null, kind: "numeric", valid: 100, missing: 0, distinct: 60, strayText: [], categorical: false, labelled: false, suspectCodes: [], low: 1, high: 5, usual: null, answers: [], origin: null, ...over,
+});
+const score = (key: string, name: string, items: string[] = [], total = false) => column(key, name, { origin: { type: "score", items, min: 1, max: 5, minAnswered: 0.8, total, partial: 0, unscored: 0 } satisfies ColumnOrigin });
+const firm: DatasetSummary = {
+  token: "t", fileName: "f.xlsx", sheet: "s", sheets: ["s"], encoding: null, sha256: "x", rows: 100, preview: [],
+  columns: [
+    column("V1", "Gender", { kind: "text", categorical: true, distinct: 2, answers: ["Male", "Female"].map((text, i) => ({ value: i + 1, text, count: 50 })) }),
+    column("V2", "q1", { distinct: 5 }), column("V3", "q2", { distinct: 5 }), column("V4", "q3", { distinct: 5 }), column("V5", "q4", { distinct: 5 }),
+    score("S1", "Perceived support", ["V2", "V3"]),
+    score("S2", "Platform quality", ["V4", "V5"]),
+    score("S3", "Job satisfaction"),
+    score("S4", "Trust"),
+  ],
+};
+const NAMES: Record<string, string> = { S1: "Perceived support", S2: "Platform quality", S3: "Job satisfaction", S4: "Trust" };
+const item = (analysis: DataAnalysisRequest["analysis"], request: Partial<DataAnalysisRequest>, made: Partial<Made> = {}, work: object = {}): AnalysisItem => {
+  const id = `${analysis} ${JSON.stringify(request)}`;
+  const saved = { sha256: "x", columns: fileColumnNames(firm), preparation: { axes: Object.entries(NAMES).map(([key, name]) => ({ key, name })) }, ...work };
+  return { id, kind: "analysis", title: null, addedAt: "x", aiDraft: null, result: { analysis }, made: { work: saved, request: { analysis, outcome: null, group: null, variables: [], missingCodes: [], structure: null, model: null, ...request }, followUp: null, ...made } } as unknown as AnalysisItem;
+};
+const linked = (i: AnalysisItem, tests = true): Linked => ({ link: newLink(i.id), item: i, all: [], chosen: tests ? [{} as Finding] : [] });
+const fit = (text: string, ...items: AnalysisItem[]) => {
+  const found = fitOf(askedBy(firm, { text, kind: "research" }), items.map((i) => linked(i)), firm);
+  return found && { open: found.open.map((o) => [o.choices.kind, ...o.without]), strays: found.strays.map((i) => i.result.analysis) };
+};
+
+const MEDIATION = "Platform quality mediates the effect of perceived support on job satisfaction";
+const mediation = (focal: string, mediator: string, outcome: string) => item("mediation", { outcome, model: { focal, mediators: [mediator], moderator: null, serial: false } });
+const correlation = (...variables: string[]) => item("correlation", { variables });
+const regression = (outcome: string, ...variables: string[]) => item("regression", { outcome, variables });
+
+describe("a mediation", () => {
+  it("is not tested by a regression or a correlation of the same columns", () => {
+    expect(fit(MEDIATION, regression("S3", "S1", "S2"))).toEqual({ open: [["mediation"]], strays: ["regression"] });
+    expect(fit(MEDIATION, correlation("S1", "S2", "S3"))).toEqual({ open: [["mediation"]], strays: ["correlation"] });
+  });
+  it("is tested by its own route only", () => {
+    expect(fit(MEDIATION, mediation("S1", "S2", "S3"))).toBeNull();
+    expect(fit(MEDIATION, mediation("S2", "S1", "S3"))?.strays).toEqual(["mediation"]);
+    expect(fit(MEDIATION, mediation("S1", "S4", "S3"))?.strays).toEqual(["mediation"]);
+  });
+  it("may be tested by a model that holds the items of the axes", () => {
+    const one = (items: string[]) => ({ name: "", items, formative: false });
+    const data = { ...firm, columns: [...firm.columns.map((c) => (c.key === "S3" ? score("S3", "Job satisfaction", ["V6", "V7"]) : c)), column("V6", "q5"), column("V7", "q6")] };
+    const model = (...items: string[][]) => item("pls", { structure: { constructs: items.map(one), paths: [] } }, {}, { columns: fileColumnNames(data) });
+    const left = (i: AnalysisItem) => fitOf(askedBy(data, { text: MEDIATION, kind: "research" }), [linked(i)], data);
+    expect(left(model(["V2", "V3"], ["V4", "V5"], ["V6", "V7"]))).toBeNull();
+    expect(left(model(["V2", "V3"], ["V4", "V5"], ["V6"]))?.strays).toHaveLength(1);
+  });
+});
+
+describe("the columns", () => {
+  it("say nothing when the result has them, by whichever test", () => {
+    const text = "Perceived support is related to job satisfaction";
+    expect(fit(text, correlation("S1", "S3"))).toBeNull();
+    expect(fit(text, correlation("S1", "S2", "S3", "S4"))).toBeNull();
+    expect(fit(text, regression("S3", "S1"))).toBeNull();
+  });
+  it("name the one that is missing, or the result about others", () => {
+    expect(fit("Perceived support is related to job satisfaction", correlation("S1", "S4"))).toEqual({ open: [["correlation"]], strays: ["correlation"] });
+    const both = "Perceived support and trust affect job satisfaction";
+    expect(fit(both, regression("S3", "S1"))).toEqual({ open: [["regression", "Trust"]], strays: [] });
+    expect(fit(both, regression("S3", "S1"), regression("S3", "S4"))).toBeNull();
+  });
+  it("do not make an effect the other way round the same question", () => {
+    expect(fit("Perceived support affects job satisfaction", regression("S1", "S3"))?.strays).toEqual(["regression"]);
+  });
+  it("do not make a description a test", () => {
+    expect(fit("Job satisfaction differs by gender", item("descriptives", { variables: ["V1", "S3"] }))?.open).toEqual([["compare_groups"]]);
+  });
+  it("name the result of a chapter that answers something else, only when it is in the decision", () => {
+    const asked = askedBy(firm, { text: "Job satisfaction differs by gender", kind: "research" });
+    const right = linked(item("compare_groups", { outcome: "S3", group: "V1" }));
+    const beside = item("reliability", { variables: ["V2", "V3"] });
+    expect(fitOf(asked, [right], firm)).toBeNull();
+    expect(fitOf(asked, [right, linked(beside, false)], firm)).toBeNull();
+    expect(fitOf(asked, [right, linked(correlation("S1", "S4"))], firm)?.strays).toHaveLength(1);
+  });
+});
+
+describe("silence", () => {
+  const wrong = "Perceived support is related to job satisfaction";
+  it("is kept where a part was not understood", () => {
+    expect(askedBy(firm, { text: "Perceived support is related to sleep", kind: "research" })).toBeNull();
+    expect(askedBy(firm, { text: "A sentence about nothing", kind: "research" })).toBeNull();
+  });
+  it("is kept about results of other data, without their choices, or of an axis that is another one now", () => {
+    expect(fit(wrong, item("correlation", { variables: ["S1", "S4"] }, {}, { sha256: "y" }))).toBeNull();
+    expect(fit(wrong, { ...correlation("S1", "S4"), made: null })).toBeNull();
+    expect(fit(wrong, item("correlation", { variables: ["S1", "S4"] }, {}, { preparation: { axes: [{ key: "S4", name: "Old name" }] } }))).toBeNull();
+    expect(fitOf(askedBy(firm, { text: wrong, kind: "research" }), [], null)).toBeNull();
+  });
+  it("is kept when the person keeps these very results", () => {
+    expect(isKept({ kept: ["a"], results: [newLink("a")] })).toBe(true);
+    expect(isKept({ kept: ["a"], results: [newLink("a"), newLink("b")] })).toBe(false);
+    expect(isKept({ results: [] })).toBe(false);
+  });
+});
+
+it("offers no saved result that certainly answers another question", () => {
+  const [right, wrong, unknown] = [mediation("S1", "S2", "S3"), regression("S3", "S1", "S2"), { ...regression("S3", "S1"), made: null }];
+  const asked = askedBy(firm, { text: MEDIATION, kind: "research" });
+  expect(onlyFitting([wrong, right, unknown], asked, firm)).toEqual([right, unknown]);
+  expect(onlyFitting([wrong], null, firm)).toEqual([wrong]);
+});

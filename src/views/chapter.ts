@@ -43,6 +43,8 @@ export interface Hypothesis {
   source?: { file: string; section: string };
   /** What it speaks of and the data file does not have, as the map found. */
   lacks?: string;
+  /** The linked results that the person keeps, although they seem to answer another question. */
+  kept?: string[];
 }
 
 export interface Chapter {
@@ -164,7 +166,7 @@ export function readChapter(raw: unknown): Chapter | null {
     hypotheses: raw.hypotheses.flatMap((h) => {
       if (!isObject(h) || !isText(h.id) || !isText(h.text) || ids.has(h.id)) return [];
       ids.add(h.id);
-      return [{ id: h.id, text: h.text, kind: kinds.find((k) => k === h.kind) ?? "research", results: readLinks(h.results), comment: isText(h.comment) ? h.comment : "", ...(isObject(h.source) && isText(h.source.file) && isText(h.source.section) && { source: { file: h.source.file, section: h.source.section } }), ...(isText(h.lacks) && h.lacks && { lacks: h.lacks }), ...(isText(h.seen) && h.seen && { seen: h.seen }) }];
+      return [{ id: h.id, text: h.text, kind: kinds.find((k) => k === h.kind) ?? "research", results: readLinks(h.results), comment: isText(h.comment) ? h.comment : "", ...(isObject(h.source) && isText(h.source.file) && isText(h.source.section) && { source: { file: h.source.file, section: h.source.section } }), ...(isText(h.lacks) && h.lacks && { lacks: h.lacks }), ...(isText(h.seen) && h.seen && { seen: h.seen }), ...(Array.isArray(h.kept) && { kept: h.kept.filter(isText) }) }];
     }),
   };
 }
@@ -377,9 +379,9 @@ export function reconsidered(chapter: Chapter, items: OutputItem[], before: Map<
   });
 }
 
-/** Saved results that fit the text and are not linked yet, best first. */
-export function suggest(text: string, linked: LinkedResult[], items: OutputItem[], count = 3): AnalysisItem[] {
-  return fitting(items.filter((i): i is AnalysisItem => i.kind === "analysis" && !linked.some((l) => l.itemId === i.id)), text, count);
+/** Saved results that fit the text and are not linked yet, best first. `only`: leaves out those that are known to answer another question. */
+export function suggest(text: string, linked: LinkedResult[], items: OutputItem[], count = 3, only: (items: AnalysisItem[]) => AnalysisItem[] = (all) => all): AnalysisItem[] {
+  return fitting(only(items.filter((i): i is AnalysisItem => i.kind === "analysis" && !linked.some((l) => l.itemId === i.id))), text, count);
 }
 
 /** Other saved results of the same file that answer a chosen question the other way. */
