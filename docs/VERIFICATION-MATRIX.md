@@ -27,7 +27,7 @@ Two kinds of comparison stand behind each row:
 | `sem` | PASS | 19 printed AMOS output, 21 Python | 191,476 (lavaan, semTools, nortest; intervals by hand, same draws); 40,502 of them of axes made of axes |
 | `sem`, answers as an order | PASS | `ordered_answers_tests` | 38,091 (lavaan, semTools, psych, nortest; the reliability of the sum with pbivnorm) |
 | `sem`, everybody who answered an item | PASS | `everyone_tests` | 96,028 (lavaan with `missing = "fiml"`) |
-| `sem`, relationships between groups | PASS | `paths_between_groups_tests` | 4,182 (lavaan with `group.equal` and `lavTestLRT`) |
+| `sem`, relationships between groups | PASS | `paths_between_groups_tests` | 4,182 (lavaan with `group.equal` and `lavTestLRT`, on 27 of 40 made-up files) |
 | `fairness` | PASS | 21 Python | 3,699 (lavaan) |
 | `manova` | PASS | `manova_tests` | 21,000 (stats, car, MASS, by hand) |
 | `pair_links` | PASS | `pair_links_tests` | 667 (nlme, numDeriv, stats) |
