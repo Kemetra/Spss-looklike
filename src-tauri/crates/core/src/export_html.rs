@@ -564,7 +564,11 @@ fn drawn_table(
     let rows: usize = tables.iter().map(|t| t.rows.len()).sum();
     // On paper, a table that fits in half a page is not cut in two.
     let wide = if sheets.is_empty() { "" } else { " data-wide" };
-    let whole = if rows <= 14 { " class=\"whole\"" } else { "" };
+    let whole = if rows <= 14 && sheets.is_empty() {
+        " class=\"whole\""
+    } else {
+        ""
+    };
     let mut out = format!("<{figure}{whole}{wide}>");
     if let Some(caption) = caption.filter(|c| !c.is_empty()) {
         let term = first.term.as_deref().map_or(String::new(), |t| {

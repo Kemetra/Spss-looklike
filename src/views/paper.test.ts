@@ -55,6 +55,9 @@ describe("a wide table on a printed page", () => {
     expect(made.rows).toEqual(names.map((n, i) => [n, `${300 + i}`, `${100 - i}`]));
     expect(made.numbers).toEqual(names.map((_, i) => [300 + i, 100 - i]));
     expect(made.note).toBeUndefined();
+    // What each number is goes with it, for the page that checks a thesis against it.
+    const of = { id: "statistics", columns: names.map((_, i) => `q${i}`), rows: ["valid", "missing"], kinds: [names.map((_, i) => `v${i}`), names.map((_, i) => `m${i}`)] };
+    expect(onPaper({ ...table, of }, "en").of).toEqual({ id: "statistics", columns: of.rows, rows: of.columns, kinds: names.map((_, i) => [`v${i}`, `m${i}`]) });
   });
 
   it("does not turn a table whose rows share a name or whose corner says what they are", () => {

@@ -533,16 +533,19 @@ pub(crate) struct Shape {
     wide: bool,
 }
 
-/// Whether a row under decimals holds only whole numbers, such as "N: 400, 400". They are another
-/// thing than the numbers over them, so they end where those end, and not at their decimal points.
-pub(crate) fn only_counts(row: &[String]) -> bool {
-    let cells: Vec<String> = (row.iter().skip(1).map(|c| plain(c)))
-        .filter(|c| !c.is_empty())
-        .collect();
-    cells.len() > 1
-        && cells
-            .iter()
-            .all(|c| c.bytes().all(|b| b.is_ascii_digit() || b == b','))
+/// The rows under the numbers of the same name that hold only whole numbers, such as "N: 400, 400".
+/// They are another thing than the numbers over them, so they end where those end, and not at their
+/// decimal points. In a row of its own, 100 is one more number of its column.
+pub(crate) fn only_counts(table: &SimpleTable) -> Vec<bool> {
+    let whole = |row: &Vec<String>| {
+        let mut cells = (row.iter().skip(1).map(|c| plain(c)))
+            .filter(|c| !c.is_empty())
+            .peekable();
+        cells.peek().is_some() && cells.all(|c| c.bytes().all(|b| b.is_ascii_digit() || b == b','))
+    };
+    (goes_on(table).iter().zip(&table.rows))
+        .map(|(on, row)| *on && whole(row))
+        .collect()
 }
 
 impl Shape {
@@ -879,9 +882,13 @@ fn lowest_rows(
 }
 
 /// For each row, whether it stays on one page with the row before it. In "Trust: Pearson Correlation",
-/// "Sig." and "N", only the first row says whose numbers these are.
+/// "Sig." and "N", only the first row says whose numbers these are. What people said under
+/// "Interview 1: Ali" is text, and goes on over pages.
 pub(crate) fn goes_on(table: &SimpleTable) -> Vec<bool> {
     const MOST: usize = 6;
+    const LONGEST: usize = 16;
+    let short =
+        |row: &Vec<String>| (row.iter().skip(1)).all(|cell| plain(cell).chars().count() <= LONGEST);
     let named: Vec<bool> = (table.rows.iter())
         .map(|row| row.first().is_some_and(|name| plain(name).contains(": ")))
         .collect();
@@ -891,7 +898,8 @@ pub(crate) fn goes_on(table: &SimpleTable) -> Vec<bool> {
         if r < named.len() && !named[r] {
             continue;
         }
-        if let Some(from) = from.filter(|from| r - from <= MOST) {
+        let group = from.filter(|from| r - from <= MOST && table.rows[*from..r].iter().all(short));
+        if let Some(from) = group {
             out[from + 1..r].fill(true);
         }
         from = Some(r);
@@ -1010,12 +1018,13 @@ pub(crate) fn on_pages(
     } else {
         groups.extend((1..each.len()).map(|c| (None, vec![c])));
     }
-    let fill = |most: usize| {
+    // `most`: how many groups a part may hold.
+    let fill = |most: &dyn Fn(usize) -> usize| {
         let mut parts: Vec<Vec<usize>> = Vec::new();
         let (mut used, mut first) = (PAGE, 0);
         for (g, (_, own)) in groups.iter().enumerate() {
             let more: f64 = own.iter().map(|c| wide_of(*c)).sum();
-            if parts.is_empty() || used + more > PAGE || g - first >= most {
+            if parts.is_empty() || used + more > PAGE || g - first >= most(parts.len() - 1) {
                 parts.push(vec![]);
                 (used, first) = (names, g);
             }
@@ -1024,9 +1033,10 @@ pub(crate) fn on_pages(
         }
         parts
     };
-    let mut parts = fill(usize::MAX);
+    let mut parts = fill(&|_| usize::MAX);
     // The columns are shared out evenly, so that the last part is no lonely column.
-    let even = fill(groups.len().div_ceil(parts.len()));
+    let (each_has, over) = (groups.len() / parts.len(), groups.len() % parts.len());
+    let even = fill(&|part| each_has + usize::from(part < over));
     if even.len() == parts.len() {
         parts = even;
     }
@@ -1180,7 +1190,7 @@ pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
         size,
         widths,
         numbers: (0..columns).map(|c| numbers_of(table, c, wide)).collect(),
-        counts: table.rows.iter().map(|row| only_counts(row)).collect(),
+        counts: only_counts(table),
         wide,
     }
 }
@@ -1676,6 +1686,20 @@ mod tests {
     }
 
     #[test]
+    fn the_last_part_is_no_lonely_column() {
+        for count in 8..=60 {
+            let names: Vec<String> = (1..=count)
+                .map(|n| format!("Question number {n}"))
+                .collect();
+            let (parts, _) = on_pages(&correlations(&names), 10.0, true, false);
+            let sizes: Vec<usize> = parts.iter().map(|p| p.headers.len() - 1).collect();
+            assert_eq!(sizes.iter().sum::<usize>(), count);
+            let (most, least) = (sizes.iter().max(), sizes.iter().min());
+            assert!(most.unwrap() - least.unwrap() <= 1, "{count}: {sizes:?}");
+        }
+    }
+
+    #[test]
     fn columns_under_one_heading_stay_together() {
         let names: Vec<_> = (0..9).map(|i| format!("Hospital_department_{i}")).collect();
         let mut heads = vec![Head {
@@ -1781,6 +1805,13 @@ mod tests {
         long.extend([["more", "1"]; 9]);
         let long: Vec<&[&str]> = long.iter().map(|r| r.as_slice()).collect();
         assert!(!goes_on(&table(&["", "N"], &long)).contains(&true));
+        // What people said is no group of numbers.
+        let said = "It helped me to follow the course from home";
+        let talks = table(
+            &["", "Said"],
+            &[&["Interview 1: Ali", said], &["again", "Yes"]],
+        );
+        assert!(!goes_on(&talks).contains(&true));
     }
 
     #[test]
@@ -1801,9 +1832,9 @@ mod tests {
         let t = table(
             &["", "a", "b"],
             &[
-                &["r", "0.423", "0.555"],
+                &["a: r", "0.423", "0.555"],
                 &["Sig.", "< .001", ".002"],
-                &["r", "0.000062", "0.101"],
+                &["b: r", "0.000062", "0.101"],
                 &["N", "400", "1,250"],
             ],
         );
@@ -1814,9 +1845,24 @@ mod tests {
         }
         // Whole numbers among decimals keep their place under the points.
         let t = table(
-            &["", "F", "df"],
-            &[&["a", "13.338", "2"], &["b", "120", "2.5"]],
+            &["", "Percent", "Cumulative Percent"],
+            &[
+                &["a", "30.5", "30.5"],
+                &["b", "69.5", "100"],
+                &["Total", "100", "100"],
+            ],
         );
-        assert!(!only_counts(&t.rows[1]) && !only_counts(&["a".into(), "1".into(), "".into()]));
+        assert!(!only_counts(&t).contains(&true));
+        let s = shape(&t, 10.0, true);
+        assert_eq!(
+            s.after_number(1, 2, "100", true),
+            s.after_number(2, 2, "100", true)
+        );
+        // In a further part with a single column, too.
+        let one = table(
+            &["", "a"],
+            &[&["a: r", "0.42"], &["Sig.", ""], &["N", "400"]],
+        );
+        assert_eq!(only_counts(&one), [false, false, true]);
     }
 }

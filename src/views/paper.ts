@@ -24,17 +24,19 @@ function turned<T extends Paper>(table: T): T | null {
   const own = table.rows.map((r) => r[0] ?? "");
   if (corner.trim() || own.some((n) => !n.trim()) || new Set(own.map(plain)).size < own.length || own.length >= names.length) return null;
   const over = <V>(cells: V[][] | undefined) => cells && { cells: names.map((_, c) => cells.map((r) => r[c])) };
-  const [numbers, marks] = [over(table.numbers), over(table.marks)];
+  const [numbers, marks, from, kinds] = [over(table.numbers), over(table.marks), over(table.from), over(table.of?.kinds)];
   return {
     ...table,
     headers: [corner, ...own],
     rows: names.map((n, c) => [n, ...table.rows.map((r) => r[c + 1] ?? "")]),
     ...(numbers && { numbers: numbers.cells }),
     ...(marks && { marks: marks.cells }),
+    ...(from && { from: from.cells }),
+    ...(table.of && { of: { ...table.of, columns: table.of.rows, rows: table.of.columns, ...(kinds && { kinds: kinds.cells }) } }),
   };
 }
 
-type Paper = Pick<ReportTable, "headers" | "rows" | "note"> & Partial<Pick<ReportTable, "numbers" | "marks">>;
+type Paper = Pick<ReportTable, "headers" | "rows" | "note"> & Partial<Pick<ReportTable, "numbers" | "marks" | "of" | "from">>;
 
 /**
  * A table as a printed page can hold it. Where many columns have long names, as the axes of a large model do, their numbers would be cut in two.

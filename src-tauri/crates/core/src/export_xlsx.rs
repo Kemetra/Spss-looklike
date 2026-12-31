@@ -334,6 +334,7 @@ fn put_table(
         text.find('.').map_or(0, |p| text[p..].chars().count())
     };
     let told = sentences(table);
+    let counts = only_counts(table);
     for (r, row) in table.rows.iter().enumerate() {
         at += 1;
         let mut high = 1.0_f64;
@@ -377,7 +378,7 @@ fn put_table(
             let most: Vec<usize> = most.collect();
             let longest = most.iter().max().copied().unwrap_or(0);
             // A row that only counts ends where most of the numbers over it end.
-            let own = match only_counts(row) {
+            let own = match counts[r] {
                 true => usual(most),
                 false => after(text),
             };
