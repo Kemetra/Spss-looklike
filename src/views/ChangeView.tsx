@@ -273,6 +273,8 @@ export const ChangeView: React.FC<{
   const id = () => crypto.randomUUID();
   const nameOf = (key: string) => data?.columns.find((c) => c.key === key)?.name ?? key;
 
+  /** The hypothesis whose own analysis the chapter asked for. */
+  const tested = changes.filter((c): c is ChangeOf<"test"> => c.type === "test").find((c) => c.hypothesis !== null && c.text)?.text;
   const Quote = (
     <section className="sheet ch-request">
       <MessageSquareQuote size={22} aria-hidden="true" />
@@ -282,7 +284,7 @@ export const ChangeView: React.FC<{
           <textarea className="textarea" rows={3} dir={request ? "auto" : undefined} aria-label={t.yours} placeholder={t.example} value={request} onChange={(e) => session.say(e.target.value)} />
         ) : (
           <p className="ch-words" dir="auto">
-            {request.trim() || (draft.from !== "chapter" ? t.title : about ? about.text : t.completes)}
+            {request.trim() || (draft.from !== "chapter" ? t.title : about ? about.text : (tested ?? t.completes))}
           </p>
         )}
       </div>

@@ -3,8 +3,9 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { documentText } from "../i18n/chapter";
 import { DEFAULT_LOOK } from "../look";
-import type { DataAnalysisResult } from "../types/dataAnalysis";
-import { NEW_CHAPTER, newLink, type Chapter, type Hypothesis } from "./chapter";
+import type { DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
+import { NO_CHOICES, type Made } from "./analysisChoices";
+import { NEW_CHAPTER, newLink, readChapter, type Chapter, type Hypothesis } from "./chapter";
 import { BEFORE, placesOf } from "./chapterEntries";
 import { buildChapter } from "./chapterReport";
 import { ChapterView } from "./ChapterView";
@@ -96,6 +97,37 @@ describe("the page of the results chapter", () => {
     expect(link.queryByText(/Tick above the one/)).toBeNull();
     // For whom it is stronger can be said now.
     expect(link.queryAllByRole("option", { name: "Stronger for “father”" })).toHaveLength(1);
+  });
+
+  it("says that a linked result answers another question, offers the right one, and stays quiet once the person keeps it", async () => {
+    const ran = vi.fn();
+    const data = {
+      token: "t", fileName: "f.csv", sheet: null, sheets: [], encoding: null, sha256: "x", rows: 100, preview: [],
+      columns: ["Gender", "Study year", "Satisfaction"].map((name, i) => ({ key: `V${i + 1}`, name, description: null, kind: i < 2 ? "text" : "numeric", valid: 100, missing: 0, distinct: i < 2 ? 3 : 60, strayText: [], categorical: i < 2, labelled: false, suspectCodes: [], low: 1, high: 5, usual: null, answers: i < 2 ? ["a", "b", "c"].map((text, n) => ({ value: n + 1, text, count: 33 })) : [], origin: null })),
+    } as unknown as DatasetSummary;
+    const made = { work: { source: { type: "file", path: "/f.csv" }, sha256: "x", columns: data.columns.map((c) => c.name), choices: { ...NO_CHOICES, kind: "compare_groups", outcome: "V3", group: "V1" } }, request: { analysis: "compare_groups", outcome: "V3", group: "V1", variables: [], missingCodes: [], structure: null, model: null }, followUp: null } as unknown as Made;
+    const saved = { ...item("welch"), made };
+    const Card = () => {
+      const [chapter, setChapter] = useState<Chapter | null>({ ...NEW_CHAPTER, hypotheses: [hypothesis("a", "Satisfaction differs by study year", ["welch"])] });
+      now = chapter;
+      return <ChapterView outputs={{ items: [saved], chapter, setChapter, shelf: { open: null } } as unknown as ReturnType<typeof useOutputs>} data={data} change={{ test: ran } as unknown as ChangeSession} busy={false} at="a" onShown={on.shown} onShowResult={on.result} onBack={on.back} onChooser={on.chooser} onMap={on.map} onData={on.data} />;
+    };
+    render(<Card />);
+    const card = () => screen.queryByRole("group", { name: "Check its result" });
+    const decision = document.querySelector(".ch-decision")!.textContent;
+    expect(card()!.textContent).toContain("answer another question");
+    fireEvent.click(within(card()!).getByRole("button", { name: "Run it" }));
+    expect(ran.mock.lastCall![1]).toMatchObject([{ kind: "compare_groups", outcome: "V3", group: "V2" }]);
+    // Only the approval page changes links.
+    expect(now!.hypotheses[0].results.map((l) => l.itemId)).toEqual(["welch"]);
+    fireEvent.click(within(card()!).getByRole("button", { name: "Keep the linked results" }));
+    expect(card()).toBeNull();
+    expect(document.querySelector(".ch-decision")!.textContent).toBe(decision);
+    expect(readChapter(JSON.parse(JSON.stringify(now)))!.hypotheses[0].kept).toEqual(["welch"]);
+    // Other words are looked at again.
+    fireEvent.change(screen.getByDisplayValue("Satisfaction differs by study year"), { target: { value: "Satisfaction differs by the study year" } });
+    expect(now!.hypotheses[0].kept).toBeUndefined();
+    expect(card()).not.toBeNull();
   });
 
   it("lets the person choose where two saved results fit", () => {
