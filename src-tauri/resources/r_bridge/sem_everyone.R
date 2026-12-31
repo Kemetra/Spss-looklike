@@ -252,6 +252,11 @@ sem_everyone <- function(data) {
     if (everyone_repeats(X, known, basis$pivot[seq_len(basis$rank)], again)) fail("overlapping_predictors", keys[[again]])
     first <- NULL
   }
+  # The same for two items by themselves, which many gaps can hide from the look at all of them.
+  if (is.null(first)) for (j in seq_len(p)[-1L]) for (i in seq_len(j - 1L)) {
+    both <- X[!is.na(X[, i]) & !is.na(X[, j]), c(i, j), drop = FALSE]
+    if (nrow(both) > 3L && isTRUE(abs(suppressWarnings(cor(both))[[2L]]) > 1 - 1e-9)) fail("overlapping_predictors", keys[[j]])
+  }
   if (is.null(first) && min(together) < EVERYONE_TOGETHER) fail("overlap_too_small", paste(keys[sort(least)], collapse = "|"))
   if (is.null(first)) fail("too_many_gaps")
   size <- sqrt(diag(first$S))

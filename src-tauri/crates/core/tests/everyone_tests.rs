@@ -330,3 +330,40 @@ fn too_many_gaps_blame_no_item() {
     let said = everyone(&file(&few.join("\n"))).unwrap_err();
     assert!(said.contains("too_many_gaps|"), "{said}");
 }
+
+/// An item that repeats another is named also where the gaps are many.
+#[test]
+fn a_repeated_item_is_named_behind_many_gaps() {
+    if !has_r() {
+        return;
+    }
+    let file_of = |repeated: bool| {
+        let mut lines: Vec<Vec<String>> = ANSWERS
+            .lines()
+            .take(141)
+            .map(|l| l.split(',').map(String::from).collect())
+            .collect();
+        for (r, line) in lines.iter_mut().enumerate().skip(1) {
+            if repeated {
+                line[1] = line[0]
+                    .parse::<f64>()
+                    .map_or(String::new(), |v| (2.0 * v + 1.0).to_string());
+            }
+            for (c, cell) in line.iter_mut().enumerate() {
+                if (r * 7919 + c * 104_729 + r * c * 31) % 97 < 30 {
+                    cell.clear();
+                }
+            }
+        }
+        lines
+            .iter()
+            .map(|l| l.join(","))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let said = everyone(&file(&file_of(true))).unwrap_err();
+    assert!(said.contains("overlapping_predictors|"), "{said}");
+    if let Err(said) = everyone(&file(&file_of(false))) {
+        assert!(!said.contains("overlapping_predictors|"), "{said}");
+    }
+}

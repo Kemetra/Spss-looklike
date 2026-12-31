@@ -23,7 +23,7 @@
 | What | With | Where |
 |---|---|---|
 | The whole model, the refusals, a file without gaps | lavaan 0.6-17, on the made-up file `skipped_items.csv` | `everyone_tests.rs` |
-| Every number, on 40 made-up files, and on 8 with an axis that is made of axes | lavaan `missing = "fiml"`, settled to the last digit; semTools and psych for the measures | cases `kept`, `keptw`, `keptt` and `kepth` |
+| Every number, on 40 made-up files, and on 8 with an axis that is made of axes (4 of these have gaps) | lavaan `missing = "fiml"`, settled to the last digit; semTools and psych for the measures | cases `kept`, `keptw`, `keptt` and `kepth` |
 | The words, the numbers of people and the settings | | `everyoneCounts.test.tsx` |
 
 ## Not built

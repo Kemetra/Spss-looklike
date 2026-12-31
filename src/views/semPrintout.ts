@@ -2,7 +2,7 @@ import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { outerModel } from "./axesOfAxes";
 import { intervalPercent, seedWord } from "./chosenSettings";
 import { FIML_LINE, byFormula, keepsEveryone } from "./everyoneCounts";
-import { LAVAAN_LINE, isOrdered } from "./orderedAnswers";
+import { LAVAAN_LINE, isOrdered, isTurned } from "./orderedAnswers";
 import { HTMT_GUIDE, LOADING_GUIDE, MEETS, RANGE, REACHED, printer, type Grid, type NamedRow, type Pair, type Printed, type Tools } from "./printer";
 
 /** Everything that a printed report of a CFA or CB-SEM model has beside the results: matrices, scores, robust errors, answers and settings. */
@@ -263,6 +263,13 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
     });
   }
 
+  // Where the first item could not give the unit another one does, and lavaan has to be told so.
+  const turned = isTurned(result);
+  const unit: [Pair, string] = [
+    ["Unit of each axis", "وحدة قياس كل محور"],
+    L(turned ? ["The loading of its first item is 1, or of the item that took its place", "تشبع أول فقرة فيه يساوي 1، أو تشبع الفقرة التي حلت محلها"] : ["The loading of its first item is 1", "تشبع أول فقرة فيه يساوي 1"]),
+  ];
+  const sameLine = (line: string) => (turned ? `${line} ${L(["(the item that took the place of the first one is written first)", "(مع كتابة الفقرة التي حلت محل الأولى في أول محورها)"])}` : line);
   if (ordered) {
     dataSettings();
     settings("run_settings", ["Settings of the calculation", "إعدادات الحساب"], [
@@ -274,9 +281,9 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
       [["Chi-square", "مربع كاي"], L(["Scaled and shifted, multiplied by N − 1", "مصحح بالقياس والإزاحة، ومضروب في \u200eN − 1\u200e"])],
       [["Confidence intervals", "فترات الثقة"], L(["From the formula (delta method), no repeated samples", "من المعادلة (Delta method)، بدون إعادة معاينة"])],
       [["Confidence level of the intervals", "مستوى فترات الثقة"], `${intervalPercent(result)}%`],
-      [["Unit of each axis", "وحدة قياس كل محور"], L(["The loading of its first item is 1", "تشبع أول فقرة فيه يساوي 1"])],
+      unit,
       [["Axes that nothing leads to are correlated", "ارتباط المحاور التي لا يصل إليها سهم"], L(["Yes", "نعم"])],
-      [["The same in lavaan (R)", "نفس الحساب في lavaan (R)"], LAVAAN_LINE],
+      [["The same in lavaan (R)", "نفس الحساب في lavaan (R)"], sameLine(LAVAAN_LINE)],
     ]);
   } else if (everyone) {
     dataSettings();
@@ -288,9 +295,9 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
       [["Chi-square is multiplied by", "مربع كاي مضروب في"], "N"],
       [["Confidence intervals", "فترات الثقة"], L(["From the formula (delta method), no repeated samples", "من المعادلة (Delta method)، بدون إعادة معاينة"])],
       [["Confidence level of the intervals", "مستوى فترات الثقة"], `${intervalPercent(result)}%`],
-      [["Unit of each axis", "وحدة قياس كل محور"], L(["The loading of its first item is 1", "تشبع أول فقرة فيه يساوي 1"])],
+      unit,
       [["Axes that nothing leads to are correlated", "ارتباط المحاور التي لا يصل إليها سهم"], L(["Yes", "نعم"])],
-      [["The same in lavaan (R)", "نفس الحساب في lavaan (R)"], FIML_LINE],
+      [["The same in lavaan (R)", "نفس الحساب في lavaan (R)"], sameLine(FIML_LINE)],
     ]);
   } else if (set.size > 0) {
     dataSettings();
@@ -300,7 +307,7 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
       [["Method", "الطريقة"], structure.paths.length > 0 ? "CB-SEM" : "CFA"],
       [["Estimator", "طريقة التقدير"], L(["Maximum likelihood (ML)", "الأرجحية العظمى (ML)"])],
       [["Standard errors", "الأخطاء المعيارية"], L(["Usual (ML), and robust (MLR)", "المعتادة (ML)، والمتينة (MLR)"])],
-      [["Unit of each axis", "وحدة قياس كل محور"], L(["The loading of its first item is 1", "تشبع أول فقرة فيه يساوي 1"])],
+      unit,
       [["Axes that nothing leads to are correlated", "ارتباط المحاور التي لا يصل إليها سهم"], L(["Yes", "نعم"])],
       [["Means in the model", "المتوسطات داخل النموذج"], L(["No", "لا"])],
       [["Chi-square is multiplied by", "مربع كاي مضروب في"], "N − 1"],
