@@ -514,3 +514,492 @@ fn targets_are_counted_whole_and_what_a_person_saw_counts_apart() {
         );
     }
 }
+
+// --- blank.R: the list that the researcher starts from ---
+
+/// Every number of this pack starts so, and no name does.
+const MARK: &str = "0.71";
+
+fn quoted_line(fields: &[&str]) -> String {
+    let quoted: Vec<String> = fields
+        .iter()
+        .map(|f| format!("\"{}\"", f.replace('"', "\"\"")))
+        .collect();
+    quoted.join(",") + "\n"
+}
+
+/// One result: its files, and the line of it in results.csv. A cell is title, row key, row, column key, column.
+fn result(
+    number: &str,
+    analysis: &str,
+    title: &str,
+    cells: &[[&str; 5]],
+    index: &mut String,
+    values: &mut Vec<(String, String)>,
+) -> Vec<PackFile> {
+    let mut data = String::from("v\n");
+    let mut tables = quoted_line(&[
+        "table",
+        "title",
+        "row",
+        "column",
+        "shown",
+        "number",
+        "row_key",
+        "column_key",
+    ]);
+    let mut app = String::from("table,row,column,value\n");
+    let mut seen: Vec<&str> = vec![];
+    for (i, [table, row_key, row, column_key, column]) in cells.iter().enumerate() {
+        let value = format!("{MARK}{number}{:02}", i + 1);
+        if !seen.contains(table) {
+            seen.push(table);
+        }
+        let n = (seen.iter().position(|t| t == table).unwrap() + 1).to_string();
+        tables += &quoted_line(&[&n, table, row, column, &value, &value, row_key, column_key]);
+        data += &format!("{value}\n");
+        app += &format!("m,{},1,{value}\n", i + 1);
+        values.push((format!("r{number}-{}", i + 1), value));
+    }
+    let code = format!(
+        "tables <- list(m = read.csv(\"data.csv\"))\napp <- read.csv(text = \"{app}\", colClasses = c(\"character\", \"integer\", \"character\", \"numeric\"))\napp$same <- abs(tables$m[app$row, 1] - app$value) < 1e-9\n"
+    );
+    let joined = analysis == "joined";
+    *index += &quoted_line(&[
+        number,
+        &cells.len().to_string(),
+        &sha256_bytes(data.as_bytes()),
+        analysis,
+        title,
+        if joined { "" } else { "186" },
+        "",
+        if joined { "" } else { "planned" },
+        "",
+        "",
+    ]);
+    let settings = format!(
+        "{{\n \"analysis\": \"{analysis}\",\n \"request\": {{\n  \"method\": \"pearson\",\n  \"ranks\": false,\n  \"robust\": true\n }}\n}}\n"
+    );
+    [
+        ("code.R", code),
+        ("data.csv", data),
+        ("tables.csv", tables),
+        ("settings.json", settings),
+    ]
+    .iter()
+    .map(|(name, text)| file(&format!("results/{number}/{name}"), text))
+    .collect()
+}
+
+/// The titles of the lists of people who went up or down, as the page of the app writes them.
+fn row_list_titles() -> Vec<String> {
+    let page = include_str!("../../../../src/views/furtherReport.ts");
+    ["growth_up: [", "growth_down: ["]
+        .iter()
+        .flat_map(|key| {
+            let line = page.lines().find(|l| l.trim().starts_with(key)).unwrap();
+            line.split('"')
+                .skip(1)
+                .step_by(2)
+                .map(String::from)
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// The pack, and the number behind each id that blank.R can give.
+fn listed_files() -> (Vec<PackFile>, Vec<(String, String)>) {
+    let mut index = String::from("\u{feff}");
+    index += &quoted_line(&[
+        "result", "numbers", "sha256", "analysis", "title", "people", "codebook", "plan",
+        "evidence", "old",
+    ]);
+    let mut values = vec![];
+    let mut all = vec![];
+    let went = row_list_titles();
+    assert_eq!(went.len(), 4);
+    let [up, up_ar, down, down_ar] = [&went[0], &went[1], &went[2], &went[3]].map(String::as_str);
+    let results: [(&str, &str, &str, Vec<[&str; 5]>); 7] = [
+        (
+            "01",
+            "correlation",
+            "Garden and family",
+            vec![
+                ["Pairs", "V1|V2", "المناخ المدرسي", "r", "r"],
+                ["Pairs", "V1|V2", "المناخ المدرسي", "p", "p"],
+                // Excel would take such a name as a formula, so the key is written.
+                ["Pairs", "V3", "=soil", "r", "r"],
+                // Two tables with one title: the rows tell them apart.
+                ["Pairs", "V4", "water", "r", "r"],
+            ],
+        ),
+        (
+            "02",
+            "correlation",
+            "Garden and school",
+            vec![["Pairs", "V1|V2", "المناخ المدرسي", "r", "r"]],
+        ),
+        (
+            "03",
+            "reliability",
+            "Seeds of the garden",
+            vec![
+                ["Scale", "scale", "All items", "alpha", "Alpha"],
+                // Categories that are numbers are no rows of the file.
+                ["Answers", "1", "1", "n", "n"],
+                ["Answers", "2", "2", "n", "n"],
+                // Lists with a line for each person, in each form that the app has.
+                ["Signs", "row12", "Row 12", "signs", "Signs"],
+                ["Scores of each person", "", "12", "", "Climate"],
+                [up, "7", "7", "slope", "Slope"],
+                [up_ar, "8", "8", "slope", "Slope"],
+                [down, "9", "9", "slope", "Slope"],
+                [down_ar, "10", "10", "slope", "Slope"],
+            ],
+        ),
+        (
+            "04",
+            "descriptives",
+            "Twice the same",
+            vec![["Means", "V1", "soil", "mean", "Mean"]],
+        ),
+        (
+            "05",
+            "descriptives",
+            "Twice the same",
+            vec![["Means", "V1", "soil", "mean", "Mean"]],
+        ),
+        (
+            "06",
+            "joined",
+            "Put together",
+            vec![["Means", "V1", "soil", "mean", "Mean"]],
+        ),
+        (
+            "07",
+            "regression",
+            "Growth of the plants",
+            vec![
+                ["Coefficients", "V1", "sun", "b", "B"],
+                // Nothing tells these two apart.
+                ["Coefficients", "V2", "rain", "b", "B"],
+                ["Coefficients", "V2", "rain", "b", "B"],
+            ],
+        ),
+    ];
+    for (number, analysis, title, cells) in results {
+        all.extend(result(
+            number,
+            analysis,
+            title,
+            &cells,
+            &mut index,
+            &mut values,
+        ));
+    }
+    all.push(file("results.csv", &index));
+    (all, values)
+}
+
+/// A paragraph of Word. `runs` is what stands between its marks.
+fn paragraph(style: &str, runs: &str) -> String {
+    let style = match style {
+        "" => String::new(),
+        s => format!("<w:pPr><w:pStyle w:val=\"{s}\"/></w:pPr>"),
+    };
+    format!("<w:p>{style}{runs}</w:p>")
+}
+
+fn run_of(text: &str) -> String {
+    format!("<w:r><w:t xml:space=\"preserve\">{text}</w:t></w:r>")
+}
+
+fn said(text: &str) -> String {
+    paragraph("", &run_of(text))
+}
+
+fn mark(kind: &str) -> String {
+    format!("<w:r><w:fldChar w:fldCharType=\"{kind}\"/></w:r>")
+}
+
+/// An instruction of a field, cut in two as Word often does.
+fn instruction(text: &str) -> String {
+    let (one, two) = text.split_at(2);
+    format!("<w:r><w:instrText xml:space=\"preserve\">{one}</w:instrText></w:r><w:r><w:instrText>{two}</w:instrText></w:r>")
+}
+
+fn chapter_xml() -> String {
+    let tabbed =
+        |text: &str, page: &str| format!("{}<w:r><w:tab/></w:r>{}", run_of(text), run_of(page));
+    let seq = |before: &str, number: &str, after: &str| {
+        run_of(before)
+            + &mark("begin")
+            + &instruction(" SEQ Table \\* ARABIC ")
+            + &mark("separate")
+            + &run_of(number)
+            + &mark("end")
+            + &run_of(after)
+    };
+    let body = [
+        // The list of tables at the front: a field of Word, a style of Word and a typed line.
+        paragraph(
+            "",
+            &(mark("begin")
+                + &instruction(" TOC \\h \\c \"Table\" ")
+                + &mark("separate")
+                + &run_of("Table 4-1: Marks of the plots")),
+        ),
+        paragraph("", &(run_of("جدول (4-2) متوسطات الحديقة") + &mark("end"))),
+        paragraph("a9", &run_of("Table 8-8: From a style")),
+        paragraph("", &tabbed("Table 9-9 A typed line", "40")),
+        said("Table 4-2 shows the means of the plots."),
+        said("As can be seen (see Table 4-2), the plots differ."),
+        said("الجدول (4-2) يوضح متوسطات الحديقة."),
+        paragraph("", &seq("Table 4-", "1", ": Marks of the plots")),
+        // A caption style of an Arabic Word, known by its name in the styles.
+        paragraph("a3", &run_of("جدول رقم (٤ - ٢) متوسطات الحديقة")),
+        said("Table 4.3 Means of the plots"),
+        said("Table 4-4"),
+        paragraph("", &run_of("شكل ٤-٧: نمو النبات")),
+        paragraph(
+            "",
+            &(run_of("Figure ")
+                + "<w:fldSimple w:instr=\" SEQ Figure \">"
+                + &run_of("3")
+                + "</w:fldSimple>"
+                + &run_of(" The garden")),
+        ),
+        said("Table A1: The questions"),
+        said("جدول (أ-1): الأسئلة"),
+        said("Table 4.4. The plots again"),
+        said("جدول (4-2) تابع"),
+        paragraph(
+            "",
+            "<w:del w:id=\"1\"><w:r><w:delText>Table 7-7: Deleted</w:delText></w:r></w:del>",
+        ),
+        paragraph(
+            "",
+            &format!(
+                "<mc:AlternateContent><mc:Fallback>{}</mc:Fallback></mc:AlternateContent>",
+                run_of("Table 6-6: The second copy of a box")
+            ),
+        ),
+    ];
+    format!(
+        "<w:document><w:body>{}</w:body></w:document>",
+        body.concat()
+    )
+}
+
+const STYLES: &str = "<w:styles><w:style w:type=\"paragraph\" w:styleId=\"a3\"><w:name w:val=\"caption\"/></w:style><w:style w:type=\"paragraph\" w:styleId=\"a9\"><w:name w:val=\"table of figures\"/></w:style></w:styles>";
+
+/// The pack and the chapter in a folder with a space and Arabic letters. The command runs in that folder
+/// with plain names, as the page tells the researcher to do.
+fn set_up(folder: &Path, files: &[PackFile]) {
+    let zip = pack(files, "en").unwrap();
+    let mut archive = zip::ZipArchive::new(Cursor::new(zip)).unwrap();
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).unwrap();
+        let path = folder.join("pack").join(&*entry.name().unwrap());
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut bytes = vec![];
+        entry.read_to_end(&mut bytes).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    }
+    let mut word = zip::ZipWriter::new(std::fs::File::create(folder.join("chapter.docx")).unwrap());
+    for (name, text) in [
+        ("word/document.xml", chapter_xml().as_str()),
+        ("word/styles.xml", STYLES),
+    ] {
+        word.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        word.write_all(text.as_bytes()).unwrap();
+    }
+    word.finish().unwrap();
+    for script in ["accept.R", "blank.R"] {
+        let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../scripts/rehearsal");
+        std::fs::copy(from.join(script), folder.join(script)).unwrap();
+    }
+}
+
+fn command(rscript: &Path, folder: &Path, args: &[&str]) -> (i32, String) {
+    let done = Command::new(rscript)
+        .arg("--vanilla")
+        .args(args)
+        .current_dir(folder)
+        .output()
+        .unwrap();
+    let errors = String::from_utf8_lossy(&done.stderr);
+    let said = String::from_utf8_lossy(&done.stdout).into_owned();
+    assert!(errors.is_empty(), "{said}{errors}");
+    for secret in [
+        MARK,
+        "Garden",
+        "garden",
+        "soil",
+        "المناخ",
+        "Table 4",
+        "Figure",
+        "الدراسة",
+        "Seeds",
+    ] {
+        assert!(!said.contains(secret), "{secret} is printed: {said}");
+    }
+    (done.status.code().unwrap(), said)
+}
+
+#[test]
+fn the_blank_list_has_every_caption_and_every_number_and_accept_finds_each_line() {
+    let Some(rscript) = find_rscript_executable(None) else {
+        assert!(std::env::var_os("THESIS_STUDIO_REQUIRE_R").is_none());
+        return;
+    };
+    let temporary = tempfile::tempdir().unwrap();
+    let folder = temporary.path().join("حزمة الدراسة a pack");
+    let (files, values) = listed_files();
+    set_up(&folder, &files);
+    let blank = ["blank.R", "pack", "chapter.docx", "blank.csv"];
+
+    let inside = command(
+        &rscript,
+        &folder,
+        &["blank.R", "pack", "chapter.docx", "pack/blank.csv"],
+    );
+    assert_eq!(inside.0, 1, "{}", inside.1);
+    assert!(!folder.join("pack/blank.csv").exists());
+
+    let (status, told) = command(&rscript, &folder, &blank);
+    assert_eq!(status, 0, "{told}");
+    for part in [
+        "Captions found in the chapter: 7 tables, 2 figures.",
+        "(SEQ): 2, by the caption style: 1, by the words at the start of a paragraph: 6.",
+        "4 lines of a list of contents, tables or figures, 2 paragraphs",
+        "1 captions of a continued table",
+        "2 captions have the same name",
+        "Lines for numbers of the pack: 9, from 4 of its 7 results.",
+        "Left out: 6 tables with a line for each person.",
+        "Left out: 2 results with the same kind and title",
+        "Left out: 1 results that only join",
+        "Left out: 2 numbers that have no row and column",
+    ] {
+        assert!(told.contains(part), "{part} is not said: {told}");
+    }
+
+    let bytes = std::fs::read(folder.join("blank.csv")).unwrap();
+    let text = String::from_utf8(bytes.clone()).unwrap();
+    let text = text.strip_prefix('\u{feff}').expect("a mark for Excel");
+    assert!(!text.contains(MARK), "a number of the app: {text}");
+    let lines: Vec<Vec<String>> = text
+        .lines()
+        .map(|l| {
+            let inner = l.strip_prefix('"').unwrap().strip_suffix('"').unwrap();
+            inner.split("\",\"").map(String::from).collect()
+        })
+        .collect();
+    assert_eq!(lines[0], HEAD);
+    let at = |name: &str| HEAD.iter().position(|h| *h == name).unwrap();
+    let (chapter, numbers): (Vec<_>, Vec<_>) =
+        lines[1..].iter().partition(|l| l[at("cover")] != "app");
+    for l in &lines[1..] {
+        for empty in ["label", "expected", "tolerance", "source", "claim", "seen"] {
+            assert_eq!(l[at(empty)], "", "{empty}: {l:?}");
+        }
+    }
+    let targets: Vec<(&str, &str, &str, &str)> = chapter
+        .iter()
+        .map(|l| {
+            let one = |name: &str| l[at(name)].as_str();
+            (one("id"), one("cover"), one("kind"), one("target"))
+        })
+        .collect();
+    assert_eq!(
+        targets,
+        [
+            ("T-4-1", "none", "table", "Table 4-1"),
+            ("T-4-2", "none", "table", "Table 4-2"),
+            ("T-4-3", "none", "table", "Table 4-3"),
+            ("T-4-4", "none", "table", "Table 4-4"),
+            ("F-4-7", "person", "figure", "Figure 4-7"),
+            ("F-3", "person", "figure", "Figure 3"),
+            ("T-A-1", "none", "table", "Table A-1"),
+            ("T-أ-1", "none", "table", "Table أ-1"),
+            ("T-4-4-2", "none", "table", "Table 4-4"),
+        ]
+    );
+    let ids: Vec<&str> = numbers.iter().map(|l| l[at("id")].as_str()).collect();
+    assert_eq!(
+        ids,
+        ["r01-1", "r01-2", "r01-3", "r01-4", "r02-1", "r03-1", "r03-2", "r03-3", "r07-1"]
+    );
+    for l in &numbers {
+        assert_eq!(
+            l[at("settings")],
+            "people=186; plan=planned; request.method=pearson; request.ranks=false; request.robust=true",
+        );
+        let single = ["reliability", "regression"].contains(&l[at("analysis")].as_str());
+        assert_eq!(l[at("title")].is_empty(), single, "{l:?}");
+        assert_eq!((l[at("kind")].as_str(), l[at("target")].as_str()), ("", ""));
+    }
+    let formula = numbers.iter().find(|l| l[at("id")] == "r01-3").unwrap();
+    assert_eq!(formula[at("row")], "V3");
+
+    // The same lines from the same pack and chapter, and a file that is there is not written over.
+    let again = command(
+        &rscript,
+        &folder,
+        &["blank.R", "pack", "chapter.docx", "again.csv"],
+    );
+    assert_eq!(again.0, 0, "{}", again.1);
+    assert_eq!(std::fs::read(folder.join("again.csv")).unwrap(), bytes);
+    std::fs::write(folder.join("blank.csv"), "mine").unwrap();
+    assert_eq!(command(&rscript, &folder, &blank).0, 1);
+    assert_eq!(
+        std::fs::read_to_string(folder.join("blank.csv")).unwrap(),
+        "mine"
+    );
+
+    // Filled with the agreed numbers, every line of the pack passes. Two are left as they were.
+    let mut expected = quoted_line(&HEAD);
+    for (i, l) in numbers.iter().enumerate() {
+        let mut l = (*l).clone();
+        if i >= 2 {
+            let value = &values.iter().find(|(id, _)| *id == l[at("id")]).unwrap().1;
+            l[at("label")] = "confirmatory".into();
+            l[at("expected")] = value.clone();
+            l[at("tolerance")] = "0.0000001".into();
+            l[at("source")] = "invented output".into();
+        }
+        expected += &quoted_line(&l.iter().map(String::as_str).collect::<Vec<_>>());
+    }
+    let accept = |lines: &str| {
+        std::fs::write(folder.join("expected.csv"), lines).unwrap();
+        command(&rscript, &folder, &["accept.R", "pack", "expected.csv"])
+    };
+    let (status, told) = accept(&expected);
+    let used = numbers.len() - 2;
+    assert!(
+        told.contains(&format!("In the app, confirmatory: PASS {used}\n")),
+        "{told}"
+    );
+    assert!(
+        told.contains("2 lines of the blank list were not used"),
+        "{told}"
+    );
+    assert!(
+        told.contains(&format!("Expected numbers: {used} lines")),
+        "{told}"
+    );
+    assert_eq!(status, 0, "{told}");
+    // A line of which something is filled in is judged, and needs its label.
+    let first = quoted_line(&numbers[0].iter().map(String::as_str).collect::<Vec<_>>());
+    let mut half = numbers[0].clone();
+    half[at("source")] = "invented output".into();
+    let half = quoted_line(&half.iter().map(String::as_str).collect::<Vec<_>>());
+    let (status, told) = accept(&expected.replace(&first, &half));
+    assert_eq!(status, 1, "{told}");
+    assert!(told.contains("The label of a line is one of"), "{told}");
+    // Nothing at all filled in.
+    let (status, told) = accept(&(quoted_line(&HEAD) + &first));
+    assert_eq!(status, 1, "{told}");
+    assert!(told.contains("No line of the file is filled in"), "{told}");
+}

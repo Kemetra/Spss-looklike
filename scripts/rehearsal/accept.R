@@ -4,7 +4,8 @@
 #
 # pack          the evidence pack of the app, unpacked. Each of its files is held against its list of files first, and a copy
 #               of it calculates every number again. Nothing in the pack itself is changed.
-# expected.csv  one line for each number that the chapter needs; docs/CHAPTER-REHEARSAL.md says what the columns mean.
+# expected.csv  one line for each number that the chapter needs; docs/CHAPTER-REHEARSAL.md says what the columns mean. A line
+#               of cover app that was left wholly empty, as blank.R wrote it, is counted and not judged.
 # thesis.docx   the written chapter: the text in the column "claim" has to be in it.
 # --sha256      the fingerprint that expected.csv had when it was agreed. With another one nothing is compared.
 # --pack-sha256 the fingerprint that manifest-sha256.txt had when the pack was saved. Without it nobody can tell whether
@@ -80,10 +81,15 @@ if (anyDuplicated(lines$id) || any(lines$id == "")) stop_with("Every line needs 
 LABELS <- c("confirmatory", "exploratory", "supplementary")
 COVERS <- c("app", "script", "none", "person")
 KINDS <- c("analysis", "table", "figure", "claim", "appendix", "workflow")
-if (!all(lines$label %in% LABELS)) stop_with(paste("The label of a line is one of:", paste(LABELS, collapse = ", ")))
-if (!all(lines$cover %in% COVERS)) stop_with(paste("The cover of a line is one of:", paste(COVERS, collapse = ", ")))
 # The columns "seen", "kind" and "target" can be left out, which is the same as leaving them empty.
 optional <- function(name) paste0(lines[[name]], character(nrow(lines)))
+# A line of blank.R for a number that was not needed has nothing of the person in it. It is counted and not judged.
+filled <- paste0(lines$label, lines$expected, lines$tolerance, lines$source, lines$claim, optional("seen"), optional("kind"), optional("target"))
+unused <- sum(lines$cover == "app" & filled == "")
+lines <- lines[!(lines$cover == "app" & filled == ""), , drop = FALSE]
+if (nrow(lines) == 0) stop_with("No line of the file is filled in. Nothing was compared.")
+if (!all(lines$label %in% LABELS)) stop_with(paste("The label of a line is one of:", paste(LABELS, collapse = ", ")))
+if (!all(lines$cover %in% COVERS)) stop_with(paste("The cover of a line is one of:", paste(COVERS, collapse = ", ")))
 seen <- tolower(optional("seen"))
 kind <- optional("kind")
 target <- optional("target")
@@ -389,6 +395,7 @@ PASSED <- c("PASS", "PASS (R SCRIPT)", "SEEN BY A PERSON")
 WRONG <- c("REFUSED BY A PERSON", "DIFFERS", "OTHER SETTINGS", "AMBIGUOUS", "NOT FOUND", "CLAIM HAS ANOTHER NUMBER", "CLAIM NOT IN THESIS")
 OPEN <- c("DECISION DIFFERS", "NO REFERENCE", "NOT COVERED", "CLAIM NOT UNDERSTOOD", "CLAIM NOT CHECKED", "SETTINGS NOT CHECKED", "NOT CALCULATED AGAIN", "RESULT IS NO EVIDENCE")
 cat("Expected numbers: ", nrow(lines), " lines, sha256 ", print_of, if (length(agreed) == 0) " (not held against an agreed one)" else " (as agreed)", "\n", sep = "")
+if (unused > 0) cat(unused, " lines of the blank list were not used\n", sep = "")
 cat("Pack: ", nrow(results), " results, sha256 of its list of files ", pack_print, if (length(kept) == 0) " (not held against an agreed one)" else " (as agreed)", "\n", sep = "")
 if (length(files) == 3) cat("Thesis: sha256 ", sha256(files[3]), "\n", sep = "")
 cat("R: ", as.character(getRversion()), "\n", sep = "")

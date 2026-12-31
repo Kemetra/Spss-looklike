@@ -6,19 +6,33 @@ A results chapter that was calculated somewhere else can be held against the app
 
 ## The steps, on your own computer
 
+The order matters. The list of targets and the agreed numbers are written, and `expected.csv` gets its fingerprint, **before you look at the numbers of the app**. A number that is copied from the app would only be compared with itself.
+
 1. **Turn the assistant off** in the settings while the real answers are open.
-2. **Copy** `scripts/rehearsal/accept.R` into a folder of its own, outside the repository.
-3. **Write `expected.csv`** from the approved chapter and its approved outputs, before you look at what the app gives. The columns are below. Excel saves it as "CSV UTF-8".
-4. **Keep its fingerprint**, so that nobody can say later that the numbers were fitted. In PowerShell: `Get-FileHash expected.csv`.
-5. **Calculate the study in the app** by its approved plan, then save the evidence pack with everyone's answers in it (Results, More, "Evidence pack for your supervisor") and unpack it. Note the fingerprint of its list of files at once: `Get-FileHash manifest-sha256.txt`. Without it nobody can tell later whether somebody changed the pack and its list together.
-6. **Compare**, in PowerShell or a terminal:
+2. **Make your inventory.** From the approved chapter and its approved outputs, count the tables and the figures yourself and write the two counts down.
+3. **Copy** `scripts/rehearsal/blank.R` and `scripts/rehearsal/accept.R` into a folder of its own, outside the repository, and put a copy of the chapter (Word) there.
+4. **Calculate the study in the app** by its approved plan, then save the evidence pack with everyone's answers in it (Results, More, "Evidence pack for your supervisor") and unpack it into that folder. Do not read the numbers of the results, on the screen or in the pack. Note the fingerprint of its list of files at once: `Get-FileHash manifest-sha256.txt`. Without it nobody can tell later whether somebody changed the pack and its list together.
+5. **Get the blank list.** Open PowerShell or a terminal in the folder of step 3 and use plain names:
 
    ```
-   Rscript --vanilla accept.R "folder of the pack" expected.csv "thesis.docx" --sha256=FINGERPRINT --pack-sha256=FINGERPRINT-OF-THE-LIST --details=details.csv
+   Rscript --vanilla blank.R pack thesis.docx blank.csv
+   ```
+
+   It writes one line for each table and figure whose caption it found, and one for each number of the pack, spelled as `accept.R` needs it. It never writes or shows a number of the app, and it never writes over a file. Compare its count of captions with yours, and add what is missing. It does not see a caption whose number Word makes from a numbered list, or one in a footnote or header.
+6. **Fill it in** and save it as `expected.csv` (in Excel: "CSV UTF-8"). Take every number from the approved outputs.
+   - For each number that the chapter needs, find its line by `analysis`, `title`, `table`, `row` and `column`. Fill in `label`, `expected`, `tolerance`, `source`, and if you like `claim`, and `kind` and `target` (copy the target from the line of its table). Check that `settings` says what the approved plan says.
+   - Leave every other line of a number wholly empty. It is not judged and not counted as passed; the command says how many there were.
+   - Every line of a table or figure needs a `label`. Once all numbers of a table have their own lines with its `kind` and `target`, delete its line with `none`. Keep that line if some number of the table is covered by nothing. Never delete the only line of a target.
+   - Add the lines that the pack cannot give: `script` lines, and numbers that `blank.R` said it left out.
+7. **Keep its fingerprint**, so that nobody can say later that the numbers were fitted: `Get-FileHash expected.csv`.
+8. **Compare**:
+
+   ```
+   Rscript --vanilla accept.R pack expected.csv thesis.docx --sha256=FINGERPRINT --pack-sha256=FINGERPRINT-OF-THE-LIST --details=details.csv
    ```
 
    The thesis is optional. `Rscript` is in the `bin` folder of any R from version 4 on; the one that came with the app is in `r-runtime\bin` of its folder.
-7. **Read `details.csv` yourself.** It has the numbers of the study, so it stays with you. What the command prints has only counts and fingerprints, and can be shown to others. The pack itself is not changed: a copy of it is calculated in the temporary folder of R and deleted again.
+9. **Read `details.csv` yourself.** It has the numbers of the study, so it stays with you. What the command prints has only counts and fingerprints, and can be shown to others. The pack itself is not changed: a copy of it is calculated in the temporary folder of R and deleted again.
 
 A line that differs is a question and not a fault of either side: another data file, another rule for empty answers, another version of a package or another estimator all give other numbers. Change neither the thesis nor the tolerance to make a line pass. Find the reason and write it down.
 
@@ -91,5 +105,7 @@ Other methods are held against other programs in a check of their own; [the veri
 - A claim is found by its words anywhere in the main text. Footnotes and endnotes are not read, and text that only a style hides counts as text. Whether the sentence around it says the right thing is what "Check the numbers in my thesis" looks at.
 - Results of your own R scripts are not in the pack with their numbers. Their lines are `script`: the command reads the CSV file that lies beside `expected.csv`, and nothing calculates it again. `people` and the other settings are what the script wrote into that file, not something that was checked against the data, and `file.sha256` only says that the file did not change since you wrote its fingerprint down.
 - A `person` line is as good as the person who looked. The command holds only that `seen` says `yes` and that `source` is not empty.
-- Targets are what `expected.csv` lists. A table or a figure that has no line is not counted as missing, so list every one of the chapter, with `none` where nothing covers it.
+- Targets are what `expected.csv` lists. A table or a figure that has no line is not counted as missing. `blank.R` lists the captions that it finds; hold them against your own count.
+- `blank.R` leaves out tables with a line for each person, results that only join other results, two results with the same kind and title (give each its own title in the app), and numbers that no row, column and table title tell apart, such as the p and N in a matrix of correlations. It says how many.
+- `accept.R` cannot see whether you looked at the numbers of the app before the fingerprint. That rests on you.
 - An estimate agreed as exactly 0 has no sign, and DECISION DIFFERS looks only at .05, .01 and .001.
