@@ -19,6 +19,7 @@ import { chapterForAi, useChapterFile } from "./chapterFile";
 import { describingLeft, yoursIn } from "./chapterNeeds";
 import { ChapterPaper } from "./ChapterPaper";
 import { HypothesisEditor } from "./HypothesisEditor";
+import { askedBy, fitOf, isKept, onlyFitting } from "./hypothesisFit";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { resultsForAi } from "./resultsForAi";
@@ -34,10 +35,10 @@ import "../styles/chapter.css";
 const firstToDo = (entries: ChapterEntry[]) => (entries.find((e) => e.linked.length === 0) ?? entries.find((e) => e.decision.open) ?? entries.find((e) => e.decision.kind === "undecided"))?.h.id ?? null;
 
 /** Hypotheses without a result, each with the one saved result that has its columns. Where several fit, the person chooses. */
-const readyIn = (entries: ChapterEntry[], items: OutputItem[]) =>
+const readyIn = (entries: ChapterEntry[], items: OutputItem[], data: DatasetSummary | null) =>
   entries.flatMap(({ h, name }) => {
     if (h.results.length > 0) return [];
-    const fits = suggest(h.text, h.results, items);
+    const fits = suggest(h.text, h.results, items, 3, (all) => onlyFitting(all, data && askedBy(data, h), data));
     return fits.length === 1 ? [{ h, name, item: fits[0] }] : [];
   });
 
@@ -68,13 +69,18 @@ export const ChapterView: React.FC<{
   const analyses = items.filter((i): i is AnalysisItem => i.kind === "analysis");
   const describing = analyses.filter((i) => DESCRIBING.includes(i.result.analysis) || chapter.before.some((l) => l.itemId === i.id));
   const entries = useMemo(() => entriesOf(chapter, items, locale), [chapter, items, locale]);
+  /** What the words of each hypothesis ask for, and how its results fit that. */
+  const asked = useMemo(() => new Map(entries.map(({ h, linked }) => {
+    const steps = data && askedBy(data, h);
+    return [h.id, { steps, fit: fitOf(steps, linked, data) }];
+  })), [entries, data]);
   const nameOf = (id: string) => entries.find((e) => e.h.id === id)?.name ?? "";
 
   const [ai] = useState(loadAiSettings);
   const [typed, setTyped] = useState("");
   const [removed, setRemoved] = useState<{ hypothesis: Hypothesis; index: number } | null>(null);
 
-  const ready = useMemo(() => readyIn(entries, items), [entries, items]);
+  const ready = useMemo(() => readyIn(entries, items, data), [entries, items, data]);
   /** The ones that the person took the tick from. */
   const [without, setWithout] = useState<string[]>([]);
   const offered = ready.length > 1;
@@ -132,7 +138,7 @@ export const ChapterView: React.FC<{
     setRemoved(null);
     const all = entriesOf(next, items, locale);
     // Several with a result of their own are linked together, above the list.
-    open(readyIn(all, items).length > 1 ? null : (all[chapter.hypotheses.length]?.h.id ?? null));
+    open(readyIn(all, items, data).length > 1 ? null : (all[chapter.hypotheses.length]?.h.id ?? null));
   };
   const linkAll = () => {
     const next = { ...chapter, hypotheses: chapter.hypotheses.map((h) => ({ ...h, results: [...h.results, ...taken.filter((r) => r.h.id === h.id).map((r) => newLink(r.item.id))] })) };
@@ -156,6 +162,12 @@ export const ChapterView: React.FC<{
         {e.linked.map((l) => (
           <OldMark key={l.item.id} item={l.item} data={data} />
         ))}
+        {e.linked.length > 0 && asked.get(e.h.id)?.fit && !isKept(e.h) && (
+          <span>
+            <CircleHelp size={14} aria-hidden="true" />
+            {t.checkIt}
+          </span>
+        )}
         {text && (
           <span className={isYes(e.decision) ? "cw-yes" : undefined}>
             {e.linked.length > 0 && (isYes(e.decision) ? <Check size={14} aria-hidden="true" /> : e.decision.kind === "unsettled" ? <CircleHelp size={14} aria-hidden="true" /> : <Minus size={14} aria-hidden="true" />)}
@@ -276,6 +288,12 @@ export const ChapterView: React.FC<{
                     }}
                     onShowResult={onShowResult}
                     onChooser={onChooser}
+                    asked={asked.get(e.h.id) ?? null}
+                    onRun={(choices) => {
+                      request.test(e.h, choices);
+                      onMap();
+                    }}
+                    busy={busy}
                     next={next ? { name: next.name, onOpen: () => open(next.h.id) } : null}
                   />
                 </ChapterPart>

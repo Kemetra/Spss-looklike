@@ -266,6 +266,12 @@ const isMeasure = (c: Candidate) => c.score || c.ordered || (c.column.kind === "
 const canGroup = (c: Candidate) => !c.score && (c.group || c.column.distinct <= 12);
 const FEW_STEPS = 8;
 
+/** Whether the words say what acts on what. "A relationship between A and B" has no direction, whatever the app proposes for it. */
+export function saysDirection(data: DatasetSummary, text: string): boolean {
+  const { said } = sketchOf(text, candidatesOf(data));
+  return /(?:^| )(?:AFFECT|AFFECTED|PREDICTING)(?= |$)/.test(said) && !/(?:^| )(?:RELATE|AFFECT) BETWEEN /.test(said);
+}
+
 export function readHypothesis(data: DatasetSummary, text: string, kind: HypothesisKind, candidates = candidatesOf(data)): Reading {
   const { said, nodes } = sketchOf(text, candidates);
   const place = (n: number) => nodes[n].place;

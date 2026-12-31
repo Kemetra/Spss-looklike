@@ -445,6 +445,8 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
     complete: (found: Describing[]) => start({ request: "", from: "chapter", state: "open", changes: found.map(({ choices, instead }) => ({ id: crypto.randomUUID(), type: "test", hypothesis: null, text: "", choices, reason: "", describes: true as const, ...(instead && { instead }) })) }),
     /** An analysis for a hypothesis that has none, chosen by hand. */
     choose: (hypothesis: string, tried?: Choices) => start({ request: "", from: "chapter", state: "open", about: hypothesis, tried }),
+    /** The analyses that the words of a hypothesis ask for, as a list to approve. They take the place of its results. */
+    test: ({ id, text }: Pick<Hypothesis, "id" | "text">, choices: Choices[]) => start({ request: "", from: "chapter", state: "open", changes: choices.map((c) => ({ id: crypto.randomUUID(), type: "test", hypothesis: id, text, choices: c, reason: "" })) }),
     /** The reason for a change that was made before, for the chapter. */
     explain: (id: string, why: string) => outputs.changeChapter((ch) => ({ ...ch, changes: ch.changes?.map((c) => (c.id === id ? { ...c, why } : c)) })),
     /** A method that the plan names and the study does not need any more. */

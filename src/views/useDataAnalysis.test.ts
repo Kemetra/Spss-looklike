@@ -1130,3 +1130,174 @@ it("reads the made-up answers in the order of their work, and older work by the 
   expect(sample).toHaveBeenLastCalledWith("ar", null);
   expect(result.current.snapshot()?.reading).toBeUndefined();
 });
+
+/** Runs that go on until they are stopped or finished by hand. */
+function slowRuns() {
+  const waiting = new Map<string, { asked: string; finish: () => void; fail: (e: unknown) => void }>();
+  run.mockImplementation((r, name) => new Promise((resolve, reject) => waiting.set(name!, { asked: r.variables.join("+"), finish: () => resolve(answer(r)), fail: reject })));
+  const stopping = vi.spyOn(api, "stopAnalysis").mockImplementation(async (name) => (waiting.get(name)!.fail("data_error|stopped|"), null));
+  return { stopping, last: () => [...waiting.values()].at(-1)! };
+}
+
+it("leaves a calculation that newer choices made useless, and keeps it out of the list of results", async () => {
+  const onResult = vi.fn();
+  const { result: s } = renderHook(() => useDataAnalysis({ onResult, onDraft: vi.fn() }));
+  await wait(0);
+  await act(() => s.current.lookAt("/f.csv"));
+  await act(() => s.current.openLooked());
+  act(() => s.current.change({ chosen: ["V1"] }));
+  await act(async () => s.current.run());
+  const slow = slowRuns();
+  act(() => s.current.change({ chosen: ["V1", "V2"] }));
+  await wait(700);
+  expect(slow.last().asked).toBe("V1+V2");
+  act(() => s.current.change({ chosen: ["V1", "V2", "V3"] }));
+  await wait(300);
+  expect(slow.stopping).not.toHaveBeenCalled();
+  await wait(400);
+  expect(slow.stopping).toHaveBeenCalledTimes(1);
+  await wait(700);
+  expect(slow.last().asked).toBe("V1+V2+V3");
+  // Nothing is said about a stop that the person did not ask for.
+  expect([s.current.busy, s.current.stopped, s.current.error]).toEqual(["run", null, null]);
+  await act(async () => slow.last().finish());
+  expect([s.current.fresh, s.current.result?.ranAt]).toEqual([true, "V1+V2+V3"]);
+  expect(onResult.mock.calls.map(([r, how]) => [r.ranAt, how])).toEqual([["V1", "new"], ["V1+V2+V3", "update"]]);
+});
+
+it("drops what a calculation gives when it ends before the stop arrives, and also when it cannot be stopped", async () => {
+  const s = await opened();
+  act(() => s.current.change({ chosen: ["V1"] }));
+  await act(async () => s.current.run());
+  const slow = slowRuns();
+  slow.stopping.mockRejectedValue("gone");
+  act(() => s.current.change({ chosen: ["V2"] }));
+  await wait(700);
+  act(() => s.current.change({ chosen: ["V3"] }));
+  await wait(700);
+  await act(async () => slow.last().finish());
+  expect(s.current.result?.ranAt).toBe("V1");
+  await wait(700);
+  await act(async () => slow.last().finish());
+  expect(s.current.result?.ranAt).toBe("V3");
+});
+
+it("goes on with a calculation when the choices come back to it", async () => {
+  const s = await opened();
+  act(() => s.current.change({ chosen: ["V1"] }));
+  await act(async () => s.current.run());
+  const slow = slowRuns();
+  act(() => s.current.change({ chosen: ["V2"] }));
+  await wait(700);
+  act(() => s.current.change({ chosen: ["V3"] }));
+  await wait(300);
+  act(() => s.current.change({ chosen: ["V2"] }));
+  await wait(2000);
+  expect(slow.stopping).not.toHaveBeenCalled();
+  await act(async () => slow.last().finish());
+  expect([s.current.fresh, s.current.result?.ranAt]).toEqual([true, "V2"]);
+});
+
+it("gives the result of earlier choices at once, and asks R again when Run is pressed", async () => {
+  const s = await opened();
+  act(() => s.current.change({ chosen: ["V1"] }));
+  await act(async () => s.current.run());
+  act(() => s.current.change({ chosen: ["V2"] }));
+  await wait(700);
+  expect(run).toHaveBeenCalledTimes(2);
+  act(() => s.current.change({ chosen: ["V1"] }));
+  await wait(700);
+  expect([s.current.fresh, s.current.result?.ranAt]).toEqual([true, "V1"]);
+  expect(run).toHaveBeenCalledTimes(2);
+  await act(async () => s.current.run());
+  expect(run).toHaveBeenCalledTimes(3);
+});
+
+it("gives a new result its own place when its calculation was left for newer choices", async () => {
+  const onResult = vi.fn();
+  const { result: s } = renderHook(() => useDataAnalysis({ onResult, onDraft: vi.fn() }));
+  await wait(0);
+  await act(() => s.current.lookAt("/f.csv"));
+  await act(() => s.current.openLooked());
+  act(() => s.current.change({ chosen: ["V1"] }));
+  await act(async () => s.current.run());
+  const slow = slowRuns();
+  act(() => s.current.change({ chosen: ["V2"] }));
+  act(() => void s.current.run());
+  act(() => s.current.change({ chosen: ["V3"] }));
+  await wait(700);
+  await wait(700);
+  await act(async () => slow.last().finish());
+  act(() => s.current.change({ chosen: ["V1", "V3"] }));
+  await wait(700);
+  await act(async () => slow.last().finish());
+  expect(onResult.mock.calls.map(([r, how]) => [r.ranAt, how])).toEqual([["V1", "new"], ["V3", "new"], ["V1+V3", "update"]]);
+});
+
+it("leaves a calculation when the choices go back to the result that is on the page", async () => {
+  const s = await opened();
+  act(() => s.current.change({ chosen: ["V1"] }));
+  await act(async () => s.current.run());
+  const slow = slowRuns();
+  act(() => s.current.change({ chosen: ["V2"] }));
+  await wait(700);
+  act(() => s.current.change({ chosen: ["V1"] }));
+  await wait(700);
+  expect(slow.stopping).toHaveBeenCalledTimes(1);
+  expect([s.current.busy, s.current.stopped, s.current.fresh, s.current.result?.ranAt]).toEqual([null, null, true, "V1"]);
+});
+
+it("listens to Stop while a calculation that was left is still ending", async () => {
+  const s = await opened();
+  act(() => s.current.change({ chosen: ["V1"] }));
+  await act(async () => s.current.run());
+  const slow = slowRuns();
+  // R takes its time to end.
+  slow.stopping.mockResolvedValue(null);
+  act(() => s.current.change({ chosen: ["V2"] }));
+  await wait(700);
+  act(() => s.current.change({ chosen: ["V3"] }));
+  await wait(700);
+  const calls = run.mock.calls.length;
+  await act(async () => s.current.stop());
+  await act(async () => slow.last().fail("data_error|stopped|"));
+  expect(s.current.stopped).toBe("run");
+  await wait(2000);
+  expect(run).toHaveBeenCalledTimes(calls);
+  act(() => s.current.change({ chosen: ["V1", "V3"] }));
+  await wait(700);
+  expect(slow.last().asked).toBe("V1+V3");
+});
+
+it("stops the calculation of a question that another analysis has replaced", async () => {
+  const s = await opened();
+  act(() => s.current.change({ chosen: ["V1", "V2"] }));
+  const slow = slowRuns();
+  act(() => void s.current.run());
+  await wait(100);
+  act(() => s.current.change({ kind: "correlation" }));
+  await wait(700);
+  expect(slow.stopping).toHaveBeenCalledTimes(1);
+  expect([s.current.busy, s.current.stopped, s.current.result]).toEqual([null, null, null]);
+});
+
+it("keeps the place of a new result through a failure", async () => {
+  const onResult = vi.fn();
+  const { result: s } = renderHook(() => useDataAnalysis({ onResult, onDraft: vi.fn() }));
+  await wait(0);
+  await act(() => s.current.lookAt("/f.csv"));
+  await act(() => s.current.openLooked());
+  act(() => s.current.change({ chosen: ["V1"] }));
+  await act(async () => s.current.run());
+  const slow = slowRuns();
+  act(() => s.current.change({ chosen: ["V2"] }));
+  act(() => void s.current.run());
+  act(() => s.current.change({ chosen: ["V3"] }));
+  await wait(700);
+  await wait(700);
+  await act(async () => slow.last().fail("data_error|few|"));
+  act(() => s.current.change({ chosen: ["V1", "V3"] }));
+  await wait(700);
+  await act(async () => slow.last().finish());
+  expect(onResult.mock.calls.map(([r, how]) => [r.ranAt, how])).toEqual([["V1", "new"], ["V1+V3", "new"]]);
+});

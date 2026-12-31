@@ -88,7 +88,7 @@ const OneColumn: React.FC<{ place: Place; onDone: () => void }> = ({ place: { la
           </li>
         ))}
       </ul>
-      {shown.length === 0 && <p className="sheet-meta" role="status">{tx("No column by this name.", "لا يوجد عمود بهذا الاسم.")}</p>}
+      {shown.length === 0 && <p className="sheet-meta" role="status" onMouseDown={(e) => e.preventDefault()}>{tx("No column by this name.", "لا يوجد عمود بهذا الاسم.")}</p>}
     </>
   );
 };
