@@ -138,7 +138,7 @@ describe("result sentences", () => {
     const said = (result: DataAnalysisResult, locale: "ar" | "en") => buildReport(result, locale).cautions!.join(" ");
     const two = lost(score("Support", 4, 5), score("Trust", 5, 2), score("Ease", 4, 0));
     expect(said(two, "en")).toContain("7 of 30 (23%). People without a score: 5 in “Support” (4 of 4 answers needed), 2 in “Trust” (4 of 5 answers needed). One person can be counted in more than one of them. Where all items are needed, one blank answer");
-    expect(said(two, "ar")).toContain("5 في «Support» (المطلوب إجابات 4 من 4)، 2 في «Trust» (المطلوب إجابات 4 من 5)");
+    expect(said(two, "ar")).toContain("5 في «Support» (الإجابات المطلوبة: 4 من 4)، 2 في «Trust» (الإجابات المطلوبة: 4 من 5)");
     expect(said(lost(score("Trust", 5, 7)), "en")).not.toMatch(/One person|one blank|The rest/);
     // The counts are of the whole file, and this run has only a part of it.
     expect(said({ ...two, only: { column: "Gender", text: "f", groups: 2 } } as DataAnalysisResult, "en")).not.toContain("Support");
