@@ -47,7 +47,7 @@ describe("whether a relationship differs between groups", () => {
     ["loadings", unlike, /not tied to their axes alike/, /equal loadings are not supported/],
     ["open", withCells(two, "sem_group_changes", "loadings", { cfi_change: -0.04, rmsea_change: 0.001 }), /not clear whether the items are tied/, /not clear whether the loadings are equal/],
     ["misfit", withCells(two, "sem_group_steps", "pattern", { cfi: 0.7 }), /does not fit the groups well enough \(CFI = 0.700\)/, /the model does not fit the groups/],
-    ["impossible", withNote(two, "impossible_group", "V10=2", ["Village"]), /Do not rely on the comparison of the groups yet.*“Village”/, /the solution cannot be/],
+    ["impossible", withNote(two, "impossible_group", "V10=2", ["Village"]), /The comparison of the groups cannot be relied on yet.*“Village”/, /the solution cannot be/],
   ])("says before the tests, in their title and in the chapter that they are in doubt: %s", (doubt, result, sentence, title) => {
     expect(groupsDoubt(result)).toBe(doubt);
     for (const locale of LOCALES) {

@@ -73,9 +73,9 @@ const outsideGuides = (result: DataAnalysisResult) =>
 
 /** What stands in the title of the tests itself, so that nobody reads a p without it, here or in a saved file. */
 const BESIDE: Record<NonNullable<ReturnType<typeof groupsDoubt>>, Pair> = {
-  impossible: ["do not rely on it: the solution cannot be", "لا تعتمد عليها: الحل غير ممكن"],
-  misfit: ["do not rely on it: the model does not fit the groups", "لا تعتمد عليها: النموذج لا يطابق إجابات المجموعات"],
-  loadings: ["do not rely on it: equal loadings are not supported", "لا تعتمد عليها: تساوي التشبعات غير مدعوم"],
+  impossible: ["not to be relied on: the solution cannot be", "لا يُعتمد عليها: الحل غير ممكن"],
+  misfit: ["not to be relied on: the model does not fit the groups", "لا يُعتمد عليها: النموذج لا يطابق إجابات المجموعات"],
+  loadings: ["not to be relied on: equal loadings are not supported", "لا يُعتمد عليها: تساوي التشبعات غير مدعوم"],
   open: ["with caution: it is not clear whether the loadings are equal", "بحذر: ليس واضحًا هل التشبعات متساوية"],
   unchecked: ["with caution: equal loadings could not be checked", "بحذر: لم يمكن فحص تساوي التشبعات"],
 };
@@ -153,16 +153,16 @@ export function describeSemGroups(result: DataAnalysisResult, { locale, pText, l
   const impossible = noted("impossible_group").map(groupName);
   if (impossible.length > 0) {
     warn(
-      `Do not rely on the comparison of the groups yet: numbers came out that cannot be true, such as a variance below zero or two axes that go together by more than 1, in: ${list(impossible)}. It often comes from a small group.`,
-      `لا تعتمد على مقارنة المجموعات بعد: خرجت أرقام لا يمكن أن تكون صحيحة، مثل تباين أقل من الصفر أو ارتباط بين محورين أكبر من 1، في: ${list(impossible)}. السبب في العادة مجموعة صغيرة.`,
+      `The comparison of the groups cannot be relied on yet: numbers came out that cannot be true, such as a variance below zero or two axes that go together by more than 1, in: ${list(impossible)}. It often comes from a small group.`,
+      `لا يمكن الاعتماد على مقارنة المجموعات بعد: خرجت أرقام لا يمكن أن تكون صحيحة، مثل تباين أقل من الصفر أو ارتباط بين محورين أكبر من 1، في: ${list(impossible)}. السبب في العادة مجموعة صغيرة.`,
     );
   }
   const outside = outsideGuides(result);
   if (outside.length > 0) {
     const values = outside.map((k) => ltr(`${k.toUpperCase()}\u00a0=\u00a0${format(k, cell(steps, "pattern", k))}`)).join(and);
     warn(
-      `The model does not fit the groups well enough (${values}), so do not rely on the comparison of their relationships before the model itself fits.`,
-      `النموذج لا يطابق إجابات المجموعات بقدر كافٍ (${values})، فلا تعتمد على مقارنة علاقاتها قبل أن يطابق النموذج نفسه.`,
+      `The model does not fit the groups well enough (${values}), so the comparison of their relationships cannot be relied on before the model itself fits.`,
+      `النموذج لا يطابق إجابات المجموعات بقدر كافٍ (${values})، فلا يمكن الاعتماد على مقارنة علاقاتها قبل أن يطابق النموذج نفسه.`,
     );
   }
   const holds = stepHolds(changes, "loadings");
@@ -178,8 +178,8 @@ export function describeSemGroups(result: DataAnalysisResult, { locale, pText, l
     );
   } else if (holds === false) {
     warn(
-      `The items are not tied to their axes alike in the groups (${cost()}). An axis may mean something else in each group, and the tests of the relationships stand on equal loadings, so do not rely on them.`,
-      `ارتباط الفقرات بمحاورها ليس متشابهًا في المجموعات (${cost()}). قد يكون للمحور معنى مختلف في كل مجموعة، واختبارات العلاقات مبنية على تساوي التشبعات، فلا تعتمد عليها.`,
+      `The items are not tied to their axes alike in the groups (${cost()}). An axis may mean something else in each group, and the tests of the relationships stand on equal loadings, so they cannot be relied on.`,
+      `ارتباط الفقرات بمحاورها ليس متشابهًا في المجموعات (${cost()}). قد يكون للمحور معنى مختلف في كل مجموعة، واختبارات العلاقات مبنية على تساوي التشبعات، فلا يمكن الاعتماد عليها.`,
     );
   } else if (find("sem_group_paths")) {
     warn(
