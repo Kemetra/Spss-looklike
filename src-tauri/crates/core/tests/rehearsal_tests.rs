@@ -458,6 +458,31 @@ fn spaces_and_capitals_in_the_words_of_a_setting_do_not_matter() {
         ],
         1,
     );
+    // A heading and a value as the script has them, and the names of columns, whose capitals count.
+    std::fs::write(
+        study.folder.join("other.csv"),
+        "effect,estimate,people,Weights,factors\nbetween,0.2137,186,W1,Math + Science\n",
+    )
+    .unwrap();
+    let of = |id: &str, settings: &str| {
+        script(id)
+            .set("title", "other.csv")
+            .set("settings", settings)
+    };
+    study.check(
+        &[
+            (
+                of("d", "People=186; Weights=W1; factors=Math + Science"),
+                "PASS (R SCRIPT)",
+            ),
+            (
+                of("e", "people=186; weights=W1; factors=Math+Science"),
+                "PASS (R SCRIPT)",
+            ),
+            (of("f", "people=186; Weights=w1"), "OTHER SETTINGS"),
+        ],
+        1,
+    );
 }
 
 #[test]
@@ -675,6 +700,8 @@ cat(is_p(c("Pr...t..", "Pr..F.", "Pr..Chisq.", "P>|t|", "P>|z|", "Asymp. Sig.", 
 cat(is_p(c("pre", "partial", "price", "B", "beta", "significant", "Significance flag", "prob", "Pr", "asymp", "exact", "bhat", "prop.t")), "\n")
 cat(is_p(c("\u03b7p\u00b2", "\u03b7\u00b2p", "\u03c9\u00b2p", "sig^2", "sig.sq", "P.I. low", "p-tau", "partial eta p2")), "\n")
 cat(is_p(c("Sig. (2-tailed)", "p_tau", "p_beta")), "\n")
+cat(is_p(c("Sig. (2-seitig)", "Sig. 2", "Sig. (2-ended)", "p (\u03b7\u00b2)")), "\n")
+cat(is_p(c("sigma", "Sigma^2", "sigma2", "sig\u00b2", "sig_sq", "\u03c9\u00b2", "eta_p2", "partial.eta.p")), "\n")
 "#;
     std::fs::write(study.folder.join("p.R"), code).unwrap();
     let (status, told) = command(&study.rscript, &study.folder, &["p.R"]);
@@ -689,6 +716,8 @@ cat(is_p(c("Sig. (2-tailed)", "p_tau", "p_beta")), "\n")
     assert_eq!(lines[3], ["FALSE"; 13], "{told}");
     assert_eq!(lines[4], ["FALSE"; 8], "{told}");
     assert_eq!(lines[5], ["TRUE"; 3], "{told}");
+    assert_eq!(lines[6], ["TRUE"; 4], "{told}");
+    assert_eq!(lines[7], ["FALSE"; 8], "{told}");
 }
 
 // --- blank.R: the list that the researcher starts from ---
@@ -1104,19 +1133,12 @@ fn the_blank_list_has_every_caption_and_every_number_and_accept_finds_each_line(
         ["r01-1", "r01-2", "r01-3", "r01-4", "r02-1", "r03-1", "r03-2", "r03-3", "r07-1"]
     );
     for l in &numbers {
-        // Only what the calculation of this kind of analysis reads.
-        let used = match l[at("analysis")].as_str() {
-            "correlation" => "; request.method=?",
-            "regression" => "; request.robust=?",
-            _ => "",
-        };
         assert_eq!(
             l[at("settings")],
-            format!("people=?; plan=?{used}"),
+            "people=?; plan=?; request.method=?; request.ranks=?; request.robust=?",
             "{l:?}"
         );
-        let single = ["reliability", "regression"].contains(&l[at("analysis")].as_str());
-        assert_eq!(l[at("title")].is_empty(), single, "{l:?}");
+        assert!(!l[at("title")].is_empty(), "{l:?}");
         assert_eq!((l[at("kind")].as_str(), l[at("target")].as_str()), ("", ""));
     }
     let formula = numbers.iter().find(|l| l[at("id")] == "r01-3").unwrap();
@@ -1491,12 +1513,12 @@ fn a_label_that_a_spreadsheet_rewrites_never_picks_another_row() {
     assert_eq!(
         found,
         [
-            ["r01-3", "", "Items", "V3", "n"],
-            ["r01-4", "", "Items", "V4", "n"],
-            ["r01-5", "", "Items", "V5", "n"],
-            ["r01-6", "", "Items", "V6", "n"],
-            ["r01-9", "", "Items", "2", "n"],
-            ["r01-10", "", "", "soil", "n"],
+            ["r01-3", "Beds", "Items", "V3", "n"],
+            ["r01-4", "Beds", "Items", "V4", "n"],
+            ["r01-5", "Beds", "Items", "V5", "n"],
+            ["r01-6", "Beds", "Items", "V6", "n"],
+            ["r01-9", "Beds", "Items", "2", "n"],
+            ["r01-10", "Beds", "", "soil", "n"],
             [
                 "r05-1",
                 "Heights (without ? people)",
@@ -1646,7 +1668,12 @@ fn semicolons_of_excel_are_read_and_a_decimal_comma_is_said_and_not_guessed() {
     assert!(text.contains(&format!("\"{RIGHT}\"")), "{text}");
     // A table of Excel writes a line of its own above the headings.
     let arabic = "\u{639}\u{645}\u{648}\u{62f}";
-    for (between, word) in [(";", "Column"), (",", arabic), (";", "Field ")] {
+    for (between, word) in [
+        (";", "Column"),
+        (",", arabic),
+        (";", "Spalte"),
+        (";", "Field "),
+    ] {
         let above: Vec<String> = (1..=HEAD.len()).map(|i| format!("{word}{i}")).collect();
         let text = written(&good, between).replacen('\u{feff}', "", 1);
         let text = format!("\u{feff}{}\n{text}", above.join(between));
@@ -1657,6 +1684,30 @@ fn semicolons_of_excel_are_read_and_a_decimal_comma_is_said_and_not_guessed() {
     let (status, told, states) = accepted(&study.rscript, &study.folder, &text);
     assert_eq!(status, 0, "{told}");
     assert_eq!(states.len(), 2, "{told}");
+
+    // Any other line above the headings is not dropped: here a wrong number was sorted up there.
+    let wrong = app("h-9", "climate", "b", "0.9");
+    let sorted = written(std::slice::from_ref(&wrong), ";");
+    let sorted = sorted.lines().nth(1).unwrap();
+    let turned = "Column2;Column1".to_string();
+    for first in [sorted, &turned] {
+        let text = written(&good, ";").replacen('\u{feff}', "", 1);
+        std::fs::write(
+            study.folder.join("expected.csv"),
+            format!("\u{feff}{first}\n{text}"),
+        )
+        .unwrap();
+        let (status, told) = command(
+            &study.rscript,
+            &study.folder,
+            &["accept.R", "pack", "expected.csv"],
+        );
+        assert_eq!(status, 1, "{told}");
+        assert!(
+            told.contains("put the headings on the first line"),
+            "{told}"
+        );
+    }
 
     let commas = [
         good[0].clone().set("expected", "0,412"),
@@ -1820,4 +1871,178 @@ fn a_number_after_a_spaced_dash_belongs_to_the_caption_only_where_it_shows() {
         "{}",
         blank.said
     );
+}
+
+/// As the app writes the settings of a result, with invented choices.
+const CHOSEN: &str = r#"{
+ "analysis": "regression",
+ "request": {
+  "analysis": "regression",
+  "categories": [],
+  "details": {
+   "fillMeans": true,
+   "level": 90,
+   "oneSided": true
+  },
+  "further": {
+   "count": null,
+   "split": false
+  },
+  "group": null,
+  "map": null,
+  "matters": 0.3,
+  "method": "pearson",
+  "missingCodes": [
+   {
+    "column": "V2",
+    "value": 9
+   }
+  ],
+  "only": {
+   "column": "V4",
+   "groups": 2,
+   "text": "North"
+  },
+  "outcome": "V1",
+  "robust": false,
+  "variables": [
+   "V2",
+   "V3"
+  ]
+ },
+ "code": {
+  "checked_with_r": "4.3.3",
+  "data_sha256": "ab",
+  "file": "code.R",
+  "numbers": 1,
+  "only_r": true,
+  "same": 1,
+  "seeds": [
+   "20261229"
+  ]
+ }
+}
+"#;
+
+#[test]
+fn every_choice_of_a_result_is_asked_for_and_held_against_it() {
+    let mut index = String::from("\u{feff}");
+    index += &quoted_line(&[
+        "result", "numbers", "sha256", "analysis", "title", "people", "codebook", "plan",
+        "evidence", "old",
+    ]);
+    let mut values = vec![];
+    let cell: Vec<[&str; 5]> = vec![["Coefficients", "V2", "water", "b", "B"]];
+    let mut files = result(
+        "01",
+        "regression",
+        "Harvest",
+        &cell,
+        &mut index,
+        &mut values,
+    );
+    // A title alone of its kind that a spreadsheet would make a date is no less spoiled.
+    files.extend(result(
+        "02",
+        "descriptives",
+        "3/4",
+        &cell,
+        &mut index,
+        &mut values,
+    ));
+    files.push(file("results.csv", &index));
+    for f in &mut files {
+        if f.name == "results/01/settings.json" {
+            f.text = CHOSEN.into();
+        }
+    }
+    let Some(blank) = Blank::of(&files, &[said("Table 1: Harvest")]) else {
+        return;
+    };
+    let numbers: Vec<&Vec<String>> = (blank.lines.iter())
+        .filter(|l| l[at("cover")] == "app")
+        .collect();
+    assert_eq!(numbers.len(), 1, "{}", blank.said);
+    assert_eq!(numbers[0][at("title")], "Harvest");
+    let asked = [
+        "people",
+        "plan",
+        "request.categories",
+        "request.details.fillMeans",
+        "request.details.level",
+        "request.details.oneSided",
+        "request.further.count",
+        "request.further.split",
+        "request.group",
+        "request.map",
+        "request.method",
+        "request.missingCodes.column",
+        "request.missingCodes.value",
+        "request.only.column",
+        "request.only.text",
+        "request.robust",
+        "request.variables",
+        "code.seeds",
+    ];
+    assert_eq!(
+        numbers[0][at("settings")],
+        asked.map(|k| format!("{k}=?")).join("; ")
+    );
+
+    let right = "people=186; plan=planned; request.categories=none; request.details.fillMeans=true; request.details.level=90; request.details.oneSided=TRUE; request.further.count=none; request.further.split=false; request.group=none; request.map=none; request.method=Pearson; request.missingCodes.column=V2; request.missingCodes.value=9; request.only.column=V4; request.only.text=North; request.robust=false; request.variables=V2 + V3; code.seeds=20261229";
+    let cases = [
+        ("right", right.to_string(), "PASS"),
+        // The app leaves this one out when it is not chosen.
+        (
+            "left-out",
+            format!("{right}; request.details.contrasts=false"),
+            "PASS",
+        ),
+        (
+            "chosen",
+            format!("{right}; request.details.contrasts=true"),
+            "OTHER SETTINGS",
+        ),
+        // Any other key that is not there says nothing.
+        (
+            "absent",
+            format!("{right}; request.paired=false"),
+            "OTHER SETTINGS",
+        ),
+        (
+            "means",
+            right.replace("fillMeans=true", "fillMeans=false"),
+            "OTHER SETTINGS",
+        ),
+        (
+            "word",
+            right.replace("text=North", "text=north"),
+            "OTHER SETTINGS",
+        ),
+        (
+            "column",
+            right.replace("column=V4", "column=v4"),
+            "OTHER SETTINGS",
+        ),
+    ];
+    let mut expected = quoted_line(&HEAD);
+    for (id, settings, _) in &cases {
+        let mut l = numbers[0].clone();
+        for (name, text) in [
+            ("id", *id),
+            ("label", "confirmatory"),
+            ("settings", settings),
+            ("expected", &values[0].1),
+            ("tolerance", "0.0000001"),
+            ("source", "invented output"),
+        ] {
+            l[at(name)] = text.into();
+        }
+        expected += &quoted_line(&l.iter().map(String::as_str).collect::<Vec<_>>());
+    }
+    let (_, told, states) = accepted(&blank.rscript, &blank.folder, &expected);
+    let states: Vec<(&str, &str)> = (states.iter())
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
+    assert_eq!(states, cases.map(|(id, _, state)| (id, state)), "{told}");
 }

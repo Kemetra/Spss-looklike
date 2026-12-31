@@ -87,8 +87,18 @@ between <- function(line) {
   if (grepl(";", bare, fixed = TRUE) && !grepl(",", bare, fixed = TRUE)) ";" else ","
 }
 cells <- function(line) trimws(scan(text = line, what = "", sep = between(line), quote = "\"", quiet = TRUE, encoding = "UTF-8"))
-above <- length(top) == 2 && (length(cells(top[1])) > 0 && all(grepl("^(Column|\u0639\u0645\u0648\u062f) ?[0-9\u0660-\u0669]+$", cells(top[1]))) ||
-  !all(NEEDED %in% cells(top[1])) && all(NEEDED %in% cells(top[2])) && all(cells(top[2]) %in% c(NEEDED, "kind", "target", "seen", "")))
+# Only the numbers that a spreadsheet writes above a table may stand there: one word with 1, 2, 3 and so on. Any other
+# line could be a line of numbers that was sorted up, and it must not be dropped.
+numbering <- function(line) {
+  found <- cells(line)
+  found <- found[found != ""]
+  if (length(found) == 0 || !all(grepl("^[\\p{L}\\p{M}]+ ?[0-9\u0660-\u0669]+$", found, perl = TRUE))) return(FALSE)
+  count <- chartr("\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669", "0123456789", sub("^[^0-9\u0660-\u0669]+", "", found))
+  length(unique(sub(" ?[0-9\u0660-\u0669]+$", "", found))) == 1 && identical(as.numeric(count), as.numeric(seq_along(found)))
+}
+below <- length(top) == 2 && !all(NEEDED %in% cells(top[1])) && all(NEEDED %in% cells(top[2]))
+above <- length(top) == 2 && numbering(top[1])
+if (below && !above) stop_with("The headings are on the second line of the file, and the first line is not the numbering of a spreadsheet. A line of numbers may have been sorted above the headings: put the headings on the first line. Nothing was compared.")
 lines <- read(files[2], between(top[if (above) 2 else 1]), above)
 if (length(missing <- setdiff(NEEDED, names(lines))) > 0) stop_with(paste("The file with the expected numbers has no column", paste(missing, collapse = ", ")))
 if (nrow(lines) == 0) stop_with("The file with the expected numbers has no lines.")
@@ -187,11 +197,13 @@ settings <- lapply(results$result, function(n) {
     depth <- nchar(sub("^( *).*$", "\\1", line))
     text <- sub(",$", "", trimws(line))
     path <- path[seq_len(max(0, min(length(path), depth - 1)))]
-    if (grepl("^\"[^\"]+\": ", text)) {
+    named <- grepl("^\"[^\"]+\": ", text)
+    if (named) {
       path[depth] <- sub("^\"([^\"]+)\": .*$", "\\1", text)
       text <- sub("^\"[^\"]+\": ", "", text)
     }
-    if (grepl("^[][{}]+$", text)) next
+    # An empty list or object is a setting too: nothing was chosen.
+    if (grepl("^[][{}]+$", text) && !(named && text %in% c("[]", "{}"))) next
     key <- paste(path[!is.na(path)], collapse = ".")
     value <- gsub("^\"|\"$", "", text)
     found[key] <- if (is.na(found[key])) value else paste(found[key], value, sep = "+")
@@ -277,7 +289,10 @@ letters_of <- function(text) chartr("\u0623\u0625\u0622\u0629", "\u0627\u0627\u0
 is_p <- function(column) {
   name <- gsub("^\\.|\\.$", "", gsub("[^\\p{L}\\p{N}]+", ".", tolower(column), perl = TRUE))
   # Effect sizes (with eta or omega), a variance ("sig^2"), a prediction interval ("P.I.") and the protein p-tau are no p.
-  no_p <- grepl("[\u03b7\u03c9]|^(partial\\.)?(eta|omega)(sq|2)?\\.p(2|sq)?$|^sig(ma)?\\.?(2|sq|squared|\u00b2)($|\\.(?!tail|sid))|^p\\.i($|\\.)", name, perl = TRUE) | grepl("^p-tau", tolower(column))
+  # A variance, an effect size whose name starts with its Greek letter or its word, a prediction interval and p-tau are
+  # none. "Sig. 2" and "p" with an effect in brackets stay p values.
+  no_p <- grepl("^[\u03b7\u03c9]|^(partial\\.)?(eta|omega)(sq|2)?\\.p(2|sq)?$|^sigma|^p\\.i($|\\.)", name, perl = TRUE) |
+    grepl("^sig(\\^2|\u00b2|[._ ]?sq)|^p-tau", tolower(column))
   !no_p & (grepl(paste0("(^|\\.)p($|\\.|value|val|adj|boot|close|holm)|^(pr|prob)\\.(t|f|z|chi|chisq|chi2)($|\\.)|^(holm|sig)($|\\.|[0-9])|",
     "(^|\\.)(fdr|bh)($|\\.)|(^|\\.)(asymp|exact|monte\\.carlo)\\.?sig($|\\.)"), name, perl = TRUE) | grepl("^pr ?\\(>", column, ignore.case = TRUE))
 }
@@ -344,23 +359,36 @@ says <- function(claim, expected, column, got, least = 0) {
 asked_of <- function(text) {
   one <- trimws(strsplit(text, ";", fixed = TRUE)[[1]])
   one <- one[nzchar(one)]
-  # "a + b" is "a+b", as settings.json has it.
-  value <- gsub("[[:space:]]*\\+[[:space:]]*", "+", trimws(sub("^[^=]*=", "", one)))
+  value <- trimws(sub("^[^=]*=", "", one))
   value[!grepl("=", one, fixed = TRUE)] <- NA
-  name <- trimws(sub("=.*$", "", one))
-  known <- match(tolower(name), tolower(FIXED))
-  name[!is.na(known)] <- FIXED[known[!is.na(known)]]
-  names(value) <- name
+  names(value) <- trimws(sub("=.*$", "", one))
   value
 }
-# The settings whose names and words are the app's and not the study's: capitals do not matter in them.
+# The settings whose names are the app's and not the study's: capitals do not matter in them.
 FIXED <- c("people", "plan", "old", "file.sha256", "request.method", "request.ranks", "request.robust", "request.completeRows", "request.paired", "request.scheffe", "weights", "enumerated", "null", "statistic")
+# Words that the app or a script chooses from. Capitals do not matter in them, and do in every other value.
+WORDS <- c("pearson", "spearman", "kendall", "planned", "late", "changed", "exploratory", "outside", "before", "unknown", "broken",
+  "true", "false", "yes", "no", "none", "rademacher", "webb", "cr1", "cr2", "parallel", "eigenvalue", "axis", "components",
+  "promax", "oblimin", "varimax")
+# The settings that the app writes only when they are chosen: without the key they are "false".
+BY_OMISSION <- paste0("request.details.", c("aroundMean", "contrasts", "shape", "corrected", "oneSided", "factorScheme", "fillMeans", "ordered", "everyone"))
+# The name as it is written, and else a name of the app in other capitals.
+key_of <- function(key, there) {
+  if (key %in% there) return(key)
+  alike <- there[tolower(there) == tolower(key)]
+  if (length(alike) == 1 && tolower(key) %in% tolower(FIXED)) alike else key
+}
 # A title with a count of the app, as blank.R writes it until the person has typed the number.
 UNTYPED <- "\\((without \\? people|\u0645\u0646 \u062f\u0648\u0646 \u0623\u0634\u062e\u0627\u0635 \u0639\u062f\u062f\u0647\u0645 \\?)\\)$"
-# "100000" and "1e+05" are one number, and "TRUE" is "true".
-same_value <- function(said, asked, key) {
-  words <- tolower(key) %in% tolower(FIXED) || tolower(asked) %in% c("true", "false")
-  identical(said, asked) || words && identical(tolower(said), tolower(asked)) || isTRUE(number(said) == number(asked))
+# The value as it is written first. Then "a + b" is "a+b" on both sides, "TRUE" is "true", "none" is what settings.json
+# has as null or empty, and "100000" and "1e+05" are one number.
+same_value <- function(said, asked) {
+  if (identical(said, asked)) return(TRUE)
+  joined <- function(x) gsub("[[:space:]]*\\+[[:space:]]*", "+", x)
+  identical(joined(said), joined(asked)) ||
+    tolower(said) %in% WORDS && identical(tolower(said), tolower(asked)) ||
+    said %in% c("null", "[]", "{}") && tolower(asked) %in% c("none", "null", "[]", "{}") ||
+    isTRUE(number(said) == number(asked))
 }
 cells_of <- function(line) {
   asked <- asked_of(line$settings)
@@ -374,12 +402,12 @@ cells_of <- function(line) {
     if (length(row) > 0 && sum(like(d[[1]]) == like(line$row)) > length(row) || line$column %in% names(d) && sum(like(names(d)) == like(line$column)) > 1) return(list(state = "AMBIGUOUS"))
     # A setting is a column of this CSV, held against the same row as the number, or the fingerprint of the whole file.
     for (i in seq_along(asked)) {
-      key <- names(asked)[i]
       if (is.na(asked[i])) return(other)
       if (asked[i] == "?") next
-      if (key == "file.sha256") {
+      key <- key_of(names(asked)[i], names(d))
+      if (tolower(key) == "file.sha256") {
         if (!identical(tolower(asked[[i]]), sha256(file))) return(other)
-      } else if (!key %in% names(d) || length(row) == 1 && !same_value(d[row, key], asked[[i]], key)) {
+      } else if (!key %in% names(d) || length(row) == 1 && !same_value(d[row, key], asked[[i]])) {
         return(other)
       }
     }
@@ -391,7 +419,14 @@ cells_of <- function(line) {
   mine <- which(results$analysis == line$analysis & (line$title == "" | results$title == line$title))
   if (length(mine) == 0) return(list(state = "NOT FOUND"))
   if (length(mine) > 1 || line$title != "" && sum(results$analysis == line$analysis & like(results$title) == like(line$title)) > 1) return(list(state = "AMBIGUOUS"))
-  for (i in seq_along(asked)) if (is.na(asked[i]) || asked[i] != "?" && !same_value(unname(settings[[mine]][names(asked)[i]]), asked[[i]], names(asked)[i])) return(other)
+  there <- names(settings[[mine]])
+  for (i in seq_along(asked)) {
+    if (is.na(asked[i])) return(other)
+    if (asked[i] == "?") next
+    key <- key_of(names(asked)[i], there)
+    left_out <- !key %in% there && key %in% BY_OMISSION && any(startsWith(there, "request.")) && tolower(asked[[i]]) == "false"
+    if (!left_out && !same_value(unname(settings[[mine]][key]), asked[[i]])) return(other)
+  }
   d <- tables[[mine]]
   # The rows that fit the labels as they are written, and as a spreadsheet would read them: more of the second is a doubt.
   fits <- function(as) which((as(d$row_key) == as(line$row) | as(d$row) == as(line$row)) & (as(d$column_key) == as(line$column) | as(d$column) == as(line$column)) & (line$table == "" | as(d$title) == as(line$table)))
@@ -440,7 +475,7 @@ judge <- function(line) {
   # What decides on a hypothesis cannot rest on such a result. Averages describe the answers, whatever a test makes of them.
   if (line$label == "confirmatory" && line$cover == "app" && found$evidence %in% c("impossible", "rows", "unsettled") && !grepl(DESCRIBES, found$name)) return(said("RESULT IS NO EVIDENCE", got))
   # Without the number of people nobody knows that the number is about the same sample.
-  people <- number(found$asked[names(found$asked) == "people"])
+  people <- number(found$asked[tolower(names(found$asked)) == "people"])
   if (!any(!is.na(people) & people >= 1 & people == round(people)) || "?" %in% found$asked) return(said("SETTINGS NOT CHECKED", got))
   # What the app calculated and what a script of the researcher wrote are never counted together.
   said(if (line$cover == "script") "PASS (R SCRIPT)" else "PASS", got)
@@ -501,7 +536,7 @@ notice(sum(comma), "lines have a comma in expected or tolerance, which is not gu
 # The sample alone does not say how a number was calculated: another method can give one within the tolerance.
 sample_only <- vapply(seq_len(nrow(lines)), function(i) {
   asked <- asked_of(lines$settings[i])
-  keys <- names(asked[!asked %in% "?"])
+  keys <- tolower(names(asked[!asked %in% "?"]))
   lines$cover[i] %in% c("app", "script") && "people" %in% keys && all(keys %in% c("people", "plan", "old", "file.sha256"))
 }, NA)
 notice(sum(sample_only), "lines name the sample and nothing of the method")
