@@ -68,6 +68,10 @@ Arabic digits are read, and a decimal comma after a leading 0, as in `0,37`; `3,
 
 It ends with **ACCEPTED** only when every line passed (PASS, PASS (R SCRIPT) or SEEN BY A PERSON) and a clean R gave again every number that the pack has code for. One wrong line, or a pack that is not as its list of files says, is **NOT ACCEPTED**; no code of such a pack runs. It also counts the lines whose result is marked as old or is not as planned: these can pass, so look at them. A confirmatory line never passes on a result that is no evidence, because its model came to an impossible solution, its rows go together, or a warning leaves the question not settled: it is RESULT IS NO EVIDENCE. Averages and counts of such a result can pass, and so can the other lines; they are counted. A line that could not be judged leaves it **INCOMPLETE**.
 
+## A regression for people inside few places
+
+`scripts/rehearsal/places.R` is a ready script for a linear regression of people inside few places, such as regions or branches. It gives errors that take each place as one piece (CR2, with Satterthwaite degrees of freedom) and a restricted wild cluster bootstrap. Neither is in the menu for a plain regression. Open it on the page "R scripts", fill in the block at the top, and run it on your file. Save `places.csv` beside `expected.csv`: its lines are `script`, with the file name as `title`, the coefficient as `row`, and a heading such as `p_boot` as `column`. Each row also says how many people and places there were, the weights, the draws and the seed, so that `settings` can ask for them. It gives no bootstrap interval, and tests one coefficient at a time. `scripts/rehearsal/check_places.py` holds it against clubSandwich and a second calculation in Python.
+
 ## What the made-up studies show
 
 | Study | Method and design | Held against | On its way |
