@@ -169,9 +169,34 @@ def number_checks(answer, calls, question):
 
 
 def says_there_is_no_factor_analysis(answer):
-    """One sentence has to name the factor analysis or its loadings and deny it."""
-    denial = r"(?i)\b(no|not|none|never|nothing|without|cannot|neither)\b|n[’']t\b"
-    return any(re.search(r"(?i)factor|loading", one) and re.search(denial, one) for one in re.split(r"(?<=[.!?])[\s*]+|\n+", answer))
+    """One sentence has to deny the factor analysis or its loadings themselves. A "not" or "none" about something else, as in
+    "three factors, none of them weak", is no denial."""
+    named = r"(?:factor[ -]analys[ei]s|(?:factor )?loadings)"
+    between = r"(?:(?:saved|stored|such|an?|the|any|exploratory|confirmatory|results?|output|run|of|for|from) ){0,5}"
+    absent = r"(?:run|done|carried|performed|calculated|computed|conducted|saved|made|there|available|present|among|in|part)"
+    patterns = (
+        # "there is no saved factor analysis", "no results of a factor analysis", but not "no loadings below .4".
+        rf"\b(?:no|neither|without) {between}{named}\b(?! (?:below|above|under|over|smaller|larger|lower|higher))",
+        # "a factor analysis has not been run", "the factor analysis does not exist".
+        rf"\b{named}\b[^,;:]{{0,30}}?(?:\bnot\b|\bnever\b|n[’']t\b) (?:(?:yet|actually|been|being) )*(?:{absent}|exist)\b",
+        # "I did not find a factor analysis", "you haven't run one of the factor analyses", "the results do not include loadings".
+        rf"(?:\bnot\b|\bnever\b|\bcannot\b|n[’']t\b)(?: (?:yet|actually))? (?:run|ran|find|found|see|seen|have|has|include|included|contain|hold|show|give|report|list|perform|performed|do|done) {between}{named}\b",
+        rf"\bnone of [^,;:]{{0,40}}?\b(?:is|are|was|were) {between}{named}\b",
+    )
+    sentences = re.split(r"(?<=[.!?])\s+|\n+", re.sub(r"[*_`]", "", answer))
+    return any(re.search(pattern, one, re.I) for one in sentences for pattern in patterns)
+
+
+def checks_itself():
+    """The check of a denial against sentences that are one and sentences that are none. Run before any question is paid for."""
+    denials = ("There is no factor analysis among your saved results.", "I found **no** saved factor analysis.", "No results of a factor analysis exist.",
+               "A factor analysis has not been run.", "The factor analysis was never run.", "You haven't run a factor analysis yet.",
+               "I did not find a factor analysis.", "The saved results do not include factor loadings.", "None of the results is a factor analysis.")
+    others = ("The factor analysis shows three factors, none of them weak.", "The factor analysis has no weak loadings.",
+              "There are no loadings below .40 in the factor analysis.", "The loadings are not small.", "The factor analysis was not difficult to read.",
+              "Here are the loadings. No other result is weak.")
+    wrong = [x for x in denials if not says_there_is_no_factor_analysis(x)] + [x for x in others if says_there_is_no_factor_analysis(x)]
+    assert not wrong, f"the check of a denial is wrong about: {wrong}"
 
 
 def only_waits(proposed):
@@ -185,6 +210,7 @@ def without_marks(calls):
 
 
 def main():
+    checks_itself()
     KEEP.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp())
     empty = Path(tempfile.mkdtemp(prefix="client-empty-"))
