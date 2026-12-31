@@ -6,7 +6,8 @@ use crate::export_docs::{
     html_escape, Mark, Picture, Plot, SimpleBlock, SimpleDoc, SimpleTable, Spot, Tone,
 };
 use crate::table_shape::{
-    chapter_numbers, has_two_rows, numbers_apart, plain, term_of, unbroken, way, with_marks, Head,
+    chapter_numbers, goes_on, has_two_rows, numbers_apart, on_pages, plain, term_of, unbroken, way,
+    with_marks, Head,
 };
 use base64::Engine;
 use sha2::{Digest, Sha256};
@@ -494,8 +495,63 @@ fn number_columns(tables: &[&SimpleTable], columns: usize) -> Vec<bool> {
         .collect()
 }
 
+/// The size of the letters of a table on paper, as in report.css.
+const ON_PAPER: f64 = 9.0;
+
 /// `caption`: no title where the card has said it already.
 fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool, rtl: bool) -> String {
+    let sheets = sheets_html(tables, inside, rtl);
+    drawn_table(tables, caption, inside, rtl, &On::Screen(sheets))
+}
+
+/// The screen scrolls to the last column of a wide table. Paper cannot, and would end in the middle
+/// of the table: it gets the table in parts under one another. Nothing where a page has room.
+fn sheets_html(tables: &[&SimpleTable], inside: bool, rtl: bool) -> String {
+    // A table of everybody's answers has small letters of its own.
+    if tables.iter().any(|t| t.grid) {
+        return String::new();
+    }
+    let parts: Vec<_> = (tables.iter())
+        .map(|t| on_pages(t, ON_PAPER, true, rtl).0)
+        .collect();
+    if parts.iter().all(|p| p.len() < 2) {
+        return String::new();
+    }
+    let mut out = String::from("<div class=\"sheets\">");
+    for (table, parts) in tables.iter().zip(parts) {
+        for (n, mut part) in parts.into_iter().enumerate() {
+            let caption = match (n, &table.about) {
+                (0, about) => about.clone().filter(|_| tables.len() > 1),
+                _ => Some(part.name()),
+            };
+            // What explains the table stands under all of it.
+            (part.note, part.legend) = Default::default();
+            let caption = caption.as_deref();
+            out.push_str(&drawn_table(&[&part], caption, inside, rtl, &On::Paper));
+        }
+    }
+    out + "</div>"
+}
+
+/// Where a table is drawn.
+enum On {
+    /// With what paper gets in its place, if it is too wide for a page.
+    Screen(String),
+    Paper,
+}
+
+fn drawn_table(
+    tables: &[&SimpleTable],
+    caption: Option<&str>,
+    inside: bool,
+    rtl: bool,
+    on: &On,
+) -> String {
+    // For the script of the page, a part for paper is neither a second figure nor a place to scroll.
+    let (figure, name, scroll, sheets) = match on {
+        On::Screen(sheets) => ("figure", "figcaption", "scroll", sheets.as_str()),
+        On::Paper => ("div", "p", "sheet", ""),
+    };
     let first = tables[0];
     let numbers = number_columns(tables, first.headers.len());
     let class = |c: usize| {
@@ -507,18 +563,16 @@ fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool, rtl:
     };
     let rows: usize = tables.iter().map(|t| t.rows.len()).sum();
     // On paper, a table that fits in half a page is not cut in two.
-    let mut out = String::from(if rows <= 14 {
-        "<figure class=\"whole\">"
-    } else {
-        "<figure>"
-    });
+    let wide = if sheets.is_empty() { "" } else { " data-wide" };
+    let whole = if rows <= 14 { " class=\"whole\"" } else { "" };
+    let mut out = format!("<{figure}{whole}{wide}>");
     if let Some(caption) = caption.filter(|c| !c.is_empty()) {
         let term = first.term.as_deref().map_or(String::new(), |t| {
             format!("<span class=\"term\" dir=\"ltr\">{}</span>", text(t))
         });
         let _ = write!(
             out,
-            "<figcaption>{}{term}</figcaption>",
+            "<{name}>{}{term}</{name}>",
             placed(&caption.replace('\n', ": "))
         );
     }
@@ -530,10 +584,14 @@ fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool, rtl:
     } else {
         ""
     };
+    let reach = match on {
+        On::Screen(_) => " tabindex=\"0\"",
+        On::Paper => "",
+    };
     let long = if rows > 30 { " long" } else { "" };
     let _ = write!(
         out,
-        "<div class=\"scroll{long}\" tabindex=\"0\"><table{left}><thead><tr>"
+        "<div class=\"{scroll}{long}\"{reach}><table{left}><thead><tr>"
     );
     if has_two_rows(first) {
         let mut below = String::new();
@@ -573,8 +631,9 @@ fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool, rtl:
                 name_html(rtl, about)
             );
         }
+        let on = goes_on(table);
         for (r, row) in table.rows.iter().enumerate() {
-            out.push_str("<tr>");
+            out.push_str(if on[r] { "<tr class=\"on\">" } else { "<tr>" });
             for (c, cell) in row.iter().enumerate() {
                 if c == 0 {
                     let _ = write!(out, "<th scope=\"row\">{}</th>", name_html(rtl, cell));
@@ -619,6 +678,7 @@ fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool, rtl:
         out.push_str("</tbody>");
     }
     out.push_str("</table></div>");
+    out.push_str(sheets);
     // Tables that stand together may have different things to explain.
     let mut said: Vec<&str> = Vec::new();
     for legend in tables
@@ -640,7 +700,7 @@ fn table_html(tables: &[&SimpleTable], caption: Option<&str>, inside: bool, rtl:
             let _ = write!(out, "<p class=\"legend\">{}</p>", sentence(&table.note));
         }
     }
-    out + "</figure>"
+    out + "</" + figure + ">"
 }
 
 /// `tabs`: how many tabs its card has.

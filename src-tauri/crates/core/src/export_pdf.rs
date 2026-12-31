@@ -7,7 +7,7 @@ use crate::export_docs::{
 };
 use crate::look::{head_rows, Down, Line, Look, LookStyle, Place};
 use crate::table_shape::{
-    has_two_rows, line_of, one_letter, plain, sentences, shape, term_of, unbroken, SIDE,
+    goes_on, has_two_rows, line_of, on_pages, plain, sentences, shape, term_of, unbroken, SIDE,
 };
 use std::fmt::Write as _;
 use std::sync::OnceLock;
@@ -170,12 +170,21 @@ impl Writer<'_> {
     }
 
     fn table(&mut self, table: &SimpleTable, rtl: bool) {
+        let usual = f64::from(self.look.sizes().1);
+        let (parts, size) = on_pages(table, usual, self.look.wide(), rtl);
+        for part in &parts {
+            self.part(part, size, rtl);
+        }
+    }
+
+    /// A table, or a part of one that is too wide for a page.
+    fn part(&mut self, table: &SimpleTable, size: f64, rtl: bool) {
         let columns = table.headers.len();
         if columns == 0 {
             return;
         }
         let look = self.look;
-        let shape = shape(table, f64::from(look.sizes().1), look.wide());
+        let shape = shape(table, size, look.wide());
         // A short table stays on one page, and so does a row. A taller one goes on to the next page:
         // Typst would leave out what does not fit, without a word. A page has room for 698 points.
         let heights = shape.heights(table);
@@ -208,6 +217,22 @@ impl Writer<'_> {
         let widths: Vec<_> = (shape.widths.iter())
             .map(|w| format!("{:.2}pt", w / 20.0))
             .collect();
+        let mut widths = widths;
+        // Typst keeps rows together where one cell stands beside all of them: an empty column holds these.
+        let on = match whole {
+            true => vec![],
+            false => goes_on(table),
+        };
+        let held = on.contains(&true);
+        if held {
+            widths.push("0pt".into());
+        }
+        let hold = |rows: usize| match held {
+            true => format!(
+                "table.cell(rowspan: {rows}, breakable: false, inset: 0pt, stroke: none, []),\n"
+            ),
+            false => String::new(),
+        };
         let mut code = self.title(&table.name(), table.term.as_deref(), rtl);
         let _ = write!(
             code,
@@ -243,6 +268,7 @@ impl Writer<'_> {
                 }
                 code.push_str(&cell(at, head.span, down, "center", &inside));
             }
+            code.push_str(&hold(1));
         }
         code.push_str("),\n");
         let told = sentences(table);
@@ -257,7 +283,7 @@ impl Writer<'_> {
                     over: false,
                     part: false,
                 };
-                let number = shape.after_number(column, text, look.numbers_centred());
+                let number = shape.after_number(r, column, text, look.numbers_centred());
                 let (align, inside) = match number {
                     Some(after) => (
                         "right",
@@ -267,15 +293,19 @@ impl Writer<'_> {
                             quoted(&plain(text))
                         ),
                     ),
-                    None if column == 0 => {
-                        ("start", format!("text({})", words(&one_letter(text), rtl)))
-                    }
+                    None if column == 0 => (
+                        "start",
+                        format!("text({})", words(&shape.row_name(text), rtl)),
+                    ),
                     None if told.get(column) == Some(&true) => {
                         ("start", format!("text({})", words(text, rtl)))
                     }
                     None => ("center", format!("text({})", words(text, rtl))),
                 };
                 code.push_str(&cell(at, 1, 1, align, &inside));
+            }
+            if held && !on[r] {
+                code.push_str(&hold(1 + on[r + 1..].iter().take_while(|o| **o).count()));
             }
         }
         code.push_str(")\n");

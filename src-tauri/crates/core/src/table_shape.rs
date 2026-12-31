@@ -517,6 +517,8 @@ fn cut(text: &str) -> Option<(&str, &str)> {
 pub(crate) struct Numbers {
     before: f64,
     after: f64,
+    /// After the point in most cells: one that is nearly zero has more digits, such as "0.00006".
+    usual: f64,
 }
 
 #[derive(Debug)]
@@ -526,7 +528,21 @@ pub(crate) struct Shape {
     /// Twentieths of a point; together they fill the page between its margins.
     pub widths: Vec<f64>,
     numbers: Vec<Option<Numbers>>,
+    /// The rows that only count, such as the "N" under the correlations.
+    counts: Vec<bool>,
     wide: bool,
+}
+
+/// Whether a row under decimals holds only whole numbers, such as "N: 400, 400". They are another
+/// thing than the numbers over them, so they end where those end, and not at their decimal points.
+pub(crate) fn only_counts(row: &[String]) -> bool {
+    let cells: Vec<String> = (row.iter().skip(1).map(|c| plain(c)))
+        .filter(|c| !c.is_empty())
+        .collect();
+    cells.len() > 1
+        && cells
+            .iter()
+            .all(|c| c.bytes().all(|b| b.is_ascii_digit() || b == b','))
 }
 
 impl Shape {
@@ -548,15 +564,42 @@ impl Shape {
             .collect()
     }
 
+    /// The name of a row. An English name in brackets after an Arabic one, such as "(Sig. 2-tailed)",
+    /// gets a line of its own where the line has no room for both, or its end would cut it in two.
+    pub fn row_name(&self, text: &str) -> String {
+        let name = one_letter(text);
+        let room = (self.widths[0] - 2.0 * SIDE) / (self.size * 20.0);
+        // Another font may be a little wider.
+        let fits = |part: &str| width(&plain(part), self.wide) * 1.1 <= room;
+        if fits(&name) || text.contains('\n') {
+            return name;
+        }
+        match (term_of(text), name.rfind(" (")) {
+            ((_, Some(term)), Some(at)) if term.contains(' ') && fits(&name[at + 1..]) => {
+                format!("{}\n{}", &name[..at], &name[at + 1..])
+            }
+            _ => name,
+        }
+    }
+
     /// The room to leave after a number that stands at the end of its cell, in twentieths of a
     /// point; none for text. `centred`: the numbers stand in the middle of the column together.
-    pub fn after_number(&self, column: usize, text: &str, centred: bool) -> Option<f64> {
+    pub fn after_number(
+        &self,
+        row: usize,
+        column: usize,
+        text: &str,
+        centred: bool,
+    ) -> Option<f64> {
         let all = self.numbers.get(column).copied().flatten()?;
         let text = plain(text);
         let (_, after) = cut(&text)?;
         let em = self.size * 20.0;
         let free = self.widths[column] - 2.0 * SIDE - (all.before + all.after) * em;
         let middle = if centred { (free / 2.0).max(0.0) } else { 0.0 };
+        if self.counts.get(row) == Some(&true) {
+            return Some(middle + (all.after - all.usual) * em);
+        }
         Some(middle + ((all.after - width(after, self.wide)) * em).max(0.0))
     }
 }
@@ -588,11 +631,17 @@ fn numbers_of(table: &SimpleTable, column: usize, wide: bool) -> Option<Numbers>
         .collect();
     let mut all = Numbers::default();
     let mut found = 0;
+    let mut ends = Vec::new();
     for (before, after) in cells.iter().filter_map(|cell| cut(cell)) {
         found += 1;
         all.before = all.before.max(width(before, wide));
         all.after = all.after.max(width(after, wide));
+        if !after.is_empty() {
+            ends.push(width(after, wide));
+        }
     }
+    ends.sort_by(f64::total_cmp);
+    all.usual = ends.get(ends.len() / 2).copied().unwrap_or_default();
     (column > 0 && found * 2 > cells.len()).then_some(all)
 }
 
@@ -829,11 +878,31 @@ fn lowest_rows(
     widths.iter().map(|w| w + more).collect()
 }
 
-pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
-    let columns = table.headers.len().max(1);
-    let heads = lowest_heads(table);
-    let mut each: Vec<Wants> = (0..columns)
-        .map(|c| wants(table, &heads, c, wide))
+/// For each row, whether it stays on one page with the row before it. In "Trust: Pearson Correlation",
+/// "Sig." and "N", only the first row says whose numbers these are.
+pub(crate) fn goes_on(table: &SimpleTable) -> Vec<bool> {
+    const MOST: usize = 6;
+    let named: Vec<bool> = (table.rows.iter())
+        .map(|row| row.first().is_some_and(|name| plain(name).contains(": ")))
+        .collect();
+    let mut out = vec![false; named.len()];
+    let mut from = None;
+    for r in 0..=named.len() {
+        if r < named.len() && !named[r] {
+            continue;
+        }
+        if let Some(from) = from.filter(|from| r - from <= MOST) {
+            out[from + 1..r].fill(true);
+        }
+        from = Some(r);
+    }
+    out
+}
+
+/// What each column asks for, the headings over several columns included.
+fn asked(table: &SimpleTable, heads: &[String], wide: bool) -> Vec<Wants> {
+    let mut each: Vec<Wants> = (0..table.headers.len().max(1))
+        .map(|c| wants(table, heads, c, wide))
         .collect();
     if has_two_rows(table) {
         // A heading over several columns stands in one line.
@@ -850,7 +919,170 @@ pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
             column += count;
         }
     }
-    let sides = 2.0 * SIDE + 20.0;
+    each
+}
+
+/// The room at both sides of the words in a cell, with a little for its lines.
+const SIDES: f64 = 2.0 * SIDE + 20.0;
+
+/// As much of the page as one column may ask for: the names of the rows, or one long cell, do not
+/// take the room of all the others.
+fn at_most(column: usize) -> f64 {
+    PAGE * if column == 0 { 0.4 } else { 0.45 }
+}
+
+/// Some columns of a table, after the names of its rows.
+fn with_columns(table: &SimpleTable, heads: Vec<Head>, columns: &[usize]) -> SimpleTable {
+    let mut kept = vec![0];
+    kept.extend(columns);
+    fn after_names<T: Clone>(rows: &[Vec<T>], columns: &[usize]) -> Vec<Vec<T>> {
+        let cells = |row: &Vec<T>| {
+            columns
+                .iter()
+                .filter_map(|c| row.get(c - 1).cloned())
+                .collect()
+        };
+        rows.iter().map(cells).collect()
+    }
+    let cell = |row: &Vec<String>, c: &usize| row.get(*c).cloned().unwrap_or_default();
+    SimpleTable {
+        headers: kept.iter().map(|c| cell(&table.headers, c)).collect(),
+        heads,
+        rows: (table.rows.iter())
+            .map(|row| kept.iter().map(|c| cell(row, c)).collect())
+            .collect(),
+        numbers: after_names(&table.numbers, columns),
+        marks: after_names(&table.marks, columns),
+        ..table.clone()
+    }
+}
+
+/// The title over a further part of a table: "Table 3 (continued)", and in Arabic "تابع جدول (3)".
+fn continued(title: &str, rtl: bool) -> String {
+    let (first, rest) = match title.split_once('\n') {
+        Some((first, rest)) => (first, format!("\n{rest}")),
+        None => (title, String::new()),
+    };
+    match rtl {
+        _ if title.is_empty() => String::new(),
+        true if first.starts_with("جدول") => format!("تابع {title}"),
+        true => format!("تابع: {title}"),
+        false => format!("{first} (continued){rest}"),
+    }
+}
+
+/// A table as pages can hold it, and the size of its letters. Where the words of its columns would
+/// be cut, the table goes on in further parts under one another, each with the names of the rows.
+/// The words under a table stand once, under its last part.
+pub(crate) fn on_pages(
+    table: &SimpleTable,
+    size: f64,
+    wide: bool,
+    rtl: bool,
+) -> (Vec<SimpleTable>, f64) {
+    let each = asked(table, &lowest_heads(table), wide);
+    let least = |c: usize, size: f64| (each[c].tight * size * 20.0 + SIDES).min(at_most(c));
+    let all: f64 = (0..each.len()).map(|c| least(c, SMALLEST.min(size))).sum();
+    if each.len() < 3 || all <= PAGE {
+        return (vec![table.clone()], size);
+    }
+    // The further parts give room for letters that read well, and for names of two lines.
+    let small = SMALL.min(size);
+    let em = small * 20.0;
+    let names = ((each[0].want * 1.1 / 2.0).max(each[0].tight) * em + SIDES).min(at_most(0));
+    let wide_of = |c: usize| (each[c].need * em + SIDES).min(at_most(c));
+    // Columns under one heading stay together, where a page can hold them.
+    let two_rows = has_two_rows(table);
+    let mut groups: Vec<(Option<&Head>, Vec<usize>)> = Vec::new();
+    if two_rows {
+        let mut column = 0;
+        for head in &table.heads {
+            let next = column + head.parts.len().max(1);
+            let own: Vec<usize> = (column.max(1)..next).collect();
+            let together = names + own.iter().map(|c| wide_of(*c)).sum::<f64>() <= PAGE;
+            match together {
+                true => groups.push((Some(head), own)),
+                false => groups.extend(own.into_iter().map(|c| (Some(head), vec![c]))),
+            }
+            column = next;
+        }
+        groups.retain(|(_, own)| !own.is_empty());
+    } else {
+        groups.extend((1..each.len()).map(|c| (None, vec![c])));
+    }
+    let fill = |most: usize| {
+        let mut parts: Vec<Vec<usize>> = Vec::new();
+        let (mut used, mut first) = (PAGE, 0);
+        for (g, (_, own)) in groups.iter().enumerate() {
+            let more: f64 = own.iter().map(|c| wide_of(*c)).sum();
+            if parts.is_empty() || used + more > PAGE || g - first >= most {
+                parts.push(vec![]);
+                (used, first) = (names, g);
+            }
+            used += more;
+            parts.last_mut().expect("one was added").push(g);
+        }
+        parts
+    };
+    let mut parts = fill(usize::MAX);
+    // The columns are shared out evenly, so that the last part is no lonely column.
+    let even = fill(groups.len().div_ceil(parts.len()));
+    if even.len() == parts.len() {
+        parts = even;
+    }
+    let count = parts.len();
+    let tables: Vec<SimpleTable> = (parts.into_iter().enumerate())
+        .map(|(n, own)| {
+            let columns: Vec<usize> = own.iter().flat_map(|g| groups[*g].1.clone()).collect();
+            let mut heads: Vec<Head> = Vec::new();
+            if two_rows {
+                heads.push(table.heads[0].clone());
+                let mut last = None;
+                for g in own {
+                    let (Some(head), under) = &groups[g] else {
+                        continue;
+                    };
+                    let parts = match head.parts.is_empty() {
+                        true => vec![],
+                        false => under
+                            .iter()
+                            .map(|c| lowest_heads(table)[*c].clone())
+                            .collect(),
+                    };
+                    match heads.last_mut() {
+                        // The pieces of a heading that no page holds whole.
+                        Some(same) if last.is_some_and(|l| std::ptr::eq(l, *head)) => {
+                            same.parts.extend(parts);
+                        }
+                        _ => heads.push(Head {
+                            text: head.text.clone(),
+                            parts,
+                        }),
+                    }
+                    last = Some(*head);
+                }
+            }
+            let mut part = with_columns(table, heads, &columns);
+            if n > 0 {
+                part.title = continued(&table.title, rtl);
+            }
+            if n + 1 < count {
+                part.note.clear();
+            }
+            part
+        })
+        .collect();
+    let size = (tables.iter())
+        .map(|t| shape(t, size, wide).size)
+        .fold(size, f64::min);
+    (tables, size)
+}
+
+pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
+    let columns = table.headers.len().max(1);
+    let heads = lowest_heads(table);
+    let each = asked(table, &heads, wide);
+    let sides = SIDES;
     let least = |size: f64| -> f64 { each.iter().map(|w| w.need * size * 20.0 + sides).sum() };
     // Beside columns of numbers, only the names of the rows can use more room than they need.
     let numbers = columns > 1 && (1..columns).all(|c| numbers_of(table, c, wide).is_some());
@@ -872,8 +1104,7 @@ pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
         size = (size - 0.5).max(smallest);
     }
     let em = size * 20.0;
-    // The names of the rows, or one long cell, do not take the room of all the others.
-    let most = |c: usize| PAGE * if c == 0 { 0.4 } else { 0.45 };
+    let most = at_most;
     let need: Vec<f64> = each.iter().map(|w| w.need * em + sides).collect();
     let want: Vec<f64> = (each.iter().enumerate())
         .map(|(c, w)| (w.want * em + sides).min(most(c)).max(need[c]))
@@ -949,6 +1180,7 @@ pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
         size,
         widths,
         numbers: (0..columns).map(|c| numbers_of(table, c, wide)).collect(),
+        counts: table.rows.iter().map(|row| only_counts(row)).collect(),
         wide,
     }
 }
@@ -1237,12 +1469,12 @@ mod tests {
         );
         let s = shape(&t, 10.0, true);
         let end = |text: &str| {
-            s.after_number(1, text, true).unwrap() + width(cut(text).unwrap().1, true) * 200.0
+            s.after_number(0, 1, text, true).unwrap() + width(cut(text).unwrap().1, true) * 200.0
         };
         assert!((end("13.338") - end("120")).abs() < 0.01);
         assert!((end("13.338") - end("< .05")).abs() < 0.01);
-        assert_eq!(s.after_number(1, "ذكر", true), None);
-        assert_eq!(s.after_number(0, "12", true), None);
+        assert_eq!(s.after_number(0, 1, "ذكر", true), None);
+        assert_eq!(s.after_number(0, 0, "12", true), None);
     }
 
     #[test]
@@ -1343,5 +1575,248 @@ mod tests {
         let many = shape(&table(&row, &[&row]), 10.0, true);
         assert!(many.size < 10.0 && many.size >= SMALLEST);
         assert!((many.widths.iter().sum::<f64>() - PAGE).abs() < 1.0);
+    }
+
+    /// The correlations as SPSS writes them: three rows for each name.
+    fn correlations(names: &[String]) -> SimpleTable {
+        let mut rows = Vec::new();
+        for (r, name) in names.iter().enumerate() {
+            let row = |first: String, cell: &dyn Fn(usize) -> String| -> Vec<String> {
+                std::iter::once(first)
+                    .chain((0..names.len()).map(cell))
+                    .collect()
+            };
+            rows.push(row(
+                format!("{name}: Pearson Correlation"),
+                &|c| match c == r {
+                    true => "1".into(),
+                    false => format!("-0.{}", 100 + r * 40 + c),
+                },
+            ));
+            rows.push(row("Sig. (2-tailed)".into(), &|c| match c == r {
+                true => String::new(),
+                false => "< .001".into(),
+            }));
+            rows.push(row("N".into(), &|_| "400".into()));
+        }
+        SimpleTable {
+            title: "Correlations".into(),
+            headers: std::iter::once(String::new())
+                .chain(names.iter().cloned())
+                .collect(),
+            numbers: rows.iter().map(|r| vec![Some(1.0); r.len() - 1]).collect(),
+            note: "Below.".into(),
+            rows,
+            ..table(&[], &[])
+        }
+    }
+
+    #[test]
+    fn a_table_wider_than_a_page_goes_on_in_parts_and_loses_nothing() {
+        for name in [
+            "Axis 1 item",
+            "القيادة التحويلية فقرة",
+            "Responsiveness_of_staff",
+        ] {
+            for (count, wide, size) in [
+                (8, true, 10.0),
+                (14, false, 12.0),
+                (20, true, 16.0),
+                (40, false, 10.0),
+            ] {
+                let names: Vec<_> = (0..count).map(|i| format!("{name} {i}")).collect();
+                let whole = correlations(&names);
+                let (parts, letters) = on_pages(&whole, size, wide, false);
+                assert!(count < 14 || parts.len() > 1);
+                // Every column once, in order, with its own cells beside the names of the rows.
+                let heads: Vec<_> = parts.iter().flat_map(|p| p.headers[1..].to_vec()).collect();
+                assert_eq!(heads, whole.headers[1..]);
+                for (r, row) in whole.rows.iter().enumerate() {
+                    let cells: Vec<_> =
+                        parts.iter().flat_map(|p| p.rows[r][1..].to_vec()).collect();
+                    assert_eq!(cells, row[1..]);
+                    assert!(parts.iter().all(|p| p.rows[r][0] == row[0]));
+                }
+                let fewest = parts.iter().map(|p| p.headers.len()).min().unwrap();
+                assert!(
+                    parts.len() == 1 || fewest > 2,
+                    "{name} {count}: a lonely column"
+                );
+                for part in &parts {
+                    assert!(part
+                        .numbers
+                        .iter()
+                        .all(|r| r.len() + 1 == part.headers.len()));
+                    let s = shape(part, letters, wide);
+                    assert!(
+                        parts.len() == 1 || s.size == letters,
+                        "one size of letters in all parts"
+                    );
+                    assert!((s.widths.iter().sum::<f64>() - PAGE).abs() < 1.0);
+                    for row in std::iter::once(&part.headers).chain(&part.rows) {
+                        for (c, cell) in row.iter().enumerate() {
+                            let room = (s.widths[c] - 2.0 * SIDE) / (s.size * 20.0);
+                            let is_number = cut(cell).is_some();
+                            let least = match is_number {
+                                true => width(cell, wide),
+                                false => {
+                                    cell.split(' ').map(|w| width(w, wide)).fold(0.0, f64::max)
+                                }
+                            };
+                            assert!(room >= least, "{name} {count}: {cell} in {room}");
+                        }
+                    }
+                }
+                // Words under the table stand once, at its end.
+                let notes: Vec<_> = parts.iter().map(|p| p.note.as_str()).collect();
+                assert_eq!(notes.concat(), "Below.");
+                assert_eq!(notes.last(), Some(&"Below."));
+            }
+        }
+    }
+
+    #[test]
+    fn columns_under_one_heading_stay_together() {
+        let names: Vec<_> = (0..9).map(|i| format!("Hospital_department_{i}")).collect();
+        let mut heads = vec![Head {
+            text: String::new(),
+            parts: vec![],
+        }];
+        let mut headers = vec![String::new()];
+        for name in &names {
+            heads.push(Head {
+                text: name.clone(),
+                parts: vec!["count".into(), "%".into()],
+            });
+            headers.extend([format!("{name} (count)"), format!("{name} %")]);
+        }
+        let row: Vec<_> = (0..19).map(|c| format!("{c}.5")).collect();
+        let whole = SimpleTable {
+            heads,
+            headers,
+            rows: vec![row],
+            ..table(&[], &[])
+        };
+        let (parts, _) = on_pages(&whole, 10.0, true, false);
+        assert!(parts.len() > 1);
+        for part in &parts {
+            assert!(has_two_rows(part));
+            assert!(
+                part.heads[1..].iter().all(|h| h.parts == ["count", "%"]),
+                "{:?}",
+                part.heads
+            );
+        }
+        // One heading over more than a page stands over each piece of itself.
+        let parts: Vec<_> = (0..30).map(|i| format!("Department_{i}")).collect();
+        let mut headers = vec![String::new()];
+        headers.extend(parts.clone());
+        let row = vec!["1.25".to_string(); 31];
+        let heads = vec![
+            Head {
+                text: String::new(),
+                parts: vec![],
+            },
+            Head {
+                text: "Hospitals".into(),
+                parts,
+            },
+        ];
+        let (parts, _) = on_pages(
+            &SimpleTable {
+                heads,
+                headers,
+                rows: vec![row],
+                ..table(&[], &[])
+            },
+            10.0,
+            true,
+            false,
+        );
+        assert!(parts.len() > 1);
+        assert!(parts
+            .iter()
+            .all(|p| has_two_rows(p) && p.heads.len() == 2 && p.heads[1].text == "Hospitals"));
+    }
+
+    #[test]
+    fn a_table_that_a_page_holds_stays_whole() {
+        let words = table(&["a", "b", "c"], &[&["one", "two", "https://example.org/a-very-long-address/that-no-column-can-hold/without-a-cut-in-the-middle-of-it"]]);
+        let numbers = table(&["", "Mean", "SD", "N"], &[&["Trust", "3.2", "0.9", "400"]]);
+        for t in [words, numbers] {
+            let (parts, size) = on_pages(&t, 10.0, true, false);
+            assert_eq!((parts.len(), size), (1, 10.0));
+            assert_eq!(parts[0].rows, t.rows);
+        }
+    }
+
+    #[test]
+    fn a_further_part_says_that_it_goes_on() {
+        assert_eq!(
+            continued("Table 3\nCorrelations", false),
+            "Table 3 (continued)\nCorrelations"
+        );
+        assert_eq!(continued("Correlations", false), "Correlations (continued)");
+        assert_eq!(
+            continued("جدول (3): الارتباط", true),
+            "تابع جدول (3): الارتباط"
+        );
+        assert_eq!(continued("الارتباط", true), "تابع: الارتباط");
+        assert_eq!(continued("", true), "");
+    }
+
+    #[test]
+    fn a_name_stays_on_the_page_of_its_other_rows() {
+        let names: Vec<_> = (0..2).map(|i| format!("Axis {i}")).collect();
+        assert_eq!(
+            goes_on(&correlations(&names)),
+            [false, true, true, false, true, true]
+        );
+        // Rows that all have names of their own go to the page where they fit, and so does a long list.
+        assert_eq!(
+            goes_on(&table(&["", "N"], &[&["a", "1"], &["b", "2"]])),
+            [false, false]
+        );
+        let mut long = vec![["Trust: all", "1"]];
+        long.extend([["more", "1"]; 9]);
+        let long: Vec<&[&str]> = long.iter().map(|r| r.as_slice()).collect();
+        assert!(!goes_on(&table(&["", "N"], &long)).contains(&true));
+    }
+
+    #[test]
+    fn an_english_name_in_brackets_is_not_cut_at_the_end_of_a_line() {
+        let row = "القيمة الاحتمالية (Sig. 2-tailed)";
+        let mut made = shape(&table(&["", "أ"], &[&[row, "0.1"]]), 9.0, true);
+        assert_eq!(made.row_name(row), row);
+        made.widths[0] = 1756.0;
+        assert_eq!(made.row_name(row), "القيمة الاحتمالية\n(Sig. 2-tailed)");
+        assert_eq!(made.row_name("العدد (N)"), "العدد (N)");
+        // Where even the bracket is too long for a line, it goes on as before.
+        made.widths[0] = 900.0;
+        assert_eq!(made.row_name(row), row);
+    }
+
+    #[test]
+    fn a_row_that_only_counts_ends_where_the_numbers_over_it_end() {
+        let t = table(
+            &["", "a", "b"],
+            &[
+                &["r", "0.423", "0.555"],
+                &["Sig.", "< .001", ".002"],
+                &["r", "0.000062", "0.101"],
+                &["N", "400", "1,250"],
+            ],
+        );
+        let s = shape(&t, 10.0, true);
+        for c in [1, 2] {
+            let after = |r: usize| s.after_number(r, c, &t.rows[r][c], true).unwrap();
+            assert!((after(3) - after(0)).abs() < 0.01);
+        }
+        // Whole numbers among decimals keep their place under the points.
+        let t = table(
+            &["", "F", "df"],
+            &[&["a", "13.338", "2"], &["b", "120", "2.5"]],
+        );
+        assert!(!only_counts(&t.rows[1]) && !only_counts(&["a".into(), "1".into(), "".into()]));
     }
 }
