@@ -27,6 +27,8 @@ interface Version {
   /** Each axis that is made of axes with one of those. They are no hypotheses. */
   parts: Arrow[];
   errors: string[][];
+  /** Axes whose unexplained parts go together. */
+  rests: string[][];
   /** Axes that change an arrow: the start of the arrow, the axis, and the end. */
   changes: string[][];
   drawn: Drawn;
@@ -43,6 +45,7 @@ function versionOf({ name, result, report }: Source): Version | null {
     arrows: structure.paths.map(([from, to]): Arrow => [nameAt(from), nameAt(to)]),
     parts: structure.constructs.flatMap((c) => (c.parts ?? []).map((part): Arrow => [c.name, nameAt(part)])),
     errors: (structure.errors ?? []).map((pair) => [...pair].sort()),
+    rests: (structure.rests ?? []).map((pair) => pair.map(nameAt).sort()),
     changes: (structure.moderations ?? []).map((m) => m.map(nameAt)),
     drawn,
   };
@@ -108,8 +111,11 @@ export function twoModels(sources: Source[], locale: Locale): TwoModels | null {
       return { name, note: inside === undefined ? t.notHere : t.inside(quote(inside)), gone: true };
     };
     const changes = own.drawn.moderations?.map((m) => ({ ...m, ...Object.fromEntries((["from", "by", "to"] as const).map((end) => [end, at(own.drawn.constructs[m[end]].name)])) }));
+    // With an empty list in the other drawing, both leave the same room.
+    const hasRests = [own, other].some((v) => v.drawn.rests?.length);
+    const rests = (own.drawn.rests ?? []).map((r) => ({ ...r, from: at(own.drawn.constructs[r.from].name), to: at(own.drawn.constructs[r.to].name) }));
     const constructs = shown.map((name) => own.drawn.constructs.find((c) => c.name === name) ?? missing(name));
-    const caption = [t.numbers, mine.some((p) => !p.clear) && t.dashed, mine.some((p) => p.only) && t.thick, (theirs.length > 0 || constructs.some((c) => "gone" in c)) && t.dotted, mine.some((p) => p.text.endsWith(APART)) && t.dagger(APART)].filter(Boolean).join(" ");
+    const caption = [t.numbers, rests.length > 0 && t.curve, mine.some((p) => !p.clear) && t.dashed, mine.some((p) => p.only) && t.thick, (theirs.length > 0 || constructs.some((c) => "gone" in c)) && t.dotted, mine.some((p) => p.text.endsWith(APART)) && t.dagger(APART)].filter(Boolean).join(" ");
     return {
       type: "structure",
       title: t.title(own.name),
@@ -118,19 +124,21 @@ export function twoModels(sources: Source[], locale: Locale): TwoModels | null {
       paths: [...mine, ...theirs],
       places: places.map(([from, to]) => ({ from, to })),
       ...(changes?.length && { moderations: changes }),
+      ...(hasRests && { rests }),
     };
   };
 
   const turned = one.arrows.filter((a) => has(two, back(a)));
-  const alone = (of: "errors" | "changes", v: Version, other: Version) => v[of].filter((e) => !other[of].some((x) => x.join("\n") === e.join("\n")));
+  const alone = (of: "errors" | "rests" | "changes", v: Version, other: Version) => v[of].filter((e) => !other[of].some((x) => x.join("\n") === e.join("\n")));
   const madeOf = (name: string, parts: string[]) => (parts.length > 0 ? t.madeOf(name, parts.map(quote).join(locale === "ar" ? " و" : ", ")) : name);
   const only = [[one, two], [two, one]].flatMap(([v, other]) => {
     const [arrows, axes] = [v.arrows.filter((a) => !has(other, a) && !has(other, back(a))), [...v.axes.keys()].filter((n) => !other.axes.has(n))];
-    const [errors, changes] = [alone("errors", v, other), alone("changes", v, other)];
+    const [errors, rests, changes] = [alone("errors", v, other), alone("rests", v, other), alone("changes", v, other)];
     return [
       axes.length > 0 && t.axes(quote(v.name), axes.map((n) => madeOf(quote(n), v.axes.get(n)!.parts)).join(comma)),
       arrows.length > 0 && t.arrows(quote(v.name), arrows.map(arrowText).join(comma)),
       changes.length > 0 && t.changes(quote(v.name), changes.map(([from, by, to]) => t.change(quote(by), arrowText([from, to]))).join(comma)),
+      rests.length > 0 && t.rests(quote(v.name), rests.map((e) => e.map(quote).join(" + ")).join(comma)),
       errors.length > 0 && t.errors(quote(v.name), errors.map((e) => e.map(quote).join(" + ")).join(comma)),
     ];
   });

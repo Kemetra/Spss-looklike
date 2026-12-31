@@ -39,7 +39,7 @@ describe("an arrow that the method cannot calculate", () => {
 });
 
 describe("taking a change back", () => {
-  const start = { constructs: [{ name: "A", items: ["V1"], formative: false }, { name: "B", items: ["V2"], formative: false }], paths: [] as Paths, moderations: [], errors: [], released: [] };
+  const start = { constructs: [{ name: "A", items: ["V1"], formative: false }, { name: "B", items: ["V2"], formative: false }], paths: [] as Paths, moderations: [], errors: [], rests: [], released: [] };
   it("goes back one change at a time, and nowhere from the beginning", () => {
     let h = historyFor({ now: modelOf(start), past: [] }, start);
     h = changed(h, { paths: [[0, 1]] });

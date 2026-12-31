@@ -7,7 +7,9 @@ ORDERED_WAYS <- list(wlsm = list(arrows = character(), errors = character(), lev
   wlsa = list(arrows = c("B~ab*A", "C~ac*A+bc*B", "through:=ab*bc", "all:=ac+ab*bc"), errors = "a1~~b1", level = .9),
   wlsc = list(arrows = c("B~ab*A", "C~bc*B", "through:=ab*bc", "all:=ab*bc"), errors = character(), level = .95),
   # Two results that no arrow connects. sem() of lavaan joins what is left over of them unless auto.cov.y says no.
-  wlsf = list(arrows = c("B~A", "C~A"), errors = c("a2~~a3", "b1~~c1"), level = .95))
+  wlsf = list(arrows = c("B~A", "C~A"), errors = c("a2~~a3", "b1~~c1"), level = .95),
+  # The same two results with what is left over of them going together.
+  wlsr = list(arrows = c("B~A", "C~A", "B~~C"), errors = character(), level = .95))
 
 # lavaan stops its search a little early. So its own slopes and weights lead on to the point where nothing changes any more,
 # and everything is read there.
@@ -59,7 +61,7 @@ ordered <- function(case) {
     x <- e[i, ]; y <- s[s$lhs == x$lhs & s$op == x$op & s$rhs == x$rhs, ]; pair <- paste(x$lhs, x$rhs, sep = "|")
     if (x$op == "=~") one(paste0("sem_loadings@", x$lhs), x$rhs, x, y)
     if (x$op == "~") { one("sem_paths", paste(x$rhs, x$lhs, sep = "|"), x, y); if ("through" %in% e$lhs && pair != "C|A") one("sem_total", paste(x$rhs, x$lhs, sep = "|"), x, y) }
-    if (x$op == "~~" && x$lhs %in% axes) if (x$lhs == x$rhs) put(case, "sem_variances", x$lhs, b = x$est, se = x$se, z = x$z, p = x$pvalue) else one("sem_joined", pair, x, y, "r")
+    if (x$op == "~~" && x$lhs %in% axes) if (x$lhs == x$rhs) put(case, "sem_variances", x$lhs, b = x$est, se = x$se, z = x$z, p = x$pvalue) else one(if (length(way$arrows)) "sem_rests" else "sem_joined", pair, x, y, "r")
     if (x$op == "~~" && x$lhs %in% items && x$lhs != x$rhs) one("sem_errors", pair, x, y, "r")
     if (x$lhs == "through") { one("sem_indirect", "A|B|C", x, y); one("sem_total_indirect", "A|C", x, y) }
     if (x$lhs == "all") one("sem_total", "A|C", x, y)

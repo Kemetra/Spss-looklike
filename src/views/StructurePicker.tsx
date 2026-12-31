@@ -3,6 +3,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Mixed, NameOption } from "../components/Mixed";
 import { ItemPairs } from "./ItemPairs";
 import { Moderators } from "./Moderators";
+import { RestPairs } from "./RestPairs";
 import { ModelEditor } from "../components/model/ModelEditor";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
@@ -159,6 +160,7 @@ export const StructurePicker: React.FC<{
             axes={ends.map((i) => ({ name: nameOf(i), madeOf: form.constructs[i].parts ? "axes" : "items", needs: needsOf(i) }))}
             paths={paths.map(([from, to]) => [shown(from), shown(to)])}
             moderations={form.moderations.map(([from, by, to]) => ({ from: shown(from), by: shown(by), to: shown(to), text: "", clear: true }))}
+            rests={form.rests.map(([a, b]) => [shown(a), shown(b)])}
             label={t.model.preview}
             onChange={(next) => setPaths(next.map(([from, to]) => [ends[from], ends[to]]))}
             onUndo={history.past.length > 0 ? undo : undefined}
@@ -322,6 +324,8 @@ export const StructurePicker: React.FC<{
           </fieldset>
         )}
         {!form.sem && <Moderators form={form} change={change} ends={ends} nameOf={nameOf} />}
+
+        <RestPairs form={form} change={(rests) => change({ rests })} nameOf={nameOf} />
 
         {form.sem && !form.bias && <ItemPairs form={form} change={(errors) => change({ errors })} />}
 

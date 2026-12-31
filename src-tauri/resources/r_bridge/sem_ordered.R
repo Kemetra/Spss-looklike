@@ -411,7 +411,8 @@ sem_ordered <- function(data) {
 
   arrows <- which(u$kind == "B")
   arrows <- arrows[order(u$i[arrows], u$j[arrows])]
-  joined <- which(u$kind == "P" & u$i != u$j)
+  rests <- which(is_rest(m, u))
+  joined <- setdiff(which(u$kind == "P" & u$i != u$j), rests)
   tied <- which(u$kind == "T")
   inside <- which(m$member == 1, arr.ind = TRUE)
   pairs <- if (k > 1L) t(combn(k, 2L)) else matrix(0L, 0L, 2L)
@@ -438,17 +439,18 @@ sem_ordered <- function(data) {
   of <- function(x) {
     M <- ordered_first(ordered_matrices(x, fit$a), m)
     z <- sem_standard(M)
-    e <- list(L = M$L, B = M$B, P = M$C, T = M$E, own = M$P)
-    f <- list(L = z$L, B = z$B, P = z$C, T = z$errors, own = M$P)
+    e <- list(L = M$L, B = M$B, P = M$C, T = M$E, own = M$P, rests = M$P)
+    f <- list(L = z$L, B = z$B, P = z$C, T = z$errors, own = M$P, rests = z$rests)
     pick <- function(from) c(from$L[inside], from$B[cbind(u$i, u$j)[arrows, , drop = FALSE]], from$P[cbind(u$i, u$j)[joined, , drop = FALSE]],
+      from$rests[cbind(u$i, u$j)[rests, , drop = FALSE]],
       from$T[cbind(u$i, u$j)[tied, , drop = FALSE]], along(effects(from$B)), diag(from$own)[u$i[own]])
     c(pick(e), pick(f))
   }
   value <- matrix(of(fit$x), ncol = 2L)
   J <- ordered_slopes(fit$x, of)
   error <- matrix(sqrt(pmax(rowSums((J %*% spread) * J), 0)), ncol = 2L)
-  place <- rep(c("loading", "arrow", "joined", "tied", "route", "indirect", "total", "own"),
-    c(nrow(inside), length(arrows), length(joined), length(tied), length(routes), nrow(between), nrow(reached), length(own)))
+  place <- rep(c("loading", "arrow", "joined", "rest", "tied", "route", "indirect", "total", "own"),
+    c(nrow(inside), length(arrows), length(joined), length(rests), length(tied), length(routes), nrow(between), nrow(reached), length(own)))
   # The estimate with its test, then the standardised value with its error and its interval. The first item of an axis has
   # no test, because its loading is 1 by choice.
   row <- function(table, ref, part, i, named = "beta") {
@@ -493,6 +495,7 @@ sem_ordered <- function(data) {
   for (i in seq_len(nrow(between))) row("sem_total_indirect", ref(between[i, ]), "indirect", i)
   if (nrow(between) > 0L) for (i in seq_len(nrow(reached))) row("sem_total", ref(reached[i, ]), "total", i)
   for (i in seq_along(joined)) row("sem_joined", ref(u$i[[joined[[i]]]], u$j[[joined[[i]]]]), "joined", i, "r")
+  for (i in seq_along(rests)) row("sem_rests", ref(u$i[[rests[[i]]]], u$j[[rests[[i]]]]), "rest", i, "r")
   for (i in seq_along(tied)) row("sem_errors", paste(keys[c(u$i[[tied[[i]]]], u$j[[tied[[i]]]])], collapse = "|"), "tied", i, "r")
   for (i in seq_along(own)) {
     r <- which(place == "own")[[i]]

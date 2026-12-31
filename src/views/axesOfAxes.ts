@@ -10,6 +10,7 @@ export function outerModel(structure: Structure) {
     keys: kept.map((i) => `L${i + 1}`),
     paths: paths.map((p) => p.map((i) => kept.indexOf(i)) as [from: number, to: number]),
     moderations: (structure.moderations ?? []).map((m) => m.map((i) => kept.indexOf(i)) as [from: number, by: number, to: number]),
+    rests: (structure.rests ?? []).map((p) => p.map((i) => kept.indexOf(i)) as [number, number]),
   };
 }
 

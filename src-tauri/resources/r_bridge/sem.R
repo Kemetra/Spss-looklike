@@ -10,6 +10,8 @@
 #
 # Options: constructs=C1,C2  items_C1=V1,V2  paths=C1:C2 (none: a confirmatory factor analysis)
 #          errors=V1:V2 (pairs of items whose errors may be correlated)
+#          rests=C2:C3 (pairs of constructs, such as two mediators side by side: what stays unexplained in
+#          the two may be correlated. Neither leads to the other, so the number can always be found)
 #          parts_C3=C1,C2 (a construct of the second order: made of other constructs, without items)
 #
 # A construct of the second order is a cause of its parts (Bollen, 1989, chapter 7), so it needs no
@@ -38,6 +40,16 @@ sem_parts <- function(m) {
     first = unlist(lapply(unname(m$parts), seq_along)) == 1L)
 }
 
+# Pairs of constructs whose unexplained parts are correlated, one row for each. The model of the measures alone has no
+# unexplained parts.
+sem_rests <- function(m) {
+  if (!any(m$P > 0)) return(matrix(0L, 0L, 2L))
+  pairs <- matrix(match(unlist(strsplit(as.character(opts$rests), ":", fixed = TRUE)), m$lv), ncol = 2L, byrow = TRUE)
+  cbind(pmin(pairs[, 1L], pairs[, 2L]), pmax(pairs[, 1L], pairs[, 2L]))
+}
+# Which unknowns are such correlations, and not those of constructs that nothing leads to.
+is_rest <- function(m, u) u$kind == "P" & u$i != u$j & colSums(m$P)[u$i] > 0
+
 sem_unknowns <- function(m) {
   items <- rownames(m$member)
   at <- function(kind, i, j) data.frame(kind = rep(kind, length(i)), i = as.integer(i), j = as.integer(j))
@@ -50,10 +62,11 @@ sem_unknowns <- function(m) {
   arrows <- which(m$P == 1, arr.ind = TRUE)
   free <- which(colSums(m$P) == 0 & !seq_along(m$lv) %in% made$part)
   pairs <- if (length(free) > 1L) t(combn(free, 2L)) else matrix(0L, 0L, 2L)
+  rests <- sem_rests(m)
   errors <- matrix(match(unlist(strsplit(as.character(opts$errors), ":", fixed = TRUE)), items), ncol = 2L, byrow = TRUE)
   rbind(
     at("L", loadings[, 1L], loadings[, 2L]), at("B", arrows[, 2L], arrows[, 1L]), at("B", open$part, open$of),
-    at("P", seq_along(m$lv), seq_along(m$lv)), at("P", pairs[, 1L], pairs[, 2L]),
+    at("P", seq_along(m$lv), seq_along(m$lv)), at("P", pairs[, 1L], pairs[, 2L]), at("P", rests[, 1L], rests[, 2L]),
     at("T", which(!single), which(!single)), at("T", errors[, 1L], errors[, 2L])
   )
 }
@@ -331,7 +344,7 @@ sem_standard <- function(M) {
   item <- sqrt(diag(M$S))
   lv <- suppressWarnings(sqrt(diag(M$C)))
   list(
-    L = M$L * outer(1 / item, lv), B = M$B * outer(1 / lv, lv), C = M$C / tcrossprod(lv),
+    L = M$L * outer(1 / item, lv), B = M$B * outer(1 / lv, lv), C = M$C / tcrossprod(lv), rests = suppressWarnings(M$P / tcrossprod(sqrt(diag(M$P)))),
     left = diag(M$P) / diag(M$C), errors = suppressWarnings(M$E / tcrossprod(sqrt(diag(M$E))))
   )
 }
@@ -545,7 +558,8 @@ sem <- function(data) {
 
   arrows <- which(u$kind == "B" & !u$i %in% made$part)
   arrows <- arrows[order(u$i[arrows], u$j[arrows])]
-  joined <- which(u$kind == "P" & u$i != u$j)
+  rests <- which(is_rest(m, u))
+  joined <- setdiff(which(u$kind == "P" & u$i != u$j), rests)
   tied <- which(u$kind == "T" & u$i != u$j)
   inside <- which(m$member == 1, arr.ind = TRUE)
   many <- lengths(m$items) > 1L
@@ -577,7 +591,7 @@ sem <- function(data) {
     e <- effects(z$B)
     list(
       loadings = z$L[inside], parts = z$B[cbind(made$part, made$of)], paths = z$B[cbind(u$i[arrows], u$j[arrows])],
-      joined = z$C[cbind(u$i[joined], u$j[joined])], tied = z$errors[cbind(u$i[tied], u$j[tied])],
+      joined = z$C[cbind(u$i[joined], u$j[joined])], rests = z$rests[cbind(u$i[rests], u$j[rests])], tied = z$errors[cbind(u$i[tied], u$j[tied])],
       r2 = 1 - z$left[match(m$explained, m$lv)],
       routes = vapply(routes, function(r) route_product(e$B, r), 0),
       indirect = e$total[between] - e$B[between], total = e$total[reached], htmt = pls_htmt(R, m)[pairs],
@@ -693,6 +707,7 @@ sem <- function(data) {
     do.call(put, c(list("sem_total", ref(reached[i, ]), b = raw$total[reached][[i]], beta = whole$total[[i]]), interval("total", i)))
   }
   for (i in seq_along(joined)) row("sem_joined", ref(u$i[[joined[[i]]]], u$j[[joined[[i]]]]), joined[[i]], whole$joined[[i]], "joined", i, "r")
+  for (i in seq_along(rests)) row("sem_rests", ref(u$i[[rests[[i]]]], u$j[[rests[[i]]]]), rests[[i]], whole$rests[[i]], "rests", i, "r")
   for (i in seq_along(tied)) row("sem_errors", paste(keys[c(u$i[[tied[[i]]]], u$j[[tied[[i]]]])], collapse = "|"), tied[[i]], whole$tied[[i]], "tied", i, "r")
   for (r in variances) row("sem_variances", if (u$kind[[r]] == "P") m$lv[[u$i[[r]]]] else keys[[u$i[[r]]]], r)
 
@@ -720,6 +735,8 @@ sem <- function(data) {
       # Only arrows into constructs that something already leads to, and never one that closes a circle.
       ends <- match(m$explained, m$lv)
       offer("sem_add_paths", grid("B", ends, setdiff(seq_len(k), made$part), function(i, j) i != j & m$P[cbind(j, i)] == 0 & reach[cbind(i, j)] == 0), function(i, j) ref(j, i))
+      # What stays unexplained in two constructs that stand side by side, such as two mediators.
+      offer("sem_add_rests", fresh(grid("P", ends, ends, function(i, j) i < j & reach[cbind(i, j)] == 0 & reach[cbind(j, i)] == 0)), function(i, j) ref(i, j))
     }
   }
 

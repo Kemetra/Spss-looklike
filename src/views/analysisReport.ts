@@ -11,7 +11,7 @@ import type { AnalysisReport, CorrelationMethod, DataAnalysisResult, ReportFigur
 import { joinedReport } from "./joinedReport";
 import { asItIs, detailsOf, inSpssOrder, type ShownTable } from "./spssOrder";
 import { OWN_TEST_TABLES, TEST_NOTES, TEST_TABLES, TEST_TITLES, TEST_WORDS, describeTests, notProof, pairedTitle } from "./testsReport";
-import { SEM_ARROWS, hasImpossibleSolution, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, madeSentences, measurementFigure, semAdvice, semFootnotes, semHeading, semLimits, semOpening, semTitle } from "./semReport";
+import { SEM_ARROWS, hasImpossibleSolution, SEM_PAIRS, SEM_TABLES, SEM_TITLE, SEM_WORDS, madeSentences, measurementFigure, restSentences, restsOf, semAdvice, semFootnotes, semHeading, semLimits, semOpening, semTitle } from "./semReport";
 
 import { axesNamed, columnsNamed } from "./resultNames";
 import { SIX_TABLES, SIX_TITLES, SIX_WORDS, describeLimits, describeSix, shapeSix } from "./sixReport";
@@ -1105,21 +1105,30 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       );
     }
     if (sem) {
-      paragraphs.push(...semAdvice(result, semTools), ...semLimits(result, semTools));
+      paragraphs.push(...restSentences(result, semTools), ...semAdvice(result, semTools), ...semLimits(result, semTools));
       figures.push(measurementFigure(result, structure, semTools));
     }
     const outer = outerModel(structure);
+    const rests = restsOf(result, semTools.format);
+    const withCurves = (text: string) =>
+      outer.rests.length > 0 ? `${text} ${L(["A curve with two heads joins what is left unexplained in two axes, and its number is their correlation.", "والمنحنى ذو الرأسين يصل بين الجزأين غير المفسَّرين في محورين، ورقمه هو الارتباط بينهما."])}` : text;
     const share = (name: string) => r2?.rows.findIndex((r) => label(r.label) === name) ?? -1;
     if (structure.paths.length > 0) figures.push({
       type: "structure",
-      caption: L(noFinding ? [
+      caption: withCurves(L(noFinding ? [
         "Numbers on the arrows are path coefficients, and R² is the share explained. They come from a solution that cannot be, so neither a solid nor a dashed arrow says anything.",
         "الأرقام على الأسهم هي معاملات المسار، و‎R²‎ هو معامل التحديد. وهي من حل غير ممكن، فلا يدل السهم المتصل ولا المتقطع على شيء.",
       ] : [
         "Numbers on the arrows are path coefficients, and R² is the share explained. A dashed arrow: not enough evidence of a relationship.",
         "الأرقام على الأسهم هي معاملات المسار، و‎R²‎ هو معامل التحديد. السهم المتقطع: لا توجد أدلة كافية على العلاقة.",
-      ]),
+      ])),
       constructs: outer.constructs.map((c) => ({ name: c.name, note: share(c.name) >= 0 ? `R² = ${formatNumber("r2", at(r2, share(c.name), "r2"), undefined, digits ?? undefined)}` : "" })),
+      ...(outer.rests.length > 0 && {
+        rests: outer.rests.map(([from, to]) => {
+          const own = rests.find((r) => [from, to].every((n) => r.key.split("|").includes(outer.keys[n])));
+          return { from, to, text: own?.text ?? "", clear: own?.clear ?? false };
+        }),
+      }),
       paths: outer.paths.map(([from, to]) => {
         const a = arrows.find((x) => x.names[0] === outer.constructs[from].name && x.names[1] === outer.constructs[to].name);
         return { from, to, text: a ? formatNumber("b", a.b, undefined, digits ?? undefined) : "", clear: a !== undefined && clear.includes(a) };

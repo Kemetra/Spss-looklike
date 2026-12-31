@@ -11,7 +11,7 @@ import { inLines, sizeOfName } from "../Words";
 import { smallestLetters, svgFile } from "../pictureFile";
 import { SaveDrawing } from "../SaveDrawing";
 import { useRoom } from "../useRoom";
-import { boundsOf, joinedCurve, placeChanges, placeLabels, placeModel, route, toItem, type Box, type Curve, type ModelLayout } from "./layout";
+import { boundsOf, joinBeside, joinedCurve, placeChanges, placeLabels, placeModel, route, toItem, type Box, type Curve, type ModelLayout } from "./layout";
 import "../../styles/explorer.css";
 
 type Written = "estimate" | "interval" | "p" | "t";
@@ -97,8 +97,8 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
   const room = { w: Math.max(200, space?.w ?? 640), h: Math.max(200, space?.h ?? 420) };
 
   // ---- Where everything stands
-  const joined = useMemo(() => (layout === "measurement" ? view.joined : []), [layout, view]);
-  const shape = useMemo(() => ({ items: view.axes.map((a) => a.items.length), arrows: view.arrows }), [view]);
+  const joined = useMemo(() => view.joined.flatMap((j, i) => (Boolean(j.rest) === (layout !== "measurement") ? [{ ...j, i }] : [])), [layout, view]);
+  const shape = useMemo(() => ({ items: view.axes.map((a) => a.items.length), arrows: view.arrows, beside: view.joined.some((j) => j.rest) }), [view]);
   const base = useMemo(() => placeModel(shape, layout, rtl, joined.length > 0), [shape, layout, rtl, joined.length]);
   const shifts = moved[layout];
   const { axes, items } = useMemo(() => {
@@ -117,7 +117,10 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
     const inTheWay = (from: number, to: number) => [...axes.filter((_, i) => i !== from && i !== to), ...items.flat()];
     return arrows.map((a) => route(axes[a.from], axes[a.to], inTheWay(a.from, a.to)));
   }, [arrows, axes, items]);
-  const arcs = useMemo(() => joined.map((j) => joinedCurve(axes[j.from], axes[j.to], rtl)), [joined, axes, rtl]);
+  const arcs = useMemo(
+    () => joined.map((j) => (j.rest ? joinBeside(axes[j.from], axes[j.to], [...axes.filter((_, i) => i !== j.from && i !== j.to), ...items.flat()], curves) : joinedCurve(axes[j.from], axes[j.to], rtl))),
+    [joined, axes, items, curves, rtl],
+  );
   const texts = [...words, ...joined.map((j) => j.text)];
   const labels = placeLabels([...curves, ...arcs].map((curve, i) => ({ curve, w: texts[i].length * DIGIT + 8 })), [...axes, ...items.flat()]);
   const changes = layout === "measurement" ? [] : view.changes;
@@ -351,7 +354,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
             );
           })}
           {joined.map((j, i) => (
-            <g key={`j${j.from}-${j.to}`} className={`xp-line ${dim(lit?.pairs.has(i))} ${picked?.what === "joined" && picked.i === i ? "is-on" : ""}`} aria-label={`${view.axes[j.from].name} ↔ ${view.axes[j.to].name}: ${j.text}`} {...press({ what: "joined", i })} onPointerDown={(e) => e.stopPropagation()}>
+            <g key={`j${j.from}-${j.to}`} className={`xp-line ${dim(lit?.pairs.has(j.i))} ${picked?.what === "joined" && picked.i === j.i ? "is-on" : ""}`} aria-label={`${view.axes[j.from].name} ↔ ${view.axes[j.to].name}: ${j.text}`} {...press({ what: "joined", i: j.i })} onPointerDown={(e) => e.stopPropagation()}>
               <path data-screen="" className="xp-reach" d={d(arcs[i])} />
               <path d={d(arcs[i])} fill="none" stroke="var(--draw)" strokeWidth={2} strokeDasharray={j.clear ? undefined : "7 5"} markerEnd={`url(#${id})`} markerStart={`url(#${id})`} />
             </g>
@@ -359,7 +362,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           {labels.map(
             (box, i) =>
               texts[i] && (
-                <g key={i} className={`xp-number ${dim(i < arrows.length ? lit?.lines.has(i) : lit?.pairs.has(i - arrows.length))}`}>
+                <g key={i} className={`xp-number ${dim(i < arrows.length ? lit?.lines.has(i) : lit?.pairs.has(joined[i - arrows.length].i))}`}>
                   <Behind {...box} />
                   <text x={box.x} y={box.y + 5} textAnchor="middle" direction="ltr" fontSize={14.5} fontWeight={650} fill="var(--text-primary)">
                     {texts[i]}
@@ -539,7 +542,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
           <p className="xp-large" dir="ltr">
             <strong>{pair.text}</strong>
           </p>
-          <p className="xp-says">{tx("The correlation of the two axes, without the error of their items.", "ارتباط المحورين ببعضهما بعد استبعاد خطأ قياس الفقرات.")}</p>
+          <p className="xp-says">{pair.rest ? tx("The correlation of what the arrows leave unexplained in the two axes. They share something that is not in the model.", "ارتباط ما لم تفسّره الأسهم في المحورين. فبينهما شيء مشترك ليس في النموذج.") : tx("The correlation of the two axes, without the error of their items.", "ارتباط المحورين ببعضهما بعد استبعاد خطأ قياس الفقرات.")}</p>
         </>
       )}
       {axis && picked && (
@@ -625,7 +628,7 @@ export const ModelExplorer: React.FC<{ view: ModelView; name: string }> = ({ vie
     setLayout(next);
     setZoom(null);
     if (next === "measurement" && picked?.what !== "axis") setPicked(null);
-    if (next !== "measurement" && picked?.what === "joined") setPicked(null);
+    if (picked?.what === "joined" && Boolean(view.joined[picked.i].rest) === (next === "measurement")) setPicked(null);
   };
   const body = (
     <section className={`xp${large ? " is-large" : ""}`} aria-label={tx("The model", "النموذج")}>

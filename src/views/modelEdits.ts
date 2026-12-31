@@ -31,8 +31,8 @@ export const whyNoTurn = (paths: Paths, from: number, to: number): NoArrow | nul
 export const turned = (paths: Paths, from: number, to: number): Paths => paths.map((p) => (p[0] === from && p[1] === to ? [to, from] : p));
 
 /** What the lists and the drawing change together. */
-export type ModelState = Pick<Choices, "constructs" | "paths" | "moderations" | "errors" | "released">;
-export const modelOf = ({ constructs, paths, moderations, errors, released }: ModelState): ModelState => ({ constructs, paths, moderations, errors, released });
+export type ModelState = Pick<Choices, "constructs" | "paths" | "moderations" | "errors" | "rests" | "released">;
+export const modelOf = ({ constructs, paths, moderations, errors, rests, released }: ModelState): ModelState => ({ constructs, paths, moderations, errors, rests, released });
 const sameModel = (a: ModelState, b: ModelState) => JSON.stringify(modelOf(a)) === JSON.stringify(modelOf(b));
 
 /** The states of a model before its last changes, and the one that belongs to them. */

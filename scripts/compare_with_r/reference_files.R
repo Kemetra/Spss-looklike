@@ -140,7 +140,7 @@ links <- function(both) {
 made <- function() {
   suppressPackageStartupMessages({library(lavaan)}); source(file.path(here, "reference_sem.R")); blocks <- split(names(D), toupper(substr(names(D), 1, 1))); parts <- setdiff(names(blocks), c("X", "Y")); direct <- if (number %% 2) "X"
   SEM_MODELS$cfah <<- list(blocks = blocks[parts], parts = list(H = parts), causes = list(), errors = list())
-  SEM_MODELS$cfahw <<- list(blocks = blocks, parts = list(H = parts), causes = list(H = "X", Y = c("H", direct)), errors = list(), route = c("X", "H", "Y"), none = if (is.null(direct)) list(c("X", "Y")))
+  SEM_MODELS$cfahw <<- list(blocks = blocks, parts = list(H = parts), causes = list(H = "X", Y = c("H", direct)), errors = list(), routes = list(c("X", "H", "Y")), none = if (is.null(direct)) list(c("X", "Y")))
   if (length(parts) > 2) try1("cfah", sem_whole("cfah")); try1("cfahw", sem_whole("cfahw")); if (number == 3) try1("cfahwb", sem_samples("cfahw"))
 }
 

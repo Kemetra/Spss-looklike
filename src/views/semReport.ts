@@ -25,11 +25,13 @@ export const SEM_TABLES: Record<string, Pair> = {
   sem_total_indirect: ["All indirect routes together (total indirect effects)", "مجموع العلاقات غير المباشرة"],
   sem_total: ["Direct and indirect together (total effects)", "العلاقة الكلية: المباشرة وغير المباشرة معًا"],
   sem_joined: ["Relationships between the axes (covariances)", "ارتباط المحاور ببعضها (التغاير)"],
+  sem_rests: ["What is left unexplained in two axes goes together (covariances of the residuals)", "ارتباط الأجزاء غير المفسَّرة في محورين (تغاير البواقي)"],
   sem_errors: ["Pairs of items whose errors are correlated", "فقرات بين أخطائها ارتباط"],
   sem_variances: ["Variances: axes, or what is unexplained in them, and errors of the items", "التباين: المحاور أو الجزء غير المفسَّر منها، وأخطاء الفقرات"],
   sem_add_errors: ["What is left over: errors of two items (modification indices)", "ما لم يشرحه النموذج: أخطاء فقرتين (مؤشرات التعديل)"],
   sem_add_loadings: ["What is left over: an item with another axis (modification indices)", "ما لم يشرحه النموذج: فقرة مع محور آخر (مؤشرات التعديل)"],
   sem_add_paths: ["What is left over: arrows that are not in the model (modification indices)", "ما لم يشرحه النموذج: أسهم غير موجودة (مؤشرات التعديل)"],
+  sem_add_rests: ["What is left over: the unexplained parts of two axes (modification indices)", "ما لم يشرحه النموذج: الأجزاء غير المفسَّرة في محورين (مؤشرات التعديل)"],
   sem_normality: ["Are the answers normally distributed together? (Mardia)", "هل تتبع الإجابات معًا التوزيع الطبيعي؟ (مارديا)"],
   ...SEM_PRINTOUT_TABLES,
 };
@@ -84,7 +86,7 @@ export const semHeading = (table: string, column: string): Pair | undefined =>
 
 /** Rows that say "from one to the next", and rows that say "these two". */
 export const SEM_ARROWS = new Set(["sem_paths", "sem_indirect", "sem_total_indirect", "sem_total", "sem_add_paths", "sem_add_loadings", ...SEM_PRINTOUT_ARROWS]);
-export const SEM_PAIRS = new Set(["sem_joined", "sem_errors", "sem_add_errors", ...SEM_PRINTOUT_PAIRS]);
+export const SEM_PAIRS = new Set(["sem_joined", "sem_rests", "sem_errors", "sem_add_errors", "sem_add_rests", ...SEM_PRINTOUT_PAIRS]);
 
 export interface SemTools {
   locale: "ar" | "en";
@@ -315,6 +317,34 @@ export function semOpening(result: DataAnalysisResult, { locale, format, pText, 
   return out;
 }
 
+const restKeys = (t: ResultTable | undefined) => new Set((t?.rows ?? []).map((r) => r.label.key.split("|").sort().join("|")));
+
+/** Pairs whose unexplained parts go together: their correlation, and whether there is evidence of it. */
+export function restsOf(result: DataAnalysisResult, format: SemTools["format"]) {
+  const { find, at } = readers(result);
+  const table = find("sem_rests");
+  return (table?.rows ?? []).map((row, i) => {
+    const [p, low, high] = ["p", "boot_low", "boot_high"].map((c) => at(table, i, c));
+    const bySamples = low !== null && high !== null && intervalDecides(result);
+    return { key: row.label.key, names: row.label.names, text: format("r", at(table, i, "r")), p, low, high, bySamples, clear: bySamples ? low! > 0 || high! < 0 : p !== null && p < 0.05 };
+  });
+}
+
+/** What the model lets go together beside its arrows. It is a part of the model, and no finding about a hypothesis. */
+export function restSentences(result: DataAnalysisResult, { locale, format, ltr, pText }: SemTools): string[] {
+  const ar = locale === "ar";
+  if (hasImpossibleSolution(result)) return [];
+  return restsOf(result, format).map(({ names, text, p, low, high, bySamples, clear }) => {
+    const [a, b] = names.map((n) => (ar ? `«${n}»` : `“${n}”`));
+    const [from, to] = [format("r", low), format("r", high)].map(ltr);
+    const sure = bySamples ? (ar ? `، وفترة الثقة 95% من ${from} إلى ${to}` : `, 95% interval ${from} to ${to}`) : p === null ? "" : `${ar ? "، " : ", "}${pText(p)}`;
+    const found = clear ? ["So the two share something that is not in the model. The number does not say what it is.", "فبين المحورين شيء مشترك ليس في النموذج، ولا يبيّن الرقم ما هو."] : ["There is not enough evidence that the two share something outside the model.", "ولا توجد أدلة كافية على أن بينهما شيئًا مشتركًا خارج النموذج."];
+    return ar
+      ? `يسمح النموذج بارتباط ما لم تفسّره الأسهم في ${a} و${b}: ${ltr(text)}${sure}. ${found[1]}`
+      : `The model lets what the arrows leave unexplained in ${a} and ${b} go together: r = ${ltr(text)}${sure}. ${found[0]}`;
+  });
+}
+
 /** What a person may want to change, with the reason left to them. */
 export function semAdvice(result: DataAnalysisResult, { locale }: SemTools): string[] {
   const out: string[] = [];
@@ -324,6 +354,14 @@ export function semAdvice(result: DataAnalysisResult, { locale }: SemTools): str
       "The last tables show what the model leaves over. Change the model only where your theory or the wording of the items gives a reason, and say in the thesis that you changed it after seeing the data.",
       "الجداول الأخيرة تعرض ما لم يشرحه النموذج. لا تعدّل النموذج إلا إذا كان في النظرية أو في صياغة الفقرات سبب، واذكر في الرسالة أنك عدّلته بعد رؤية البيانات.",
     );
+    const { find } = readers(result);
+    const rests = restKeys(find("sem_add_rests"));
+    if ([...restKeys(find("sem_add_paths"))].some((key) => rests.has(key))) {
+      say(
+        "Where two axes stand side by side, an arrow from one to the other and a link between their unexplained parts lower chi-square by about as much. So the data cannot say which of them is right. The link claims less: only that the two share something outside the model.",
+        "إذا كان المحوران متجاورين، فالسهم من أحدهما إلى الآخر وربط جزأيهما غير المفسَّرين يخفضان مربع كاي بالقدر نفسه تقريبًا. لذلك لا تستطيع البيانات أن تحدد الأصح. والربط يدّعي أقل: أن بينهما شيئًا مشتركًا خارج النموذج فقط.",
+      );
+    }
   }
   return out;
 }

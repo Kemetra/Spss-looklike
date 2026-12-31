@@ -16,6 +16,7 @@ export const SEM_PRINTOUT_TABLES: Record<string, Pair> = {
   sem_all_errors: ["All modification indices: errors of two items", "كل مؤشرات التعديل: أخطاء فقرتين"],
   sem_all_loadings: ["All modification indices: an item with another axis", "كل مؤشرات التعديل: فقرة مع محور آخر"],
   sem_all_paths: ["All modification indices: arrows that are not in the model", "كل مؤشرات التعديل: أسهم غير موجودة في النموذج"],
+  sem_all_rests: ["All modification indices: the unexplained parts of two axes", "كل مؤشرات التعديل: الأجزاء غير المفسَّرة في محورين"],
   sem_items_seen: ["Answers to each item: descriptives", "إجابات كل فقرة: الوصف الإحصائي"],
 };
 
@@ -33,7 +34,7 @@ export const semPrintoutHeading = (table: string, column: string): Pair | undefi
   (table.endsWith("_robust") ? ROBUST : table.startsWith("sem_all_") ? CHANGES : {})[column];
 
 export const SEM_PRINTOUT_ARROWS = ["sem_paths_robust", "sem_loadings_robust", "sem_all_loadings", "sem_all_paths"];
-export const SEM_PRINTOUT_PAIRS = ["sem_axes_robust", "sem_errors_robust", "sem_all_errors"];
+export const SEM_PRINTOUT_PAIRS = ["sem_axes_robust", "sem_errors_robust", "sem_all_errors", "sem_all_rests"];
 const isPair = (table: string) => table === "htmt" || table === "htmt2" || SEM_PRINTOUT_PAIRS.includes(table);
 
 const LEFT: Pair = [

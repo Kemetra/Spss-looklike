@@ -1,7 +1,7 @@
 import React, { useId } from "react";
 import { useI18n } from "../i18n";
 import type { ReportFigure } from "../types/dataAnalysis";
-import { placeChanges, placeLabels } from "./model/layout";
+import { joinBeside, placeChanges, placeLabels } from "./model/layout";
 import { Words, inLines, sizeOfName } from "./Words";
 
 type Structure = Extract<ReportFigure, { type: "structure" }>;
@@ -14,6 +14,8 @@ const ACROSS = { box: BOX, gap: { x: 100, crossed: 150, y: 38 } };
 const DOWN = { box: { w: BOX.h, h: BOX.w }, gap: { x: 84, crossed: 112, y: 30 } };
 /** The room between the boxes of a large model on a slide. What is saved between them makes the letters larger. */
 const ON_SLIDE = { box: BOX, gap: { x: 64, crossed: 88, y: 38 } };
+/** Between two boxes that a curve may join there has to be room for the curve and its number. */
+const FOR_CURVES = { across: 70, down: 88 };
 /** A model of more steps than this would be a flat strip on a page, with letters too small to read. */
 const MOST_ACROSS = 4;
 /** The width beside a result, where the letters keep their size. */
@@ -83,19 +85,27 @@ export function placeNumbers(arrows: { a: Point; m: Point; b: Point }[], boxes: 
   return placed;
 }
 
+/** The curves between two axes whose unexplained parts go together. `more`: what else they must not cross. */
+export const joinedRests = (rests: { from: number; to: number }[], boxes: Point[], arrows: { a: Point; m: Point; b: Point }[], more: Point[] = []) => {
+  const box = ([x, y]: Point) => ({ x, y, ...BOX });
+  return rests.map(({ from, to }) => joinBeside(box(boxes[from]), box(boxes[to]), [...boxes.filter((_, i) => i !== from && i !== to), ...more].map(box), arrows));
+};
+
 /** What a drawing goes on: a page, a slide, or the narrow place beside a result where it is changed. */
 export type Room = "page" | "wide" | "narrow";
 
 /**
  * Where everything of a model stands: from side to side, or from top to bottom. A page turns a model of many steps, and a narrow place takes the way that needs less width.
  * `places`: the arrows that decide it, when they are not those that are drawn.
+ * `rests`: the pairs that a curve joins. An empty list leaves room for them too, so that two versions of a model have the same places.
  */
-export function drawStructure<P extends { from: number; to: number }>(count: number, paths: P[], fromRight: boolean, room: Room = "page", places: { from: number; to: number }[] = paths) {
-  const across = placeConstructs(count, places);
-  const below = placeConstructs(count, places, DOWN);
+export function drawStructure<P extends { from: number; to: number }>(count: number, paths: P[], fromRight: boolean, room: Room = "page", places: { from: number; to: number }[] = paths, rests?: { from: number; to: number }[]) {
+  const roomy = (look: typeof ACROSS, y: number) => (rests ? { ...look, gap: { ...look.gap, y } } : look);
+  const across = placeConstructs(count, places, roomy(ACROSS, FOR_CURVES.across));
+  const below = placeConstructs(count, places, roomy(DOWN, FOR_CURVES.down));
   const large = across.steps > MOST_ACROSS;
   const down = room === "narrow" ? across.width > NARROW && below.height < across.width : large && room === "page";
-  const { at, width, height } = down ? below : large && room === "wide" ? placeConstructs(count, places, ON_SLIDE) : across;
+  const { at, width, height } = down ? below : large && room === "wide" ? placeConstructs(count, places, roomy(ON_SLIDE, FOR_CURVES.across)) : across;
   // Worked out lying on its side, a drawing from top to bottom is turned at the end.
   const turned = ([x, y]: Point): Point => (down ? [y, x] : [x, y]);
   // Arabic reads the model from the right.
@@ -110,16 +120,33 @@ export function drawStructure<P extends { from: number; to: number }>(count: num
     return { ...p, a: real(a), m: real(m), b: real(b) };
   });
   const boxes = at.map(real);
-  const numbers = placeNumbers(arrows, boxes);
+  const curves = joinedRests(rests ?? [], boxes, arrows);
+  const numbers = placeNumbers([...arrows, ...curves], boxes);
   // A bent arrow may leave the area of the boxes, and its number stands half beside it.
-  const bent = arrows.flatMap(({ a, m, b }) => [0.25, 0.5, 0.75].map((s) => on(a, m, b, s)));
+  const bent = [...arrows, ...curves].flatMap(({ a, m, b }) => [0.25, 0.5, 0.75].map((s) => on(a, m, b, s)));
   const [xs, ys] = [bent.map((p) => p[0]), bent.map((p) => p[1])];
   const [w, h] = down ? [height, width] : [width, height];
-  const aside = down ? 26 : 0;
+  const aside = down || curves.length > 0 ? 26 : 0;
   const [left, right] = [Math.min(0, ...xs.map((x) => x - aside)), Math.max(w, ...xs.map((x) => x + aside))];
   const [top, bottom] = [Math.min(0, ...ys.map((y) => y - 14)), Math.max(h, ...ys.map((y) => y + 14))];
-  return { boxes, arrows, numbers, left, top, width: right - left, height: bottom - top };
+  return { boxes, arrows, curves, numbers, left, top, width: right - left, height: bottom - top };
 }
+
+/** Curves with a head at both ends. The numbers stand where the drawing of the arrows leaves room for them. */
+export const Rests: React.FC<{ rests: Structure["rests"]; curves: { a: Point; m: Point; b: Point }[]; numbers: Point[]; marker: string }> = ({ rests = [], curves, numbers, marker }) => (
+  <>
+    {rests.map(({ from, to, text, clear }, i) => (
+      <g key={`${from}-${to}`} className="path-rest">
+        <path d={`M${curves[i].a[0]} ${curves[i].a[1]}Q${curves[i].m[0]} ${curves[i].m[1]} ${curves[i].b[0]} ${curves[i].b[1]}`} fill="none" stroke="var(--draw)" strokeWidth={1.6} strokeDasharray={clear ? undefined : "6 5"} markerStart={`url(#${marker})`} markerEnd={`url(#${marker})`} />
+        {text && (
+          <text className="path-number" x={numbers[i][0]} y={numbers[i][1] + 5} direction="ltr">
+            {text}
+          </text>
+        )}
+      </g>
+    ))}
+  </>
+);
 
 /** The axes that change an arrow: a thin line from each to the middle of its arrow, with how much the arrow changes. */
 export const Changes: React.FC<{ moderations: Structure["moderations"]; arrows: { from: number; to: number; a: Point; m: Point; b: Point }[]; boxes: Point[]; numbers: Point[]; marker: string }> = ({ moderations = [], arrows, boxes, numbers, marker }) => {
@@ -160,10 +187,10 @@ export const Named: React.FC<{ name: string; note: string; x: number; y: number;
 const DOTTED = { strokeDasharray: "1 5", strokeLinecap: "round" } as const;
 
 /** Constructs, the arrows between them and their numbers. The items are in the tables. */
-export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths" | "moderations" | "wide" | "narrow" | "places"> & { label: string }> = ({ constructs, paths, moderations, wide, narrow, places, label }) => {
+export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths" | "moderations" | "rests" | "wide" | "narrow" | "places"> & { label: string }> = ({ constructs, paths, moderations, rests, wide, narrow, places, label }) => {
   const { locale } = useI18n();
   const id = useId();
-  const { boxes, arrows, numbers, left, top, width, height } = drawStructure(constructs.length, paths, locale === "ar", wide ? "wide" : narrow ? "narrow" : "page", places);
+  const { boxes, arrows, curves, numbers, left, top, width, height } = drawStructure(constructs.length, paths, locale === "ar", wide ? "wide" : narrow ? "narrow" : "page", places, rests);
   const lineOf = ({ clear, only }: Structure["paths"][number]) => {
     if (only === "there") return { stroke: "var(--text-muted)", strokeWidth: 1.5, ...DOTTED, markerEnd: `url(#${id}-there)` };
     return { stroke: "var(--draw)", strokeWidth: only ? 4 : 2, strokeDasharray: clear ? undefined : only ? "9 6" : "6 5", markerEnd: `url(#${id}${only ? "-here" : ""})` };
@@ -190,7 +217,8 @@ export const StructureDiagram: React.FC<Pick<Structure, "constructs" | "paths" |
             </text>
           ),
       )}
-      <Changes moderations={moderations} arrows={arrows} boxes={boxes} numbers={numbers.filter((_, i) => arrows[i].text)} marker={id} />
+      <Changes moderations={moderations} arrows={arrows} boxes={boxes} numbers={numbers.filter((_, i) => arrows[i]?.text ?? rests?.[i - arrows.length]?.text)} marker={id} />
+      <Rests rests={rests} curves={curves} numbers={numbers.slice(arrows.length)} marker={id} />
       {boxes.map(([x, y], i) => (
         <g key={i} className="path-box path-construct">
           <rect x={x - BOX.w / 2 + 1} y={y - BOX.h / 2 + 1} width={BOX.w - 2} height={BOX.h - 2} rx={28} {...(constructs[i].gone ? DOTTED : {})} />
