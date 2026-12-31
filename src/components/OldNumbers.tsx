@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useCallback, useMemo } from "react";
 import { CircleHelp, RotateCcw } from "lucide-react";
 import { useI18n } from "../i18n";
 import { fileNowText, sayChanged } from "../i18n/fileNow";
@@ -25,6 +25,19 @@ function useUnsure(item: OutputItem): AxisUnsure[] {
   const { preparedNow } = useDataToday();
   const now = isStep(item) ? preparedNow(item.made) : null;
   return useMemo(() => (now && isStep(item) ? unsureAxes(item.made, now) : []), [now, item]);
+}
+
+/** The same question for several results at once. Data that left the thesis have no preparation of today to compare with. */
+export function useIsUnsure(): (item: AnalysisItem) => boolean {
+  const { preparedNow } = useDataToday();
+  return useCallback(
+    (item) => {
+      if (!isStep(item)) return false;
+      const now = preparedNow(item.made);
+      return now === null || unsureAxes(item.made, now).length > 0;
+    },
+    [preparedNow],
+  );
 }
 
 /** Whether an older version of the app calculated a result by rules that can give other numbers, or another decision. */

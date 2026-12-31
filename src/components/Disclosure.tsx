@@ -6,9 +6,13 @@ export const Disclosure: React.FC<{
   title: string;
   hint?: string;
   defaultOpen?: boolean;
+  /** Given where the page around it keeps whether it is open. */
+  open?: boolean;
+  onOpen?: (open: boolean) => void;
   children: React.ReactNode;
-}> = ({ title, hint, defaultOpen = false, children }) => {
-  const [open, setOpen] = useState(defaultOpen);
+}> = ({ title, hint, defaultOpen = false, open: given, onOpen, children }) => {
+  const [own, setOwn] = useState(defaultOpen);
+  const open = given ?? own;
   const bodyId = useId();
   return (
     <section className="disclosure">
@@ -17,7 +21,10 @@ export const Disclosure: React.FC<{
         className="disclosure-btn"
         aria-expanded={open}
         aria-controls={bodyId}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setOwn(!open);
+          onOpen?.(!open);
+        }}
       >
         <ChevronDown size={17} aria-hidden="true" />
         <span>{title}</span>

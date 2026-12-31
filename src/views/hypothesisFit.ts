@@ -148,6 +148,12 @@ export function fitOf(asked: AskedStep[] | null, linked: Linked[], data: Dataset
   return open.length + strays.length > 0 ? { open, strays } : null;
 }
 
+/** Whether it can be said of the open data what each of these results is about. */
+export function canJudge(linked: Linked[], data: DatasetSummary): boolean {
+  const files = filesOf(data);
+  return linked.every((l) => aboutOf(l.item, data, files) !== null);
+}
+
 /** Saved results without those that certainly answer another question. */
 export function onlyFitting(items: AnalysisItem[], asked: AskedStep[] | null, data: DatasetSummary | null): AnalysisItem[] {
   if (!asked || !data) return items;
