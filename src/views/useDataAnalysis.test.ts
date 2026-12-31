@@ -1246,3 +1246,58 @@ it("leaves a calculation when the choices go back to the result that is on the p
   expect(slow.stopping).toHaveBeenCalledTimes(1);
   expect([s.current.busy, s.current.stopped, s.current.fresh, s.current.result?.ranAt]).toEqual([null, null, true, "V1"]);
 });
+
+it("listens to Stop while a calculation that was left is still ending", async () => {
+  const s = await opened();
+  act(() => s.current.change({ chosen: ["V1"] }));
+  await act(async () => s.current.run());
+  const slow = slowRuns();
+  // R takes its time to end.
+  slow.stopping.mockResolvedValue(null);
+  act(() => s.current.change({ chosen: ["V2"] }));
+  await wait(700);
+  act(() => s.current.change({ chosen: ["V3"] }));
+  await wait(700);
+  const calls = run.mock.calls.length;
+  await act(async () => s.current.stop());
+  await act(async () => slow.last().fail("data_error|stopped|"));
+  expect(s.current.stopped).toBe("run");
+  await wait(2000);
+  expect(run).toHaveBeenCalledTimes(calls);
+  act(() => s.current.change({ chosen: ["V1", "V3"] }));
+  await wait(700);
+  expect(slow.last().asked).toBe("V1+V3");
+});
+
+it("stops the calculation of a question that another analysis has replaced", async () => {
+  const s = await opened();
+  act(() => s.current.change({ chosen: ["V1", "V2"] }));
+  const slow = slowRuns();
+  act(() => void s.current.run());
+  await wait(100);
+  act(() => s.current.change({ kind: "correlation" }));
+  await wait(700);
+  expect(slow.stopping).toHaveBeenCalledTimes(1);
+  expect([s.current.busy, s.current.stopped, s.current.result]).toEqual([null, null, null]);
+});
+
+it("keeps the place of a new result through a failure", async () => {
+  const onResult = vi.fn();
+  const { result: s } = renderHook(() => useDataAnalysis({ onResult, onDraft: vi.fn() }));
+  await wait(0);
+  await act(() => s.current.lookAt("/f.csv"));
+  await act(() => s.current.openLooked());
+  act(() => s.current.change({ chosen: ["V1"] }));
+  await act(async () => s.current.run());
+  const slow = slowRuns();
+  act(() => s.current.change({ chosen: ["V2"] }));
+  act(() => void s.current.run());
+  act(() => s.current.change({ chosen: ["V3"] }));
+  await wait(700);
+  await wait(700);
+  await act(async () => slow.last().fail("data_error|few|"));
+  act(() => s.current.change({ chosen: ["V1", "V3"] }));
+  await wait(700);
+  await act(async () => slow.last().finish());
+  expect(onResult.mock.calls.map(([r, how]) => [r.ranAt, how])).toEqual([["V1", "new"], ["V1+V3", "new"]]);
+});
