@@ -48,20 +48,21 @@ The parts of `fairness.R` and `sem.R` that both calculations now share were move
 
 - An item is sure of its direction in both groups (5%, two-sided, divided by the number of other groups; 1% in one of them) and changes it beside the others: **nothing is compared**. The page names the item and its axis. It names one group where all the other items run the same way, and both groups where they do not. It says what to check, and that the other items may be the reversed ones. No answer is turned by the app.
 - As many items changed as stayed: the axis and the two groups are named, and no item is blamed.
-- The direction differs by more than chance parts two groups, but is not sure in both: the comparison stays with every number, and the item and the group are named as a caution, also in the title of the tests.
+- The direction differs by more than chance parts two groups, but is not sure in both: the comparison stays with every number, and the item and the group are named as a caution, also in the title of the tests. Both groups are named where neither can be blamed.
+- With three or more groups, a pair that blames no group is told only when the items already named do not explain it. Without this, one item reversed in the first group and another in the second made these two groups blame the innocent rest.
 
 An item that is worded the other way for everybody changes nothing. Files without such an item keep every number.
 
-**How often** (made-up answers from 1 to 5, 400 files each, axes of three items with loadings of .7 unless said):
+**How often** (made-up answers from 1 to 5, 400 files each, axes of three items with loadings of .7 unless said; other ways of making the files move the last rows by some points):
 
 | Files | Stopped with the right name | Stopped with the axis alone | Caution or nothing |
 |---|---|---|---|
 | One item reversed, 200 and 200 people | 100% | 0% | 0% |
-| One item reversed in 40 people, beside 300 | 90% | 5% | 5% |
-| One item reversed, 20 and 20 people | 19% | 17% | 64% |
+| One item reversed in 40 people, beside 300 | 93% | 3% | 4% |
+| One item reversed, 20 and 20 people | 36% | 14% | 50% |
 | The same beside an item worded in the negative for everybody, 200 and 200 | 100% (both groups named) | 0% | 0% |
 
-Without a reversed item, no file of these was stopped: equal loadings, unequal ones of the same sign, weak items, items worded both ways beside a weak one. An item that has nothing to do with its axis in one group alone stopped 1.5%. With loadings of .4 and 20 people in both groups, about a fifth got a caution.
+Without a reversed item, under 1% of the files were stopped (none in most kinds): equal loadings, unequal ones of the same sign, weak items, items worded both ways beside a weak one. An item that has nothing to do with its axis in one group alone stopped 1.5 to 3%. With loadings of .4 and 20 people in both groups, about a fifth got a caution. The limit allows for the number of groups and not for the number of items, so a long questionnaire with weak items and many small groups often gets one (five axes of five items with loadings from .3 to .8 in six groups of 50: about 7 files in 10). The numbers stay.
 
 ## Known limits
 

@@ -103,9 +103,11 @@ describe("whether a relationship differs between groups", () => {
     const unclear = withNote(two, "item_unclear_in_group", "L1|V1|V10=1", ["X", "x1", "City"]);
     expect(groupsDoubt(unclear)).toBe("item");
     const said = saidIn(unclear);
-    expect(said).toMatch(/seems to differ from another group: “x1” \(axis “X”\) in “City”/);
+    expect(said).toMatch(/seems to differ between groups: “x1” \(axis “X”\) in “City”/);
     expect(said).not.toContain("so relationships can be compared");
     expect(said.indexOf("seems to differ")).toBeLessThan(said.indexOf("This relationship differs"));
+    // Where neither group can be blamed, both are named.
+    expect(saidIn(withNote(two, "item_unclear_in_group", "L1|V1|V10=1|V10=2", ["X", "x1", "City", "Village"]))).toMatch(/“x1” \(axis “X”\) in “City” and “Village”/);
     for (const locale of LOCALES) expect(buildReport(unclear, locale).tables.find((t) => t.of?.id === "sem_group_paths")!.title).toMatch(/with caution|بحذر/);
   });
 

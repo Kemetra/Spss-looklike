@@ -342,6 +342,32 @@ fn an_item_worded_the_other_way_for_everybody_is_not_blamed() {
     assert!(table(&result, "sem_group_paths").is_none());
 }
 
+/// Another item turned in each of two groups, beside a third group in which none is. These two groups alone would blame the
+/// innocent third item; what the third group shows explains them, so only the two turned items are named.
+#[test]
+fn another_item_in_each_of_two_groups_blames_no_innocent_item() {
+    if !has_r() {
+        return;
+    }
+    let (head, rows) = ANSWERS.split_once('\n').unwrap();
+    let rows = rows.lines().enumerate().map(|(r, line)| {
+        let mut cells: Vec<String> = line.trim_end().split(',').map(String::from).collect();
+        cells[9] = ["A", "B", "C"][r % 3].into();
+        // A turns the first item, B the second and C none.
+        if let (true, Ok(v)) = (r % 3 < 2, cells[r % 3].parse::<f64>()) {
+            cells[r % 3] = (-v).to_string();
+        }
+        format!("{}\n", cells.join(","))
+    });
+    let data = file(&format!("{head}\n{}", rows.collect::<String>()));
+    let result = compared(&data, "V10").unwrap();
+    let mut named = details(&result, "item_turned_in_group");
+    named.sort_unstable();
+    assert_eq!(named, ["L1|V1|V10=1", "L1|V2|V10=2"]);
+    assert!(details(&result, "item_two_ways").is_empty());
+    assert!(details(&result, "axis_two_ways").is_empty());
+}
+
 /// Of two items that run against each other nobody can say which one is turned, so the axis is named and not an item.
 #[test]
 fn an_axis_of_two_items_is_named_and_no_item_is_blamed() {

@@ -180,8 +180,8 @@ export function describeSemGroups(result: DataAnalysisResult, { locale, pText, l
   const unclear = noted("item_unclear_in_group");
   if (unclear.length > 0) {
     warn(
-      `The direction beside the rest of the axis seems to differ from another group: ${joined(unclear, itemIn)}. There are too few answers, or too weak a tie to the axis, to be sure of it. Read it and check its coding in that group${find("sem_group_paths") ? ", and take the tests of the relationships with caution" : ""}.`,
-      `يبدو أن الاتجاه بالنسبة إلى باقي المحور يختلف عن مجموعة أخرى: ${joined(unclear, itemIn)}. الإجابات قليلة أو الارتباط بالمحور ضعيف، فليس هذا مؤكدًا. راجع نصها وترميزها في هذه المجموعة${find("sem_group_paths") ? "، وخذ اختبارات العلاقات بحذر" : ""}.`,
+      `The direction beside the rest of the axis seems to differ between groups: ${joined(unclear, itemIn)}. There are too few answers, or too weak a tie to the axis, to be sure of it. Read each item named here and check its coding in the group beside it${find("sem_group_paths") ? ", and take the tests of the relationships with caution" : ""}.`,
+      `يبدو أن الاتجاه بالنسبة إلى باقي المحور يختلف بين المجموعات: ${joined(unclear, itemIn)}. الإجابات قليلة أو الارتباط بالمحور ضعيف، فليس هذا مؤكدًا. راجع نص كل فقرة مذكورة هنا وترميزها في المجموعة المذكورة معها${find("sem_group_paths") ? "، وخذ اختبارات العلاقات بحذر" : ""}.`,
     );
   }
 

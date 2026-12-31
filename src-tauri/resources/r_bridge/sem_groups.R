@@ -61,7 +61,11 @@ sem_ways <- function(b, groups) {
 #   item_turned_in_group  against all the others in this group, and with them in another
 #   item_two_ways         turned between two groups, in an axis whose other items run both ways: no group is blamed
 #   axis_two_ways         as many items changed as stayed, so no item is blamed
-#   item_unclear_in_group the direction differs, and the answers are too few to be sure of it
+#   item_unclear_in_group the direction differs, and the answers are too few to be sure of it. Both groups where none can be blamed
+# With three or more groups, what is known of one pair can explain another: where one item is reversed in the first group and
+# another in the second, these two groups alone would blame the innocent rest. So a pair that blames no group is told only
+# when its items still clash after the items that are known to run the other way are turned (in the numbers looked at here,
+# never in the answers).
 sem_items_turned <- function(m, groups, refs) {
   size <- vapply(groups, `[[`, 0, "size")
   pairs <- combn(length(groups), 2L)
@@ -69,10 +73,17 @@ sem_items_turned <- function(m, groups, refs) {
   clear <- qnorm(1 - SEM_WAY_CLEAR / 2)
   found <- list(stop = character(), unclear = character())
   say <- function(kind, code, ...) found[[kind]] <<- union(found[[kind]], paste(code, paste(..., sep = "|")))
+  # The one of two groups in which an item runs against the others, where these all run one way in both. 0: neither can be blamed.
+  against <- function(v, others, x, y) {
+    if (length(unique(sign(x[others]))) != 1L || length(unique(sign(y[others]))) != 1L) return(0L)
+    if (sign(x[[v]]) == sign(x[others][[1L]])) 2L else 1L
+  }
   for (l in m$lv) {
     b <- m$items[[l]]
     if (length(b) < 2L) next
     z <- sem_ways(b, groups)
+    turned <- z
+    doubts <- list()
     for (pair in seq_len(ncol(pairs))) {
       two <- pairs[, pair]
       x <- z[, two[[1L]]]
@@ -87,12 +98,14 @@ sem_items_turned <- function(m, groups, refs) {
           swap <- same
           same <- other
           other <- swap
-          y <- -y
         }
-        if (sum(same) == sum(other)) say("stop", "axis_two_ways", l, refs[[two[[1L]]]], refs[[two[[2L]]]])
-        else for (v in which(other)) {
-          if (length(unique(sign(x[same]))) == 1L) say("stop", "item_turned_in_group", l, b[[v]], refs[[two[[if (sign(x[[v]]) == sign(x[same][[1L]])) 2L else 1L]]]])
-          else say("stop", "item_two_ways", l, b[[v]], refs[[two[[1L]]]], refs[[two[[2L]]]])
+        doubt <- list(two = two, sure = sure, items = if (sum(same) == sum(other)) integer() else which(other))
+        g <- if (length(doubt$items) > 0L) against(doubt$items[[1L]], same, x, y) else 0L
+        if (g == 0L) doubts <- c(doubts, list(doubt))
+        else for (v in doubt$items) {
+          g <- two[[against(v, same, x, y)]]
+          say("stop", "item_turned_in_group", l, b[[v]], refs[[g]])
+          turned[v, g] <- -z[v, g]
         }
         next
       }
@@ -101,8 +114,19 @@ sem_items_turned <- function(m, groups, refs) {
       for (v in seq_along(b)) {
         way <- sign(sum(x[-v] * y[-v]))
         apart <- abs(x[[v]] / root[[1L]] - way * y[[v]] / root[[2L]]) / sqrt(sum(1 / root^2))
-        if (way * x[[v]] * y[[v]] < 0 && apart > some) say("unclear", "item_unclear_in_group", l, b[[v]], refs[[two[[which.min(abs(c(x[[v]], y[[v]])))]]]])
+        if (way * x[[v]] * y[[v]] < 0 && apart > some) {
+          # Of two items nobody can say which one it is.
+          g <- if (length(b) > 2L) against(v, -v, x, y) else 0L
+          say("unclear", "item_unclear_in_group", l, b[[v]], paste(refs[if (g == 0L) two else two[[g]]], collapse = "|"))
+        }
       }
+    }
+    for (doubt in doubts) {
+      way <- sign(turned[doubt$sure, doubt$two[[1L]]] * turned[doubt$sure, doubt$two[[2L]]])
+      if (length(unique(way)) == 1L) next
+      where <- paste(refs[doubt$two], collapse = "|")
+      if (length(doubt$items) == 0L) say("stop", "axis_two_ways", l, where)
+      else for (v in doubt$items) say("stop", "item_two_ways", l, b[[v]], where)
     }
   }
   # Where the comparison stops, only its reasons are told.

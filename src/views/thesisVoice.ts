@@ -24,7 +24,7 @@ const ENGLISH: Rule[] = [
   [/^For whoever wants to check it, this line of lavaan .*$/, ""],
   // An item that runs the other way in one group.
   [/ Check the wording and the coding of the items of the axis in each group: .*$/, ""],
-  [/ Read it and check its coding in that group.*$/, ""],
+  [/ Read each item named here and check its coding.*$/, ""],
   // Is the comparison fair?
   ["Do not rely on this result yet: ", "This result is not dependable yet: "],
   [" Look at the model of the axes first.", ""],
@@ -181,7 +181,7 @@ const ARABIC: Rule[] = [
   [/ فلا تعكس الدرجات بسبب هذا التشبع\.(?: ويساعدك تحليل «ثبات الاستبيان» .*)?$/, ""],
   [/ راجع نصه مرة أخرى: .* ثم قارن\.$/, ""],
   [/ راجع صياغة فقرات المحور وترميزها في كل مجموعة: .*$/, ""],
-  [/ راجع نصها وترميزها في هذه المجموعة.*$/, ""],
+  [/ راجع نص كل فقرة مذكورة هنا.*$/, ""],
   [/ اختبر الرسم نفسه بتحليل «اختبار المحاور مثل AMOS .*$/, ""],
   [/ ويراعيه تحليل «اختبار المحاور مثل AMOS [^»]*»\./, ""],
   [" فلا تطمئن إلى قيمة احتمالية أقل من 0.05 بقليل.", " فالقيمة الاحتمالية التي تقل عن 0.05 بقليل غير مؤكدة."],
