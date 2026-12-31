@@ -579,8 +579,17 @@ fn targets_are_counted_whole_and_what_a_person_saw_counts_apart() {
     assert!(said.contains("Targets, table: 1 of 3 passed"), "{said}");
     assert!(said.contains("Targets, figure: 1 of 4 passed"), "{said}");
     assert!(!said.contains("belong to no target"), "{said}");
-    // What a person saw counts as passed.
-    let said = study.check(&[(seen("j", "yes"), "SEEN BY A PERSON")], 0);
+    // What a person saw counts as passed, and is not enough alone: no number was compared.
+    let said = study.check(&[(seen("j", "yes"), "SEEN BY A PERSON")], 2);
+    assert!(said.contains("No number was compared"), "{said}");
+    let said = study.check(
+        &[
+            (seen("j", "yes"), "SEEN BY A PERSON"),
+            (number("n", "0.412"), "PASS"),
+        ],
+        0,
+    );
+    assert!(!said.contains("No number was compared"), "{said}");
     assert!(
         said.contains("Looked at by a person, confirmatory: SEEN BY A PERSON 1"),
         "{said}"

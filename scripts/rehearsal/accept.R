@@ -644,6 +644,9 @@ notice(sum(short), "lines leave out a setting that has a value in the pack and t
 # The line of the preparation alone makes nobody count by target.
 if (any(kind != "" & !looked)) notice(sum(kind == ""), "lines belong to no target")
 wrong <- again == 1 || !again %in% 0:2 || any(lines$state %in% WRONG)
-open <- again == 2 || unprepared || any(lines$state %in% OPEN)
+# A list with no number at all accepts nothing, however well the preparation was looked at.
+uncompared <- !any(lines$cover %in% c("app", "script"))
+if (uncompared) cat("No number was compared: the list has no line of cover app or script that is filled in\n")
+open <- again == 2 || unprepared || uncompared || any(lines$state %in% OPEN)
 cat("\n", if (wrong) "NOT ACCEPTED" else if (open) "INCOMPLETE: nothing is wrong, but not every line could be judged" else "ACCEPTED: every line passed", "\n", sep = "")
 quit(status = if (wrong) 1 else if (open) 2 else 0)
