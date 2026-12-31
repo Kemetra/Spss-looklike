@@ -49,6 +49,7 @@ pub enum Question {
     Describe,
     TwoGroups,
     Paired,
+    GroupsTwice,
     ManyGroups,
     Relationship,
     Regression,
@@ -61,6 +62,7 @@ impl Question {
             Self::Describe => "describe",
             Self::TwoGroups => "two_groups",
             Self::Paired => "paired",
+            Self::GroupsTwice => "groups_twice",
             Self::ManyGroups => "many_groups",
             Self::Relationship => "relationship",
             Self::Regression => "regression",
@@ -80,6 +82,11 @@ pub struct SamplePlan {
     pub effect: Option<f64>,
     /// The part of the people in the smaller of two groups.
     pub share: Option<f64>,
+    /// The correlation of the two scores of one person, before and after.
+    pub alike: Option<f64>,
+    /// The last scores are compared with the first ones as a covariate, instead of the changes.
+    #[serde(default)]
+    pub covariate: bool,
     pub groups: Option<u32>,
     pub predictors: Option<u32>,
     /// One factor of a regression instead of all of them together.
@@ -238,14 +245,14 @@ pub fn sample_size(plan: &SamplePlan, rscript: &Path) -> CoreResult<PlanResult> 
         within("alpha", plan.alpha, 0.001, 0.2)?.to_string(),
     );
     add("power", within("power", plan.power, 0.5, 0.99)?.to_string());
-    let largest = if plan.question == Question::TwoGroups || plan.question == Question::Paired {
-        5.0
-    } else {
-        0.95
+    let largest = match plan.question {
+        Question::TwoGroups | Question::Paired | Question::GroupsTwice => 5.0,
+        _ => 0.95,
     };
     let limits = [
         ("effect", plan.effect, 0.01, largest),
         ("share", plan.share, 0.05, 0.5),
+        ("alike", plan.alike, 0.0, 0.95),
         ("groups", plan.groups.map(f64::from), 3.0, 20.0),
         ("predictors", plan.predictors.map(f64::from), 1.0, 50.0),
         ("rows", plan.rows.map(f64::from), 2.0, 20.0),
@@ -262,6 +269,9 @@ pub fn sample_size(plan: &SamplePlan, rscript: &Path) -> CoreResult<PlanResult> 
     }
     if plan.single {
         add("single", "yes".into());
+    }
+    if plan.covariate {
+        add("covariate", "yes".into());
     }
     run(rscript, &[], &args, TIME_LIMIT)
 }
