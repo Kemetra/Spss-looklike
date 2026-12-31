@@ -5,7 +5,7 @@ import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/d
 import { buildReport, fixed } from "./analysisReport";
 import { apartName } from "./apartReport";
 import { intervalPercent } from "./chosenSettings";
-import { find, pairCounts, peopleOf, testKey, testName } from "./findings";
+import { find, countRange, peopleOf, testKey, testName } from "./findings";
 import type { AnalysisItem } from "./outputs";
 import { overTime, sameWork, type SameWork } from "./papers";
 import { R_YEARS, SOURCES, inText, sourcesOf } from "./references";
@@ -157,7 +157,7 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
       const one = tests.get(key) ?? { name: testName(result, locale) ?? buildReport(result, locale).title.split(": ")[0], sources: cited, parts: [], why: [] };
       // A row of these is a published study, and k is the usual letter for their number.
       const letter = result.tables.some((t) => t.id === "meta_model") ? "k" : "n";
-      const n = result.rowsUsed <= 0 ? "" : pairCounts(result) ? `${letter} = ${peopleOf(result, locale)}` : ltr(`${letter} = ${result.rowsUsed}`);
+      const n = result.rowsUsed <= 0 ? "" : countRange(result) ? `${letter} = ${peopleOf(result, locale)}` : ltr(`${letter} = ${peopleOf(result, locale)}`);
       const what = `${about(result, locale)}${apartName(result)}`.trim();
       const part = [what, n && (what ? `(${n})` : n)].filter(Boolean).join(" ");
       if (part && !one.parts.includes(part)) one.parts.push(part);
@@ -198,7 +198,7 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
   }
   const results = chosen.map((i) => i.result);
   const holm = results.some((r) => r.tables.some((t) => t.columns.some((c) => c.key === "p_holm")));
-  const gaps = results.some((r) => r.analysis !== "published" && r.analysis !== "trend_change" && (r.rowsUsed < r.rowsTotal || pairCounts(r) !== null));
+  const gaps = results.some((r) => r.analysis !== "published" && r.analysis !== "trend_change" && (r.rowsUsed < r.rowsTotal || countRange(r) !== null));
   if (gaps) say(L("Each analysis used the people who had answers in the columns that it needed, so the number of people can differ from one analysis to another.", "دخل في كل تحليل من لديه إجابات في الأعمدة التي يحتاجها، ولذلك قد يختلف عدد الأشخاص من تحليل إلى آخر."));
   say(
     L("The significance level is 0.05.", "مستوى الدلالة المعتمد هو \u200e0.05\u200e."),

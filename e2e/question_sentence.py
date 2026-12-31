@@ -158,8 +158,11 @@ def main():
                 page.locator('.cat-entry[data-kind="correlation"]').click()
                 slot("chosen").click()
                 boxes = page.locator(".qs-list input[type=checkbox]")
-                boxes.nth(0).check()
-                boxes.nth(1).check()
+                # The name of a column chooses it as its box does.
+                for i in (0, 1):
+                    line = page.locator(".qs-list label[data-column]").nth(i).bounding_box()
+                    page.mouse.click(line["x"] + line["width"] / 2, line["y"] + line["height"] / 2)
+                    expect(boxes.nth(i)).to_be_checked()
                 # The groups of the last question have no place in this one.
                 expect(page.locator(".before-dots .dots")).to_have_count(2)
                 page.screenshot(path=shots / f"6-{language}-several.png")

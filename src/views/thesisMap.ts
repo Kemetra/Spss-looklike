@@ -374,7 +374,9 @@ export function questionsOf(map: Pick<Drawing, "data" | "axes" | "rows">, answer
     (x) => x.key,
   );
   const askRole = once(forms.flatMap(({ s, form }) => form.askRole.filter((c) => !s.choices.roles[c.key])), (c) => c.key);
-  const asksOnce = forms.some(({ form }) => form.asGroups);
+  // My data was told already that every row is another person, and there the answer can be changed.
+  const told = map.data.design?.rows === "apart" || map.data.design?.rows === "places";
+  const asksOnce = !told && forms.some(({ form }) => form.asGroups);
   return {
     turn,
     once: asksOnce,

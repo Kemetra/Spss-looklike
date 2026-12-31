@@ -5,7 +5,7 @@ import { resolve, type Chapter } from "./chapter";
 import { isLimited, limitsOf } from "./chapterCautions";
 import { decisionRow, partNames } from "./chapterReport";
 import { figureWords } from "./figureWords";
-import { findingsOf, pairCounts, peopleOf, testName } from "./findings";
+import { findingsOf, countRange, peopleOf, testName } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { onSlides, overTime, sameWork, type Papers } from "./papers";
 import { NOTHING_FROM_IT, explain } from "./plainReport";
@@ -157,7 +157,7 @@ export function buildDeck(chosen: AnalysisItem[], papers: Papers, locale: "ar" |
     // The room sees at once that a result was not planned, or is old. The words for it stand with the limits.
     const state = beside.standing(item)?.state;
     const mark = [state && state !== "planned" ? planRecordText[locale].state[state] : null, beside.stale.has(item.id) ? oldWords(item) : null].filter(Boolean).join(comma) || null;
-    const numbers = result.rowsUsed > 0 ? (ar && !pairCounts(result) ? `\u200en = ${result.rowsUsed}\u200e` : `n = ${peopleOf(result, locale)}`) : null;
+    const numbers = result.rowsUsed > 0 ? (ar && !countRange(result) ? `\u200en = ${peopleOf(result, locale)}\u200e` : `n = ${peopleOf(result, locale)}`) : null;
     // What a dashed arrow or a hollow circle means stands on the slide too. In an impossible solution it means nothing, and nor does a solid one.
     const reading = drawing && !impossible && drawing.figure.type !== "map" ? [figureWords(drawing.figure, locale).reading.join(" ")].filter(Boolean) : [];
     const whole = slide(rows && drawing ? `${ask} ${L("(the numbers)", "(الأرقام)")}` : ask, {

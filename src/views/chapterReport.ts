@@ -58,6 +58,14 @@ function aboutOf(result: DataAnalysisResult, title: string, locale: Locale): str
   return columns.length <= MOST_NAMES && all.length <= LONGEST ? all : "";
 }
 
+/** Of a description, the table of answers has the columns of groups only, and not the averages that the result is named after. */
+function aboutTable({ headers, of }: Table, about: string, locale: Locale): string {
+  if (!about || of?.id !== "statistics") return about;
+  const names = headers.slice(1);
+  const all = names.join(locale === "ar" ? "، " : ", ");
+  return names.length <= MOST_NAMES && all.length <= LONGEST ? all : "";
+}
+
 /** The heading of a result that describes the data, as a thesis has it. */
 function headingOf({ title, result }: AnalysisItem, report: AnalysisReport, about: string, d: ChapterWords): string {
   if (title) return title;
@@ -207,7 +215,7 @@ function writeChapter(chapter: Chapter, items: OutputItem[], look: Look, locale:
     const enter = (e: Entry) => {
       const { n, isNew } = place(e.id, "tables", e.detail);
       (e.detail ? details : tables).push(n);
-      if (isNew) (e.detail ? blocksLater : blocksHere).push(tableBlock(e.table, e.about, n));
+      if (isNew) (e.detail ? blocksLater : blocksHere).push(tableBlock(e.table, aboutTable(e.table, e.about, locale), n));
       if (e.detail && isNew) {
         const name = `${voice(withoutSpss(e.table.title)).split(": ")[0]}: `;
         for (const note of list.flatMap((l) => notesOf(l.item.result).filter((n) => isOwn(l.item.result, n)))) {
