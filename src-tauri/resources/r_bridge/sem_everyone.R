@@ -433,6 +433,15 @@ sem_everyone <- function(data) {
     se = (error * units)[[r]], z = fit$x[[r]] / error[[r]], p = 2 * pnorm(-abs(fit$x[[r]] / error[[r]])))
   everyone_printout(data, M, z, m, keys, behind, spread, head, fits)
 
+  # As in sem.R, from those who answered every item: the errors above take a normal shape for granted.
+  full <- as.matrix(data[stats::complete.cases(data), ])
+  if (nrow(full) > max(50, 2 * p)) {
+    root <- tryCatch(chol(cov(full) * (nrow(full) - 1) / nrow(full)), error = function(e) NULL)
+    if (!is.null(root)) {
+      apart <- colSums(backsolve(root, t(full) - colMeans(full), transpose = TRUE)^2)
+      if ((mean(apart^2) - p * (p + 2)) / sqrt(8 * p * (p + 2) / nrow(full)) > 5) note("not_normal")
+    }
+  }
   if (min(together) < EVERYONE_TOGETHER) note("few_together", paste(c(keys[sort(least)], round(100 * min(together))), collapse = "|"))
   # As in sem.R.
   if (n < max(100, 5 * free)) note("few_people_for_model", max(100, 5 * free))

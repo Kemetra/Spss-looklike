@@ -27,8 +27,8 @@ export function readSeed(text: string): number | null | "wrong" {
 export const intervalPercent = ({ details }: Settled): number => (details?.oneSided ? 2 * (details.level ?? 95) - 100 : (details?.level ?? 95));
 
 /** Whether an interval that leaves out zero says the same as p < .05. With another level the p-value decides, and so it does for
-    answers taken as an order: no samples were drawn, and p and the interval belong to two forms of one number. */
-export const intervalDecides = ({ details }: Settled) => details?.level === undefined && !details?.ordered;
+    answers taken as an order and for a model that keeps everybody: no samples were drawn, and p and the interval belong to two forms of one number. */
+export const intervalDecides = ({ details }: Settled) => details?.level === undefined && !details?.ordered && !details?.everyone;
 
 /** Whether a result is clear: by its interval, or by p < .05 when the interval has another level. */
 export const isClear = (result: Settled, low: number, high: number, p: number | null) => (intervalDecides(result) || p === null ? low > 0 || high < 0 : p < 0.05);

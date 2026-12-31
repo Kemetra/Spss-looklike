@@ -1,6 +1,7 @@
 import type { DataAnalysisResult, ReportFigure, ResultLabel, ResultTable, Structure } from "../types/dataAnalysis";
 import { bootstrapOf, intervalDecides } from "./chosenSettings";
 import { leftOutSamples } from "./lostSamples";
+import { everyoneLimits, everyoneMethod, keepsEveryone } from "./everyoneCounts";
 import { ORDERED_SRMR, isOrdered, orderedFit, orderedLimits, orderedMethod } from "./orderedAnswers";
 import { SEM_PRINTOUT_ARROWS, SEM_PRINTOUT_PAIRS, SEM_PRINTOUT_TABLES, SEM_PRINTOUT_WORDS, semPrintoutHeading } from "./semPrintout";
 
@@ -33,6 +34,7 @@ export const SEM_TABLES: Record<string, Pair> = {
   sem_add_paths: ["What is left over: arrows that are not in the model (modification indices)", "ما لم يشرحه النموذج: أسهم غير موجودة (مؤشرات التعديل)"],
   sem_add_rests: ["What is left over: the unexplained parts of two axes (modification indices)", "ما لم يشرحه النموذج: الأجزاء غير المفسَّرة في محورين (مؤشرات التعديل)"],
   sem_normality: ["Are the answers normally distributed together? (Mardia)", "هل تتبع الإجابات معًا التوزيع الطبيعي؟ (مارديا)"],
+  sem_people: ["Who counts", "من يدخل في الحساب"],
   ...SEM_PRINTOUT_TABLES,
 };
 
@@ -56,6 +58,9 @@ export const SEM_WORDS: Record<string, Pair> = {
   mi_low: ["M.I. as AMOS shows it", "M.I. كما يعرضه AMOS"],
   multivariate: ["All items together", "كل الفقرات معًا"],
   kurtosis: ["Multivariate kurtosis", "التفرطح متعدد المتغيرات"],
+  everyone: ["Answered at least one item", "أجاب عن فقرة واحدة على الأقل"],
+  nothing_missing: ["Answered every item", "أجاب عن كل الفقرات"],
+  some_missing: ["Skipped some items", "ترك بعض الفقرات"],
   ...SEM_PRINTOUT_WORDS,
 };
 
@@ -70,7 +75,7 @@ const HEADINGS: Record<string, Pair> = {
   change: ["Expected value (Par Change)", "القيمة المتوقعة (Par Change)"],
   boot_low: ["95% CI of the standardised value, Lower", "فترة الثقة 95% للقيمة المعيارية: من"],
   boot_high: ["95% CI of the standardised value, Upper", "فترة الثقة 95% للقيمة المعيارية: إلى"],
-  // Of answers taken as an order: the interval comes from the formula.
+  // Where nobody was drawn again: the interval comes from the formula.
   std_se: ["S.E. of the standardised value", "الخطأ المعياري للقيمة المعيارية"],
   ci_low: ["95% CI of the standardised value, Lower", "فترة الثقة 95% للقيمة المعيارية: من"],
   ci_high: ["95% CI of the standardised value, Upper", "فترة الثقة 95% للقيمة المعيارية: إلى"],
@@ -383,7 +388,9 @@ export function semLimits(result: DataAnalysisResult, { locale, ltr }: SemTools)
   const out: string[] = [];
   const say = (en: string, ar: string) => out.push(locale === "ar" ? ar : en);
   if (note("not_normal")) {
-    const [lead, leadAr] = note("no_intervals")
+    const [lead, leadAr] = keepsEveryone(result)
+      ? ["This way draws no samples, so the P column and the intervals are both uncertain.", "ولا تعيد هذه الطريقة السحب من العينة، لذلك فالقيمة الاحتمالية وفترات الثقة غير مؤكدة."]
+      : note("no_intervals")
       ? ["There are no intervals from repeated samples to go by instead, so the P column is uncertain.", "ولا توجد فترات ثقة من إعادة المعاينة تحل محله، لذلك فعمود القيمة الاحتمالية غير مؤكد."]
       : !intervalDecides(result)
       ? ["The intervals from repeated samples do not suffer from that. Their level is not the usual 95%, so the P column still leads here, and it is uncertain.", "وفترات الثقة من إعادة المعاينة لا تتأثر بذلك. لكن مستواها ليس المستوى المعتاد، لذلك يبقى عمود القيمة الاحتمالية هو الأساس هنا، وهو غير مؤكد."]
@@ -406,6 +413,7 @@ export function semLimits(result: DataAnalysisResult, { locale, ltr }: SemTools)
       `فترات الثقة 95% غير متاحة، لأن النموذج لم يمكن حسابه في أغلب العينات المعادة${tried ? `: وُجد حل في ${ltr(solved ?? "")} فقط من ${ltr(tried)}` : ""}. هذا النموذج غير مستقر مع هذه البيانات.`,
     );
   }
+  if (keepsEveryone(result)) everyoneLimits(result, ltr).forEach((p) => say(...p));
   const people = note("few_people_for_model")?.key;
   if (people) say(`The sample is small for this model. About ${people} people are advised.`, `العينة صغيرة بالنسبة إلى هذا النموذج. العدد المقترح ${people} شخصًا تقريبًا.`);
   return out;
@@ -419,12 +427,14 @@ export function semFootnotes(result: DataAnalysisResult, { locale, ltr }: SemToo
     const [method, ...rest] = orderedMethod(result, ltr);
     return [method, ratio, ...rest].map((p) => p[locale === "ar" ? 1 : 0]);
   }
+  const everyone = keepsEveryone(result) ? everyoneMethod(ltr) : null;
   const pairs: (Pair | false | undefined)[] = [
-    [
+    everyone?.[0] ?? [
       "Method: maximum likelihood on the covariances of the items. As in AMOS, chi-square uses the number of people minus one, and the first item of each axis has an estimate of 1.",
       `الطريقة: الأرجحية العظمى (Maximum likelihood) على تغاير الفقرات. وكما في ${ltr("AMOS")}، يستخدم مربع كاي عدد الأشخاص ناقص واحد، وتقدير أول فقرة في كل محور يساوي 1.`,
     ],
     ratio,
+    ...(everyone?.slice(1) ?? []),
     result.tables.some((t) => t.id === "sem_parts") && [
       "An axis that is made of axes has no items of its own. The arrow to the first of its axes has an estimate of 1, and its composite reliability and AVE come from the standardised loadings of its axes. The measurement model, HTMT and Fornell-Larcker are about the axes that have items, each correlated with every other.",
       `المحور الذي يتكوّن من محاور ليست له فقرات خاصة به. تقدير السهم إلى أول محاوره يساوي 1، والثبات المركب ومتوسط التباين المستخلص له محسوبان من التشبعات المعيارية لمحاوره. ونموذج القياس و${ltr("HTMT")} وفورنل-لاركر تخص المحاور التي لها فقرات، وكل منها مرتبط بالآخر.`,

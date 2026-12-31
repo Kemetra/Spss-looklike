@@ -37,6 +37,7 @@ import { MODERATED_NOTES, MODERATED_TABLES, MODERATED_WORDS, describeModerated, 
 import { PREDICT_NOTES, describePredict } from "./plsPredictReport";
 import { PRINTOUT_TABLES, describePrintout, isPrintedPair } from "./plsPrintout";
 import { SEM_PRINTOUT_TABLES, describeSemPrintout } from "./semPrintout";
+import { KEPT, byFormula, keepsEveryone, peopleKept, whoCounts } from "./everyoneCounts";
 import { answersAsNumbers, isOrdered, orderedFit, tooFewAnswers } from "./orderedAnswers";
 import { apartLimit, apartName } from "./apartReport";
 import { rowNotes } from "./studyDesign";
@@ -1083,7 +1084,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
     paragraphs.push(...changing.paragraphs);
     const indirect = part("indirect");
     // PLS-SEM has a p for each route, and it decides when the interval has another level. Of maximum likelihood only the intervals hold.
-    const ordered = isOrdered(result);
+    const ordered = byFormula(result);
     const chance = (i: number, key: string) => (ordered ? at(indirect, i, "p") : sem ? null : chanceIn(result, "pls_indirect_boot", key));
     const byChance = !intervalDecides(result) && indirect?.rows.some((r, i) => chance(i, r.label.key) !== null);
     const found = indirect?.rows.filter((r, i) => isClear(result, at(indirect, i, "boot_low") ?? 0, at(indirect, i, "boot_high") ?? 0, chance(i, r.label.key))) ?? [];
@@ -1585,6 +1586,8 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       ? L([`${inAll[0]}: ${result.rowsTotal}. People behind each pair: ${peopleOf(result, "en")}, because some did not answer both columns.`, `${inAll[1]}: ${result.rowsTotal}. عدد المشاركين في كل ارتباط: ${peopleOf(result, "ar")}، لأن بعضهم لم يجب عن العمودين معًا.`])
       : each
       ? L([`${inAll[0]}: ${result.rowsTotal}. People behind each column: ${perColumn[0]}, because some did not answer all of them.`, `${inAll[1]}: ${result.rowsTotal}. عدد المشاركين في كل عمود: ${perColumn[1]}، لأن بعضهم لم يجب عن كل الأعمدة.`])
+      : keepsEveryone(result)
+      ? L(whoCounts(result, inAll))
       : locale === "ar"
       ? `${inAll[1]}: ${result.rowsTotal}. المستخدم: ${result.rowsUsed}. المستبعد لنقص الإجابات: ${excluded}.`
       : `${inAll[0]}: ${result.rowsTotal}. Used: ${result.rowsUsed}. Left out for missing answers: ${excluded}.`,
@@ -1592,7 +1595,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
   if (result.details?.oneSided) footnotes.push(L(ONE_SIDED));
   // A second reader often judges only a part of the cases, on purpose.
   if (excluded > MANY_EXCLUDED * result.rowsTotal && result.analysis !== "readers") {
-    const many = L(["More than 5% of the rows were left out. Check that these people are not different from the rest.", "تم استبعاد أكثر من 5% من الصفوف. تأكد أن أصحابها لا يختلفون عن الباقين."]);
+    const many = L(keepsEveryone(result) ? [`${peopleKept(result).none} rows, more than 5%, have no answer to any item of this model. Check that these people are not different from the rest.`, `عدد الصفوف التي ليست فيها أي إجابة عن فقرات هذا النموذج ${ltr(String(peopleKept(result).none), locale)}، وهي أكثر من 5% من الصفوف. تأكد أن أصحابها لا يختلفون عن الباقين.`] : ["More than 5% of the rows were left out. Check that these people are not different from the rest.", "تم استبعاد أكثر من 5% من الصفوف. تأكد أن أصحابها لا يختلفون عن الباقين."]);
     footnotes.push(many);
     cautions.push(many);
   }
@@ -2015,6 +2018,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       ? [[L(["Bootstrap", "إعادة المعاينة"]), L([`${drawnTimes} samples, ${bootstrapOf(result)[0]}, seed ${drawnFrom} (${seedWord(result)[0].toLowerCase()})`, `${ltr(drawnTimes, locale)} عينة، ${ltr(bootstrapOf(result)[1], locale)}، والبداية ${ltr(drawnFrom, locale)} (${seedWord(result)[1]})`])] as [string, string]]
       : []),
     ...(isOrdered(result) ? [[L(["Answers", "الإجابات"]), L(["Taken as an order (WLSMV)", "مأخوذة كترتيب (WLSMV)"])] as [string, string]] : []),
+    ...(keepsEveryone(result) ? [[L(["Missing answers", "الإجابات الناقصة"]), L(KEPT)] as [string, string]] : []),
     ...(result.details?.fillMeans ? [[L(["Missing answers", "الإجابات الناقصة"]), L(["The mean of the column", "متوسط العمود"])] as [string, string]] : []),
     ...(result.analysis === "pls" ? [[L(["Weighting scheme", "مخطط الأوزان"]), L(schemeOf(result))] as [string, string]] : []),
     ...facts,

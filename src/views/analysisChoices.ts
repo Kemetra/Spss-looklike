@@ -137,6 +137,8 @@ export interface Choices extends TheoryChoices {
   fillMeans: boolean;
   /** The covariance model: the answers are an order, not numbers with equal steps. */
   ordered: boolean;
+  /** The covariance model: everybody who answered at least one item counts. */
+  everyone: boolean;
   /** What the judges gave to each thing they judged. */
   rating: RatingTask;
   /** The answers by which an expert accepts an item. */
@@ -226,6 +228,7 @@ export const NO_CHOICES: Choices = {
   factorScheme: false,
   fillMeans: false,
   ordered: false,
+  everyone: false,
   rating: "names",
   accepted: [],
   task: "",
@@ -512,8 +515,8 @@ export const hasDetails = (choices: Parameters<typeof asksLevel>[0]) => ["descri
 /** What is left of the picked columns once the model is read: a moderator that no longer fits is not in it. */
 export type ModelInUse = Pick<Choices, "mediators" | "changer">;
 
-/** Models whose intervals come from drawing the people again. Those of ordered answers come from the formula. */
-export const isDrawn = ({ kind, ordered }: Pick<Choices, "kind" | "ordered">) => DRAWN.includes(kind) && !(kind === "sem" && ordered);
+/** Models whose intervals come from drawing the people again. Those of ordered answers, and of a model that keeps everybody, come from the formula. */
+export const isDrawn = ({ kind, ordered, everyone }: Pick<Choices, "kind" | "ordered" | "everyone">) => DRAWN.includes(kind) && !(kind === "sem" && (ordered || everyone));
 
 /** Analyses that can go on with the mean of a column in the place of its missing answers. */
 export const canFill = ({ kind }: Pick<Choices, "kind">) => ["pls", "regression", "find_factors"].includes(kind);
@@ -523,7 +526,7 @@ export const isSeedWrong = (choices: Choices) => isDrawn(choices) && readSeed(ch
 
 /** The small choices that this analysis uses and that differ from what the app does by itself; null when there are none. */
 export function readDetails(choices: Choices, model: ModelInUse = choices): Details | null {
-  const { kind, manySamples, levels, aroundMean, contrasts, shape, level, corrected, oneSided, factorScheme, fillMeans, ordered } = choices;
+  const { kind, manySamples, levels, aroundMean, contrasts, shape, level, corrected, oneSided, factorScheme, fillMeans, ordered, everyone } = choices;
   const [drawn, seed] = [isDrawn(choices), readSeed(choices.seed)];
   const found: Details = {
     ...(drawn && manySamples && { samples: 10000 }),
@@ -538,6 +541,8 @@ export function readDetails(choices: Choices, model: ModelInUse = choices): Deta
     ...(kind === "pls" && factorScheme && { factorScheme }),
     ...(canFill(choices) && fillMeans && { fillMeans }),
     ...(kind === "sem" && ordered && { ordered }),
+    // The order needs every answer of a person, and the page says so beside the choice.
+    ...(kind === "sem" && everyone && !ordered && { everyone }),
   };
   return Object.keys(found).length > 0 ? found : null;
 }
@@ -917,7 +922,7 @@ export function readSession(raw: unknown): SavedSession | null {
     [undefined, "parallel", "eigenvalue"].some((x) => x === choices.countRule) && [undefined, "", "3", "5", "7", "none"].some((x) => x === choices.levels) &&
     (choices.hideBelow === undefined || (Number.isInteger(choices.hideBelow) && Number(choices.hideBelow) >= 0 && Number(choices.hideBelow) < 100)) &&
     [undefined, ...LEVELS].some((x) => x === choices.level) && (choices.seed === undefined || typeof choices.seed === "string") &&
-    [choices.manySamples, choices.aroundMean, choices.contrasts, choices.shape, choices.corrected, choices.oneSided, choices.factorScheme, choices.fillMeans, choices.ordered, choices.byPlace].every((x) => x === undefined || typeof x === "boolean") &&
+    [choices.manySamples, choices.aroundMean, choices.contrasts, choices.shape, choices.corrected, choices.oneSided, choices.factorScheme, choices.fillMeans, choices.ordered, choices.everyone, choices.byPlace].every((x) => x === undefined || typeof x === "boolean") &&
     [choices.times, choices.partners, choices.steps, choices.shares, choices.right, choices.marks, choices.members].every((texts) => texts === undefined || (isObject(texts) && Object.values(texts).every((t) => typeof t === "string"))) &&
     (choices.count === undefined || choices.count === null || (Number.isInteger(choices.count) && Number(choices.count) >= 2 && Number(choices.count) <= MAX_HIDDEN_GROUPS));
   const drawing = choices.map;

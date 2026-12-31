@@ -10,6 +10,7 @@ import { formatNumber, formatP } from "./analysisReport";
 import { laterRow } from "./laterReport";
 import { manovaTerms } from "./manovaReport";
 import { mixedRow } from "./moreReport";
+import { byFormula, keepsEveryone } from "./everyoneCounts";
 import { isOrdered } from "./orderedAnswers";
 import { pairDifferences, rolesIn, sayPairLink } from "./pairLinksReport";
 import { pairsOf, pairsTable, type PairFound } from "./pairs";
@@ -93,6 +94,8 @@ const TESTS: Record<string, Pair> = {
   cfa: ["Confirmatory factor analysis (CFA), by maximum likelihood", "التحليل العاملي التوكيدي (CFA) بطريقة الأرجحية العظمى"],
   sem_ordered: ["Covariance-based structural equation modelling (CB-SEM) for ordered answers, by WLSMV", "النمذجة بالمعادلات البنائية المعتمدة على التغاير (CB-SEM) للإجابات المرتبة، بطريقة WLSMV"],
   cfa_ordered: ["Confirmatory factor analysis (CFA) for ordered answers, by WLSMV", "التحليل العاملي التوكيدي (CFA) للإجابات المرتبة، بطريقة WLSMV"],
+  sem_everyone: ["Covariance-based structural equation modelling (CB-SEM), by full information maximum likelihood (FIML)", "النمذجة بالمعادلات البنائية المعتمدة على التغاير (CB-SEM) بالأرجحية العظمى من كل المعلومات (FIML)"],
+  cfa_everyone: ["Confirmatory factor analysis (CFA), by full information maximum likelihood (FIML)", "التحليل العاملي التوكيدي (CFA) بالأرجحية العظمى من كل المعلومات (FIML)"],
   method_bias: ["Harman's single-factor test and full collinearity (common-method bias)", "اختبار هارمان للعامل الواحد وفحص التداخل الكامل (Common-method bias)"],
   fairness: ["Measurement invariance by multi-group confirmatory factor analysis", "تكافؤ القياس بالتحليل العاملي التوكيدي متعدد المجموعات (Measurement invariance)"],
   agreement: ["Polynomial regression with response surface analysis", "الانحدار كثير الحدود مع تحليل سطح الاستجابة"],
@@ -223,7 +226,7 @@ export function testKey(result: DataAnalysisResult): string | null {
             : result.analysis === "ask"
               ? (result.question?.others.length ?? 0) > 0 ? "multiple" : "simple"
               : result.analysis === "sem"
-                ? `${result.structure?.paths.length ? "sem" : "cfa"}${isOrdered(result) ? "_ordered" : ""}`
+                ? `${result.structure?.paths.length ? "sem" : "cfa"}${isOrdered(result) ? "_ordered" : keepsEveryone(result) ? "_everyone" : ""}`
                 : result.analysis === "factorial"
                 ? !result.second ? "ancova" : heldConstant(result).length > 0 ? "two_way_ancova" : "two_way"
                 : result.analysis === "find_factors"
@@ -502,7 +505,7 @@ export function findingsOf(given: DataAnalysisResult, locale: Locale): Finding[]
   if (result.analysis === "sem") {
     const [direct, indirect, joined] = ["sem_paths", "sem_indirect", "sem_joined"].map((id) => find(result, id));
     // Answers taken as an order have the interval of the formula, and a p for each route.
-    const ordered = isOrdered(result);
+    const ordered = byFormula(result);
     const ends: [string, string] = ordered ? ["ci_low", "ci_high"] : ["boot_low", "boot_high"];
     direct?.rows.forEach((row, i) => {
       const beta = cell(direct, i, "beta");

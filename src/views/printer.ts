@@ -1,3 +1,4 @@
+import { KEPT, keepsEveryone } from "./everyoneCounts";
 import type { DataAnalysisResult, ReportFigure, ReportTable, ResultLabel, ResultTable } from "../types/dataAnalysis";
 
 /** What the printed reports of all models share: squares, lists, settings and drawings built from the numbers of R. */
@@ -113,7 +114,7 @@ export function printer(result: DataAnalysisResult, { locale, label, format }: T
       ...(result.fileName ? [[["Data file", "ملف البيانات"], result.fileName] as [Pair, string]] : []),
       [result.only ? ["People in this group", "عدد الأشخاص في هذه المجموعة"] : ["Rows in the file", "عدد الصفوف في الملف"], String(result.rowsTotal)],
       [["People used", "عدد الأشخاص المستخدم"], String(result.rowsUsed)],
-      [["Missing answers", "الإجابات الناقصة"], L(result.details?.fillMeans ? ["The mean of the column (mean replacement)", "متوسط العمود (Mean replacement)"] : ["People without a missing answer (casewise deletion)", "من أجاب عن كل الفقرات فقط (Casewise deletion)"])],
+      [["Missing answers", "الإجابات الناقصة"], L(keepsEveryone(result) ? KEPT : result.details?.fillMeans ? ["The mean of the column (mean replacement)", "متوسط العمود (Mean replacement)"] : ["People without a missing answer (casewise deletion)", "من أجاب عن كل الفقرات فقط (Casewise deletion)"])],
     ]);
 
   const forest = (id: string, from: ResultTable[], col: string, title: Pair, none: number, caption: Pair, guide?: Pair) => {

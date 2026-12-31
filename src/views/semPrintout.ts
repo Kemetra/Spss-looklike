@@ -1,6 +1,7 @@
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { outerModel } from "./axesOfAxes";
 import { intervalPercent, seedWord } from "./chosenSettings";
+import { FIML_LINE, byFormula, keepsEveryone } from "./everyoneCounts";
 import { LAVAAN_LINE, isOrdered } from "./orderedAnswers";
 import { HTMT_GUIDE, LOADING_GUIDE, MEETS, RANGE, REACHED, printer, type Grid, type NamedRow, type Pair, type Printed, type Tools } from "./printer";
 
@@ -17,6 +18,7 @@ export const SEM_PRINTOUT_TABLES: Record<string, Pair> = {
   sem_all_loadings: ["All modification indices: an item with another axis", "كل مؤشرات التعديل: فقرة مع محور آخر"],
   sem_all_paths: ["All modification indices: arrows that are not in the model", "كل مؤشرات التعديل: أسهم غير موجودة في النموذج"],
   sem_all_rests: ["All modification indices: the unexplained parts of two axes", "كل مؤشرات التعديل: الأجزاء غير المفسَّرة في محورين"],
+  sem_items_answered: ["Who answered each item", "من أجاب عن كل فقرة"],
   sem_items_seen: ["Answers to each item: descriptives", "إجابات كل فقرة: الوصف الإحصائي"],
 };
 
@@ -117,11 +119,13 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
   const { made, L, of, column, route, axes, matrix, grids, set, value, settings, dataSettings, forest, bars, note, leftOut } = printer(result, tools, isPair);
   const { tables, figures } = made;
   const { structure } = result;
-  const ordered = isOrdered(result);
+  const [ordered, everyone] = [isOrdered(result), keepsEveryone(result)];
+  // Nobody was drawn again: the errors and the intervals of these two come from the formula.
+  const formula = byFormula(result);
   if (result.analysis !== "sem" || !structure || !result.printout?.length) return made;
 
   /** Every item with the key of its column, in the order of the axes. */
-  const loaded = ordered
+  const loaded = formula
     ? of("sem_loadings").flatMap((t) => t.rows.map((r) => ({ key: r.label.key, name: r.label.names[0] ?? "", axis: t.subject?.key ?? "" })))
     : of("sem_loadings_robust").flatMap((t) => t.rows.map((r) => ({ key: r.label.key.split("|")[1], name: r.label.names[1] ?? "", axis: r.label.key.split("|")[0] })));
   // Under the items stand the axes that are inside another one.
@@ -149,8 +153,8 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
     });
   }
 
-  const raw = column(ordered ? "sem_loadings" : "sem_loadings_robust", "b");
-  matrix("sem_loadings_raw_square", ["Loadings", "تشبعات الفقرات"], "b", loaded, (r, c) => (ordered ? (owner.get(r) === c ? raw.get(r) : null) : raw.get(`${c}|${r}`)));
+  const raw = column(formula ? "sem_loadings" : "sem_loadings_robust", "b");
+  matrix("sem_loadings_raw_square", ["Loadings", "تشبعات الفقرات"], "b", loaded, (r, c) => (formula ? (owner.get(r) === c ? raw.get(r) : null) : raw.get(`${c}|${r}`)));
   const loadings = new Map([...column("sem_loadings", "beta"), ...column("sem_parts", "beta")]);
   // An axis with a single item is that item.
   matrix("sem_loadings_square", ["Loadings, standardised", "تشبعات الفقرات المعيارية"], "loading", loaded, (r, c) => (owner.get(r) === c ? (loadings.get(r) ?? 1) : null), "loading");
@@ -193,9 +197,9 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
 
   const fit = of("sem_fit_all")[0];
   if (fit) {
-    const columns = FIT_COLUMNS.map(([key, name]) => ({ key, name: (ordered && ORDERED_COLUMNS[key]) || name, values: column("sem_fit_all", key) }));
+    const columns = FIT_COLUMNS.map(([key, name]) => ({ key, name: (ordered && ORDERED_COLUMNS[key]) || name, values: column("sem_fit_all", key) })).filter((c) => !everyone || c.values.size > 0);
     // Each way to estimate has measures that the other one does not have.
-    const measures = FIT.filter(([key]) => fit.rows.some((r) => r.label.key === key) || (!ordered && key !== "shift"));
+    const measures = FIT.filter(([key]) => fit.rows.some((r) => r.label.key === key) || (!formula && key !== "shift"));
     const numbers = measures.map(([key]) => columns.map((c) => c.values.get(key) ?? null));
     tables.push({
       id: "sem_fit_all",
@@ -204,7 +208,7 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
       rows: measures.map(([, as, name], r) => [L(name), ...numbers[r].map((v) => format(as, v))]),
       numbers,
       // The null model is only there to be compared with.
-      kind: measures.map(([key]) => columns.map((_, c) => (c < 2 ? key : ""))),
+      kind: measures.map(([key]) => columns.map((c) => (c.key.startsWith("model") ? key : ""))),
     });
   }
 
@@ -274,6 +278,20 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
       [["Axes that nothing leads to are correlated", "ارتباط المحاور التي لا يصل إليها سهم"], L(["Yes", "نعم"])],
       [["The same in lavaan (R)", "نفس الحساب في lavaan (R)"], LAVAAN_LINE],
     ]);
+  } else if (everyone) {
+    dataSettings();
+    settings("run_settings", ["Settings of the calculation", "إعدادات الحساب"], [
+      [["Method", "الطريقة"], structure.paths.length > 0 ? "CB-SEM" : "CFA"],
+      [["Estimator", "طريقة التقدير"], L(["Full information maximum likelihood (FIML)", "الأرجحية العظمى من كل المعلومات (FIML)"])],
+      [["Standard errors", "الأخطاء المعيارية"], L(["Usual, from the observed information", "المعتادة، من المعلومات المشاهدة (Observed information)"])],
+      [["Means in the model", "المتوسطات داخل النموذج"], L(["Yes, one for each item", "نعم، متوسط لكل فقرة"])],
+      [["Chi-square is multiplied by", "مربع كاي مضروب في"], "N"],
+      [["Confidence intervals", "فترات الثقة"], L(["From the formula (delta method), no repeated samples", "من المعادلة (Delta method)، بدون إعادة معاينة"])],
+      [["Confidence level of the intervals", "مستوى فترات الثقة"], `${intervalPercent(result)}%`],
+      [["Unit of each axis", "وحدة قياس كل محور"], L(["The loading of its first item is 1", "تشبع أول فقرة فيه يساوي 1"])],
+      [["Axes that nothing leads to are correlated", "ارتباط المحاور التي لا يصل إليها سهم"], L(["Yes", "نعم"])],
+      [["The same in lavaan (R)", "نفس الحساب في lavaan (R)"], FIML_LINE],
+    ]);
   } else if (set.size > 0) {
     dataSettings();
     // Where the usual search did not come to rest, another one found the solution.
@@ -305,18 +323,18 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
   }
 
   // The same model with its t values.
-  const t = ordered ? { paths: column("sem_paths", "z"), items: column("sem_loadings", "z"), rests: column("sem_rests", "z") } : { paths: column("sem_paths_robust", "z"), items: column("sem_loadings_robust", "z"), rests: column("sem_axes_robust", "z") };
+  const t = formula ? { paths: column("sem_paths", "z"), items: column("sem_loadings", "z"), rests: column("sem_rests", "z") } : { paths: column("sem_paths_robust", "z"), items: column("sem_loadings_robust", "z"), rests: column("sem_axes_robust", "z") };
   if (whole?.items && [...t.paths.values()].some((v) => v !== null)) {
     const outer = outerModel(structure).keys;
-    const keyOf = new Map(loaded.map((r) => [`${r.axis}/${r.name}`, ordered ? r.key : `${r.axis}|${r.key}`]));
+    const keyOf = new Map(loaded.map((r) => [`${r.axis}/${r.name}`, formula ? r.key : `${r.axis}|${r.key}`]));
     figures.push({
-      id: ordered ? "whole_model_z" : "whole_model_t",
+      id: formula ? "whole_model_z" : "whole_model_t",
       figure: {
         ...whole,
-        title: L(ordered ? ["The whole model with its z values", "النموذج كله بقيم \u200ez\u200e"] : ["The whole model with its t values", "النموذج كله بقيم ت"]),
+        title: L(formula ? ["The whole model with its z values", "النموذج كله بقيم \u200ez\u200e"] : ["The whole model with its t values", "النموذج كله بقيم ت"]),
         caption: [L([
-          `All numbers are ${ordered ? "z values" : "t values with robust errors"}. From 1.96 up, a relationship is clear at the 5% level. The first item of each axis has none, because its loading is fixed at 1.`,
-          `كل الأرقام هي قيم ${ordered ? "\u200ez\u200e" : "ت بأخطاء معيارية متينة"}. من \u200e1.96\u200e فأكثر تكون العلاقة واضحة عند مستوى 5%. وأول فقرة في كل محور ليس لها قيمة ${ordered ? "\u200ez\u200e" : "ت"}، لأن تشبعها ثابت ويساوي 1.`,
+          `All numbers are ${formula ? "z values" : "t values with robust errors"}. From 1.96 up, a relationship is clear at the 5% level. The first item of each axis has none, because its loading is fixed at 1.`,
+          `كل الأرقام هي قيم ${formula ? "\u200ez\u200e" : "ت بأخطاء معيارية متينة"}. من \u200e1.96\u200e فأكثر تكون العلاقة واضحة عند مستوى 5%. وأول فقرة في كل محور ليس لها قيمة ${formula ? "\u200ez\u200e" : "ت"}، لأن تشبعها ثابت ويساوي 1.`,
         ]), ...(whole.rests?.length ? [L(["The number on a curve with two heads belongs to what is left unexplained in two axes and goes together.", "والرقم على المنحنى ذي الرأسين يخص ارتباط الجزأين غير المفسَّرين في محورين."])] : [])].join(" "),
         paths: whole.paths.map((p) => {
           const v = t.paths.get(`${outer[p.from]}|${outer[p.to]}`) ?? null;
@@ -337,8 +355,8 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
   forest("paths_forest", of("sem_paths"), "beta", ["Direct relationships, standardised", "العلاقات المباشرة المعيارية"], 0, RANGE);
   if (of("sem_total").length > 0) forest("total_forest", of("sem_total"), "beta", ["Total effects, standardised", "العلاقات الكلية المعيارية"], 0, RANGE);
   forest("sem_loadings_forest", of("sem_loadings"), "beta", ["Loadings, standardised", "تشبعات الفقرات المعيارية"], 0.7, REACHED, LOADING_GUIDE);
-  // The formula of answers taken as an order gives these two no interval to draw.
-  if (!ordered) {
+  // The formula gives these two no interval to draw.
+  if (!formula) {
     forest("htmt_forest", of("htmt"), "htmt", ["HTMT", "مؤشر HTMT"], 0.9, REACHED, HTMT_GUIDE);
     forest("htmt2_forest", of("htmt2"), "htmt2", ["HTMT2", "مؤشر HTMT2"], 0.9, REACHED, HTMT_GUIDE);
   }
@@ -347,7 +365,13 @@ export function describeSemPrintout(result: DataAnalysisResult, tools: Tools): P
   bars("rho_c_bars", "sem_quality", "rho_c", ["Composite reliability (rho_C)", "الثبات المركب (rho_C)"], MEETS, 0.7);
   bars("ave_bars", "sem_quality", "ave", ["AVE", "متوسط التباين المستخلص (AVE)"], MEETS, 0.5);
 
-  if (ordered) return (leftOut(), made);
+  if (everyone) {
+    note(
+      "The covariances and correlations in the answers are here the ones that fit all the answers best, also of people who skipped an item. The mean and the standard deviation in the table of who answered each item are of those who answered it.",
+      "التغايرات والارتباطات في الإجابات هنا هي الأنسب لكل الإجابات، ومنها إجابات من ترك فقرة. أما المتوسط والانحراف المعياري في جدول من أجاب عن كل فقرة فهما لمن أجاب عنها فقط.",
+    );
+  }
+  if (formula) return (leftOut(), made);
   note(
     "Robust errors (MLR) hold even when the answers are not normally distributed (Huber, 1967; White, 1980). The scaled chi-square and its measures allow for the same (Yuan & Bentler, 2000). The estimates themselves do not change.",
     "الأخطاء المعيارية المتينة (MLR) تصلح حتى لو لم تتبع الإجابات التوزيع الطبيعي (Huber, 1967; White, 1980)، ومربع كاي المعدل ومؤشراته تراعي ذلك أيضًا (Yuan & Bentler, 2000). والتقديرات نفسها لا تتغير.",

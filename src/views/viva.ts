@@ -9,6 +9,7 @@ import { buildReport, formatNumber, formatP, levelLimits } from "./analysisRepor
 import { reasonsOf } from "./chapterReasons";
 import { decide, disagreements, resolve, tableKeys, type Chapter } from "./chapter";
 import { cell, find, findingsOf, hasErrorsByPlace, noEvidence, saidWithNumbers, testName, type Finding } from "./findings";
+import { byFormula, keepsEveryone } from "./everyoneCounts";
 import { isOrdered } from "./orderedAnswers";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -542,9 +543,9 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
     [L("They allow the errors to spread unevenly.", "تسمح بأن يكون تشتت الأخطاء غير متساوٍ."), L("The coefficients stay the same. Only their errors, intervals and p-values change.", "المعاملات لا تتغير، وإنما تتغير أخطاؤها وفترات ثقتها وقيمها الاحتمالية.")],
   );
   const throughOthers = (r: DataAnalysisResult) => ["mediation", "pls", "sem"].includes(r.analysis) && has("indirect", "pls_indirect", "sem_indirect")(r);
-  // PLS-SEM has a p for each route, and it decides when the interval has another level. For answers taken as an order it is all there is.
+  // PLS-SEM has a p for each route, and it decides when the interval has another level. Where the errors come from the formula it is all there is.
   const routes = used.map((i) => i.result).filter(throughOthers);
-  const drawn = routes.filter((r) => !isOrdered(r));
+  const drawn = routes.filter((r) => !byFormula(r));
   const byP = drawn.map((r) => r.analysis === "pls" && !intervalDecides(r));
   method(
     "indirect",
@@ -552,7 +553,8 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
     L("How did you test the indirect relationship, and can one round of answers show it?", "كيف اختبرت العلاقة غير المباشرة؟ وهل تكفي إجابات جُمعت مرة واحدة لإظهارها؟"),
     (i) => findingsOf(i.result, locale).filter((f) => f.key.startsWith("indirect:")).map(told),
     [
-      ...(drawn.length < routes.length ? [L("For answers taken as an order, the errors come from the formula and p below .05 is the evidence of the route. The formula treats an indirect value as normally distributed, which is only roughly true.", `للإجابات المأخوذة كترتيب تأتي الأخطاء المعيارية من المعادلة، والدليل على وجود المسار أن تكون القيمة الاحتمالية أقل من ${ltr(".05")}. وتفترض المعادلة أن القيمة غير المباشرة تتبع التوزيع الطبيعي، وهذا صحيح تقريبًا فقط.`)] : []),
+      ...(routes.some(keepsEveryone) ? [L("The model that keeps everybody who skipped an item draws no samples. Its errors come from the formula and p below .05 is the evidence of the route. The formula treats an indirect value as normally distributed, which is only roughly true.", `النموذج الذي يُبقي من ترك فقرة لا يعيد السحب من العينة. تأتي أخطاؤه المعيارية من المعادلة، والدليل على وجود المسار أن تكون القيمة الاحتمالية أقل من ${ltr(".05")}. وتفترض المعادلة أن القيمة غير المباشرة تتبع التوزيع الطبيعي، وهذا صحيح تقريبًا فقط.`)] : []),
+      ...(routes.some(isOrdered) ? [L("For answers taken as an order, the errors come from the formula and p below .05 is the evidence of the route. The formula treats an indirect value as normally distributed, which is only roughly true.", `للإجابات المأخوذة كترتيب تأتي الأخطاء المعيارية من المعادلة، والدليل على وجود المسار أن تكون القيمة الاحتمالية أقل من ${ltr(".05")}. وتفترض المعادلة أن القيمة غير المباشرة تتبع التوزيع الطبيعي، وهذا صحيح تقريبًا فقط.`)] : []),
       ...(drawn.length > 0 ? [L("The interval comes from drawing the sample again many times, because an indirect value is not normally distributed.", "فترة الثقة محسوبة بإعادة المعاينة مرات كثيرة، لأن القيمة غير المباشرة لا تتبع التوزيع الطبيعي.")] : []),
       ...(byP.every(Boolean) ? [] : [L("An interval that leaves out zero is evidence of the route.", "إذا لم تشمل الفترة الصفر فهذا دليل على وجود المسار.")]),
       ...(byP.some(Boolean) ? [L("In PLS-SEM the interval has another level than the test, so p below .05 is the evidence of the route.", `في ${ltr("PLS-SEM")} مستوى فترة الثقة مختلف عن مستوى الاختبار، لذلك فالدليل على وجود المسار أن تكون القيمة الاحتمالية أقل من ${ltr(".05")}.`)] : []),
