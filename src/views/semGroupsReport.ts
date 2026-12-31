@@ -53,20 +53,26 @@ const readers = (result: DataAnalysisResult) => ({
 /** Whether groups were compared, or should have been. */
 export const comparesGroups = (result: DataAnalysisResult) => result.analysis === "sem" && result.tables.some((t) => t.id === "sem_group_sizes");
 
+/** Why nothing was compared: items that run one way in one group and the other way in another (`sem_items_turned` in R). */
+const TURNED = ["item_turned_in_group", "item_two_ways", "axis_two_ways"];
+const isStopped = (result: DataAnalysisResult) => result.notes.some((n) => TURNED.includes(n.code));
+
 /** Whether the tests of the relationships are there. Without them nothing may say that the groups were compared. */
 export const testsGroups = (result: DataAnalysisResult) => comparesGroups(result) && result.tables.some((t) => t.id === "sem_group_paths");
 
 /**
  * Why the tests of the arrows cannot be relied on, the gravest first; null when nothing speaks against them.
- * `unchecked`: every axis has one item, so nothing shows whether it means the same.
+ * `unchecked`: every axis has one item, so nothing shows whether it means the same. `item`: one seems to run the other way in a
+ * group that is too small to tell.
  */
-export function groupsDoubt(result: DataAnalysisResult): "impossible" | "misfit" | "loadings" | "open" | "unchecked" | null {
+export function groupsDoubt(result: DataAnalysisResult): "impossible" | "misfit" | "loadings" | "open" | "unchecked" | "item" | null {
   const { find, noted } = readers(result);
   if (!find("sem_group_paths")) return null;
   if (noted("impossible_group").length > 0) return "impossible";
   if (outsideGuides(result).length > 0) return "misfit";
   const holds = stepHolds(find("sem_group_changes"), "loadings");
-  return holds === null ? "unchecked" : holds === "open" ? "open" : holds ? null : "loadings";
+  if (holds === true) return noted("item_unclear_in_group").length > 0 ? "item" : null;
+  return holds === null ? "unchecked" : holds === "open" ? "open" : "loadings";
 }
 const outsideGuides = (result: DataAnalysisResult) =>
   (Object.keys(FAIR) as (keyof typeof FAIR)[]).filter((k) => {
@@ -80,9 +86,11 @@ const BESIDE: Record<NonNullable<ReturnType<typeof groupsDoubt>>, Pair> = {
   misfit: ["not to be relied on: the model does not fit the groups", "لا يُعتمد عليها: النموذج لا يطابق إجابات المجموعات"],
   loadings: ["not to be relied on: equal loadings are not supported", "لا يُعتمد عليها: تساوي التشبعات غير مدعوم"],
   open: ["with caution: it is not clear whether the loadings are equal", "بحذر: ليس واضحًا هل التشبعات متساوية"],
+  item: ["with caution: an item may be reversed in one group", "بحذر: قد يكون اتجاه فقرة معكوسًا في إحدى المجموعات"],
   unchecked: ["with caution: equal loadings could not be checked", "بحذر: لم يمكن فحص تساوي التشبعات"],
 };
 export const semGroupTitle = (result: DataAnalysisResult, id: string): Pair | undefined => {
+  if (id === "sem_group_sizes" && isStopped(result)) return ["The groups (not compared)", "المجموعات (لم تتم مقارنتها)"];
   const doubt = id === "sem_group_paths" || id === "sem_group_arrows" ? groupsDoubt(result) : null;
   if (!doubt) return undefined;
   const [en, ar] = SEM_GROUP_TABLES[id];
@@ -133,15 +141,47 @@ export function describeSemGroups(result: DataAnalysisResult, { locale, pText, l
     return [ltr(`ΔCFI\u00a0=\u00a0${format("cfi", cell(changes, "loadings", "cfi_change"))}`), ltr(`ΔRMSEA\u00a0=\u00a0${format("rmsea", cell(changes, "loadings", "rmsea_change"))}`), ...(p === null ? [] : [pText(p)])].join(and);
   };
 
-  say(
+  const stopped = isStopped(result);
+  if (!stopped) say(
     `The groups of ${by} are compared after the model of everybody: ${list(groups)}.`,
     `بعد نموذج الجميع تتم مقارنة مجموعات ${by}: ${list(groups)}.`,
   );
   const [without] = noted("without_group");
-  if (without) {
+  if (without && !stopped) {
     warn(
       `People with no answer in ${by}: ${without.key}. They count in the model of everybody and not in the comparison of the groups.`,
       `عدد من ليس لهم إجابة في ${by}: ${ltr(without.key)}. هم داخل نموذج الجميع وخارج مقارنة المجموعات.`,
+    );
+  }
+
+  // An item that runs the other way in one group: nothing was compared, and the reader hears which item and where.
+  const both = (names: string[]) => names.map(quote).join(ar ? " و" : " and ");
+  const itemIn = ({ names: [axis, item, ...places] }: ResultLabel) => (ar ? `${quote(item)} (محور ${quote(axis)}) في ${both(places)}` : `${quote(item)} (axis ${quote(axis)}) in ${both(places)}`);
+  const joined = (labels: ResultLabel[], one: (l: ResultLabel) => string) => labels.map(one).join(ar ? "؛ " : "; ");
+  if (stopped) {
+    const [turned, twoWays, axes] = TURNED.map(noted);
+    const facts: string[] = [];
+    const fact = (labels: ResultLabel[], one: (l: ResultLabel) => string, en: string, arabic: string) => {
+      if (labels.length > 0) facts.push(`${ar ? arabic : en}: ${joined(labels, one)}.`);
+    };
+    fact(turned, itemIn, "Against the rest of its axis in this group and with it in another", "فقرة عكس باقي محورها في هذه المجموعة ومعه في مجموعة أخرى");
+    fact(twoWays, itemIn, "One way in the first group and the opposite way in the second, beside the other items of its axis", "فقرة لها اتجاه في المجموعة الأولى وعكسه في الثانية بالنسبة إلى باقي فقرات محورها");
+    fact(
+      axes,
+      ({ names: [axis, ...places] }) => (ar ? `محور ${quote(axis)} في ${both(places)}` : `axis ${quote(axis)} in ${both(places)}`),
+      "The items of an axis do not go together in the same way in two groups, and the numbers cannot tell which of them changed",
+      "فقرات محور لا تسير معًا بنفس الطريقة في مجموعتين، والأرقام وحدها لا تبين أيها تغير",
+    );
+    warn(
+      `The relationships were not compared between the groups, because the items of an axis do not run in the same directions in all of them. ${facts.join(" ")} No loadings can be equal in such groups, and the tests would stand on impossible numbers. The model of everybody mixes both directions. Check the wording and the coding of the items of the axis in each group: the numbers show which items part ways, and it can also be the others that are reversed. Where an item is coded in reverse in one group alone, turn its answers round in your file for that group only, open the file again and repeat the analysis. Where it means something else in one group, leave it out of its axis. The page for preparing a questionnaire turns an item for everybody, so it does not help here. Nothing in your data was changed.`,
+      `لم تتم مقارنة العلاقات بين المجموعات، لأن فقرات محور لا تسير في نفس الاتجاهات في كل المجموعات. ${facts.join(" ")} لا يمكن أن تتساوى التشبعات في هذه المجموعات، وكانت الاختبارات ستقوم على أرقام غير ممكنة. ونموذج الجميع يخلط الاتجاهين. راجع صياغة فقرات المحور وترميزها في كل مجموعة: الأرقام تبين أي الفقرات اختلف اتجاهها، وقد تكون الفقرات الأخرى هي المعكوسة. إذا كان ترميز فقرة معكوسًا في مجموعة واحدة، فاعكس إجاباتها في ملفك لهذه المجموعة فقط، ثم افتح الملف من جديد وأعد التحليل. وإذا كان لها معنى آخر في مجموعة، فاستبعدها من محورها. صفحة تجهيز الاستبيان تعكس الفقرة للجميع، فلا تفيد هنا. لم يتغير شيء في بياناتك.`,
+    );
+  }
+  const unclear = noted("item_unclear_in_group");
+  if (unclear.length > 0) {
+    warn(
+      `The direction beside the rest of the axis seems to differ between groups: ${joined(unclear, itemIn)}. There are too few answers, or too weak a tie to the axis, to be sure of it. Read each item named here and check its coding in the group beside it${find("sem_group_paths") ? ", and take the tests of the relationships with caution" : ""}.`,
+      `يبدو أن الاتجاه بالنسبة إلى باقي المحور يختلف بين المجموعات: ${joined(unclear, itemIn)}. الإجابات قليلة أو الارتباط بالمحور ضعيف، فليس هذا مؤكدًا. راجع نص كل فقرة مذكورة هنا وترميزها في المجموعة المذكورة معها${find("sem_group_paths") ? "، وخذ اختبارات العلاقات بحذر" : ""}.`,
     );
   }
 
@@ -173,8 +213,8 @@ export function describeSemGroups(result: DataAnalysisResult, { locale, pText, l
   if (holds === true) {
     const fair = groupsDoubt(result) === null;
     say(
-      `The items are tied to their axes alike in the groups by the usual guides (${cost()})${fair ? ", so relationships can be compared" : ""}.`,
-      `ارتباط الفقرات بمحاورها متشابه في المجموعات حسب الحدود الإرشادية المعتادة (${cost()})${fair ? "، فيمكن مقارنة العلاقات" : ""}.`,
+      `The items are tied to their axes alike in the groups by the usual guides (${cost()})${fair ? ", so relationships can be compared" : ""}.${unclear.length > 0 ? " These guides look at all items together and can miss a single one." : ""}`,
+      `ارتباط الفقرات بمحاورها متشابه في المجموعات حسب الحدود الإرشادية المعتادة (${cost()})${fair ? "، فيمكن مقارنة العلاقات" : ""}.${unclear.length > 0 ? " هذه الحدود تنظر إلى كل الفقرات معًا، وقد لا تكشف فقرة واحدة." : ""}`,
     );
   } else if (holds === "open") {
     warn(
@@ -216,13 +256,17 @@ export function describeSemGroups(result: DataAnalysisResult, { locale, pText, l
   }
   if (lost.includes("paths")) say("The step with all relationships equal at once could not be calculated. The test of each relationship does not need it.", "لم يمكن حساب الخطوة التي تتساوى فيها كل العلاقات معًا. واختبار كل علاقة وحدها لا يحتاج إليها.");
   const small = noted("small_fair_group").map(groupName);
-  if (small.length > 0) warn(`Fewer than 100 people in: ${list(small)}. With small groups, real differences between them are easily missed.`, `أقل من 100 شخص في: ${list(small)}. ومع المجموعات الصغيرة يسهل ألا تظهر فروق حقيقية بينها.`);
+  if (small.length > 0 && !stopped) warn(`Fewer than 100 people in: ${list(small)}. With small groups, real differences between them are easily missed.`, `أقل من 100 شخص في: ${list(small)}. ومع المجموعات الصغيرة يسهل ألا تظهر فروق حقيقية بينها.`);
 
   // The footnotes explain the tests, so they stay away with them.
   if (tests.length === 0) return { paragraphs, footnotes, cautions };
   foot(
     "Comparison of the groups: the model in all groups at once (multi-group analysis), by maximum likelihood. The loadings are made equal first. Then each relationship is made equal by itself, and the rise in chi-square is its test (chi-square difference test). Chi-square uses the number of people itself here, and not that number less one as in the model of everybody.",
     `مقارنة المجموعات: النموذج في كل المجموعات معًا (${ltr("Multi-group analysis")}) بالأرجحية العظمى. تُثبَّت التشبعات متساوية أولًا، ثم تُثبَّت كل علاقة متساوية وحدها، والزيادة في مربع كاي هي اختبارها (${ltr("Chi-square difference test")}). ويستخدم مربع كاي هنا عدد الأشخاص نفسه، وليس العدد ناقص واحد كما في نموذج الجميع.`,
+  );
+  foot(
+    "Before the comparison, the items of each axis are checked for running in the same directions in all groups. A whole axis that was coded the other way in one group cannot be seen like this: its relationships then have the opposite sign there.",
+    "قبل المقارنة يُفحص هل تسير فقرات كل محور في نفس الاتجاهات في كل المجموعات. أما محور كامل ترميزه معكوس في إحدى المجموعات فلا يظهر بهذا الفحص: تكون إشارة علاقاته هناك معكوسة.",
   );
   foot(
     "The values in the groups are not standardised: they are in the units of the first item of each axis, from the step with equal loadings. The standardised values can differ between groups although the test finds nothing, because the answers of one group are more spread out than those of another.",

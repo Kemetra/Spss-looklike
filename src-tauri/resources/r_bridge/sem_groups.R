@@ -35,6 +35,105 @@ sem_groups_ready <- function(data) {
   list(m = m, keys = keys, refs = refs, groups = groups, n = nrow(X), spread = attr(X, "scaled:scale"), R = crossprod(X) / (nrow(X) - 1), all = cor(all))
 }
 
+# Does an item run one way in one group and the other way in another, for example because it was coded in reverse for one of
+# them? No equal loading can say both. The lowest point then has an axis with a variance below zero in that group, so the
+# tests of the arrows would stand on numbers that cannot be, and in a long axis or a small group the guides for equal
+# loadings can miss it. So it is looked for first, in the answers themselves and not in a solution.
+#
+# How each item goes with the sum of the others of its axis, after those that run the other way are turned: Fisher's z in
+# standard errors, with the direction of the item. The direction of a whole column says nothing by itself: an axis may hold
+# items worded both ways, and which half counts as positive differs from group to group. So only two groups are compared,
+# and in them only which items keep their direction to each other.
+SEM_WAY <- 0.05
+SEM_WAY_CLEAR <- 0.01
+sem_ways <- function(b, groups) {
+  z <- vapply(groups, function(s) {
+    C <- cov2cor(s$S[b, b])
+    way <- directions_in(C)
+    C <- C * tcrossprod(way)
+    rest <- rowSums(C) - 1
+    way * atanh(pmin(rest / sqrt(sum(C) - 2 * rest - 1), 1 - 1e-9)) * sqrt(s$size - 3)
+  }, numeric(length(b)))
+  matrix(z, length(b), dimnames = list(b, NULL))
+}
+
+# Names such items with their groups. TRUE when the groups cannot be compared because of them.
+#   item_turned_in_group  against all the others in this group, and with them in another
+#   item_two_ways         turned between two groups, in an axis whose other items run both ways: no group is blamed
+#   axis_two_ways         as many items changed as stayed, so no item is blamed
+#   item_unclear_in_group the direction differs, and the answers are too few to be sure of it. Both groups where none can be blamed
+# With three or more groups, what is known of one pair can explain another: where one item is reversed in the first group and
+# another in the second, these two groups alone would blame the innocent rest. So a pair that blames no group is told only
+# when its items still clash after the items that are known to run the other way are turned (in the numbers looked at here,
+# never in the answers).
+sem_items_turned <- function(m, groups, refs) {
+  size <- vapply(groups, `[[`, 0, "size")
+  pairs <- combn(length(groups), 2L)
+  some <- qnorm(1 - SEM_WAY / 2 / (length(groups) - 1))
+  clear <- qnorm(1 - SEM_WAY_CLEAR / 2)
+  found <- list(stop = character(), unclear = character())
+  say <- function(kind, code, ...) found[[kind]] <<- union(found[[kind]], paste(code, paste(..., sep = "|")))
+  # The one of two groups in which an item runs against the others, where these all run one way in both. 0: neither can be blamed.
+  against <- function(v, others, x, y) {
+    if (length(unique(sign(x[others]))) != 1L || length(unique(sign(y[others]))) != 1L) return(0L)
+    if (sign(x[[v]]) == sign(x[others][[1L]])) 2L else 1L
+  }
+  for (l in m$lv) {
+    b <- m$items[[l]]
+    if (length(b) < 2L) next
+    z <- sem_ways(b, groups)
+    turned <- z
+    doubts <- list()
+    for (pair in seq_len(ncol(pairs))) {
+      two <- pairs[, pair]
+      x <- z[, two[[1L]]]
+      y <- z[, two[[2L]]]
+      # Sure of its direction in both groups, and quite sure in one of them.
+      sure <- pmin(abs(x), abs(y)) > some & pmax(abs(x), abs(y)) > clear
+      same <- sure & x * y > 0
+      other <- sure & x * y < 0
+      if (any(same) && any(other)) {
+        # The fewer are the ones that changed.
+        if (sum(other) > sum(same)) {
+          swap <- same
+          same <- other
+          other <- swap
+        }
+        doubt <- list(two = two, sure = sure, items = if (sum(same) == sum(other)) integer() else which(other))
+        g <- if (length(doubt$items) > 0L) against(doubt$items[[1L]], same, x, y) else 0L
+        if (g == 0L) doubts <- c(doubts, list(doubt))
+        else for (v in doubt$items) {
+          g <- two[[against(v, same, x, y)]]
+          say("stop", "item_turned_in_group", l, b[[v]], refs[[g]])
+          turned[v, g] <- -z[v, g]
+        }
+        next
+      }
+      # Opposite beside the others, by more than chance alone would part the two groups.
+      root <- sqrt(size[two] - 3)
+      for (v in seq_along(b)) {
+        way <- sign(sum(x[-v] * y[-v]))
+        apart <- abs(x[[v]] / root[[1L]] - way * y[[v]] / root[[2L]]) / sqrt(sum(1 / root^2))
+        if (way * x[[v]] * y[[v]] < 0 && apart > some) {
+          # Of two items nobody can say which one it is.
+          g <- if (length(b) > 2L) against(v, -v, x, y) else 0L
+          say("unclear", "item_unclear_in_group", l, b[[v]], paste(refs[if (g == 0L) two else two[[g]]], collapse = "|"))
+        }
+      }
+    }
+    for (doubt in doubts) {
+      way <- sign(turned[doubt$sure, doubt$two[[1L]]] * turned[doubt$sure, doubt$two[[2L]]])
+      if (length(unique(way)) == 1L) next
+      where <- paste(refs[doubt$two], collapse = "|")
+      if (length(doubt$items) == 0L) say("stop", "axis_two_ways", l, where)
+      else for (v in doubt$items) say("stop", "item_two_ways", l, b[[v]], where)
+    }
+  }
+  # Where the comparison stops, only its reasons are told.
+  for (one in if (length(found$stop) > 0L) found$stop else found$unclear) note(sub(" .*", "", one), sub("^[^ ]* ", "", one))
+  length(found$stop) > 0L
+}
+
 # The names of the numbers of each group. Equal names are one number (fair_fit). `alike`: numbers that all groups share.
 sem_group_names <- function(u, p, k, groups, alike) {
   sapply(seq_len(groups), function(g) {
@@ -49,6 +148,7 @@ SEM_LARGE_GROUP <- 200L
 sem_groups <- function(ready) {
   groups <- ready$groups
   refs <- ready$refs
+  if (sem_items_turned(ready$m, groups, refs)) return(invisible())
   n <- ready$n
   G <- length(groups)
   # The same item gives the unit as in the model of everybody.
@@ -67,7 +167,7 @@ sem_groups <- function(ready) {
   start <- if (is.null(together)) sem_start(ready$R, m, a) else together$x
   from <- function(x, s) c(x, s$mean, numeric(k))
   same <- vapply(groups, function(s) from(start, s), numeric(nrow(u) + p + k))
-  # A group can be far from everybody, for example with an item that runs the other way in it: then its own numbers start it.
+  # A group can be far from everybody, for example with a whole axis that runs the other way in it: then its own numbers start it.
   alone <- lapply(groups, function(s) {
     fit <- sem_fit(s$S, a, start, 1e-9)
     if (is.null(fit)) sem_find(s$S, m, a) else fit
