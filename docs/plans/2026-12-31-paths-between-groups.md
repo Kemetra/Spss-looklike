@@ -44,18 +44,27 @@ The parts of `fairness.R` and `sem.R` that both calculations now share were move
 
 **What was wrong.** A reversed item that was not turned in one group (or that means the opposite there) made the search with equal loadings end too high, find nothing, or lose a test. Looked at with a search from many places, the lowest point itself is no answer: the axis gets a variance below zero in that group, because no equal loading can say both directions. So a better search does not help. And the guides for equal loadings do not always see it: with 40 people against 360 and axes of six or eight items, CFI fell by less than .010 and the tests stood there without a caution.
 
-**What the app does now.** Before the model of the groups, it looks at the answers: how each item goes with the sum of the others of its axis, in each group (`sem_items_turned` in `sem_groups.R`).
+**What the app does now.** Before the model of the groups, it looks at the answers (`sem_items_turned` in `sem_groups.R`): how each item goes with the others of its axis in each group, and then, for every two groups, which items keep their direction to each other. Directions are never counted inside one group, because an axis may hold items worded both ways.
 
-- With its axis in one group and against it in another, one of them beyond 1% and the other beyond 5% (two-sided): **nothing is compared**. The page names the item, its axis and the group, and says what to check. No answer is turned by the app.
-- Half of the items against the other half: the axis and the group are named, and no item is blamed.
-- Against its axis in a group, but within chance, and clearly with it in another: the comparison stays with every number, and the item and the group are named as a caution, also in the title of the tests.
+- An item is sure of its direction in both groups (5%, two-sided, divided by the number of other groups; 1% in one of them) and changes it beside the others: **nothing is compared**. The page names the item and its axis. It names one group where all the other items run the same way, and both groups where they do not. It says what to check, and that the other items may be the reversed ones. No answer is turned by the app.
+- As many items changed as stayed: the axis and the two groups are named, and no item is blamed.
+- The direction differs by more than chance parts two groups, but is not sure in both: the comparison stays with every number, and the item and the group are named as a caution, also in the title of the tests.
 
-An item that runs the other way in every group alike changes nothing. Files without such an item keep every number.
+An item that is worded the other way for everybody changes nothing. Files without such an item keep every number.
 
-**How often it finds it** (made-up axes of three items, loadings of .75 before a noise of .8, 400 files each, against a group of 300): 60% with 20 people in the group, 92% with 40, all with 100. A wrong name came up in about 3% of files at most, all with loadings of .3 and less or an item that has nothing to do with its axis in that group.
+**How often** (made-up answers from 1 to 5, 400 files each, axes of three items with loadings of .7 unless said):
+
+| Files | Stopped with the right name | Stopped with the axis alone | Caution or nothing |
+|---|---|---|---|
+| One item reversed, 200 and 200 people | 100% | 0% | 0% |
+| One item reversed in 40 people, beside 300 | 90% | 5% | 5% |
+| One item reversed, 20 and 20 people | 19% | 17% | 64% |
+| The same beside an item worded in the negative for everybody, 200 and 200 | 100% (both groups named) | 0% | 0% |
+
+Without a reversed item, no file of these was stopped: equal loadings, unequal ones of the same sign, weak items, items worded both ways beside a weak one. An item that has nothing to do with its axis in one group alone stopped 1.5%. With loadings of .4 and 20 people in both groups, about a fifth got a caution.
 
 ## Known limits
 
 - An axis that was coded the other way as a whole in one group cannot be seen like this. Its items still go together, the comparison holds, and its relationships have the opposite sign there. A footnote says so.
-- An item that hardly belongs to its axis, or a very small group, can hide a reversed item. The caution above is for the second.
+- An item that hardly belongs to its axis, or a very small group, can hide a reversed item. The caution above is for the second, and it can be missing where both groups are very small.
 - "Is the comparison fair?" uses the same search and does not look for such items yet.

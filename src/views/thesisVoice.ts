@@ -23,7 +23,7 @@ const ENGLISH: Rule[] = [
   [/ The model of one group can take the answers as an order .*$/, ""],
   [/^For whoever wants to check it, this line of lavaan .*$/, ""],
   // An item that runs the other way in one group.
-  [/ ?Check whether it was worded or coded in reverse in that group alone\. .*$/, ""],
+  [/ Check the wording and the coding of the items of the axis in each group: .*$/, ""],
   [/ Read it and check its coding in that group.*$/, ""],
   // Is the comparison fair?
   ["Do not rely on this result yet: ", "This result is not dependable yet: "],
@@ -180,7 +180,7 @@ const ARABIC: Rule[] = [
   [/ فلا تبنِ (?:عليه وحده|عليها وحدها) استنتاجًا\./, ""],
   [/ فلا تعكس الدرجات بسبب هذا التشبع\.(?: ويساعدك تحليل «ثبات الاستبيان» .*)?$/, ""],
   [/ راجع نصه مرة أخرى: .* ثم قارن\.$/, ""],
-  [/ ?راجع هل صياغتها أو ترميزها معكوس في هذه المجموعة وحدها\. .*$/, ""],
+  [/ راجع صياغة فقرات المحور وترميزها في كل مجموعة: .*$/, ""],
   [/ راجع نصها وترميزها في هذه المجموعة.*$/, ""],
   [/ اختبر الرسم نفسه بتحليل «اختبار المحاور مثل AMOS .*$/, ""],
   [/ ويراعيه تحليل «اختبار المحاور مثل AMOS [^»]*»\./, ""],

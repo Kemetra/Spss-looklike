@@ -35,17 +35,17 @@ sem_groups_ready <- function(data) {
   list(m = m, keys = keys, refs = refs, groups = groups, n = nrow(X), spread = attr(X, "scaled:scale"), R = crossprod(X) / (nrow(X) - 1), all = cor(all))
 }
 
-# Does an item run against its axis in one group and with it in another, for example because it was coded in reverse for one
-# of them? No equal loading can say both. The lowest point then has an axis with a variance below zero in that group, so the
+# Does an item run one way in one group and the other way in another, for example because it was coded in reverse for one of
+# them? No equal loading can say both. The lowest point then has an axis with a variance below zero in that group, so the
 # tests of the arrows would stand on numbers that cannot be, and in a long axis or a small group the guides for equal
 # loadings can miss it. So it is looked for first, in the answers themselves and not in a solution.
 #
-# How each item goes with the sum of the others of its axis, after those that run the other way are turned, as Fisher's z
-# in standard errors, with the direction of the item. An item is `turned` in a group when it runs against the axis there
-# beyond chance (5%) and with it in another group quite clearly (1%), or the other way round. Where it only seems to in a
-# group, that is `unclear`.
-SEM_WAY <- qnorm(0.975)
-SEM_WAY_CLEAR <- qnorm(0.995)
+# How each item goes with the sum of the others of its axis, after those that run the other way are turned: Fisher's z in
+# standard errors, with the direction of the item. The direction of a whole column says nothing by itself: an axis may hold
+# items worded both ways, and which half counts as positive differs from group to group. So only two groups are compared,
+# and in them only which items keep their direction to each other.
+SEM_WAY <- 0.05
+SEM_WAY_CLEAR <- 0.01
 sem_ways <- function(b, groups) {
   z <- vapply(groups, function(s) {
     C <- cov2cor(s$S[b, b])
@@ -57,26 +57,57 @@ sem_ways <- function(b, groups) {
   matrix(z, length(b), dimnames = list(b, NULL))
 }
 
-# Names such items with their group. TRUE when the groups cannot be compared because of them.
+# Names such items with their groups. TRUE when the groups cannot be compared because of them.
+#   item_turned_in_group  against all the others in this group, and with them in another
+#   item_two_ways         turned between two groups, in an axis whose other items run both ways: no group is blamed
+#   axis_two_ways         as many items changed as stayed, so no item is blamed
+#   item_unclear_in_group the direction differs, and the answers are too few to be sure of it
 sem_items_turned <- function(m, groups, refs) {
-  stop_here <- FALSE
+  size <- vapply(groups, `[[`, 0, "size")
+  pairs <- combn(length(groups), 2L)
+  some <- qnorm(1 - SEM_WAY / 2 / (length(groups) - 1))
+  clear <- qnorm(1 - SEM_WAY_CLEAR / 2)
+  found <- list(stop = character(), unclear = character())
+  say <- function(kind, code, ...) found[[kind]] <<- union(found[[kind]], paste(code, paste(..., sep = "|")))
   for (l in m$lv) {
     b <- m$items[[l]]
     if (length(b) < 2L) next
     z <- sem_ways(b, groups)
-    with <- apply(z, 1L, max)
-    turned <- z < -SEM_WAY & with > SEM_WAY_CLEAR | z < -SEM_WAY_CLEAR & with > SEM_WAY
-    unclear <- z < 0 & with > SEM_WAY_CLEAR & !turned
-    for (g in seq_along(groups)) {
-      # Of two halves that run against each other, nobody can say which one is turned.
-      halves <- 2L * sum(z[, g] < 0) == length(b)
-      if (any(turned[, g])) stop_here <- TRUE
-      if (halves && any(turned[, g])) note("axis_split_in_group", paste(l, refs[[g]], sep = "|"))
-      else for (v in b[turned[, g]]) note("item_turned_in_group", paste(l, v, refs[[g]], sep = "|"))
-      for (v in b[unclear[, g]]) note("item_unclear_in_group", paste(l, v, refs[[g]], sep = "|"))
+    for (pair in seq_len(ncol(pairs))) {
+      two <- pairs[, pair]
+      x <- z[, two[[1L]]]
+      y <- z[, two[[2L]]]
+      # Sure of its direction in both groups, and quite sure in one of them.
+      sure <- pmin(abs(x), abs(y)) > some & pmax(abs(x), abs(y)) > clear
+      same <- sure & x * y > 0
+      other <- sure & x * y < 0
+      if (any(same) && any(other)) {
+        # The fewer are the ones that changed.
+        if (sum(other) > sum(same)) {
+          swap <- same
+          same <- other
+          other <- swap
+          y <- -y
+        }
+        if (sum(same) == sum(other)) say("stop", "axis_two_ways", l, refs[[two[[1L]]]], refs[[two[[2L]]]])
+        else for (v in which(other)) {
+          if (length(unique(sign(x[same]))) == 1L) say("stop", "item_turned_in_group", l, b[[v]], refs[[two[[if (sign(x[[v]]) == sign(x[same][[1L]])) 2L else 1L]]]])
+          else say("stop", "item_two_ways", l, b[[v]], refs[[two[[1L]]]], refs[[two[[2L]]]])
+        }
+        next
+      }
+      # Opposite beside the others, by more than chance alone would part the two groups.
+      root <- sqrt(size[two] - 3)
+      for (v in seq_along(b)) {
+        way <- sign(sum(x[-v] * y[-v]))
+        apart <- abs(x[[v]] / root[[1L]] - way * y[[v]] / root[[2L]]) / sqrt(sum(1 / root^2))
+        if (way * x[[v]] * y[[v]] < 0 && apart > some) say("unclear", "item_unclear_in_group", l, b[[v]], refs[[two[[which.min(abs(c(x[[v]], y[[v]])))]]]])
+      }
     }
   }
-  stop_here
+  # Where the comparison stops, only its reasons are told.
+  for (one in if (length(found$stop) > 0L) found$stop else found$unclear) note(sub(" .*", "", one), sub("^[^ ]* ", "", one))
+  length(found$stop) > 0L
 }
 
 # The names of the numbers of each group. Equal names are one number (fair_fit). `alike`: numbers that all groups share.
