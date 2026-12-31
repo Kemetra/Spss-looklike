@@ -10,6 +10,7 @@ import { HowCalculated, HowList, ReportBody, ReportTable, howTitle, isAnswer, no
 import { scrollerOf, useFocus } from "../components/WorkPanes";
 import { useI18n } from "../i18n";
 import { listInOrder, setText } from "../look";
+import { countRange, pairCounts, peopleOf } from "./findings";
 import type { AnalysisReport, DataAnalysisResult, ReportFigure } from "../types/dataAnalysis";
 import { claimInterval } from "./claim";
 import { DotsOnScreen, groupDots } from "./groupDots";
@@ -318,6 +319,7 @@ function EvidenceView<T extends string>({ report, result, tools, open, onOpen }:
   const { tx, locale } = useI18n();
   const cautions = report.cautions ?? [];
   const left = result.rowsTotal - result.rowsUsed;
+  const range = countRange(result);
   const share = result.rowsTotal > 0 ? result.rowsUsed / result.rowsTotal : 1;
   const box = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -360,8 +362,9 @@ function EvidenceView<T extends string>({ report, result, tools, open, onOpen }:
           </div>
           <p>
             {locale === "ar"
-              ? `دخل في الحساب ${result.rowsUsed} من ${result.rowsTotal}.${left > 0 ? ` لم يدخل ${left} لنقص إجابة.` : " لم يُستبعد أحد لنقص إجابة."}`
-              : `${result.rowsUsed} of ${result.rowsTotal} people were used.${left > 0 ? ` ${left} were left out for missing answers.` : " No one was left out for missing answers."}`}
+              ? `دخل في الحساب ${result.rowsUsed} من ${result.rowsTotal}.${left > 0 ? ` لم يدخل ${left} لنقص إجابة.` : range ? "" : " لم يُستبعد أحد لنقص إجابة."}`
+              : `${result.rowsUsed} of ${result.rowsTotal} people were used.${left > 0 ? ` ${left} were left out for missing answers.` : range ? "" : " No one was left out for missing answers."}`}
+            {range && ` ${pairCounts(result) ? tx("People behind each pair", "عدد المشاركين في كل ارتباط") : tx("People behind each column", "عدد المشاركين في كل عمود")}: ${peopleOf(result, locale)}.`}
           </p>
         </section>
       )}

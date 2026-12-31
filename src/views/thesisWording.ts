@@ -1,7 +1,7 @@
 import type { Chance, DataAnalysisResult, PlanLine } from "../types/dataAnalysis";
 import { decide, resolve, type Chapter, type Decision } from "./chapter";
 import { entriesOf, type ChapterEntry } from "./chapterEntries";
-import { findingsOf, pairCounts } from "./findings";
+import { findingsOf, columnCounts, pairCounts } from "./findings";
 import { checkNumbers, type NumberFit, type NumberRemark } from "./numbersInText";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { compareMethods, keysOfResult, methodsIn, type MethodId } from "./plannedMethods";
@@ -143,7 +143,7 @@ const groupCounts = (r: DataAnalysisResult) => r.tables.flatMap((t) => t.columns
 function checkPeople(sentences: Said[], items: AnalysisItem[]): Part {
   if (items.length === 0) return none();
   const results = items.map((i) => i.result);
-  const now = new Set(results.flatMap((r) => [r.rowsUsed, r.rowsTotal, ...(pairCounts(r) ?? [])]));
+  const now = new Set(results.flatMap((r) => [r.rowsUsed, r.rowsTotal, ...(pairCounts(r) ?? columnCounts(r) ?? [])]));
   const groups = new Set(results.flatMap(groupCounts));
   const before = new Set(items.flatMap((i) => i.earlier?.flatMap((e) => [e.result.rowsUsed, e.result.rowsTotal]) ?? []));
   const largest = items.reduce((a, b) => (b.result.rowsUsed > a.result.rowsUsed ? b : a));

@@ -13,7 +13,7 @@ import { linesOfText, sameHypothesis, sectionsByHeading, sectionsOf, tickedFirst
 import { runPlan } from "./runPlan";
 import { compareMethods, isExtra, isUsual, keysOfChoices, methodsIn, type MethodId, type Named } from "./plannedMethods";
 import { eachAlone, saysTogether, sharedOutcomes, withShared } from "./sharedOutcome";
-import { analysesIn, answered, drawMap, firstAnswers, isReady, keysOf, newRow, newStep, preparationOf, questionsOf, rowRead, sameChoices, sourceOfPlan, sourceOfReply, type Drawing, type MapAnswers, type MapAxis, type MapRow, type MapSource, type MapStep } from "./thesisMap";
+import { NO_ANSWERS, analysesIn, answered, drawMap, isReady, keysOf, newRow, newStep, preparationOf, questionsOf, rowRead, sameChoices, sourceOfPlan, sourceOfReply, type Drawing, type MapAnswers, type MapAxis, type MapRow, type MapSource, type MapStep } from "./thesisMap";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
 
@@ -145,7 +145,7 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
       const together = Object.fromEntries(drawing.data.columns.flatMap((c) => (said.has(c.name) ? [[c.key, said.get(c.name)!]] : [])));
       const off = new Set([...(outputs.chapter?.named ?? []), ...(before?.named ?? [])].flatMap((n) => (n.off ? [n.id] : [])));
       const named = methodsIn(plan?.sections ?? sections).map((n) => ({ ...n, off: off.has(n.id) }));
-      put({ ...drawing, rows: withShared(drawing, together), id: crypto.randomUUID(), source, sections, base: preparation, answers: firstAnswers(preparation), state: "open", describe, before: [], together, says: saysTogether(plan?.sections ?? sections), named, removed: [] });
+      put({ ...drawing, rows: withShared(drawing, together), id: crypto.randomUUID(), source, sections, base: preparation, answers: NO_ANSWERS, state: "open", describe, before: [], together, says: saysTogether(plan?.sections ?? sections), named, removed: [] });
       setAgain(false);
     } catch (e) {
       setError(e);

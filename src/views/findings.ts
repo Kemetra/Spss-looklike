@@ -272,11 +272,17 @@ export function columnCounts(result: DataAnalysisResult): [least: number, most: 
   return counts.length > 0 && least < result.rowsTotal ? [least, most] : null;
 }
 
+/** The fewest and the most people where the parts of one result have different numbers of them. */
+export function countRange(result: DataAnalysisResult): [least: number, most: number] | null {
+  const each = columnCounts(result);
+  return pairCounts(result) ?? (each && each[0] < each[1] ? each : null);
+}
+
 /** The number of people of a result as it is written after "n =". */
 export function peopleOf(result: DataAnalysisResult, locale: Locale): string {
-  const pairs = pairCounts(result);
-  if (!pairs) return String(result.rowsUsed);
-  return locale === "ar" ? `من ${pairs[0]} إلى ${pairs[1]}` : `${pairs[0]} to ${pairs[1]}`;
+  const range = countRange(result);
+  if (!range) return String(columnCounts(result)?.[0] ?? result.rowsUsed);
+  return locale === "ar" ? `من ${range[0]} إلى ${range[1]}` : `${range[0]} to ${range[1]}`;
 }
 
 /** The letters that stand for the effect sizes of the tests. */

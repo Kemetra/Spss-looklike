@@ -1,3 +1,4 @@
+import { keyNumbers } from "./presentation";
 import { afterEach, describe, expect, it } from "vitest";
 import { explainError } from "../i18n/dataAnalysis";
 import { DEFAULT_LOOK, changeLook } from "../look";
@@ -117,6 +118,10 @@ describe("result sentences", () => {
       const notes = buildReport(gap, locale).footnotes.join(" ");
       expect(notes).toContain(said);
       expect(notes).not.toMatch(/Left out|المستبعد/);
+      // Its main numbers say the same.
+      const people = keyNumbers(gap, buildReport(gap, locale)).find((k) => k.term === "N")!;
+      expect(people.value).toBe(locale === "en" ? "110 to 120" : "من 110 إلى 120");
+      expect(people.beside).not.toContain("120");
     }
   });
 

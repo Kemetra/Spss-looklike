@@ -427,14 +427,19 @@ export function withAxis(axes: Axis[], axis: Axis, isNew: boolean): Axis[] {
   return isNew ? [...axes, { ...axis, key: nextAxisKey(axes) }] : axes.map((a) => (a.key === axis.key ? axis : a));
 }
 
-/** "Axis 1 item 2": where a word for an item stands between two numbers, the first number belongs to the name of the axis. */
-const NUMBERED_AXIS = /^(.*[0-9٠-٩])[\s_\-.]+(?:items?|questions?|statements?|q|i|(?:ال)?(?:فقرة|عبارة|سؤال|بند))[\s_\-.]*[0-9٠-٩]+(?=$|[\s:.)\-–])/iu;
+/**
+ * "Axis 1 item 2": where a word for an item stands between two numbers, the first number can belong to the name of the axis. In
+ * "Trust 1 - Q5" it does not, so it only counts where several columns share it.
+ */
+const NUMBERED_AXIS = /^(.*[0-9٠-٩])[\s_\-–—.:,،]+(?:items?|questions?|statements?|q|i|(?:ال)?(?:فقرة|عبارة|سؤال|بند))[\s_\-.]*[0-9٠-٩]+(?=$|[\s:.)\-–])/iu;
 
 /** "Ease 1: ...", "Q2_3" and the grid questions of online forms ("Ease [The site is clear]") name their axis. */
 function axisName(name: string): string | null {
-  const m = /^(.+?)\s*\[.+\]$/s.exec(name) ?? NUMBERED_AXIS.exec(name) ?? /^(.*[0-9٠-٩])[_\-.][0-9٠-٩]+/.exec(name) ?? /^(.+?)[\s_\-.:]*[0-9٠-٩]+(?![0-9٠-٩])/.exec(name);
+  const m = /^(.+?)\s*\[.+\]$/s.exec(name) ?? /^(.*[0-9٠-٩])[_\-.][0-9٠-٩]+/.exec(name) ?? /^(.+?)[\s_\-.:]*[0-9٠-٩]+(?![0-9٠-٩])/.exec(name);
   return m ? m[1].trim() || null : null;
 }
+
+const numberedAxis = (name: string) => NUMBERED_AXIS.exec(name)?.[1].trim() ?? null;
 
 /** "Rate these [AB1: The site is clear]": the title of the grid, and the code of the item without its number. */
 function gridItem(name: string): { title: string; code: string } | null {
@@ -466,10 +471,16 @@ export function suggestAxes(data: DatasetSummary, preparation: Preparation): Axi
   const groups = new Map<string, { name: string; coded: boolean; columns: DataColumn[] }>();
   const items = itemColumns(data);
   const codes = axisCodes(items.map((c) => wholeName(data, c)));
+  const numbered = new Map<string, number>();
+  for (const c of items) {
+    const name = numberedAxis(wholeName(data, c));
+    if (name) numbered.set(plainText(name), (numbered.get(plainText(name)) ?? 0) + 1);
+  }
+  const shared = (name: string | null) => (name !== null && numbered.get(plainText(name))! >= 3 ? name : null);
   for (const c of items) {
     const code = gridItem(wholeName(data, c))?.code;
     const coded = code !== undefined && codes.has(code);
-    const name = coded ? code : axisName(wholeName(data, c));
+    const name = coded ? code : (shared(numberedAxis(wholeName(data, c))) ?? axisName(wholeName(data, c)));
     if (!name || used.has(c.key)) continue;
     const id = plainText(name);
     if (!groups.has(id)) groups.set(id, { name, coded, columns: [] });

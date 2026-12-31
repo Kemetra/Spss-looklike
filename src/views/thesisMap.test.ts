@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AiReply, AiStep } from "../types/ai";
 import type { ColumnOrigin, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION } from "./analysisChoices";
-import { NO_ANSWERS, analysesIn, answered, directionOf, drawMap, firstAnswers, formOf, isReady, keysOf, newStep, preparationOf, questionsOf, readForm, sameChoices, sourceOfPlan, sourceOfReply, type MapSource } from "./thesisMap";
+import { NO_ANSWERS, analysesIn, answered, directionOf, drawMap, formOf, isReady, keysOf, newStep, preparationOf, questionsOf, readForm, sameChoices, sourceOfPlan, sourceOfReply, type MapSource } from "./thesisMap";
 
 const AGREE = ["لا أوافق بشدة", "لا أوافق", "محايد", "أوافق", "أوافق بشدة"];
 const words = { coded: "بالأرقام", reversed: "معكوسة" };
@@ -83,9 +83,10 @@ describe("drawing the map", () => {
     expect(map.dropped).toBe(1);
   });
 
-  it("does not ask again whether everybody answered once, where My data was told", () => {
-    const said = (rows: "apart" | "pairs") => firstAnswers({ ...NO_PREPARATION, design: { rows, unit: null } }).once;
-    expect([said("apart"), said("pairs"), firstAnswers(NO_PREPARATION).once]).toEqual([true, null, null]);
+  it("does not ask again whether everybody answered once, where My data was told", async () => {
+    const map = await drawMap(data, NO_PREPARATION, source, words, look);
+    const told = (rows: "apart" | "pairs") => questionsOf({ ...map, data: { ...map.data, design: { rows, unit: null } as unknown as DatasetSummary["design"] } }, NO_ANSWERS);
+    expect([told("apart"), told("pairs")].map((q) => [q.once, q.open])).toEqual([[false, 1], [true, 2]]);
   });
 
   it("waits for what only the person knows", async () => {

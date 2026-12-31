@@ -90,8 +90,6 @@ export interface MapAnswers {
   twice: Record<string, boolean>;
 }
 export const NO_ANSWERS: MapAnswers = { once: null, roles: {}, noAnswer: {}, twice: {} };
-/** Who said in My data that every row is another person has answered the first question of the map. It stands there with its answer, to be changed. */
-export const firstAnswers = ({ design }: Preparation): MapAnswers => ({ ...NO_ANSWERS, once: design?.rows === "apart" ? true : null });
 
 export interface Drawing {
   /** The columns as they would be after the map is approved. */
@@ -376,7 +374,9 @@ export function questionsOf(map: Pick<Drawing, "data" | "axes" | "rows">, answer
     (x) => x.key,
   );
   const askRole = once(forms.flatMap(({ s, form }) => form.askRole.filter((c) => !s.choices.roles[c.key])), (c) => c.key);
-  const asksOnce = forms.some(({ form }) => form.asGroups);
+  // My data was told already that every row is another person, and there the answer can be changed.
+  const told = map.data.design?.rows === "apart" || map.data.design?.rows === "places";
+  const asksOnce = !told && forms.some(({ form }) => form.asGroups);
   return {
     turn,
     once: asksOnce,

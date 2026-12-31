@@ -100,6 +100,16 @@ describe("axes", () => {
     expect(suggestAxes(data, NO_PREPARATION).map((a) => [a.name, a.items.length])).toEqual([["Axis 1", 3], ["Axis 10", 3], ["المحور 2", 3], ["Ease", 3]]);
   });
 
+  it.each([
+    [["Trust 1 - Q1", "Trust 2 - Q2", "Trust 3 - Q3", "Ease 1 - Q4", "Ease 2 - Q5", "Ease 3 - Q6"], [["Trust", 3], ["Ease", 3]]],
+    [["الثقة 1 سؤال 1", "الثقة 2 سؤال 2", "الثقة 3 سؤال 3"], [["الثقة", 3]]],
+    [["Ease 1: Of 10 questions 5 were clear", "Ease 2: fast", "Ease 3: nice"], [["Ease", 3]]],
+    [["Axis 1: item 1", "Axis 1: item 2", "Axis 1: item 3", "Axis 2 – item 1", "Axis 2 – item 2", "Axis 2 – item 3"], [["Axis 1", 3], ["Axis 2", 3]]],
+  ])("takes the number before the word for an item for the axis only where several share it: %s", (names, axes) => {
+    const data = file(...names.map((n, i) => column(`V${i + 1}`, n, [1, 2, 3, 4, 5])));
+    expect(suggestAxes(data, NO_PREPARATION).map((a) => [a.name, a.items.length])).toEqual(axes);
+  });
+
   it("finds the same axes when the question is no part of the names, and also once the answers are numbers", () => {
     const asked = (name: string, question: string, i: number) => column(`V${i + 1}`, name, { yes: 5, no: 5 }, { question });
     const said = [["QU1: It is quiet", "Rate"], ["QU2: It is calm", "Rate"], ["ST1: Staff help me", "Rate"], ["ST2: Staff are kind", "Rate"], ["I learned much", "الأداء"], ["I work faster", "الأداء"], ["I feel sure", "الأداء"]];
