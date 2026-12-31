@@ -427,9 +427,12 @@ export function withAxis(axes: Axis[], axis: Axis, isNew: boolean): Axis[] {
   return isNew ? [...axes, { ...axis, key: nextAxisKey(axes) }] : axes.map((a) => (a.key === axis.key ? axis : a));
 }
 
+/** "Axis 1 item 2": where a word for an item stands between two numbers, the first number belongs to the name of the axis. */
+const NUMBERED_AXIS = /^(.*[0-9٠-٩])[\s_\-.]+(?:items?|questions?|statements?|q|i|(?:ال)?(?:فقرة|عبارة|سؤال|بند))[\s_\-.]*[0-9٠-٩]+(?=$|[\s:.)\-–])/iu;
+
 /** "Ease 1: ...", "Q2_3" and the grid questions of online forms ("Ease [The site is clear]") name their axis. */
 function axisName(name: string): string | null {
-  const m = /^(.+?)\s*\[.+\]$/s.exec(name) ?? /^(.*[0-9٠-٩])[_\-.][0-9٠-٩]+/.exec(name) ?? /^(.+?)[\s_\-.:]*[0-9٠-٩]+(?![0-9٠-٩])/.exec(name);
+  const m = /^(.+?)\s*\[.+\]$/s.exec(name) ?? NUMBERED_AXIS.exec(name) ?? /^(.*[0-9٠-٩])[_\-.][0-9٠-٩]+/.exec(name) ?? /^(.+?)[\s_\-.:]*[0-9٠-٩]+(?![0-9٠-٩])/.exec(name);
   return m ? m[1].trim() || null : null;
 }
 

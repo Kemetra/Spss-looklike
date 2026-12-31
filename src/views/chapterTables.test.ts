@@ -46,6 +46,12 @@ describe("the tables at the end of the chapter", () => {
     expect(main(now).filter(isTable).length).toBeLessThan(blocks(old).filter(isTable).length / 1.5);
   });
 
+  it("name in the table of answers its own columns, and not the averages described beside them", () => {
+    const { descriptives } = results;
+    const titles = blocks(buildChapter({ ...NEW_CHAPTER, before: [link("descriptives")] }, [item("descriptives", { result: descriptives })], DEFAULT_LOOK, "en")).filter(isTable).map((t) => t.title);
+    expect(titles.filter((t) => t.includes(": Statistics:"))).toEqual([expect.stringMatching(/: Statistics: Gender$/)]);
+  });
+
   it("follow the count of the tables in the text, and the text names them", () => {
     const chapter = written(all);
     const numbers = blocks(chapter).filter(isTable).map((t) => Number(/^Table 4-(\d+):/.exec(t.title)![1]));

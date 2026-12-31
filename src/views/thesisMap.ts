@@ -90,6 +90,8 @@ export interface MapAnswers {
   twice: Record<string, boolean>;
 }
 export const NO_ANSWERS: MapAnswers = { once: null, roles: {}, noAnswer: {}, twice: {} };
+/** Who said in My data that every row is another person has answered the first question of the map. It stands there with its answer, to be changed. */
+export const firstAnswers = ({ design }: Preparation): MapAnswers => ({ ...NO_ANSWERS, once: design?.rows === "apart" ? true : null });
 
 export interface Drawing {
   /** The columns as they would be after the map is approved. */

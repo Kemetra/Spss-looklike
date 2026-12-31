@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AiReply, AiStep } from "../types/ai";
 import type { ColumnOrigin, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION } from "./analysisChoices";
-import { NO_ANSWERS, analysesIn, answered, directionOf, drawMap, formOf, isReady, keysOf, newStep, preparationOf, questionsOf, readForm, sameChoices, sourceOfPlan, sourceOfReply, type MapSource } from "./thesisMap";
+import { NO_ANSWERS, analysesIn, answered, directionOf, drawMap, firstAnswers, formOf, isReady, keysOf, newStep, preparationOf, questionsOf, readForm, sameChoices, sourceOfPlan, sourceOfReply, type MapSource } from "./thesisMap";
 
 const AGREE = ["لا أوافق بشدة", "لا أوافق", "محايد", "أوافق", "أوافق بشدة"];
 const words = { coded: "بالأرقام", reversed: "معكوسة" };
@@ -81,6 +81,11 @@ describe("drawing the map", () => {
     // The income is not in the file, and neither are the items of the third axis.
     expect(map.rows.map((r) => r.lacks)).toEqual(["", "", "عمود للدخل", "الثقافة"]);
     expect(map.dropped).toBe(1);
+  });
+
+  it("does not ask again whether everybody answered once, where My data was told", () => {
+    const said = (rows: "apart" | "pairs") => firstAnswers({ ...NO_PREPARATION, design: { rows, unit: null } }).once;
+    expect([said("apart"), said("pairs"), firstAnswers(NO_PREPARATION).once]).toEqual([true, null, null]);
   });
 
   it("waits for what only the person knows", async () => {

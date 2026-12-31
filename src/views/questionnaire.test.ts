@@ -94,6 +94,12 @@ describe("axes", () => {
     expect(suggestAxes(data, NO_PREPARATION).map((a) => [a.name, a.items.length])).toEqual([["سهولة", 3], ["Q2", 3], ["قيّم ما يلي", 3]]);
   });
 
+  it("keeps the number of an axis apart from that of its item", () => {
+    const names = ["Axis 1 item 1", "Axis 1 item 2", "Axis 1 item 3", "Axis 10 item 1", "Axis 10 item 2", "Axis 10 item 3", "المحور 2 فقرة 1", "المحور 2 فقرة 2", "المحور 2 فقرة 3", "Ease 1: has 5 pages", "Ease 2: has 3 pages", "Ease 3: fast"];
+    const data = file(...names.map((n, i) => column(`V${i + 1}`, n, [1, 2, 3, 4, 5])));
+    expect(suggestAxes(data, NO_PREPARATION).map((a) => [a.name, a.items.length])).toEqual([["Axis 1", 3], ["Axis 10", 3], ["المحور 2", 3], ["Ease", 3]]);
+  });
+
   it("finds the same axes when the question is no part of the names, and also once the answers are numbers", () => {
     const asked = (name: string, question: string, i: number) => column(`V${i + 1}`, name, { yes: 5, no: 5 }, { question });
     const said = [["QU1: It is quiet", "Rate"], ["QU2: It is calm", "Rate"], ["ST1: Staff help me", "Rate"], ["ST2: Staff are kind", "Rate"], ["I learned much", "الأداء"], ["I work faster", "الأداء"], ["I feel sure", "الأداء"]];

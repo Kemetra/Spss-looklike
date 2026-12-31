@@ -262,6 +262,16 @@ export function pairCounts(result: DataAnalysisResult): [least: number, most: nu
   return counts.length > 0 && least < most ? [least, most] : null;
 }
 
+/** The fewest and the most people behind a column of a description, which leaves nobody out of one column for a gap in another. Null where everybody answered all. */
+export function columnCounts(result: DataAnalysisResult): [least: number, most: number] | null {
+  if (result.analysis !== "descriptives") return null;
+  const averages = find(result, "descriptives");
+  const answers = find(result, "statistics");
+  const counts = [...(averages?.rows ?? []).flatMap((_, i) => cell(averages, i, "n") ?? []), ...(answers?.rows.find((r) => r.label.key === "valid")?.cells ?? []).flatMap((x) => (typeof x === "number" ? [x] : []))];
+  const [least, most] = [Math.min(...counts), Math.max(...counts)];
+  return counts.length > 0 && least < result.rowsTotal ? [least, most] : null;
+}
+
 /** The number of people of a result as it is written after "n =". */
 export function peopleOf(result: DataAnalysisResult, locale: Locale): string {
   const pairs = pairCounts(result);
