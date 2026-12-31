@@ -1823,7 +1823,7 @@
    },
    {
     "files": ["34"],
-    "refused": "data_error|overlapping_predictors|y"
+    "refused": "data_error|too_many_gaps|"
    },
    {
     "files": ["35"],
