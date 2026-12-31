@@ -6,6 +6,7 @@ import { isMust } from "./strongerReport";
 import type { AnalysisKind, DataAnalysisResult, ResultTable } from "../types/dataAnalysis";
 import { comparedWith } from "./factorWords";
 import { fairSteps, groupName } from "./fairReport";
+import { arrowTests, groupsDoubt } from "./semGroupsReport";
 import { formatNumber, formatP } from "./analysisReport";
 import { laterRow } from "./laterReport";
 import { manovaTerms } from "./manovaReport";
@@ -526,6 +527,12 @@ export function findingsOf(given: DataAnalysisResult, locale: Locale): Finding[]
       if (ordered) byP(cell(indirect, i, "p"), { ...found, sign: signOf(beta), ...ci(indirect, i, "beta", null, ends) }, part("β", "beta", beta), part("C.R.", "z", cell(indirect, i, "z")));
       else byInterval(indirect, i, "boot_low", "boot_high", found, "beta");
     });
+    // The tests of the groups stand on equal loadings. Where those do not hold, they are no finding.
+    if (!["impossible", "misfit", "loadings"].includes(groupsDoubt(result) ?? "")) {
+      arrowTests(result).forEach((t) =>
+        byP(t.p, { key: `group:${t.label.key}`, names: [...t.label.names, result.group ?? ""], main: false, label: L(`Difference between the groups in: ${route(t.label.names)}`, `الفرق بين المجموعات في: ${route(t.label.names)}`) }, part("Δχ²", "chi2", t.chi2, [t.df])),
+      );
+    }
     // With no arrows, the axes are only correlated. With arrows, such a pair is a part of the model, not its question.
     joined?.rows.forEach((row, i) => {
       const r = cell(joined, i, "r");

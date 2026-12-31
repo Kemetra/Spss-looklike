@@ -1,0 +1,148 @@
+# Thesis Studio: does an arrow of the covariance model differ between groups? Read by analyze_data.R after sem.R and
+# fairness.R, whose search over several groups it uses.
+#
+# Written from the published formulas: Joreskog (1971), "Simultaneous factor analysis in several populations". Three
+# models of all groups at once: the same pattern, then equal loadings, so that an axis has the same unit everywhere, and
+# then one arrow at a time made equal. What chi-square rises by is the test of that arrow. As in fairness.R, covariances
+# divide by n and chi-square multiplies by n. The averages of the items are free in every group and cost nothing.
+#
+# The model of everybody together stands before it (sem.R) and does not change.
+#
+# Options: those of sem.R, and group=V9
+
+# Whether the groups can be compared at all, asked before the long part of the model of everybody.
+sem_groups_ready <- function(data) {
+  m <- read_pls_model()
+  # The app does not send an axis made of axes together with groups.
+  m$parts <- list()
+  keys <- rownames(m$member)
+  key <- opts[["group"]]
+  whole <- stats::complete.cases(data[keys])
+  there <- whole & !is.na(data[[key]])
+  if (sum(whole & !there) > 0L) note("without_group", sum(whole & !there))
+  answers <- as.matrix(data[there, keys, drop = FALSE])
+  of <- data[[key]][there]
+  levels <- sort(unique(of))
+  if (length(levels) < 2L) fail("one_group_only", key)
+  if (length(levels) > 6L) fail("too_many_compared", key)
+  for (v in keys) if (is_constant(answers[, v])) fail("constant_column", v)
+  X <- scale(answers)
+  refs <- vapply(levels, function(l) level_ref(key, l), "")
+  groups <- lapply(seq_along(levels), function(g) fair_group_of(X[of == levels[[g]], , drop = FALSE], refs[[g]], nrow(X), "sem_group_sizes"))
+  all <- as.matrix(data[whole, keys, drop = FALSE])
+  list(m = m, keys = keys, refs = refs, groups = groups, n = nrow(X), spread = attr(X, "scaled:scale"), R = crossprod(X) / (nrow(X) - 1), all = cor(all))
+}
+
+# The names of the numbers of each group. Equal names are one number (fair_fit). `alike`: numbers that all groups share.
+sem_group_names <- function(u, p, k, groups, alike) {
+  sapply(seq_len(groups), function(g) {
+    name <- paste(u$kind, u$i, u$j)
+    c(ifelse(alike, name, paste(name, g, sep = "@")), paste("M", seq_len(p), g, sep = "@"), rep("", k))
+  })
+}
+
+sem_groups <- function(ready) {
+  groups <- ready$groups
+  refs <- ready$refs
+  n <- ready$n
+  G <- length(groups)
+  # The same item gives the unit as in the model of everybody.
+  m <- sem_leading_items(ready$m, ready$all, told = TRUE)
+  k <- length(m$lv)
+  p <- length(ready$keys)
+  u <- sem_unknowns(m)
+  a <- sem_layout(m, u)
+  a$marks <- numeric(nrow(u))
+  arrow <- u$kind == "B"
+  measure <- u$kind == "L"
+  arrows <- which(arrow)
+  arrows <- arrows[order(u$i[arrows], u$j[arrows])]
+
+  together <- sem_find(ready$R, m, a)
+  start <- if (is.null(together)) sem_start(ready$R, m, a) else together$x
+  from <- function(x, s) c(x, s$mean, numeric(k))
+  same <- vapply(groups, function(s) from(start, s), numeric(nrow(u) + p + k))
+  own <- vapply(groups, function(s) {
+    alone <- sem_fit(s$S, a, start, 1e-9)
+    from(if (is.null(alone)) start else alone$x, s)
+  }, numeric(nrow(u) + p + k))
+  solve_with <- function(alike, starts) fair_best(a, groups, starts, sem_group_names(u, p, k, G, alike))
+  # A solution with a variance below zero, or with axes that go together by more than 1, is said once for each group.
+  told <- character()
+  look <- function(fit) for (g in seq_len(G)) if (!refs[[g]] %in% told && length(sem_impossible(fit$each[[g]]$M, ready$keys, m$lv)) > 0L) {
+    told <<- c(told, refs[[g]])
+    note("impossible_group", refs[[g]])
+  }
+
+  pattern <- solve_with(logical(nrow(u)), list(own, same))
+  if (is.null(pattern)) return(note("groups_unsolved", "pattern"))
+  size <- sqrt(diag(pattern$J))
+  if (min(eigen(pattern$J / tcrossprod(size), symmetric = TRUE, only.values = TRUE)$values) < 1e-9) return(note("groups_unsolved", "pattern"))
+  look(pattern)
+  first <- fair_measures(pattern, groups, n)
+  do.call(put, c(list("sem_group_steps", "pattern"), first))
+  # With one item for each axis there is no loading to make equal, and both steps are one model.
+  base <- if (any(measure)) solve_with(measure, list(pattern$values, same)) else pattern
+  if (is.null(base)) return(note("groups_unsolved", "loadings"))
+  look(base)
+  equal <- fair_measures(base, groups, n)
+  if (any(measure)) {
+    do.call(put, c(list("sem_group_steps", "loadings"), equal))
+    do.call(put, c(list("sem_group_changes", "loadings"), fair_cost(equal, first)))
+  }
+  if (length(arrows) > 1L) {
+    every <- solve_with(measure | arrow, list(base$values, same))
+    if (is.null(every)) note("groups_unsolved", "paths")
+    else {
+      look(every)
+      one <- fair_measures(every, groups, n)
+      do.call(put, c(list("sem_group_steps", "paths"), one))
+      do.call(put, c(list("sem_group_changes", "paths"), fair_cost(one, equal)))
+    }
+  }
+
+  # Each arrow by itself, in the units of the items, as the model with equal loadings gives it.
+  head <- ready$spread[sem_first_items(m)]
+  ref <- vapply(arrows, function(r) paste(m$lv[c(u$j[[r]], u$i[[r]])], collapse = "|"), "")
+  unit <- head[u$i[arrows]] / head[u$j[arrows]]
+  V <- base$inverse / n
+  at <- base$place[arrows, , drop = FALSE]
+  b <- base$values[arrows, , drop = FALSE] * unit
+  tests <- lapply(arrows, function(r) {
+    fit <- solve_with(measure | seq_len(nrow(u)) == r, list(base$values, same))
+    if (!is.null(fit)) {
+      look(fit)
+      fair_cost(fair_measures(fit, groups, n), equal)
+    }
+  })
+  for (i in which(lengths(tests) == 0L)) note("group_arrow_unsolved", ref[[i]])
+  ps <- vapply(tests, function(t) if (is.null(t)) NA_real_ else t$p, 0)
+  # As many tests as arrows, also where one has no answer.
+  holm <- p.adjust(ps, "holm", n = length(ps))
+  for (i in seq_along(arrows)) {
+    cells <- setNames(as.list(b[i, ]), refs)
+    if (G == 2L) {
+      gap <- b[i, 2L] - b[i, 1L]
+      half <- qnorm(ENDS[[2L]]) * unit[[i]] * sqrt(V[at[i, 1L], at[i, 1L]] + V[at[i, 2L], at[i, 2L]] - 2 * V[at[i, 1L], at[i, 2L]])
+      cells <- c(cells, list(diff = gap, ci_low = gap - half, ci_high = gap + half))
+    }
+    t <- tests[[i]]
+    cells <- c(cells, list(chi2 = if (is.null(t)) NA_real_ else t$chi2, df = G - 1, p = ps[[i]]))
+    if (length(arrows) > 1L) cells$p_holm <- holm[[i]]
+    do.call(put, c(list("sem_group_paths", ref[[i]]), cells))
+  }
+  for (g in seq_len(G)) {
+    z <- sem_standard(base$each[[g]]$M)
+    for (i in seq_along(arrows)) {
+      se <- unit[[i]] * sqrt(V[at[i, g], at[i, g]])
+      put(paste0("sem_group_arrows:", refs[[g]]), ref[[i]], b = b[i, g], se = se, z = b[i, g] / se, p = 2 * pnorm(-abs(b[i, g] / se)), beta = z$B[u$i[[arrows[[i]]]], u$j[[arrows[[i]]]]])
+    }
+  }
+}
+
+# The model of everybody, and after it the comparison. Whether the groups can be compared is asked first.
+sem_with_groups <- function(data) {
+  ready <- sem_groups_ready(data)
+  sem(data)
+  sem_groups(ready)
+}

@@ -1,0 +1,241 @@
+//! Does an arrow of the covariance model differ between groups? The numbers are those of lavaan's test of the difference
+//! after equal loadings (`group.equal = "loadings"`), and the model of everybody stays what it was.
+//! Made-up answers only (`data/two_places.csv`: X leads to M strongly in the village and hardly in the city; five people gave
+//! no place). Skipped without R.
+
+use serde_json::{json, Value};
+use thesis_studio_core::data_analysis::{run_analysis, DataAnalysisResult, ResultTable};
+use thesis_studio_core::dataset::{load_built_in_csv, Dataset};
+use thesis_studio_core::runtime::find_rscript_executable;
+
+const ANSWERS: &str = include_str!("data/two_places.csv");
+/// Chi-square, degrees of freedom, p, CFI, RMSEA and SRMR of lavaan.
+const STEP: [&str; 6] = ["chi2", "df", "p", "cfi", "rmsea", "srmr"];
+
+fn has_r() -> bool {
+    let found = find_rscript_executable(None).is_some();
+    if !found {
+        assert!(std::env::var_os("THESIS_STUDIO_REQUIRE_R").is_none());
+        eprintln!("SKIPPED: R is not installed");
+    }
+    found
+}
+
+fn file(text: &str) -> Dataset {
+    load_built_in_csv("data.csv", text.as_bytes()).unwrap()
+}
+
+/// The answers with some of the rows: `keep` gets the row and its cells.
+fn some(keep: impl Fn(usize, &[&str]) -> bool) -> String {
+    let (head, rows) = ANSWERS.split_once('\n').unwrap();
+    let kept = rows.lines().enumerate().filter(|(r, line)| {
+        let cells: Vec<&str> = line.trim_end().split(',').collect();
+        keep(*r, &cells)
+    });
+    let kept: Vec<&str> = kept.map(|(_, line)| line).collect();
+    format!("{head}\n{}\n", kept.join("\n"))
+}
+
+fn asked(data: &Dataset, arrows: Value, more: Value) -> Result<DataAnalysisResult, String> {
+    let axis = |i: usize| json!({ "name": (["X", "M", "Y"][i]), "items": (1..=3).map(|k| format!("V{}", 3 * i + k)).collect::<Vec<_>>() });
+    let structure = json!({ "constructs": (0..3).map(axis).collect::<Vec<_>>(), "paths": arrows });
+    let mut request = json!({ "token": data.summary.token, "analysis": "sem", "variables": [], "structure": structure });
+    for (key, value) in more.as_object().unwrap() {
+        request[key] = value.clone();
+    }
+    let r = find_rscript_executable(None).unwrap_or_default();
+    run_analysis(data, &serde_json::from_value(request).unwrap(), &r).map_err(|e| e.to_string())
+}
+
+fn compared(data: &Dataset, group: &str) -> Result<DataAnalysisResult, String> {
+    let arrows = json!([[0, 1], [1, 2], [0, 2]]);
+    asked(data, arrows, json!({ "group": group }))
+}
+
+fn table<'a>(result: &'a DataAnalysisResult, id: &str) -> Option<&'a ResultTable> {
+    result.tables.iter().find(|t| t.id == id)
+}
+
+fn cells(t: &ResultTable, row: &str, columns: &[&str]) -> Vec<f64> {
+    let at = |c: &&str| {
+        let place = t.columns.iter().position(|x| x.key == **c);
+        place.unwrap_or_else(|| panic!("{} has no column {c}", t.id))
+    };
+    let r = t.rows.iter().find(|r| r.label.key == row);
+    let r = r.unwrap_or_else(|| panic!("{} has no {row}", t.id));
+    let one = |c| r.cells[at(c)].unwrap_or_else(|| panic!("{}: {row} has no {c}", t.id));
+    columns.iter().map(one).collect()
+}
+
+fn noted<'a>(result: &'a DataAnalysisResult, code: &str) -> Option<&'a str> {
+    (result.notes.iter().find(|n| n.code == code)).map(|n| n.detail.key.as_str())
+}
+
+fn close(found: &[f64], wanted: &[f64], by: f64) {
+    assert_eq!(found.len(), wanted.len());
+    for (f, w) in found.iter().zip(wanted) {
+        assert!((f - w).abs() < by, "{found:?} and not {wanted:?}");
+    }
+}
+
+#[test]
+fn two_groups_as_in_lavaan() {
+    if !has_r() {
+        return;
+    }
+    let result = compared(&file(ANSWERS), "V10").unwrap();
+    let steps = table(&result, "sem_group_steps").unwrap();
+    let wanted = [
+        (
+            "pattern",
+            [43.580_188, 48.0, 0.654_350, 1.0, 0.0, 0.028_682],
+        ),
+        (
+            "loadings",
+            [47.201_988, 54.0, 0.732_007, 1.0, 0.0, 0.034_162],
+        ),
+    ];
+    for (step, numbers) in wanted {
+        close(&cells(steps, step, &STEP), &numbers, 0.000_01);
+    }
+    let changes = table(&result, "sem_group_changes").unwrap();
+    close(
+        &cells(changes, "loadings", &["chi2", "df"]),
+        &[3.621_800, 6.0],
+        0.000_01,
+    );
+    close(
+        &cells(changes, "paths", &["chi2", "df", "p"]),
+        &[31.929_593, 3.0, 5.4154e-7],
+        0.000_1,
+    );
+
+    let sizes = table(&result, "sem_group_sizes").unwrap();
+    close(&cells(sizes, "V10=1", &["n"]), &[198.0], 0.1);
+    close(&cells(sizes, "V10=2", &["n"]), &[197.0], 0.1);
+    assert_eq!(noted(&result, "without_group"), Some("5"));
+
+    // The size in each group, the difference with its interval, and the test.
+    let paths = table(&result, "sem_group_paths").unwrap();
+    let columns = ["V10=1", "V10=2", "diff", "ci_low", "ci_high"];
+    let tested = ["chi2", "df", "p", "p_holm"];
+    for (arrow, sizes, test) in [
+        (
+            "L1|L2",
+            [0.077, 0.708, 0.632, 0.400, 0.863],
+            [30.484_495, 1.0, 3.3655e-8, 1.009_64e-7],
+        ),
+        (
+            "L2|L3",
+            [0.405, 0.361, -0.044, -0.324, 0.236],
+            [0.096_279, 1.0, 0.756_342, 0.852_997],
+        ),
+        (
+            "L1|L3",
+            [0.158, 0.264, 0.105, -0.153, 0.364],
+            [0.632_340, 1.0, 0.426_498, 0.852_997],
+        ),
+    ] {
+        close(&cells(paths, arrow, &columns), &sizes, 0.000_6);
+        close(&cells(paths, arrow, &tested), &test, 0.000_1);
+    }
+    let village = result.tables.iter().find(|t| {
+        t.id == "sem_group_arrows" && t.subject.as_ref().is_some_and(|s| s.key == "V10=2")
+    });
+    let found = cells(village.unwrap(), "L1|L2", &["b", "se", "z", "beta"]);
+    close(&found, &[0.708, 0.093, 7.596, 0.634], 0.000_6);
+}
+
+#[test]
+fn three_groups_have_one_test_for_each_arrow() {
+    if !has_r() {
+        return;
+    }
+    let result = compared(&file(ANSWERS), "V11").unwrap();
+    let steps = table(&result, "sem_group_steps").unwrap();
+    let loadings = [93.942_652, 84.0, 0.214_842, 0.991_858, 0.029_795, 0.048_034];
+    close(&cells(steps, "loadings", &STEP), &loadings, 0.000_01);
+    let paths = table(&result, "sem_group_paths").unwrap();
+    for (arrow, test) in [
+        ("L1|L2", [1.840_134, 2.0, 0.398_492]),
+        ("L2|L3", [0.334_657, 2.0, 0.845_922]),
+        ("L1|L3", [1.022_313, 2.0, 0.599_801]),
+    ] {
+        close(&cells(paths, arrow, &["chi2", "df", "p"]), &test, 0.000_01);
+    }
+    assert!(paths.columns.iter().all(|c| c.key != "diff"));
+    assert_eq!(noted(&result, "without_group"), None);
+}
+
+#[test]
+fn the_model_of_everybody_stays_as_it_was() {
+    if !has_r() {
+        return;
+    }
+    let data = file(ANSWERS);
+    let arrows = json!([[0, 1], [1, 2], [0, 2]]);
+    let alone = asked(&data, arrows, json!({})).unwrap();
+    let with = compared(&data, "V10").unwrap();
+    assert_eq!((alone.rows_used, with.rows_used), (400, 400));
+    let own = |t: &&ResultTable| !t.id.starts_with("sem_group_");
+    let text = |r: &DataAnalysisResult| {
+        let tables: Vec<_> = r.tables.iter().filter(own).chain(&r.printout).collect();
+        serde_json::to_string(&tables).unwrap()
+    };
+    assert!(
+        text(&alone) == text(&with),
+        "a number of the whole model changed"
+    );
+    assert!(alone.tables.iter().all(|t| own(&t)));
+}
+
+#[test]
+fn one_arrow_needs_no_holm_and_no_test_of_all_together() {
+    if !has_r() {
+        return;
+    }
+    let result = asked(&file(ANSWERS), json!([[0, 1]]), json!({ "group": "V10" })).unwrap();
+    let paths = table(&result, "sem_group_paths").unwrap();
+    assert!(paths.columns.iter().all(|c| c.key != "p_holm"));
+    let changes = table(&result, "sem_group_changes").unwrap();
+    assert_eq!(changes.rows.len(), 1);
+}
+
+#[test]
+fn what_cannot_be_compared_is_refused_with_its_reason() {
+    let arrows = json!([[0, 1], [1, 2]]);
+    let data = file(ANSWERS);
+    for (arrows, more, reason) in [
+        (json!([]), json!({ "group": "V10" }), "groups_need_arrows"),
+        (
+            arrows.clone(),
+            json!({ "group": "V10", "details": { "ordered": true } }),
+            "groups_with_order",
+        ),
+        (
+            arrows.clone(),
+            json!({ "group": "V10", "details": { "everyone": true } }),
+            "groups_with_everyone",
+        ),
+        (
+            arrows.clone(),
+            json!({ "group": "V1" }),
+            "same_column_twice",
+        ),
+    ] {
+        let said = asked(&data, arrows, more).unwrap_err();
+        assert!(said.contains(reason), "{said}");
+    }
+    if !has_r() {
+        return;
+    }
+    let small = file(&some(|r, c| c[9] != "Village" || r > 390));
+    let said = compared(&small, "V10").unwrap_err();
+    assert!(
+        said.contains("model_group_too_small") && said.contains("Village"),
+        "{said}"
+    );
+    let one = file(&some(|_, c| c[9] == "City"));
+    let said = compared(&one, "V10").unwrap_err();
+    assert!(said.contains("one_group_only"), "{said}");
+}

@@ -7,6 +7,7 @@ import { buildReport, fixed } from "./analysisReport";
 import { apartName } from "./apartReport";
 import { intervalPercent } from "./chosenSettings";
 import { keepsEveryone } from "./everyoneCounts";
+import { comparesGroups } from "./semGroupsReport";
 import { find, countRange, hasGaps, peopleOf, testKey, testName } from "./findings";
 import type { AnalysisItem } from "./outputs";
 import { overTime, sameWork, type SameWork } from "./papers";
@@ -222,6 +223,7 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
     [(r: DataAnalysisResult) => r.details?.oneSided === true, () => L("The main tests were one-sided", "كانت الاختبارات الأساسية من طرف واحد")],
     [(r: DataAnalysisResult) => r.notes.some((n) => n.code === "means_filled"), () => L("Missing answers were replaced with the mean of their column", "استُبدلت الإجابات الناقصة بمتوسط عمودها")],
     [keepsEveryone, () => L("Everybody who answered at least one item of the model was kept, by full information maximum likelihood (Enders & Bandalos, 2001)", `بقي في الحساب كل من أجاب عن فقرة واحدة على الأقل من النموذج، بطريقة ${ltr("Full information maximum likelihood (Enders & Bandalos, 2001)")}`)],
+    [comparesGroups, (r: DataAnalysisResult) => L(`The relationships of the model were compared between the groups of “${r.group}”, with equal loadings, by the difference in chi-square and with the correction of Holm (Jöreskog, 1971)`, `قورنت علاقات النموذج بين مجموعات «${r.group}» مع تساوي التشبعات، باختبار الفرق في مربع كاي وبتصحيح هولم ${ltr("(Jöreskog, 1971)")}`)],
     [(r: DataAnalysisResult) => r.details?.factorScheme === true, () => L("PLS-SEM used the factor weighting scheme", `استُخدم في ${ltr("PLS-SEM")} مخطط العوامل للأوزان ${ltr("(Factor weighting)")}`)],
   ] as const) {
     for (const said of new Set(results.filter(asked).map(sentence))) {

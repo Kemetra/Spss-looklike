@@ -385,13 +385,13 @@ sem_changes <- function(M, S, W, u, more, n, above = 4, most = CHANGES_SHOWN) {
 
 # The first item gives an axis its unit and its direction. When it is worded against most of the others,
 # the whole axis would be turned round, so the first item that runs with most of them takes its place.
-sem_leading_items <- function(m, S) {
+sem_leading_items <- function(m, S, told = FALSE) {
   for (l in m$lv) {
     b <- m$items[[l]]
     if (length(b) == 0L) next
     lead <- which(directions_in(S[b, b, drop = FALSE]) > 0)[[1L]]
     if (lead == 1L) next
-    note("other_first_item", paste(l, b[[1L]], b[[lead]], sep = "|"))
+    if (!told) note("other_first_item", paste(l, b[[1L]], b[[lead]], sep = "|"))
     m$items[[l]] <- c(b[[lead]], b[-lead])
   }
   m

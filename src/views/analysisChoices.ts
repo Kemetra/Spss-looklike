@@ -83,6 +83,8 @@ export interface Choices extends TheoryChoices {
   released: string[];
   /** The groups of `fairness`, or two groups whose PLS-SEM models are compared; empty for one model of everybody. */
   modelGroup: string;
+  /** CB-SEM with arrows only: groups whose relationships are compared after the model of everybody; empty for no comparison. */
+  semGroup: string;
   /** Compare ranks instead of averages. */
   ranks: boolean;
   scheffe: boolean;
@@ -197,6 +199,7 @@ export const NO_CHOICES: Choices = {
   rests: [],
   released: [],
   modelGroup: "",
+  semGroup: "",
   theoryAbout: "groups",
   theories: [NO_THEORY, NO_THEORY],
   ranks: false,
@@ -358,7 +361,7 @@ export function sideBySide(paths: Structure["paths"], count: number): [number, n
 export const isPair = (pair: readonly number[], a: number, b: number) => pair.includes(a) && pair.includes(b);
 
 /** The PLS-SEM or CB-SEM model of the form: only columns that can be items, each in one construct. */
-function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows, moderations: asked, errors, rests, released, modelGroup, noAnswer, ordered }: Choices) {
+function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows, moderations: asked, errors, rests, released, modelGroup, semGroup, noAnswer, ordered, everyone }: Choices) {
   const fair = kind === "fairness";
   const bias = kind === "method_bias";
   // These are read from the covariances of the items; only `sem` may have arrows.
@@ -388,12 +391,15 @@ function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows,
   const moderations = sem ? [] : asked.filter(([from, by, to]) => joins(from, to) && joins(by, to));
   // Two groups are compared by their arrows alone.
   const single = layered || moderations.length > 0;
-  // Columns with two answers, or a few for `fairness`, not counting codes that may stand for no answer.
+  /** Why the relationships of a covariance model cannot be compared between groups; "no" where nobody would ask. */
+  const noCompare = kind !== "sem" || paths.length === 0 ? "no" : layered ? "parts_with_groups" : ordered ? "groups_with_order" : everyone ? "groups_with_everyone" : null;
+  // Columns with two answers, or a few for `fairness` and the covariance model, not counting codes that may stand for no answer.
   const groups = categoryColumns(columns).filter((c) => {
     const real = c.answers.filter((a) => !noAnswer[`${c.key}:${a.value}`] && !c.suspectCodes.includes(a.value));
-    return real.length >= 2 && real.length <= (fair ? MAX_COMPARED : 2) && !taken.has(c.key);
+    return real.length >= 2 && real.length <= (sem ? MAX_COMPARED : 2) && !taken.has(c.key);
   });
-  const group = (!sem || fair) && !single && groups.some((c) => c.key === modelGroup) ? modelGroup : "";
+  const wanted = kind === "sem" ? (noCompare === null ? semGroup : "") : bias ? "" : modelGroup;
+  const group = !single && groups.some((c) => c.key === wanted) ? wanted : "";
   const unfinished = usable.some((c) => (c.parts ? c.parts.length < 2 : c.items.length === 0) || c.name === "");
   const alone = usable.filter((_, i) => !inner.has(i) && !paths.some((p) => p.includes(i))).map((c) => c.name);
   const names = usable.map((c) => c.name);
@@ -403,7 +409,7 @@ function readStructure(columns: DataColumn[], { kind, constructs, paths: arrows,
   /** The groups are lined up by the items that are equal in them: two for each axis. */
   const fewEqual = fair ? usable.filter((c) => c.items.length > 0 && c.items.filter((k) => !free.includes(k)).length < 2).map((c) => c.name) : [];
   const enough = usable.length >= takes(kind, "axes").least && (bias ? taken.size > 2 : fair ? fewEqual.length === 0 && group !== "" : sem || alone.length === 0);
-  return { sem, fair, bias, ofAxes, layered, twoAlone, noOrder, single, moderations, inner, released: free, fewEqual, constructs: usable, paths, errors: sem && !bias ? usablePairs(errors, usable) : [], beside, rests: beside.filter((p) => rests.some((r) => isPair(r, ...p))), options, unfinished, alone, sameName, groups, group, complete: enough && !unfinished && !sameName && !twoAlone && !noOrder };
+  return { sem, fair, bias, ofAxes, layered, twoAlone, noOrder, single, moderations, inner, released: free, fewEqual, constructs: usable, paths, errors: sem && !bias ? usablePairs(errors, usable) : [], beside, rests: beside.filter((p) => rests.some((r) => isPair(r, ...p))), options, unfinished, alone, sameName, groups, group, noCompare, complete: enough && !unfinished && !sameName && !twoAlone && !noOrder };
 }
 
 /** The choices without one construct. The arrows of the others keep their ends. */
@@ -915,7 +921,7 @@ export function readSession(raw: unknown): SavedSession | null {
     KINDS.some((k) => k === choices.kind) && isStrings(choices.chosen) && isObject(choices.roles) && isObject(choices.noAnswer) &&
     [choices.mediators, choices.covariates, choices.others].every((list) => list === undefined || isStrings(list)) && isStructure(choices) &&
     (choices.moderates === undefined || isRouteArrows(choices.moderates)) &&
-    [choices.changer, choices.event, choices.second, choices.factorCount, choices.task, choices.known, choices.against, choices.cut, choices.least].every((x) => x === undefined || typeof x === "string") &&
+    [choices.changer, choices.event, choices.second, choices.factorCount, choices.task, choices.known, choices.against, choices.cut, choices.least, choices.semGroup].every((x) => x === undefined || typeof x === "string") &&
     [undefined, ...RATING_TASKS].some((x) => x === choices.rating) && [choices.accepted, choices.order].every((list) => list === undefined || isStrings(list)) && [undefined, true, false].includes(choices.orderSure as boolean | undefined) &&
     (choices.expected === undefined || (isObject(choices.expected) && Object.values(choices.expected).every((x) => typeof x === "boolean"))) &&
     [undefined, "axis", "components"].some((x) => x === choices.extraction) && [undefined, "promax", "oblimin", "varimax", "none"].some((x) => x === choices.rotation) &&
@@ -1080,6 +1086,7 @@ export function choicesBy(choices: Choices, newKey: (old: string) => string): Ch
     group: newKey(choices.group),
     second: newKey(choices.second),
     modelGroup: newKey(choices.modelGroup),
+    semGroup: newKey(choices.semGroup),
     chosen: choices.chosen.map(newKey).filter(Boolean),
     focal: newKey(choices.focal),
     mediators: choices.mediators.map(newKey).filter(Boolean),
@@ -1125,6 +1132,7 @@ export function keepKnown(choices: Choices, data: DatasetSummary): Choices {
     group: keep(choices.group),
     second: keep(choices.second),
     modelGroup: keep(choices.modelGroup),
+    semGroup: keep(choices.semGroup),
     chosen: all(choices.chosen),
     focal: keep(choices.focal),
     mediators: all(choices.mediators),

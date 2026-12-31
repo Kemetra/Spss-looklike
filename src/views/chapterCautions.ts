@@ -93,7 +93,7 @@ export const WEAKENING: readonly string[] = [
 ];
 
 /** Tables that test what an analysis takes for granted. What a report warns of because of them limits its answer. */
-const CONDITIONS = ["slopes_check", "same_slopes", "same_hazards", "manova_slopes"];
+const CONDITIONS = ["slopes_check", "same_slopes", "same_hazards", "manova_slopes", "sem_group_sizes"];
 
 /** How a report begins when its model or its answer does not hold yet. */
 const NOT_DEPENDABLE = /^(Do not rely on this|The model does not fit well enough|Whether the model fits stays open|This answer is not steady|لا تعتمد على هذه النتيجة|النموذج لا يطابق البيانات بقدر كافٍ|لا يمكن الحكم على مطابقة النموذج|هذه الإجابة غير ثابتة)/;

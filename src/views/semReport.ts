@@ -90,7 +90,7 @@ export const semHeading = (table: string, column: string): Pair | undefined =>
   table === "sem_fit" ? (RMSEA_CI[column] ?? HEADINGS[column]) : table.startsWith("sem_") ? (semPrintoutHeading(table, column) ?? HEADINGS[column]) : undefined;
 
 /** Rows that say "from one to the next", and rows that say "these two". */
-export const SEM_ARROWS = new Set(["sem_paths", "sem_indirect", "sem_total_indirect", "sem_total", "sem_add_paths", "sem_add_loadings", ...SEM_PRINTOUT_ARROWS]);
+export const SEM_ARROWS = new Set(["sem_paths", "sem_indirect", "sem_total_indirect", "sem_total", "sem_group_paths", "sem_group_arrows", "sem_add_paths", "sem_add_loadings", ...SEM_PRINTOUT_ARROWS]);
 export const SEM_PAIRS = new Set(["sem_joined", "sem_rests", "sem_errors", "sem_add_errors", "sem_add_rests", ...SEM_PRINTOUT_PAIRS]);
 
 export interface SemTools {

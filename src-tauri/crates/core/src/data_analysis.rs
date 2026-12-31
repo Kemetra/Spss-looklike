@@ -53,6 +53,8 @@ const MIXED: &str = include_str!("../../../resources/r_bridge/mixed.R");
 const READERS: &str = include_str!("../../../resources/r_bridge/readers.R");
 /// A regression with missing answers.
 const MISSING: &str = include_str!("../../../resources/r_bridge/missing.R");
+/// Whether an arrow of the covariance model differs between groups, read after the models and the fair comparison.
+const SEM_GROUPS: &str = include_str!("../../../resources/r_bridge/sem_groups.R");
 /// Groups that are hidden in the answers.
 const FAIRNESS: &str = include_str!("../../../resources/r_bridge/fairness.R");
 const PROFILES: &str = include_str!("../../../resources/r_bridge/profiles.R");
@@ -98,7 +100,7 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 55] = [
+pub(crate) const PARTS: [(&str, &str); 56] = [
     ("models.R", MODELS),
     ("share.R", SHARE),
     ("prediction.R", PREDICTION),
@@ -152,6 +154,7 @@ pub(crate) const PARTS: [(&str, &str); 55] = [
     ("mixed.R", MIXED),
     ("readers.R", READERS),
     ("fairness.R", FAIRNESS),
+    ("sem_groups.R", SEM_GROUPS),
     ("missing.R", MISSING),
     ("profiles.R", PROFILES),
 ];
@@ -1063,6 +1066,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
     let mode = match (req.analysis, req.ranks, req.paired) {
         (AnalysisKind::Sem, _, _) if req.details.ordered => "sem_ordered",
         (AnalysisKind::Sem, _, _) if req.details.everyone => "sem_everyone",
+        (AnalysisKind::Sem, _, _) if req.group.is_some() => "sem_with_groups",
         (AnalysisKind::CompareGroups, true, _) => "compare_ranks",
         (AnalysisKind::Repeated, true, _) => "repeated_ranks",
         (AnalysisKind::Association, _, true) => "mcnemar",
@@ -2141,6 +2145,18 @@ fn chosen_structure(req: &DataAnalysisRequest) -> CoreResult<&Structure> {
     let fairness = req.analysis == AnalysisKind::Fairness;
     let sem = fairness || req.analysis == AnalysisKind::Sem;
     let bias = req.analysis == AnalysisKind::MethodBias;
+    if req.analysis == AnalysisKind::Sem && req.group.is_some() {
+        // The comparison needs everybody's answers, taken as numbers, and an arrow to compare.
+        if req.details.ordered {
+            return Err(CoreError::data("groups_with_order", ""));
+        }
+        if req.details.everyone {
+            return Err(CoreError::data("groups_with_everyone", ""));
+        }
+        if s.paths.is_empty() {
+            return Err(CoreError::data("groups_need_arrows", ""));
+        }
+    }
     let items_in_all: usize = s.constructs.iter().map(|c| c.items.len()).sum();
     if fairness && (req.group.is_none() || !s.paths.is_empty())
         || bias && (req.group.is_some() || !s.paths.is_empty() || items_in_all < 3)
