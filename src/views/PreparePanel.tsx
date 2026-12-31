@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, Waypoints } from "lucide-react";
 import { Mixed, NameOption } from "../components/Mixed";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
@@ -452,7 +452,10 @@ const SuggestedAxes: React.FC<{ data: DatasetSummary; axes: Axis[]; busy: boolea
   );
 };
 
-export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = ({ session, planning }) => {
+/** Fewer items than this are quicker to put together by hand. */
+const SHORT_WAY = 6;
+
+export const PreparePanel: React.FC<{ session: Session; planning: Planning; onMap: () => void }> = ({ session, planning, onMap }) => {
   const { locale } = useI18n();
   const q = questionnaireText[locale];
   const { data, preparation, prepareWith, busy, change, setTab } = session;
@@ -542,11 +545,22 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
     setEditingNew(!isSaved(axis));
   };
   const empty = (minAnswered: number): Axis => ({ key: nextAxisKey(preparation.axes), name: "", items: [], reversed: [], min: 1, max: 5, minAnswered });
+  /** A questionnaire of which nothing is made yet, and nobody works on a part of it. */
+  const shortWay = preparation.axes.length === 0 && !editing && !byHand && itemColumns(data).length + suggested.flatMap((s) => s.columns).length >= SHORT_WAY;
   const codedKeys = (columns: string[]) => columns.map((k) => `C${k.slice(1)}`);
 
   return (
     <div className="stack qn">
       <ErrorText error={error} />
+      {shortWay && (
+        <div className="callout callout-info row-wrap">
+          <span>{q.shortWay}</span>
+          <button type="button" className="btn btn-sm" onClick={onMap}>
+            <Waypoints size={15} aria-hidden="true" />
+            {q.shortWayGo}
+          </button>
+        </div>
+      )}
       {collected}
       {planning.library && !editing && !byHand && <UseScale key={data.fileName} data={data} preparation={preparation} library={planning.library} busy={working} apply={apply} />}
       <section className="sheet stack" aria-label={q.coding.title}>

@@ -732,7 +732,7 @@ const WorkspaceApp: React.FC = () => {
           />
         )}
         {activeSection === "plan" && <PlanView planning={planning} onAnalyse={analyseResponses} />}
-        {activeSection === "data" && <DataAnalysisView session={dataAnalysis} plan={plan} onShowResult={showResult} history={history} planning={planning} outputs={outputs} startChooser={startChooser} rSetup={rSetup ?? rReady} onPage={openPage} onChooseAnalysis={() => openMenu("analyse")} onShowOutputs={() => handleNavigate({ section: "outputs" })} onSaveData={saveForSpss} />}
+        {activeSection === "data" && <DataAnalysisView session={dataAnalysis} plan={plan} onShowResult={showResult} history={history} planning={planning} outputs={outputs} startChooser={startChooser} rSetup={rSetup ?? rReady} onPage={openPage} onChooseAnalysis={() => openMenu("analyse")} onShowOutputs={() => handleNavigate({ section: "outputs" })} onSaveData={saveForSpss} onMap={() => openMenu("map")} />}
         {activeSection === "scripts" && (
           <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => openMenu("data")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
         )}
