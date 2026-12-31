@@ -10,7 +10,9 @@ import { isClear } from "./chosenSettings";
 import { DetailsPicker } from "./DetailsPicker";
 import { FIML_LINE, byFormula, keepsEveryone, peopleKept } from "./everyoneCounts";
 import { findingsOf, testKey, testName } from "./findings";
+import { buildMethod } from "./methodReport";
 import { modelChecks } from "./modelChecks";
+import type { AnalysisItem } from "./outputs";
 import { sourcesOf } from "./references";
 import made from "./testData/everyone.json";
 
@@ -121,6 +123,18 @@ describe("a result that kept everybody", () => {
     const report = buildReport(kept, "en");
     expect(clean(report.paragraphs.join("\n"))).toContain("Indirect routes with p below .05: X → M → Y");
     expect(clean(report.paragraphs.join("\n"))).toContain("There is no sufficient evidence of a relationship here: X → Y");
+  });
+
+  it("is said in the method, and the caution about people left out names only those without any answer", () => {
+    const item = (r: DataAnalysisResult) => ({ id: "a", kind: "analysis", createdAt: "", starred: false, note: "", result: r }) as unknown as AnalysisItem;
+    const method = (r: DataAnalysisResult, locale: "ar" | "en") => clean(JSON.stringify(buildMethod([item(r)], locale).blocks));
+    expect(method(kept, "en")).toContain("Everybody who answered at least one item of the model was kept");
+    expect(method(kept, "ar")).toContain("بقي في الحساب كل من أجاب عن فقرة واحدة على الأقل");
+    expect(method(usual, "en")).not.toContain("information maximum likelihood (Enders");
+    const none = { ...kept, rowsTotal: kept.rowsUsed + 100 };
+    expect(saidIn(none, "en")).toContain("100 rows, more than 5%, have no answer to any item of this model.");
+    expect(saidIn(none, "en")).not.toContain("rows were left out");
+    expect(saidIn({ ...usual, rowsTotal: usual.rowsUsed + 100 }, "en")).toContain("More than 5% of the rows were left out: 100 of");
   });
 
   it("has its own name as a test and its own source", () => {

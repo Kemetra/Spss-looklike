@@ -1,3 +1,4 @@
+import { leastShare } from "./questionnaire";
 import { codebookText } from "../i18n/codebook";
 import type { DataColumn, NoAnswer } from "../types/dataAnalysis";
 import { openIn, type Codebook, type Definition, type Role } from "./codebook";
@@ -28,7 +29,7 @@ export function sayMade(made: NonNullable<Definition["made"]>, locale: Locale): 
   if ("sum" in made) return t.reversed(made.from, made.sum);
   if ("from" in made) return made.how === "coded" ? t.coded(made.from) : t.theme(made.from);
   if (made.how === "total") return t.total(made.items.join(t.comma));
-  return t.score(made.items.map((i) => (made.turned.includes(i) ? t.turned(i) : i)).join(t.comma), made.min, made.max, `${Math.round(100 * made.minAnswered)}%`);
+  return t.score(made.items.map((i) => (made.turned.includes(i) ? t.turned(i) : i)).join(t.comma), made.min, made.max, leastShare(made.minAnswered, made.items.length));
 }
 
 /** What a column says about the rows. `word`: how a name from the file may be told. */

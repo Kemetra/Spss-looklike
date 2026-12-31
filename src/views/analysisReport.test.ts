@@ -130,6 +130,43 @@ describe("result sentences", () => {
     expect(notes).toContain("Used: 23. Left out for missing answers: 7.");
     expect(notes).toContain("More than 5%");
   });
+
+  it("says who has no score, and that all items were needed", () => {
+    const score = (name: string, items: number, unscored: number) => ({ name, items, min: 1, max: 5, minAnswered: 0.8, partial: 0, unscored });
+    const base = tTest(0.03, -0.8);
+    const lost = (...scores: ReturnType<typeof score>[]) => ({ ...base, preparation: { ...base.preparation, scores } });
+    const said = (result: DataAnalysisResult, locale: "ar" | "en") => buildReport(result, locale).cautions!.join(" ");
+    const two = lost(score("Support", 4, 5), score("Trust", 5, 2), score("Ease", 4, 0));
+    expect(said(two, "en")).toContain("7 of 30 (23%). People without a score: 5 in “Support” (4 of 4 answers needed), 2 in “Trust” (4 of 5 answers needed). One person can be counted in more than one of them. Where all items are needed, one blank answer");
+    expect(said(two, "ar")).toContain("5 في «Support» (المطلوب إجابات 4 من 4)، 2 في «Trust» (المطلوب إجابات 4 من 5)");
+    expect(said(lost(score("Trust", 5, 7)), "en")).not.toMatch(/One person|one blank|The rest/);
+    // The counts are of the whole file, and this run has only a part of it.
+    expect(said({ ...two, only: { column: "Gender", text: "f", groups: 2 } } as DataAnalysisResult, "en")).not.toContain("Support");
+    expect(said(lost(), "en")).toContain("7 of 30 (23%). Check");
+  });
+
+  it("names only scores that explain who was left out, and says that others are left", () => {
+    const score = (name: string, items: number, unscored: number, total?: boolean) => ({ name, items, min: 1, max: 5, minAnswered: 0.8, partial: 0, unscored, ...(total && { total }) });
+    const base = tTest(0.03, -0.8);
+    const said = (scores: ReturnType<typeof score>[], details = {}, locale: "ar" | "en" = "en") => buildReport({ ...base, details: { ...base.details, ...details }, preparation: { ...base.preparation, scores } } as DataAnalysisResult, locale).cautions!.join(" ");
+    // The parts of a total are axes, and a blank answer does not lose an axis.
+    const total = said([score("Quality", 4, 7, true), score("Speed", 5, 6), score("Care", 5, 5)]);
+    expect(total).toContain("People without a score: 7 in “Quality” (scores in 4 of 4 axes needed). Check");
+    // This total did without the axes that were missing.
+    expect(said([score("Quality", 4, 0, true), score("Speed", 5, 6)])).toContain("(23%). Check");
+    // More people than were left out: the analysis did not need this score.
+    expect(said([score("Speed", 5, 12)])).toContain("(23%). Check");
+    expect(said([score("Speed", 5, 5)], { fillMeans: true })).toContain("(23%). Check");
+    expect(said([score("Speed", 5, 1)])).toContain("The rest, at least 6, lack an answer or a score in another column.");
+    expect(said([score("Speed", 5, 1)], {}, "ar")).toContain("أما الباقون، وعددهم 6 على الأقل، فتنقصهم إجابة أو درجة في عمود آخر.");
+  });
+
+  it("writes a rule that is no whole percent as a number of answers", () => {
+    const base = tTest(0.03, -0.8);
+    const notes = (minAnswered: number) => buildReport({ ...base, preparation: { ...base.preparation, scores: [{ name: "Ease", items: 3, min: 1, max: 5, minAnswered, partial: 2, unscored: 0 }] } }, "en").footnotes.join(" ");
+    expect(notes(2 / 3)).toContain("answered at least 2 of them");
+    expect(notes(0.8)).toContain("answered at least 80% of them");
+  });
 });
 
 describe("errors", () => {

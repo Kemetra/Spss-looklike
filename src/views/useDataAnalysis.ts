@@ -48,6 +48,8 @@ import { isStopped, useStopper } from "./stopping";
 
 /** Long enough to tick several boxes, short enough to feel immediate. */
 const UPDATE_DELAY = 600;
+/** How many results of earlier choices are kept until the app closes, for whoever goes back to them. */
+const REMEMBERED = 20;
 /** What was chosen for one question, so another analysis begins without it. */
 const OF_ONE_QUESTION = { oneSided: NO_CHOICES.oneSided, corrected: NO_CHOICES.corrected, seed: NO_CHOICES.seed, factorScheme: NO_CHOICES.factorScheme, fillMeans: NO_CHOICES.fillMeans, ordered: NO_CHOICES.ordered, everyone: NO_CHOICES.everyone };
 
@@ -149,7 +151,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const [autoUpdate, setAutoUpdate] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState<"open" | "prepare" | "run" | FollowUpKind | "without" | "groups" | "published" | "save" | null>(null);
-  const { begin, stop, progress } = useStopper();
+  const { begin, stop: stopNow, progress } = useStopper();
   /** What the person stopped last, until something else is asked for. */
   const [stopped, setStopped] = useState<typeof busy>(null);
   /** Whether this result was saved in a file, and where when the page has to say it. */
@@ -254,9 +256,23 @@ export function useDataAnalysis(outputs?: ResultSink) {
     change({ others: [], ...(isAnswered && { chosen: [] }), ...patch });
   };
 
+  /** The main analysis that R works on. `left`: newer choices took its place, so what it gives belongs nowhere. `stopped`: the person pressed Stop. */
+  const running = useRef<{ key: string; how: "new" | "again" | "update"; left: boolean; stopped: boolean; round: number } | null>(null);
+  /** A run for a new result in the list was left for newer choices, whose result takes its place there. It holds the round of that run, for another question owes nothing. */
+  const owed = useRef<number | null>(null);
+  /** What R gave for each request. The same request gives the same numbers, so going back to earlier choices waits for nothing. */
+  const remembered = useRef(new Map<string, DataAnalysisResult>());
+
+  const stop = useCallback(() => {
+    if (running.current) running.current.stopped = true;
+    return stopNow();
+  }, [stopNow]);
+
   const execute = useCallback(async (request: DataAnalysisRequest, how: "new" | "again" | "update", work: SavedSession | null) => {
     const asked = keyOf(request)!;
     const mine = round.current;
+    const run = { key: asked, how, left: false, stopped: false, round: mine };
+    running.current = run;
     const back = keepPlace();
     const name = begin();
     setBusy("run");
@@ -264,9 +280,20 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setStopped(null);
     setAiDraft(null);
     setSaved(false);
+    const halted = () => {
+      setStopped("run");
+      // An automatic update waits for the next change, also when the choices changed since.
+      setFailed(latestKey.current);
+    };
     try {
-      const raw = await api.runDataAnalysis(request, name);
+      // Whoever presses Run wants R to work.
+      const raw = (how === "update" && remembered.current.get(asked)) || (await api.runDataAnalysis(request, name));
       if (mine !== round.current) return;
+      if (run.left) return run.stopped ? halted() : undefined;
+      owed.current = null;
+      remembered.current.delete(asked);
+      remembered.current.set(asked, raw);
+      if (remembered.current.size > REMEMBERED) remembered.current.delete(remembered.current.keys().next().value!);
       const result = naming.current(raw);
       setShown({ key: asked, result });
       if (request.analysis !== "answer_signs") setMain({ request, result, work });
@@ -274,16 +301,16 @@ export function useDataAnalysis(outputs?: ResultSink) {
       if (work) sink.current?.onStep?.("run", work, { request, result });
       sink.current?.onResult(result, how, work && { work, request: { ...request, token: "" }, followUp: null });
     } catch (e) {
-      if (isStopped(e)) {
-        setStopped("run");
-        // An automatic update waits for the next change, also when the choices changed since.
-        return setFailed(latestKey.current);
-      }
+      if (run.left && !run.stopped) return;
+      if (run.left || isStopped(e)) return halted();
       // A failure belongs to its own choices only.
       if (mine !== round.current || latestKey.current !== asked) return;
       setFailed(asked);
       setError(e);
     } finally {
+      running.current = null;
+      // The result in the list that a new run would have made is still to come.
+      if (run.left && run.how === "new" && mine === round.current) owed.current = mine;
       setBusy(null);
       back();
     }
@@ -404,9 +431,23 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const about = (kind: FollowUpKind) => (fresh && followUps[kind]?.about === key ? followUps[kind] : undefined);
 
   useEffect(() => {
+    // Nobody waits any more for a calculation of choices that were changed since, also when the page shows the result of the new ones already.
+    const old = busy === "run" ? running.current : null;
+    // What belongs to another question than the one on the page is dropped in any case.
+    const useless = old && (old.round !== round.current || (live && autoUpdate && (updating || fresh) && old.key !== key));
+    if (!old || old.left || !useless) return;
+    const timer = setTimeout(() => {
+      old.left = true;
+      // If it cannot be stopped it goes on to its end, and what it gives is dropped.
+      stopNow().catch(() => {});
+    }, UPDATE_DELAY);
+    return () => clearTimeout(timer);
+  }, [busy, live, autoUpdate, updating, fresh, key, choices.kind, stopNow]);
+
+  useEffect(() => {
     // While the data are being prepared, nobody sees the result.
     if (!updating || !request || busy !== null || tab !== "analyse") return;
-    const timer = setTimeout(() => execute(request, "update", snapshot()), UPDATE_DELAY);
+    const timer = setTimeout(() => execute(request, owed.current === round.current ? "new" : "update", snapshot()), UPDATE_DELAY);
     return () => clearTimeout(timer);
   }, [updating, request, busy, tab, execute, snapshot]);
 

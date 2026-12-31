@@ -12,11 +12,12 @@ import { designOfJoined } from "./studyDesign";
 import { DesignQuestion } from "../components/DesignQuestion";
 import { OrderAnswers } from "../components/OrderAnswers";
 import { Reaches } from "../components/Reaches";
+import { RulePreview } from "../components/RulePreview";
 import type { Axis, DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { besideName, fileColumns, isTotal } from "./analysisChoices";
 import { askDirections, directionsOf, sortSuggested } from "./axisDirections";
 import {
-  axisScores, blankCoding, guessRange, isAxisName, itemColumns, limitCoding, nextAxisKey, otherTextColumns, questionName, suggestAxes, suggestCodings, widestRange, withAxis, type CodingDraft,
+  answerRules, axisScores, blankCoding, guessRange, isAxisName, itemColumns, limitCoding, neededAnswers, nextAxisKey, otherTextColumns, questionName, suggestAxes, suggestCodings, widestRange, withAxis, type CodingDraft,
 } from "./questionnaire";
 import { OpenAnswersPanel } from "./OpenAnswersPanel";
 import { ScoresInFile } from "./ScoresInFile";
@@ -135,8 +136,8 @@ const CodingForm: React.FC<{ data: DatasetSummary; draft: CodingDraft; busy: boo
   );
 };
 
-const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; busy: boolean; /** The preparation with a saved axis changed; null for a new one, on which nothing rests. */ changed: ((axis: Axis) => Preparation) | null; onSave: (axis: Axis) => Promise<unknown>; onCancel: () => void }> = ({
-  data, start, total, busy, changed, onSave, onCancel,
+const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; busy: boolean; /** The preparation with a saved axis changed; null for a new one, on which nothing rests. */ changed: ((axis: Axis) => Preparation) | null; /** The preparation with this axis, new or not. */ next: (axis: Axis) => Preparation; onSave: (axis: Axis) => Promise<unknown>; onCancel: () => void }> = ({
+  data, start, total, busy, changed, next, onSave, onCancel,
 }) => {
   const { locale } = useI18n();
   const t = { ...questionnaireText[locale].axis, ...(total ? questionnaireText[locale].total : {}) };
@@ -281,13 +282,18 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
       <label className="row-wrap sheet-meta">
         {t.enough}
         <select className="select" value={String(axis.minAnswered)} onChange={(e) => setAxis({ ...axis, minAnswered: Number(e.target.value) })}>
-          {[...new Set(["1", "0.8", "0.5", String(start.minAnswered)])].map((s) => (
-            <option key={s} value={s}>
-              {t.shares[s] ?? t.share(Math.ceil(Number(s) * start.items.length - 1e-9), start.items.length)}
-            </option>
-          ))}
+          {answerRules(axis.items.length, start.minAnswered, axis.minAnswered).map((s) => {
+            const [needed, of] = [neededAnswers(s, axis.items.length), axis.items.length];
+            const said = t.shares[String(s)];
+            return (
+              <option key={s} value={String(s)}>
+                {said ? (of > 1 && s < 1 ? `${said} ${t.needs(needed, of)}` : said) : t.atLeast(needed, of)}
+              </option>
+            );
+          })}
         </select>
       </label>
+      {axis.items.length > 1 && <RulePreview data={data} axis={{ ...axis, name: axis.name.trim() || "?", ...(min !== null && max !== null && { min, max }) }} next={next} />}
       {changed && ready && <Reaches next={changed({ ...axis, name: axis.name.trim(), min, max })} />}
       <ErrorText error={error} />
       {asking && found && isWrong(found) ? (
@@ -666,7 +672,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning }> = 
         {preparation.axes.length > 0 && !editing && <p className="sheet-meta">{q.axis.used}</p>}
         {!editing && <KeepAsScale data={data} preparation={preparation} planning={planning} />}
         {editing ? (
-          <AxisForm key={editing.key + editing.name + editingTotal} data={data} start={editing} total={editingTotal} busy={working} changed={editingNew ? null : changed} onSave={saveAxis} onCancel={() => setEditing(null)} />
+          <AxisForm key={editing.key + editing.name + editingTotal} data={data} start={editing} total={editingTotal} busy={working} changed={editingNew ? null : changed} next={changed} onSave={saveAxis} onCancel={() => setEditing(null)} />
         ) : itemColumns(data).length < 2 ? (
           <p className="sheet-meta">{q.axis.needNumbers}</p>
         ) : (

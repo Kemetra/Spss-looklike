@@ -281,6 +281,9 @@ export function countRange(result: DataAnalysisResult): [least: number, most: nu
   return pairCounts(result) ?? (each && each[0] < each[1] ? each : null);
 }
 
+/** Whether an answer is missing somewhere in a result, also where nobody was left out as a whole. */
+export const hasGaps = (result: DataAnalysisResult): boolean => result.rowsUsed < result.rowsTotal || pairCounts(result) !== null || columnCounts(result) !== null;
+
 /** The number of people of a result as it is written after "n =". */
 export function peopleOf(result: DataAnalysisResult, locale: Locale): string {
   const range = countRange(result);

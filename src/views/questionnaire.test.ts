@@ -1,3 +1,4 @@
+import { answerRules, neededAnswers } from "./questionnaire";
 import { describe, expect, it } from "vitest";
 import type { DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import { NO_PREPARATION } from "./analysisChoices";
@@ -143,4 +144,14 @@ it("gives a new axis a key of its own when another one was saved meanwhile, and 
   expect(withAxis([], calm, true)).toEqual([calm]);
   expect(withAxis([calm], axis("S1", "Trust"), true)).toEqual([calm, axis("S2", "Trust")]);
   expect(withAxis([calm, axis("S2", "Trust")], axis("S1", "Calm home"), false)).toEqual([axis("S1", "Calm home"), axis("S2", "Trust")]);
+});
+
+describe("the rule for a score", () => {
+  it("counts as the calculation does, and offers one missing answer where 80% are all items", () => {
+    expect([[0.8, 5], [0.8, 4], [0.75, 4], [2 / 3, 3], [0.5, 5], [1, 6], [0, 3]].map(([share, items]) => neededAnswers(share, items))).toEqual([4, 4, 3, 2, 3, 6, 1]);
+    expect(answerRules(4, 0.8)).toEqual([1, 0.8, 0.75, 0.5]);
+    expect(answerRules(3, 0.8).map((s) => neededAnswers(s, 3))).toEqual([3, 3, 2, 2]);
+    expect(answerRules(6, 0.6)).toEqual([1, 0.8, 0.6, 0.5]);
+    expect(answerRules(2, 1)).toEqual([1, 0.8, 0.5]);
+  });
 });
