@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { changeLook, DEFAULT_LOOK, takeLook } from "../look";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
 import { figureWords } from "./figureWords";
-import { onlyMain } from "./mainTables";
+import { allHere, onlyMain } from "./mainTables";
 import { buildReport } from "./analysisReport";
 import { NEW_CHAPTER } from "./chapter";
 import { buildChapter } from "./chapterReport";
@@ -73,7 +73,7 @@ describe("the main tables only", () => {
     for (const id of Object.keys(results)) {
       const [whole] = of([item(id)], false);
       const [main] = of([item(id)], true);
-      const gone = (whole.figures ?? []).filter((f) => !f.again && !main.figures!.some((m) => figureWords(m, "en").title === figureWords(f, "en").title));
+      const gone = [...(whole.figures ?? []), ...(whole.more?.figures ?? [])].filter((f) => !f.again && !main.figures!.some((m) => figureWords(m, "en").title === figureWords(f, "en").title));
       for (const f of gone) expect(main.footnotes.at(-2), id).toMatch(new RegExp(`Drawings not in it: .*${figureWords(f, "en").title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
     }
     expect(of([item("reliability")], true)[0].footnotes.at(-2)).toContain("Drawings not in it: ");
@@ -104,6 +104,12 @@ describe("the main tables only", () => {
       expect(table.numbers![i][2]!.toFixed(1)).toBe(row[3]);
     });
     expect(main.footnotes.at(-2)).toContain("Frequencies");
+  });
+
+  it("says that the tables of an opened output of SPSS are all there", () => {
+    const table = { type: "table" as const, title: "A table", headers: ["", "N"], rows: [["x", "1"]] };
+    expect(allHere({ ...asHandedIn(buildReport(results.anova, "en")), tables: [], footnotes: [], blocks: [table] }).footnotes[0]).toMatch(/^All the tables of this output are here/);
+    expect(allHere({ ...asHandedIn(buildReport(results.anova, "en")), tables: [], footnotes: [], blocks: [] }).footnotes).toEqual([]);
   });
 
   it("says nothing of a table about single people that no file gets unasked", () => {

@@ -13,12 +13,15 @@ import { withPlanLine } from "./publication";
 import { FILE_KINDS, countPages, lookFor, saveReports, type FileKind } from "./saveReports";
 import { useThesisFiles } from "./thesisFiles";
 import { itemsIn, sayIn } from "./thesisWords";
-import type { Notice, useTheses } from "./useTheses";
+import { joined, type Notice, type useTheses } from "./useTheses";
 
 const ICONS: Record<FileKind, LucideIcon> = { docx: FileText, xlsx: Sheet, pdf: Printer, html: Globe };
 
 /** The kinds that are handed in most, where there is room for short names only. */
 export const shortKinds = (acts: Act[]) => acts.filter((a) => a.id === "docx" || a.id === "xlsx" || a.id === "pdf");
+
+/** What was last said of the pages. It is about the results and the look of that time, and goes when they change. */
+let counted: Notice | null = null;
 
 /** Saving results in a file to hand in, for the File menu and the page of the results. What came of it is said in one place, above every page. */
 export function useExport(items: OutputItem[], theses: ReturnType<typeof useTheses>) {
@@ -52,34 +55,41 @@ export function useExport(items: OutputItem[], theses: ReturnType<typeof useThes
     }
   };
 
-  /** What was said of the pages. It is about these results in this look, and goes when they change. */
-  const counted = useRef<Notice | null>(null);
-  useEffect(
-    () => () => {
-      const old = counted.current;
-      counted.current = null;
-      if (old) setNotice((now) => (now === old ? null : now));
-    },
-    [items, look, files.locales, setNotice],
-  );
+  // The menu of files is on every page, so a count goes on when the page of the results is left, and goes away when a result is added elsewhere.
+  const of = files.locales.join();
+  const about = useRef({ items, look, of });
+  useEffect(() => {
+    const was = about.current;
+    about.current = { items, look, of };
+    if (!counted || (was.items === items && was.look === look && was.of === of)) return;
+    const old = counted;
+    counted = null;
+    setNotice((now) => (now === old ? null : now));
+  }, [items, look, of, setNotice]);
 
   /** Says how long the file will be, before anything is saved. */
   const count = async () => {
-    const say = (lines: Notice["lines"]) => setNotice((counted.current = { lines, stays: true }));
-    say([(_, l) => outputsText[l].counting]);
+    const say = (lines: Notice["lines"]) => {
+      const late: Notice = (counted = { lines, stays: true });
+      // Another file that could not be saved meanwhile is still said.
+      setNotice((now) => joined(now, late));
+      return late;
+    };
+    setNotice(null);
+    const waiting = say([(_, l) => outputsText[l].counting]);
     setExporting(true);
     try {
       const both = files.locales.length > 1;
       const lines: Notice["lines"] = [];
-      for (const of of files.locales) {
-        const pages = (main: boolean) => countPages(reports(items, of, "pdf", false, main), look, files.terms[of]);
+      for (const file of files.locales) {
+        const pages = (main: boolean) => countPages(reports(items, file, "pdf", false, main), look, files.terms[file]);
         const [all, main] = [await pages(false), await pages(true)];
-        lines.push((_, l) => outputsText[l].pages(all, main, both ? of : null));
+        lines.push((_, l) => outputsText[l].pages(all, main, both ? file : null));
       }
       // Something changed meanwhile, so the numbers are of results that are gone.
-      if (counted.current) say([...lines, (_, l) => outputsText[l].pagesWord]);
+      if (counted === waiting) say([...lines, (_, l) => outputsText[l].pagesWord]);
     } catch (e) {
-      counted.current = null;
+      counted = null;
       setNotice({ lines: [(_, l) => explainOutputError(e, l)], wrong: true });
     } finally {
       setExporting(false);

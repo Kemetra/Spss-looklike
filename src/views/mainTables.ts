@@ -26,7 +26,7 @@ export function onlyMain(report: AnalysisReport, item: Extract<OutputItem, { kin
   const names = [...new Set(out.map((t) => (once(t) ? kind(t) : plainTitle(t))).filter(Boolean))];
   const figures = [...first, ...main.flatMap((e) => e.figures)].map((d) => d.figure);
   // A drawing that only repeats another is in no chapter either, and nothing is lost with it.
-  const drawn = [...new Set((report.figures ?? []).filter((f) => !f.again && !figures.includes(f)).map((f) => figureWords(f, report.locale).title))];
+  const drawn = [...new Set([...(report.figures ?? []), ...(more?.figures ?? []), ...(printout?.figures ?? [])].filter((f) => !f.again && !figures.includes(f)).map((f) => figureWords(f, report.locale).title))];
   const ar = report.locale === "ar";
   const comma = ar ? "، " : ", ";
   const note = [
@@ -45,4 +45,4 @@ export function onlyMain(report: AnalysisReport, item: Extract<OutputItem, { kin
 
 /** What a file of the main tables says of an output of SPSS or of a script, whose tables the app cannot tell apart. */
 export const allHere = (report: AnalysisReport): AnalysisReport =>
-  report.tables.length === 0 ? report : { ...report, footnotes: [...report.footnotes, report.locale === "ar" ? "جداول هذه النتيجة كلها هنا، لأن البرنامج لا يعرف أيها الأساسي." : "All the tables of this output are here, because the app cannot tell which are the main ones."] };
+  !report.blocks?.some((b) => b.type === "table") ? report : { ...report, footnotes: [...report.footnotes, report.locale === "ar" ? "جداول هذه النتيجة كلها هنا، لأن البرنامج لا يعرف أيها الأساسي." : "All the tables of this output are here, because the app cannot tell which are the main ones."] };
