@@ -226,6 +226,8 @@ In the form of PLS-SEM and CB-SEM the drawing is changed where it is seen: an ax
 
 In the form of CB-SEM, axes that stand side by side (arrows lead to both, and none from one to the other) are listed under the arrows as pairs that can be ticked. The list is folded, and away where there is no such pair. The drawing joins a ticked pair by a curve with two heads and its correlation.
 
+Under the arrows of CB-SEM stands the question whether the relationships differ between groups, for a column with two to six answers. While answers are taken as an order, or everybody who skipped an item is kept, the question is closed and says why. In the result the tables of the groups come after the model of everybody, and any doubt about the comparison (loadings that differ, a model that does not fit) stands in the title of the table of the tests.
+
 `e2e/answer_order.py` opens a new file with degrees and ages, puts the degrees in another order with the keyboard, finds the older results by their mark, calculates one again, and reads the list of results at the start of the saved Word and Excel files.
 
 `e2e/old_spss.py` opens an invented SPSS file with old Arabic letters, a right score, a wrong one and a choice of people, makes axes of its scores and compares a t-test, a reliability and a correlation with its own calculation, in both languages.

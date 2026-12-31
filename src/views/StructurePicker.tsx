@@ -363,7 +363,21 @@ export const StructurePicker: React.FC<{
         )}
         {form.fewEqual.length > 0 && !form.unfinished && <p className="callout callout-warn">{s.fewEqual(form.fewEqual.join(comma))}</p>}
 
-        {form.single && form.groups.length > 0 && <p className="sheet-meta">{s.compareNot}</p>}
+        {form.noCompare !== "no" && form.groups.length > 0 && (
+          <div className="da-field stack">
+            <label className="field-label" htmlFor="da-sem-group">
+              {s.semGroup}
+            </label>
+            <select id="da-sem-group" className="select" value={form.group} disabled={form.noCompare !== null} onChange={(e) => change({ semGroup: e.target.value })}>
+              <option value="">{s.compareNone}</option>
+              {form.groups.map((c) => (
+                <NameOption key={c.key} value={c.key}>{c.name}</NameOption>
+              ))}
+            </select>
+            <p className="sheet-meta">{form.noCompare === null ? s.semGroupHint : t.errors[form.noCompare]}</p>
+          </div>
+        )}
+        {!form.sem && form.single && form.groups.length > 0 && <p className="sheet-meta">{s.compareNot}</p>}
         {!form.sem && !form.single && paths.length > 0 && form.groups.length > 0 && (
           <div className="da-field stack">
             <label className="field-label" htmlFor="da-model-group">

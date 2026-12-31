@@ -201,6 +201,16 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
           [["The groups", "المجموعتان"], "pls_group_sizes"],
         ],
       ],
+      [
+        ["Comparison of the groups", "مقارنة المجموعات"],
+        [
+          [["Does each relationship differ?", "هل تختلف كل علاقة؟"], "sem_group_paths"],
+          [["What each step costs", "ما تكلفه كل خطوة"], "sem_group_changes"],
+          [["Fit at each step", "الملاءمة في كل خطوة"], "sem_group_steps"],
+          [["In each group", "في كل مجموعة"], "sem_group_arrows"],
+          [["The groups", "المجموعات"], "sem_group_sizes"],
+        ],
+      ],
     ],
   ],
   [

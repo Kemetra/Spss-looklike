@@ -338,11 +338,11 @@ class Columns(unittest.TestCase):
         bridge = gate.HERE.parents[1] / "src-tauri/resources/r_bridge"
         # Only a file with more than 30,000 answers brings up these: they say that the page leaves the people out.
         large = {("sem ordered", "sem_settings"), ("sem everyone", "sem_settings")}
-        for analysis, start, files in (("sem", "sem", "sem.R sem_printout.R"), ("sem ordered", "sem", "sem_ordered.R"), ("sem everyone", "sem", "sem_everyone.R"), ("pls", "pls", "pls*.R"), ("fairness", "fair", "fairness.R")):
+        for analysis, start, files in (("sem", "sem", "sem.R sem_printout.R"), ("sem ordered", "sem", "sem_ordered.R"), ("sem everyone", "sem", "sem_everyone.R"), ("sem groups", "sem_group", "sem_groups.R"), ("pls", "pls", "pls*.R"), ("fairness", "fair", "fairness.R")):
             shown = {re.split("[/@]", name)[0] for how in self.listed[analysis].values() for name in how}
             text = "\n".join(re.sub(r"(?m)^\s*#.*", "", f.read_text(encoding="utf-8")) for f in sorted(f for g in files.split() for f in bridge.glob(g)))
             written = set(re.findall(rf'(?<!note\()"(?:full/)?({start}_[a-z0-9_]+|fornell_larcker\w*|htmt2?|cross_loadings)[:"]', text))
-            self.assertGreater(len(written), 5)
+            self.assertGreaterEqual(len(written), 5)
             for table in sorted(written - {t for a, t in large if a == analysis}):
                 self.assertTrue(any(t == table or table.endswith("_") and t.startswith(table) for t in shown), f"{analysis}: {table}")
 

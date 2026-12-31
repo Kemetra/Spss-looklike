@@ -52,6 +52,7 @@ import { explainedIn, guideKey, marksOf, ownMarks, placeOf, sameSide } from "./r
 
 import { BIAS_PAIRS, BIAS_TABLES, BIAS_TITLE, BIAS_WORDS, biasHeading, describeBias } from "./biasReport";
 import { FAIR_TABLES, FAIR_TITLE, FAIR_WORDS, describeFair, fairLabel } from "./fairReport";
+import { SEM_GROUP_TABLES, comparesGroups, describeSemGroups, semGroupLabel, semGroupTitle } from "./semGroupsReport";
 import { FURTHER_COUNTS, FURTHER_NOTES, FURTHER_ONE_DECIMAL, FURTHER_PROBABILITIES, FURTHER_TABLES, FURTHER_TITLES, FURTHER_WORDS, PERSON_TABLES, isOfPeople, describeFurther, furtherAbout, furtherFormat, furtherLabel } from "./furtherReport";
 
 type Locale = "ar" | "en";
@@ -147,6 +148,7 @@ const TABLES: Record<string, Pair> = {
   prediction_groups: ["Guess and real value, from the lowest guesses to the highest", "التوقع والحقيقة، من أقل توقع إلى أعلاه"],
   ...SEM_TABLES,
   ...FAIR_TABLES,
+  ...SEM_GROUP_TABLES,
   ...BIAS_TABLES,
   pls_quality: ["Reliability and convergent validity", "الثبات والصدق التقاربي"],
   pls_loadings: ["Items (outer loadings)", "الفقرات (التشبعات)"],
@@ -206,7 +208,7 @@ export function levelLimits(result: DataAnalysisResult, locale: Locale): string[
   });
 }
 /** Our own tables: SPSS has no such names to show beside the Arabic ones. */
-const OUR_TABLES = new Set([...Object.keys(PLS_DETAIL_TABLES), ...Object.keys(MODERATED_TABLES), ...OWN_DETAILS_TABLES, ...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(MORE_TABLES), ...Object.keys(LATER_TABLES), ...Object.keys(SURVEY_TABLES), ...Object.keys(STRONGER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FAIR_TABLES), ...Object.keys(BIAS_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "factor_shares", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
+const OUR_TABLES = new Set([...Object.keys(SEM_GROUP_TABLES), ...Object.keys(PLS_DETAIL_TABLES), ...Object.keys(MODERATED_TABLES), ...OWN_DETAILS_TABLES, ...OWN_TEST_TABLES, ...Object.keys(SIX_TABLES), ...OWN_CLASSIC_TABLES, ...Object.keys(RATER_TABLES), ...Object.keys(MORE_TABLES), ...Object.keys(LATER_TABLES), ...Object.keys(SURVEY_TABLES), ...Object.keys(STRONGER_TABLES), ...Object.keys(PLS_MORE_TABLES), ...Object.keys(SHAKE_TABLES), ...Object.keys(SEM_TABLES), ...Object.keys(FAIR_TABLES), ...Object.keys(BIAS_TABLES), ...Object.keys(FURTHER_TABLES), "correlation_pairs", "answer", "expected", "robust_test", "factor_shares", "items", "item_counts", "item_scores", "axis_scores", "model_fit", "effects", "indirect", "interaction", "conditional", "lines", "regions", "prediction", "prediction_range", "prediction_groups",
   "pls_quality", "pls_loadings", "pls_weights", "fornell_larcker", "fornell_larcker_parts", "htmt", "htmt2", "cross_loadings", "pls_r2", "pls_paths", "pls_indirect", "pls_total_indirect", "pls_total", "theory_support", "theory_ratio", "theory_factors", "theory_prior",
   "map_effect", "overturn", "hidden_cause", "hidden_limit", "map_checks"]);
 
@@ -538,7 +540,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
     return pair ? L(pair) : "";
   };
   const heading = (t: { id: string }, l: ResultLabel) => {
-    const fair = fairLabel(t.id, l, "column");
+    const fair = fairLabel(t.id, l, "column") ?? semGroupLabel(t.id, l, "column");
     if (fair) return L(fair);
     const bias = biasHeading(t.id, l.key);
     if (bias) return L(bias);
@@ -562,7 +564,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
   const arrow = locale === "ar" ? " \u200f←\u200f " : " \u200e→\u200e ";
   /** Rows of some tables join several columns: a route goes from one to the next, an interaction multiplies them. */
   const rowLabel = (t: { id: string }, l: ResultLabel) => {
-    const fair = fairLabel(t.id, l, "row");
+    const fair = fairLabel(t.id, l, "row") ?? semGroupLabel(t.id, l, "row");
     if (fair) return L(fair);
     const own = classicRow(t.id, l, locale) ?? raterRow(t.id, l, locale) ?? moreRow(t.id, l, locale) ?? laterRow(t.id, l, locale) ?? surveyRow(result, t.id, l, locale) ?? strongerRow(result, t.id, l, locale) ?? furtherLabel(result, t.id, l, "row", locale);
     if (own) return own;
@@ -1153,7 +1155,8 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
   paragraphs.push(...predicted.paragraphs);
   const fair = describeFair(result, semTools);
   const bias = describeBias(result, semTools);
-  paragraphs.push(...fair.paragraphs, ...bias.paragraphs);
+  const semGroups = describeSemGroups(result, semTools);
+  paragraphs.push(...fair.paragraphs, ...semGroups.paragraphs, ...bias.paragraphs);
   const further = describeFurther(result, { locale, num, pText, ltr: (s) => ltr(s, locale) });
   paragraphs.push(...further.paragraphs);
   figures.push(...further.figures);
@@ -1354,14 +1357,14 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       `Rows that repeat an earlier row in every column that could tell people apart: ${x}. If the same people were entered more than once, this result looks surer than it is. The page “My data” shows these rows.`,
       `عدد الصفوف التي تكرر صفًا سابقًا في كل الأعمدة التي تميز شخصًا عن آخر: ${ltr(x, locale)}. إذا كان الأشخاص أنفسهم قد أُدخلوا أكثر من مرة، فهذه النتيجة تبدو مؤكدة أكثر من حقيقتها. وتعرض صفحة «بياناتي» هذه الصفوف.`,
     ],
-    matched_rows: (x) => result.analysis === "fairness" || result.analysis === "pls" ? [
+    matched_rows: (x) => result.analysis === "fairness" || result.analysis === "pls" || comparesGroups(result) ? [
       `These rows go together by “${x}”: the same “${x}” stands in more than one group, with one row in each. This analysis takes the groups for different people. If they are pairs, such as the mother and the father of one family or one person at two times, its tests and its measures of fit are not right for them. The app has no form of this analysis for pairs.`,
       `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه يظهر في أكثر من مجموعة، وله صف واحد في كل منها. وهذا التحليل يعتبر المجموعات أشخاصًا مختلفين. إذا كانت أزواجًا، مثل الأم والأب في الأسرة الواحدة أو الشخص نفسه في مرتين، فاختباراته ومؤشرات المطابقة فيه غير صحيحة لها. ولا توجد في التطبيق صورة من هذا التحليل للأزواج.`,
     ] : [
       `These rows go together by “${x}”: the same “${x}” stands in more than one group, with one row in each. If they are pairs, such as the mother and the father of one family or one person at two times, they are not independent, and this test does not allow for that. Put each “${x}” in one row first, in step 3 of “Prepare the questionnaire”. Then compare its columns with “Same people measured more than once”.`,
       `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه يظهر في أكثر من مجموعة، وله صف واحد في كل منها. إذا كانت أزواجًا، مثل الأم والأب في الأسرة الواحدة أو الشخص نفسه في مرتين، فهي ليست مستقلة، وهذا الاختبار لا يراعي ذلك. اجعل كل «${x}» في صف واحد أولًا من الخطوة 3 في «جهّز الاستبيان». ثم قارن أعمدته بتحليل «نفس الأشخاص أكثر من مرة».`,
     ],
-    one_and_many: (x) => result.analysis === "fairness" || result.analysis === "pls" ? [
+    one_and_many: (x) => result.analysis === "fairness" || result.analysis === "pls" || comparesGroups(result) ? [
       `These rows go together by “${x}”: the same “${x}” has one row in one group and several rows in another, such as the mother and the children of one family. People of one “${x}” are alike, and this analysis takes them for people who have nothing to do with each other, so its tests are surer than they should be.`,
       `هذه الصفوف مرتبطة ببعضها حسب «${x}»، فهو نفسه له صف واحد في مجموعة وعدة صفوف في مجموعة أخرى، مثل الأم وأطفالها. وأفراد «${x}» الواحد متشابهون، بينما يعتبرهم هذا التحليل أشخاصًا لا علاقة بينهم، لذلك تبدو اختباراته مؤكدة أكثر من حقيقتها.`,
     ] : [
@@ -1493,6 +1496,8 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
     return { ...t, columns: t.columns.filter((_, i) => keep[i]), rows: t.rows.map((r) => ({ ...r, cells: r.cells.filter((_, i) => keep[i]) })) };
   };
   const tableName = (id: string) => {
+    const doubted = semGroupTitle(result, id);
+    if (doubted) return L(doubted);
     const name = classicTable(result, id) ?? TABLES[id];
     if (!name) return id;
     const [en, ar] = name;
@@ -1636,7 +1641,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
     );
   }
   cautions.push(...semLimits(result, semTools));
-  for (const part of [fair, bias, further, six, classic, raters, more, later, survey, stronger]) cautions.push(...part.cautions);
+  for (const part of [fair, semGroups, bias, further, six, classic, raters, more, later, survey, stronger]) cautions.push(...part.cautions);
   footnotes.push(...details.footnotes, ...tests.footnotes, ...limits.footnotes, ...six.footnotes, ...classic.footnotes, ...raters.footnotes, ...more.footnotes, ...later.footnotes, ...survey.footnotes, ...stronger.footnotes);
   const size = find("effect_size");
   // Sizes that cannot be below 0, beside the test that they belong to.
@@ -1812,7 +1817,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       footnotes.push(L([`Made up of their items (formative), so reliability does not apply: ${names}.`, `محاور تكوّنها فقراتها (نموذج تكويني)، فلا ينطبق عليها الثبات: ${names}.`]));
     }
   }
-  footnotes.push(...routesReport.footnotes, ...changing.footnotes, ...plsDetail.footnotes, ...plsMore.footnotes, ...further.footnotes, ...fair.footnotes, ...bias.footnotes);
+  footnotes.push(...routesReport.footnotes, ...changing.footnotes, ...plsDetail.footnotes, ...plsMore.footnotes, ...further.footnotes, ...fair.footnotes, ...semGroups.footnotes, ...bias.footnotes);
   const asNumbers = answersAsNumbers(result, (s) => ltr(s, locale));
   if (asNumbers) footnotes.push(L(asNumbers));
   if (model && (result.analysis === "mediation" || result.analysis === "moderation")) {

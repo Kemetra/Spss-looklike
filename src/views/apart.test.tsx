@@ -44,7 +44,7 @@ describe("a result of one group", () => {
     ["repeated", "mixed design", "المختلط"],
     ["descriptives", "comparison of the groups in one analysis", "بمقارنة المجموعات في تحليل واحد"],
     ["pls", "inside the PLS-SEM model", "داخل نموذج PLS-SEM"],
-    ["sem", "Measurement invariance", "ثبات القياس"],
+    ["sem", "inside the CB-SEM model", "بمقارنة المجموعات داخل نموذج CB-SEM"],
     ["logistic", "Only a test with all the groups", "اختبار فيه كل المجموعات"],
   ])("%s: says near the top that it is about one group, and which analysis compares groups", (name, en, ar) => {
     const [inEnglish, inArabic] = (["en", "ar"] as const).map((l) => {

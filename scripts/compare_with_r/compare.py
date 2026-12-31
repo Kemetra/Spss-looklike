@@ -241,6 +241,9 @@ def later_cases(s, d):
       kept=("sem", dict(structure=dict(constructs=S["constructs"][:2], paths=[[0,1]]), details=dict(everyone=True))),
       keptw=("sem", dict(structure=W, details=dict(everyone=True))),
       keptt=("sem", dict(structure=T | dict(rests=[[2,3]]), details=dict(everyone=True))),
+      # Whether an arrow differs between up to five groups, and between two.
+      grp=("sem", dict(group="@g3", structure=dict(constructs=S["constructs"][:2], paths=[[0,1]]))),
+      grpt=("sem", dict(group="@g2", structure=T | dict(rests=[[2,3]]))),
       pls=("pls", dict(variables=[], structure=S)),
       high=("pls", dict(variables=[], structure=H)),
       medf=("mediation", dict(outcome="@y", robust=bool(s % 2), model=dict(focal="@x1", mediators=V("x2","i1"), moderator="@x3", moderates=["first"]))),
@@ -322,7 +325,8 @@ def about(file, sha256, people, result, analyses):
 
 def name_of(analysis, kw):
     """The analysis under whose name columns.json keeps the columns. The model of ordered answers is another calculation
-    with tables of the same names."""
+    with tables of the same names, and the comparison of groups has tables of its own beside the model of everybody."""
+    if analysis == "sem" and kw.get("group"): return "sem groups"
     return next((f"{analysis} {way}" for way in ("ordered", "everyone") if kw.get("details", {}).get(way)), analysis)
 
 
@@ -334,7 +338,11 @@ def ask(d, name, analysis, kw):
         result = d.run(analysis, **kw)
     except RuntimeError as e:
         return [("_error", 0, str(e)[:300], "value", None, "")], {}
-    return flat(result, {c["name"] for c in (kw.get("structure") or {}).get("constructs", []) if c.get("parts")}), result
+    rows = flat(result, {c["name"] for c in (kw.get("structure") or {}).get("constructs", []) if c.get("parts")})
+    # The model of everybody that stands before the groups is the one of the cases `cfa` and `cfat`
+    # (paths_between_groups_tests.rs holds that no number of it changes), so only the comparison itself is written.
+    if name_of(analysis, kw) == "sem groups": rows = [row for row in rows if row[0].startswith(("sem_group_", "_"))]
+    return rows, result
 
 
 def prepare(work, file):
