@@ -25,7 +25,7 @@ from playwright.sync_api import expect, sync_playwright
 from pptx import Presentation
 
 import shell
-from pdf_rows import WORD, Paper, bare, continued, words_of
+from pdf_rows import WORD, Paper, continued, words_of
 from data_analysis import DESKTOP, ROOT, wait
 
 BRIDGE, UI = 14811, 14812
@@ -163,24 +163,28 @@ def word_rows(path):
     """The rows of a table that goes on in further parts are read across them. A part belongs to the table before it only under the title that says so, with the same names
     in the same order, and nothing else between the two."""
     doc = Document(path)
-    tables, title, before = [], None, None
+    # A title may be several lines: its number, its name and its English name. The number, or else the name, says that the table goes on.
+    tables, title, before, between = [], [], None, False
     for block in doc.iter_inner_content():
         if hasattr(block, "text"):
-            title = plain(block.text) or title
+            if block.style.style_id == "TableTitle":
+                title.append(plain(block.text))
+            elif plain(block.text):
+                title, between = [], True
             continue
         head = [r._tr.trPr is not None and r._tr.trPr.find(qn("w:tblHeader")) is not None for r in block.rows]
         rows = [[plain(c.text) for c in row.cells] for row in block.rows]
         own = [row for row, h in zip(rows, head) if not h]
         tables.append([row for row, h in zip(rows, head) if h])
         # A part without its title is a fault, or is there twice. Its rows then have a cell more than the report.
-        further = before and before[0] and title in (None, *(plain(continued({"title": before[0]}, rtl)) for rtl in (True, False)))
+        further = before and before[0] and not between and title in ([], *([plain(continued({"title": before[0][0]}, rtl)), *before[0][1:]] for rtl in (True, False)))
         if further and [r[0] for r in own] == [r[0] for r in before[1]]:
             for row, more in zip(before[1], own):
                 row += more[1:] if title else [*more[1:], "a part without its title"]
         else:
             before = (title, own)
             tables.append(own)
-        title = None
+        title, between = [], False
     return [row for t in tables for row in t], [plain(p.text) for p in doc.paragraphs]
 
 
@@ -217,6 +221,17 @@ def values(report):
     return [[NUMBER.findall(c) or bool(c) for c in row[1:]] for t in report["tables"] for row in rows_of(t)]
 
 
+def in_parts(paper, row):
+    """A row stands in a PDF, whole or shared out among the parts of a table, each with the name of the row."""
+    at = 1
+    while at < len(row):
+        ends = [end for end in range(len(row), at, -1) if len([c for c in row[at:end] if c]) > 2 or at > 1 and end == len(row)]
+        at = next((end for end in ends if paper.row([row[0], *row[at:end]])[1]), None)
+        if at is None:
+            return False
+    return True
+
+
 def compare(name, reports, whole, path):
     """What the report has and the file has not."""
     wrong = []
@@ -248,7 +263,7 @@ def compare(name, reports, whole, path):
             times = Counter(plain(x) for what, x in said if what != "caution")
             wrong += [(what, x) for what, x in said if plain(x) and len({p.at for p in paper.places(x) if start < p.at < end}) < max(1, times[plain(x)])]
             end = start
-        return wrong + [("people", t["title"]) for t in people if any(paper.row(row)[1] for row in t["rows"] if len([c for c in row[1:] if c]) > 2)]
+        return wrong + [("people", t["title"]) for t in people if any(in_parts(paper, row) for row in t["rows"] if len([c for c in row[1:] if c]) > 2)]
     rows, lines = {"docx": word_rows, "xlsx": excel_rows, "html": page_rows}[kind](path)
     rows = [[tight(c) for c in r] for r in rows]
     known = {tuple(r) for r in rows}
@@ -352,8 +367,9 @@ def divided_table(page, work, lang):
     ar = lang == "ar"
     group = lambda g: [f"متوسط المستشفى {g}", f"المستشفى {g}، فترة الثقة 95%: من", f"المستشفى {g}، فترة الثقة 95%: إلى"] if ar else [f"Average of hospital {g}", f"Hospital {g} 95% CI, Lower", f"Hospital {g} 95% CI, Upper"]
     names = ["السهولة", "التفاعل", "الرضا", "الولاء"] if ar else ["Ease", "Interaction", "Satisfaction", "Loyalty"]
-    title = "جدول واسع" if ar else "A wide table"
-    right = {"title": title, "headers": ["", *(h for g in range(1, 8) for h in group(g))], "rows": [[name, *(f"{'-' if (r + c) % 3 == 0 else ''}{r + 1}.{100 + c}" for c in range(21))] for r, name in enumerate(names)]}
+    # An Arabic title has its English name under it, on a line of its own.
+    title = "جدول واسع (A Wide Table)" if ar else "A wide table"
+    right = {"title": title, **({"term": "A Wide Table"} if ar else {}), "headers": ["", *(h for g in range(1, 8) for h in group(g))], "rows": [[name, *(f"{'-' if (r + c) % 3 == 0 else ''}{r + 1}.{100 + c}" for c in range(21))] for r, name in enumerate(names)]}
     last = {"title": "بعده" if ar else "After it", "headers": ["", "N"], "rows": [["س" if ar else "x", "7"]]}
     report = lambda table: [{"locale": lang, "title": "تقرير" if ar else "Report", "paragraphs": [], "footnotes": [], "tables": [table, last]}]
 
@@ -384,6 +400,19 @@ def divided_table(page, work, lang):
 
     def swap(row, c):
         row[c], row[c + 1] = row[c + 1], row[c]
+
+    # Nor is a column wrong that has a heading and nothing under it, wherever a part ends.
+    def emptied(c):
+        def change(table):
+            for row in table["rows"]:
+                row[c] = ""
+
+        return change
+
+    for c in range(1, len(right["headers"])):
+        told_empty, drawn = save("divided-empty", emptied(c))
+        found = Paper(drawn, ar).tables(told_empty[0]["tables"])
+        assert not found, (lang, "an empty column", c, found)
 
     head = right["headers"]
     # Each stands once in the first part, in the middle and in the last one.

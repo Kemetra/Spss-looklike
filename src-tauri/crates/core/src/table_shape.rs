@@ -1105,14 +1105,15 @@ pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
     let sum = |of: fn(&Wants) -> f64, size: f64| -> f64 {
         each.iter().map(|w| of(w) * size * 20.0 + sides).sum()
     };
-    // Where the smallest letters leave the headings no spare room, larger ones do without it too.
-    let spare = sum(|w| w.need, SMALLEST.min(size)) <= PAGE;
-    let least = |size: f64| match spare {
-        true => sum(|w| w.need, size),
-        false => sum(|w| w.tight, size),
-    };
     // Beside columns of numbers, only the names of the rows can use more room than they need.
     let numbers = columns > 1 && (1..columns).all(|c| numbers_of(table, c, wide).is_some());
+    // Where the smallest letters leave the headings no spare room, larger ones do without it too.
+    let spare = !numbers || sum(|w| w.need, SMALLEST.min(size)) <= PAGE;
+    let own: fn(&Wants) -> f64 = match spare {
+        true => |w| w.need,
+        false => |w| w.tight,
+    };
+    let least = |size: f64| sum(own, size);
     let mut size = size;
     while least(size) > PAGE && size > SMALLEST {
         size = (size - 0.5).max(SMALLEST);
@@ -1120,10 +1121,11 @@ pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
     // Names in a narrow column make high rows. Letters a little smaller give a short name one
     // line and a long one two.
     let lines = |size: f64| {
-        let room = PAGE - least(size) + each[0].need * size * 20.0;
+        let room = PAGE - least(size) + own(&each[0]) * size * 20.0;
         each[0].want * 1.1 / (room / (size * 20.0)).max(0.01)
     };
     let (most_lines, smallest) = match each[0].want < SHORT_NAME {
+        _ if !spare => (2.0, SMALLEST.min(size)),
         true => (1.0, SMALL + 1.0),
         false => (2.0, SMALL),
     };
@@ -1147,7 +1149,7 @@ pub(crate) fn shape(table: &SimpleTable, size: f64, wide: bool) -> Shape {
         let mut from = want;
         if numbers {
             let whole = (each[0].want * em + sides).min(PAGE * 0.55);
-            from[0] = whole.clamp(from[0], from[0] + PAGE - wanted);
+            from[0] = whole.min(from[0] + PAGE - wanted).max(from[0]);
         }
         // What is left goes to the sentences. Without any it is shared out evenly, so that columns
         // of numbers keep one width.
@@ -1745,6 +1747,33 @@ mod tests {
         let over = s.widths[2] + s.widths[3] - 2.0 * SIDE;
         assert!(over >= on_two_lines("Model 1: 95% CI of the standardised value", true) * em);
         assert!(s.widths[1] - 2.0 * SIDE >= width("Standardised", true) * em);
+    }
+
+    #[test]
+    fn letters_get_smaller_before_the_names_go_on_many_lines() {
+        let name = "The service was explained to me clearly by the staff";
+        let heads = [
+            "",
+            "Standardised",
+            "Unstandardised",
+            "Correlation",
+            "Std. Deviation",
+            "Mean",
+            "Loading",
+            "t",
+            "Loading",
+            "p",
+        ];
+        let row = [
+            name, "0.626", "0.442", "0.772", "0.626", "3.442", "0.772", "2.11", "118", "0.012",
+        ];
+        let t = SimpleTable {
+            numbers: vec![vec![Some(1.0); 9]],
+            ..table(&heads, &[&row])
+        };
+        let s = shape(&t, 10.0, true);
+        let lines = width(name, true) * s.size * 20.0 / (s.widths[0] - 2.0 * SIDE);
+        assert!(lines <= 3.0, "{} {lines}", s.size);
     }
 
     #[test]

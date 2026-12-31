@@ -282,7 +282,9 @@ class Paper:
                 rows, gone = there(own), None
                 if not rows and len(own) > 1:
                     gone = next((c for c in own if there([x for x in own if x != c])), None)
-                known[n, a, b] = (len(table["rows"]) - rows - (0.5 if gone else 0), gone)
+                # A column with nothing but empty cells is in the part that has its heading.
+                loose = 0 if rows < len(table["rows"]) else min(len(self.table(some(table, own), *places[n])), 40) / 100
+                known[n, a, b] = (len(table["rows"]) - rows - (0.5 if gone else 0) + loose, gone)
             return known[n, a, b]
 
         # The best way to put the first columns into the first parts: what is lost, and where each part begins.
@@ -332,6 +334,11 @@ class Paper:
             if not bare(text):
                 continue
             over = [h for h in self.heads(text, start, rows[0][1]) if not strips[c] or h[0] < max(s[1] for s in strips[c]) and min(s[0] for s in strips[c]) < h[1]]
+            if not strips[c]:
+                # Nothing under the heading says which of several like it is meant. It stands between the columns beside it.
+                low = max((s[1] for strip in strips[:c] for s in strip), default=-(10**6))
+                high = min((s[0] for strip in strips[c + 1 :] for s in strip), default=10**6)
+                over.sort(key=lambda h: not low < h[0] < h[1] < high)
             if not over:
                 wrong.append(("heading", table["title"], table["headers"][c]))
             strips[c] += over[:1]
