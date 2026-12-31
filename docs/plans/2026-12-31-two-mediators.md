@@ -18,6 +18,7 @@
 - **A solution that cannot be** (a negative variance) gives no sentence about the link, as for every other number.
 - While an arrow stands between the two, the link is out of the model and of the form. It waits, as pairs of items do: without the arrow it is there again, ticked, for everybody to see. An axis that is taken away takes the link with it.
 - **Lost samples.** A sample in which nothing of one of the two is left unexplained has no such correlation. It still counts for every other number, and where more samples are like that than the interval leaves out at one end (2.5% at the 95% level), the link has no interval and its p decides, because all of them could belong at that end.
+- **Never worse than without it.** The search for the model with the link also starts where the model without it ends, and the lower point counts. Only a request that holds a link takes this way: every older request is searched as before, so the rules of the app keep their number (15).
 
 ## Compared
 

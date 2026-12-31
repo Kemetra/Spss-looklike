@@ -78,8 +78,17 @@ fn changed(change: impl Fn(usize, usize, &str) -> String) -> String {
 }
 
 fn run(data: &Dataset, analysis: &str, details: &Value) -> Result<DataAnalysisResult, String> {
+    run_paths(data, analysis, details, &ARROWS)
+}
+
+fn run_paths(
+    data: &Dataset,
+    analysis: &str,
+    details: &Value,
+    arrows: &[[usize; 2]],
+) -> Result<DataAnalysisResult, String> {
     let axis = |i: usize| json!({ "name": (["X", "M", "Y"][i]), "items": (1..=3).map(|k| format!("V{}", 3 * i + k)).collect::<Vec<_>>() });
-    let structure = json!({ "constructs": (0..3).map(axis).collect::<Vec<_>>(), "paths": ARROWS });
+    let structure = json!({ "constructs": (0..3).map(axis).collect::<Vec<_>>(), "paths": arrows });
     let request = json!({ "token": data.summary.token, "analysis": analysis, "variables": [], "structure": structure, "details": details });
     let r = find_rscript_executable(None).unwrap_or_default();
     run_analysis(data, &serde_json::from_value(request).unwrap(), &r).map_err(|e| e.to_string())
@@ -288,4 +297,36 @@ fn few_answers_together_are_named() {
         ),
         Err(e) => panic!("{e}"),
     }
+}
+
+/// lavaan joins two results that no arrow connects, unless it is told `auto.cov.y = FALSE`. The app does not, and says so.
+#[test]
+fn two_results_without_an_arrow_stay_apart() {
+    if !has_r() {
+        return;
+    }
+    let everyone = json!({ "everyone": true });
+    let r = run_paths(&file(ANSWERS), "sem", &everyone, &[[0, 1], [0, 2]]).unwrap();
+    let test = cells(&r, "sem_test", "model", &["chi2", "df"]);
+    close(&test, &[51.865_58, 25.0], 0.000_1);
+    close(&cells(&r, "sem_paths", "L1|L2", &["b"]), &[0.515], 0.000_6);
+    close(&cells(&r, "sem_paths", "L1|L3", &["b"]), &[0.206], 0.000_6);
+}
+
+/// So many gaps that the best covariances have no solution, although no item repeats another and no pair is rare.
+#[test]
+fn too_many_gaps_blame_no_item() {
+    if !has_r() {
+        return;
+    }
+    let gaps = changed(|r, c, v| {
+        if (r * (c + 3) + c * 5 + (r / 7) * 3) % 10 < 3 || (c == 4 && r % 4 != 0) {
+            String::new()
+        } else {
+            v.into()
+        }
+    });
+    let few: Vec<&str> = gaps.lines().take(41).collect();
+    let said = everyone(&file(&few.join("\n"))).unwrap_err();
+    assert!(said.contains("too_many_gaps|"), "{said}");
 }

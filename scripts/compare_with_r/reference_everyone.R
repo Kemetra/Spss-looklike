@@ -2,7 +2,7 @@
 # and by reference_files.R for the files with an axis that is made of axes, both after reference_sem.R, whose models it uses.
 #
 # lavaan with missing = "fiml" gives the solution, its errors, its tests and everything that follows from both.
-# The line that repeats a result of the app is sem(model, data, missing = "fiml").
+# The line that repeats a result of the app is sem(model, data, missing = "fiml", auto.cov.y = FALSE).
 KEPT_MODELS <- list(kept = SEM_MODELS$cfa, keptw = SEM_MODELS$cfaw, keptt = SEM_MODELS$cfat)
 
 # The means and covariances that fit all answers best come from steps that shrink slowly, so they go on until nothing moves.

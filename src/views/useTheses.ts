@@ -43,7 +43,7 @@ export interface Notice {
 }
 
 /** What was learned after something that took time. A failure or a new file that the page told of meanwhile stays, with this below it. */
-const joined = (now: Notice | null, late: Notice): Notice =>
+export const joined = (now: Notice | null, late: Notice): Notice =>
   now && (now.failed || now.wrong || now.files) ? { ...now, missing: undefined, dataMissing: undefined, check: undefined, ...late, lines: [...now.lines, ...late.lines] } : late;
 
 /** Moving between theses: each one is a file with its results, its chapter, its words and the place of its data. */

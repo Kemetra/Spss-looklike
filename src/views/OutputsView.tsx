@@ -253,7 +253,7 @@ export const OutputsView: React.FC<{
     { id: "versions", label: versionsText[locale].open, icon: GitCompare, run: onVersions },
   ];
   const pack = evidencePackText[locale];
-  const saveAll: Entry[] = [...exports.all(), ...(items.some((i) => i.kind === "analysis") ? (["line", { id: "evidence", label: pack.open, hint: pack.openHint, icon: FolderArchive, run: () => setPacking(true) }] satisfies Entry[]) : [])];
+  const saveAll: Entry[] = [...exports.all(), ...(items.some((i) => i.kind === "analysis") ? (["line", { head: t.mainOnly, acts: exports.main() }, exports.pages(), "line", { id: "evidence", label: pack.open, hint: pack.openHint, icon: FolderArchive, run: () => setPacking(true) }] satisfies Entry[]) : [])];
   const otherData = work && analysis.data?.sha256 !== work.sha256;
 
   return (

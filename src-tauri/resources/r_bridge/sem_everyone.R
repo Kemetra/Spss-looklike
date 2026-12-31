@@ -205,6 +205,17 @@ everyone_fit_of <- function(fit, all, kinds, X, free) {
 # Two items that fewer than this share of the people answered together say little about each other.
 EVERYONE_TOGETHER <- 0.1
 
+# Whether an item really repeats others: then the people who answered all of these show it too. With many gaps the best
+# covariances can say so although nobody's answers do.
+everyone_repeats <- function(X, known, others, again) {
+  share <- qr.coef(qr(known[others, others, drop = FALSE], tol = 1e-12), known[others, again])
+  by <- others[!is.na(share) & abs(share) > 1e-6]
+  both <- X[stats::complete.cases(X[, c(by, again)]), c(by, again), drop = FALSE]
+  if (nrow(both) <= length(by) + 2L) return(FALSE)
+  left <- lm.fit(cbind(1, both[, seq_along(by), drop = FALSE]), both[, length(by) + 1L])$residuals
+  sqrt(mean(left^2)) < 1e-6
+}
+
 sem_everyone <- function(data) {
   m <- read_pls_model()
   m$parts <- Filter(length, lapply(setNames(m$lv, m$lv), function(l) opts[[paste0("parts_", l)]]))
@@ -236,8 +247,13 @@ sem_everyone <- function(data) {
   full <- X[stats::complete.cases(X), , drop = FALSE]
   known <- if (!is.null(first)) cov2cor(first$S) else if (nrow(full) > p + 1L) crossprod(scale(full, scale = FALSE))
   basis <- if (!is.null(known)) qr(known, tol = 1e-9)
-  if (!is.null(basis) && basis$rank < p) fail("overlapping_predictors", keys[[basis$pivot[[basis$rank + 1L]]]])
-  if (is.null(first)) fail("overlap_too_small", paste(keys[sort(least)], collapse = "|"))
+  if (!is.null(basis) && basis$rank < p) {
+    again <- basis$pivot[[basis$rank + 1L]]
+    if (everyone_repeats(X, known, basis$pivot[seq_len(basis$rank)], again)) fail("overlapping_predictors", keys[[again]])
+    first <- NULL
+  }
+  if (is.null(first) && min(together) < EVERYONE_TOGETHER) fail("overlap_too_small", paste(keys[sort(least)], collapse = "|"))
+  if (is.null(first)) fail("too_many_gaps")
   size <- sqrt(diag(first$S))
   spread <- setNames(width * size, keys)
   X <- sweep(sweep(X, 2L, first$mu), 2L, size, "/")
@@ -436,7 +452,8 @@ sem_everyone <- function(data) {
 
   # As in sem.R, from those who answered every item: the errors above take a normal shape for granted.
   full <- as.matrix(data[stats::complete.cases(data), ])
-  if (nrow(full) > max(50, 2 * p)) {
+  if (nrow(full) <= max(50, 2 * p)) note("shape_unseen")
+  else {
     root <- tryCatch(chol(cov(full) * (nrow(full) - 1) / nrow(full)), error = function(e) NULL)
     if (!is.null(root)) {
       apart <- colSums(backsolve(root, t(full) - colMeans(full), transpose = TRUE)^2)

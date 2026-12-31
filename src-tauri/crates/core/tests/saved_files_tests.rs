@@ -529,3 +529,119 @@ fn the_number_of_a_table_stays_in_one_piece_in_word() {
     assert_eq!(word.matches("<w:noBreakHyphen/>").count(), 2, "{word}");
     assert!(word.contains("18-25"), "{word}");
 }
+
+/// Twenty correlations as SPSS writes them, with columns too many for any page.
+fn wide(locale: &str) -> SimpleDoc {
+    let names: Vec<_> = (0..20).map(|i| format!("Axis {i} item")).collect();
+    let mut rows = Vec::new();
+    for name in &names {
+        for (first, cell) in [
+            (format!("{name}: Pearson Correlation"), "0.423"),
+            ("Sig. (2-tailed)".to_string(), "< .001"),
+            ("N".to_string(), "400"),
+        ] {
+            let mut row = vec![first];
+            row.extend(vec![cell.to_string(); 20]);
+            rows.push(row);
+        }
+    }
+    let mut headers = vec![String::new()];
+    headers.extend(names);
+    serde_json::from_value(serde_json::json!({
+        "locale": locale, "title": "Relations", "paragraphs": ["One."], "footnotes": [],
+        "tables": [
+            {"title": "Correlations", "headers": headers, "rows": rows,
+             "numbers": vec![vec![0.5; 20]; 60], "note": "Under it."},
+            {"title": "Small", "headers": ["", "N"], "rows": [["a", "1"]], "numbers": [[1.0]]},
+        ],
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_wide_table_goes_on_under_itself_in_word() {
+    for look in looks() {
+        for (locale, further) in [("en", "Correlations (continued)"), ("ar", "تابع: ")] {
+            let xml = part(
+                &simple_docx(&[wide(locale)], &look).unwrap(),
+                "word/document.xml",
+            );
+            let parts = xml.matches(further).count();
+            assert!(parts >= 1);
+            assert_eq!(xml.matches("<w:tbl>").count(), parts + 2);
+            assert_eq!(xml.matches(">0.423<").count(), 400);
+            assert_eq!(xml.matches("Under it.").count(), 1);
+            // "Pearson Correlation" and "Sig." stay on the page of the row after them; "N" may end a page.
+            let rows: Vec<_> = xml.split("<w:tr>").collect();
+            let kept = |text: &str| {
+                let all: Vec<_> = rows.iter().filter(|r| r.contains(text)).collect();
+                assert_eq!(all.len(), 20 * (parts + 1));
+                all.iter().filter(|r| r.contains("<w:keepNext/>")).count()
+            };
+            assert_eq!(kept(">0.423<"), 20 * (parts + 1));
+            assert_eq!(kept("001<"), 20 * (parts + 1));
+            // After the last row of a part comes a title, which has a `keepNext` of its own in its style only.
+            assert_eq!(kept(">400<"), 0);
+        }
+    }
+}
+
+#[test]
+fn a_very_wide_table_has_a_sheet_of_its_own_in_excel() {
+    for look in looks() {
+        let bytes = workbook(&[wide("en"), wide("ar")], &look).unwrap();
+        let mut book: calamine::Xlsx<_> =
+            calamine::Reader::new(Cursor::new(bytes.clone())).unwrap();
+        let names = calamine::Reader::sheet_names(&book);
+        assert_eq!(
+            names,
+            [
+                "1. Relations",
+                "1-1. Correlations",
+                "2. Relations",
+                "2-1. Correlations"
+            ]
+        );
+        let cells = calamine::Reader::worksheet_range(&mut book, "1-1. Correlations").unwrap();
+        let numbers = |r: &[calamine::Data]| {
+            r.iter()
+                .filter(|c| **c == calamine::Data::Float(0.5))
+                .count()
+        };
+        assert_eq!(cells.rows().map(numbers).sum::<usize>(), 60 * 20);
+        // Its headings and the names of its rows stand on every page, in letters that can be read.
+        let names = part(&bytes, "xl/workbook.xml");
+        assert!(
+            names.contains("'1-1. Correlations'!$A:$A,'1-1. Correlations'!$2:$2"),
+            "{names}"
+        );
+        let own = part(&bytes, "xl/worksheets/sheet2.xml");
+        assert!(
+            own.contains(r#"scale="80""#)
+                && own.contains("<rowBreaks")
+                && !own.contains("fitToWidth")
+        );
+        // The other sheet keeps to one page in width, and leads to it.
+        let first = part(&bytes, "xl/worksheets/sheet1.xml");
+        assert!(first.contains("'1-1. Correlations'!A1") && first.contains("fitToPage"));
+    }
+}
+
+#[test]
+fn a_wide_table_goes_to_pdf_whole() {
+    for look in looks() {
+        for locale in ["en", "ar"] {
+            assert!(pdf(&[wide(locale)], &look).unwrap().starts_with(b"%PDF-"));
+        }
+    }
+}
+
+#[test]
+fn the_pages_are_counted_without_a_file() {
+    use thesis_studio_core::export_pdf::pages;
+    for look in looks() {
+        let one = pages(&[wide("en")], &look).unwrap();
+        let two = pages(&[wide("en"), wide("ar")], &look).unwrap();
+        assert!(one >= 1 && two > one, "{one} {two}");
+    }
+}

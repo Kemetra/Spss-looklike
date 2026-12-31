@@ -134,6 +134,14 @@ def walk(page, lang, files, word):
     give(files["answers"])
     button(say("ملف البيانات", "Data file")).click()
     page.get_by_text(say("186 شخصًا", "170 people")).wait_for()
+
+    # Whoever begins with the questionnaire items by hand is told of this page, and finds the open data here.
+    shell.side(page, say("جهّز الاستبيان", "Prepare the questionnaire"))
+    short = button(say("اقرأها في خريطة الرسالة", "Read them in the thesis map"))
+    short.wait_for()
+    fits("0-short-way")
+    short.click()
+    page.get_by_text(say("186 شخصًا", "170 people")).wait_for()
     give(files["questionnaire"])
     button(say("الاستبيان", "Questionnaire")).click()
     page.get_by_role("button", name=files["questionnaire"].name).wait_for()

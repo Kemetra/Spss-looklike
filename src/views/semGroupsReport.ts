@@ -6,6 +6,7 @@
  */
 import type { DataAnalysisResult, ResultLabel, ResultTable } from "../types/dataAnalysis";
 import { groupName, stepHolds } from "./fairReport";
+import { isTurned } from "./orderedAnswers";
 
 type Pair = readonly [en: string, ar: string];
 
@@ -227,9 +228,12 @@ export function describeSemGroups(result: DataAnalysisResult, { locale, pText, l
     "Guides for equal loadings (Cheung and Rensvold, 2002; Chen, 2007): CFI falls by 0.010 at most, and RMSEA rises by 0.015 at most. They are not supported when both are passed, and not clear when only one is.",
     `الحدود الإرشادية لتساوي التشبعات (${ltr("Cheung & Rensvold, 2002")}؛ ${ltr("Chen, 2007")}): ألا يقل ${ltr("CFI")} بأكثر من ${ltr("0.010")}، وألا يزيد ${ltr("RMSEA")} بأكثر من ${ltr("0.015")}. يكون غير مدعوم إذا تجاوز الحدين معًا، وغير واضح إذا تجاوز أحدهما فقط.`,
   );
-  foot(`For whoever wants to check it, this line of lavaan gives the same numbers in R: ${GROUPS_LINE}`, `لمن يريد المراجعة، هذا السطر من ${ltr("lavaan")} يعطي نفس الأرقام في ${ltr("R")}: ${ltr(GROUPS_LINE)}`);
+  foot(
+    `For whoever wants to check it, this line of lavaan gives the same numbers in R${isTurned(result) ? ", when the item that took the place of the first one is written first" : ""}: ${GROUPS_LINE}`,
+    `لمن يريد المراجعة، هذا السطر من ${ltr("lavaan")} يعطي نفس الأرقام في ${ltr("R")}${isTurned(result) ? "، بشرط كتابة الفقرة التي حلت محل الأولى في أول محورها" : ""}: ${ltr(GROUPS_LINE)}`,
+  );
   return { paragraphs, footnotes, cautions };
 }
 
-/** The line of lavaan that gives the model with equal loadings. */
-export const GROUPS_LINE = 'sem(model, data, group = "group", group.equal = "loadings")';
+/** The line of lavaan that gives the model with equal loadings. By itself lavaan would join two results that no arrow connects. */
+export const GROUPS_LINE = 'sem(model, data, group = "group", group.equal = "loadings", auto.cov.y = FALSE)';

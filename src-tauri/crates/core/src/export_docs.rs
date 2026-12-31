@@ -5,7 +5,9 @@ use crate::models::{
     ParsedTable, ProcessStatus, ReproducibilityPassport, ResearchHypothesis, ResearchPlanRevision,
     RunRecord, ScientificStatus, Workspace, WorkspaceHealth,
 };
-use crate::table_shape::{chapter_numbers, marked, unbroken, with_numbers_kept, Head};
+use crate::table_shape::{
+    chapter_numbers, goes_on, marked, on_pages, unbroken, with_numbers_kept, Head,
+};
 use std::fmt::Write as _;
 use std::io::{Cursor, Write};
 use std::path::Path;
@@ -352,15 +354,39 @@ fn w_apa_table(headers: &[String], rows: &[Vec<String>], rtl: bool) -> String {
 /// Keeps a table of up to this many rows on one page, with its title. A longer one may be cut.
 const ROWS_ON_ONE_PAGE: usize = 15;
 
-fn stay_together(table: String, rows: usize) -> String {
-    let Some(last) = table.rfind("<w:tr>").filter(|_| rows <= ROWS_ON_ONE_PAGE) else {
+/// `on`: the rows that belong to the row before them stay with it in a longer table too.
+fn stay_together(table: String, on: &[bool]) -> String {
+    let Some(last) = table.rfind("<w:tr>") else {
         return table;
     };
+    if on.len() > ROWS_ON_ONE_PAGE {
+        let heads = table.matches("<w:tr>").count() - on.len();
+        let mut kept = String::with_capacity(table.len() + on.len() * 200);
+        for (i, row) in table.split("<w:tr>").enumerate() {
+            if i > 0 {
+                kept.push_str("<w:tr>");
+            }
+            // The first piece stands before all rows.
+            match i
+                .checked_sub(heads)
+                .is_some_and(|next| on.get(next) == Some(&true))
+            {
+                true => kept.push_str(&kept_with_next(row)),
+                false => kept.push_str(row),
+            }
+        }
+        return kept;
+    }
     // The place of `keepNext` is right after the style, which every cell of a table has. Text is
     // escaped before it gets here, so these tags are never part of a cell's words.
     let (before, after) = table.split_at(last);
-    let mut kept = String::with_capacity(table.len() + rows * 200);
-    for (i, part) in before.split("<w:pStyle ").enumerate() {
+    kept_with_next(before) + after
+}
+
+/// The rows of a table, each on the page of the row after it.
+fn kept_with_next(rows: &str) -> String {
+    let mut kept = String::with_capacity(rows.len() * 2);
+    for (i, part) in rows.split("<w:pStyle ").enumerate() {
         if i == 0 {
             kept.push_str(part);
             continue;
@@ -368,7 +394,7 @@ fn stay_together(table: String, rows: usize) -> String {
         let (style, rest) = part.split_once("/>").unwrap_or((part, ""));
         let _ = write!(kept, "<w:pStyle {style}/><w:keepNext/>{rest}");
     }
-    kept + after
+    kept
 }
 
 /// Generates a deterministic, valid OpenXML Word (.docx) archive using pure Rust (`zip 2.6`).
@@ -1315,18 +1341,21 @@ fn simple_body(doc: &SimpleDoc, plots: &mut Vec<Plot>, look: &Look) -> String {
         body.push_str(&w_p(&text, style, rtl, false, false));
     }
     let put_table = |body: &mut String, table: &SimpleTable, rtl: bool| {
-        if !table.title.is_empty() {
-            body.push_str(&look.word_title(&table.name(), table.term.as_deref(), rtl));
+        let (parts, size) = on_pages(table, f64::from(look.sizes().1), look.wide(), rtl);
+        for part in &parts {
+            if !part.title.is_empty() {
+                body.push_str(&look.word_title(&part.name(), part.term.as_deref(), rtl));
+            }
+            body.push_str(&stay_together(
+                look.word_table(part, size, rtl),
+                &goes_on(part),
+            ));
+            if !part.note.is_empty() {
+                body.push_str(&w_p(&part.note, "Note", rtl, false, false));
+            }
+            // Word joins two tables that touch.
+            body.push_str(&w_p("", "Note", rtl, false, false));
         }
-        body.push_str(&stay_together(
-            look.word_table(table, rtl),
-            table.rows.len(),
-        ));
-        if !table.note.is_empty() {
-            body.push_str(&w_p(&table.note, "Note", rtl, false, false));
-        }
-        // Word joins two tables that touch.
-        body.push_str(&w_p("", "Note", rtl, false, false));
     };
     let put_plot = |body: &mut String, plots: &mut Vec<Plot>, plot: Plot, alt: &str| {
         body.push_str(&w_plot(&plot, plots.len() + 1, alt));

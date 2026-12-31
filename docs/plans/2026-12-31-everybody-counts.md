@@ -15,7 +15,7 @@
 
 - **Answers as an order** keep their own way. There the choice cannot be ticked, the form says why, and the core refuses a request with both. The app never goes back to the other way in silence.
 - **What it takes for granted** stands under the result whenever somebody skipped an item: it is right only when skipping depends on nothing but the answers in the model (missing at random), and the data cannot show that.
-- **Too little to go on is refused:** two items that nobody answered together (`never_together`) and two that too few answered together (`overlap_too_small`), each with its names. Where few did, the page says so.
+- **Too little to go on is refused:** two items that nobody answered together (`never_together`), two that too few answered together (`overlap_too_small`), and so many gaps that the best covariances have no solution (`too_many_gaps`, which blames no item). Where few did, the page says so. It also says when too few people answered every item to look at the normal shape that the errors take for granted.
 - **Not given,** because it needs everybody's answers or another way: GFI and AGFI, modification indices, the bootstrap, and the scaled chi-square with robust errors.
 
 ## Compared
@@ -23,7 +23,7 @@
 | What | With | Where |
 |---|---|---|
 | The whole model, the refusals, a file without gaps | lavaan 0.6-17, on the made-up file `skipped_items.csv` | `everyone_tests.rs` |
-| Every number, on the 40 made-up files | lavaan `missing = "fiml"`, settled to the last digit; semTools and psych for the measures | cases `kept`, `keptw` and `keptt` |
+| Every number, on 40 made-up files, and on 8 with an axis that is made of axes | lavaan `missing = "fiml"`, settled to the last digit; semTools and psych for the measures | cases `kept`, `keptw`, `keptt` and `kepth` |
 | The words, the numbers of people and the settings | | `everyoneCounts.test.tsx` |
 
 ## Not built

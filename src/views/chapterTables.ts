@@ -73,7 +73,9 @@ function answersTogether(tables: Table[], d: ChapterWords): Table | null {
   const counted = (t: Table) => t.rows.filter((_, i) => t.of!.rows[i] !== "total" && t.of!.rows[i] !== "valid_total");
   if (tables.length < 2 || tables.some((t) => !t.of || !t.about || cellsOf(t, columns).includes(-1) || counted(t).length > MOST_ANSWERS)) return null;
   const rows = tables.flatMap((t) => counted(t).map((r, i) => [i === 0 ? t.about! : "", r[0], ...cellsOf(t, columns).map((c) => r[c + 1])]));
-  return { title: likeItems(tables) ? d.answersTable : d.sampleTable, headers: [d.column, d.answer, ...cellsOf(tables[0], columns).map((c) => tables[0].headers[c + 1])], rows };
+  // With all their digits, for a file whose cells are numbers. The answer is a word, and comes before them.
+  const numbers = tables.every((t) => t.numbers) ? tables.flatMap((t) => t.numbers!.filter((_, i) => t.of!.rows[i] !== "total" && t.of!.rows[i] !== "valid_total").map((r) => [null, ...cellsOf(t, columns).map((c) => r[c] ?? null)])) : undefined;
+  return { ...(numbers ? { numbers } : {}), title: likeItems(tables) ? d.answersTable : d.sampleTable, headers: [d.column, d.answer, ...cellsOf(tables[0], columns).map((c) => tables[0].headers[c + 1])], rows };
 }
 
 /** Columns that share all their answers, such as two items of a scale, are no traits of the people. */

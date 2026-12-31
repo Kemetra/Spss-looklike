@@ -199,7 +199,7 @@ const BeforeResult: React.FC<{ kind: Choices["kind"]; /** The columns that stand
   );
 };
 
-export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results, where the R code of the one on the page comes from, and the data files of the thesis. */ outputs: ReturnType<typeof useOutputs>; /** Begins with the questions that lead to an analysis. */ startChooser?: boolean; /** How to get R, while it is missing. */ rSetup?: React.ReactNode; onChooseAnalysis: () => void; /** Saves the open data as a file for SPSS. */ onSaveData: () => void; onShowOutputs: () => void; onPage: (page: StepPage) => void; /** Analyses that the assistant or Claude proposed. */ plan: PlanSession; onShowResult: (id: string) => void }> = ({ session, plan, onShowResult, history, planning, outputs, startChooser, rSetup, onChooseAnalysis, onSaveData, onShowOutputs, onPage }) => {
+export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results, where the R code of the one on the page comes from, and the data files of the thesis. */ outputs: ReturnType<typeof useOutputs>; /** Begins with the questions that lead to an analysis. */ startChooser?: boolean; /** How to get R, while it is missing. */ rSetup?: React.ReactNode; onChooseAnalysis: () => void; /** Saves the open data as a file for SPSS. */ onSaveData: () => void; onShowOutputs: () => void; onPage: (page: StepPage) => void; /** The thesis map, which reads the axes from the questionnaire file. */ onMap: () => void; /** Analyses that the assistant or Claude proposed. */ plan: PlanSession; onShowResult: (id: string) => void }> = ({ session, plan, onShowResult, history, planning, outputs, startChooser, rSetup, onChooseAnalysis, onSaveData, onShowOutputs, onPage, onMap }) => {
   const { locale, tx, dir } = useI18n();
   const Forward = dir === "rtl" ? ArrowLeft : ArrowRight;
   const t = dataAnalysisText[locale];
@@ -1226,7 +1226,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           {tab === "check" && <ColumnLookPanel key={`look ${data.fileName}`} data={data} table={(chosen, onLook) => preview(data, { chosen, onLook })} />}
           {tab !== "check" && preview(data)}
           {tab === "check" && <DataCheckPanel key={data.fileName} session={session} goTo={goTo} onDesign={() => { setTab("prepare"); setPart({ id: "qn-design" }); }} onCount={(outcome) => { change({ kind: "many_choices", task: "list", outcome }); setTab("analyse"); }} />}
-          {tab === "prepare" && <PreparePanel session={session} planning={planning} />}
+          {tab === "prepare" && <PreparePanel session={session} planning={planning} onMap={onMap} />}
           {tab !== "history" && !data.joined && !(tab === "prepare" && toPrepare) && (
             <p className="row-wrap da-next">
               <button type="button" className="btn" onClick={tab === "check" && toPrepare ? goPrepare : again ? () => again(old) : onChooseAnalysis} disabled={busy !== null}>

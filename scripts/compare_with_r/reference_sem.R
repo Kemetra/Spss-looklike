@@ -270,8 +270,9 @@ sem_samples <- function(case) {
   same_draws(20251225); rows <- lapply(1:5000, function(i) sample.int(n, n, TRUE))
   one <- function(r) { S <- cov(X[r, ]) * (n - 1) / n; if (any(diag(S) < 1e-15)) return(NULL); b <- settle(a, S, sure$x, 1e-7); if (is.null(b)) return(NULL); x <- sem_numbers(model, b$M, cov2cor(S)); if (all(is.finite(x[!grepl("^(htmt2|sem_rests)", names(x))]))) x }
   B <- NULL; lost <- 0; for (part in split(rows, rep(1:25, each = 200))) { found <- do.call(rbind, parallel::mclapply(part, one, mc.cores = 2)); lost <- lost + 200 - NROW(found); if (lost > 50) stop("more than 50 of 5000 samples have no solution"); B <- rbind(B, found) }
-  # Two unexplained parts have no correlation in a sample that leaves one of them below zero.
-  for (k in colnames(B)) { x <- sort(B[is.finite(B[, k]), k]); if (startsWith(k, "sem_rests") && length(x) < 0.95 * nrow(B)) next; ends <- quantile(x, c(.025, .975), type = 6, names = FALSE); at <- (length(x) + 1) * c(.025, .975)
+  # Two unexplained parts have no correlation in a sample that leaves one of them below zero. All such samples, and those without a
+  # solution, could belong at one end: where they are more than the interval leaves out there, it has none.
+  for (k in colnames(B)) { x <- sort(B[is.finite(B[, k]), k]); if (length(x) < nrow(B) && length(x) < 0.975 * 5000) next; ends <- quantile(x, c(.025, .975), type = 6, names = FALSE); at <- (length(x) + 1) * c(.025, .975)
     moved <- if (lost) pmax(ends - x[floor(at - lost * c(.975, .025))], x[ceiling(at + lost * c(.025, .975))] - ends) else 0; early <- if (startsWith(k, "htmt")) 0 else 2 * sqrt(1e-9 * n) * sd(x)
     add(paste0(case, "b"), paste0(k, c("/boot_low", "/boot_high")), ends, within = if (lost || early) moved + early else NA) }
 }
