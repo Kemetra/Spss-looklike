@@ -114,6 +114,17 @@ def places(rows, chosen, script=SCRIPT):
     return found, said
 
 
+def arms():
+    """Six gardens, three of each arm, whose means are +1 or -1: under some sign patterns every arm is
+    all alike, so the draw has no variance, with a numerator of zero (0/0) or without (infinite t)."""
+    out = []
+    for g, (arm, mean) in enumerate([(1, 1), (1, 1), (1, -1), (0, -1), (0, -1), (0, 1)]):
+        for part in (-0.5, -0.25, 0.25, 0.5):
+            out.append(dict(y=10.0 + mean + part, water=float(arm), soil=SOILS[0], age=1.0, place=f"g{g + 1:02d}",
+                            region="r0", day="d0"))
+    return out
+
+
 # -- clubSandwich --------------------------------------------------------------
 CLUB = READ + """
 suppressMessages(library(clubSandwich))
@@ -149,8 +160,10 @@ def club(rows, fixed=()):
 
 
 # -- numpy, from the formulas ----------------------------------------------------
-def design(rows, fixed):
-    full = [row for row in rows if all(row[k] is not None for k in ["y", "water", "soil", "age", "place", *fixed])]
+def design(rows, fixed, plain=False):
+    """`plain`: the column of water alone, without soil and age."""
+    used = ["water"] if plain else ["water", "soil", "age"]
+    full = [row for row in rows if all(row[k] is not None for k in ["y", "place", *used, *fixed])]
     columns = [np.ones(len(full))]
     for f in fixed:
         for level in sorted({row[f] for row in full})[1:]:
@@ -159,12 +172,13 @@ def design(rows, fixed):
                 columns.append(column)
     names = [NAMES["water"]]
     columns.append(np.array([row["water"] for row in full]))
-    for level in sorted({row["soil"] for row in full})[1:]:
+    for level in [] if plain else sorted({row["soil"] for row in full})[1:]:
         names.append(f"{NAMES['soil']}={level}")
         columns.append(np.array([float(row["soil"] == level) for row in full]))
-    columns.append(np.array([row["age"] for row in full]))
+    first = len(columns) - len(names)
+    if not plain:
+        columns.append(np.array([row["age"] for row in full]))
     X = np.column_stack(columns)
-    first = X.shape[1] - len(names) - 1
     places_ = sorted({row["place"] for row in full})
     groups = [np.array([i for i, row in enumerate(full) if row["place"] == p]) for p in places_]
     return X, np.array([row["y"] for row in full]), groups, {n: first + i for i, n in enumerate(names)}
@@ -176,9 +190,12 @@ def inverse_root(S):
     return (vectors * root) @ vectors.T
 
 
-def reference(rows, fixed=(), signs=None, weights="rademacher", draws=None, seed=0, statistic="CR1", restricted=True):
-    """CR2 and the bootstrap. Without `draws`, every one of the 2^G sign patterns."""
-    X, y, groups, tested = design(rows, fixed)
+def reference(rows, fixed=(), signs=None, weights="rademacher", draws=None, seed=0, statistic="CR1", restricted=True, plain=False):
+    """CR2 and the bootstrap. Without `draws`, every one of the 2^G sign patterns.
+
+    A draw with no variance has an infinite t and is a hit; with a numerator of zero too it is 0/0,
+    no statistic, and is left out. Zero is meant up to rounding."""
+    X, y, groups, tested = design(rows, fixed, plain)
     n, k, G = len(y), X.shape[1], len(groups)
     M = np.linalg.inv(X.T @ X)
     P = M @ X.T
@@ -214,15 +231,21 @@ def reference(rows, fixed=(), signs=None, weights="rademacher", draws=None, seed
         where = np.empty(n, dtype=int)
         for index, g in enumerate(groups):
             where[g] = index
-        hits = 0
+        hits = failed = 0
+        unit = factor * sum((v @ er[g]) ** 2 for v, g in zip(of, groups))  # a variance of the usual size
         for start in range(0, W.shape[1], 5000):
             new = fit[:, None] + er[:, None] * W[where, start : start + 5000]
             again = P @ new
             left = new - X @ again
             variance = factor * sum((v @ left[g]) ** 2 for v, g in zip(of, groups))
-            t = (again[j] - null) / np.sqrt(variance)
+            above = again[j] - null
+            flat = variance <= 1e-20 * unit
+            nothing = flat & (np.abs(above) <= 1e-10 * np.sqrt(unit))
+            with np.errstate(divide="ignore", invalid="ignore"):
+                t = np.where(flat, np.inf, above / np.sqrt(variance))[~nothing]
+            failed += int(nothing.sum())
             hits += int((np.abs(t) >= abs(t_obs) * (1 - 1e-9)).sum())
-        out[name] = dict(b=beta[j], se_cr2=se, df_cr2=df, t_boot=t_obs, p_boot=hits / W.shape[1])
+        out[name] = dict(b=beta[j], se_cr2=se, df_cr2=df, t_boot=t_obs, p_boot=hits / (W.shape[1] - failed), failed=failed)
     return out
 
 
@@ -267,6 +290,14 @@ def compare():
     rows = invent(4, SMALL[3][1])
     found, _ = places(rows, settings(restricted=False))
     add(numpy_worst, gap(found, reference(rows, restricted=False), ["t_boot", "p_boot"]))
+    for statistic in ("CR1", "CR2"):
+        rows = arms()
+        found, _ = places(rows, settings(factors=[NAMES["water"]], controls=[], statistic=statistic))
+        other = reference(rows, plain=True, statistic=statistic)
+        add(numpy_worst, gap(found, other, ["t_boot", "p_boot", "failed"]))
+        row = found[NAMES["water"]]
+        print(f"draws with no variance, {statistic}: failed {row['failed']} of {row['draws']}, p {float(row['p_boot']):.6f}")
+        assert other[NAMES["water"]]["failed"] > 0
     print(f"{len(SMALL)} files, largest differences from clubSandwich: {club_worst}")
     print(f"{len(SMALL)} files, largest differences from numpy, every sign pattern: {numpy_worst}")
     if max(*club_worst.values()) > 1e-8 or max(*numpy_worst.values()) > 1e-9:
@@ -348,6 +379,8 @@ def simulate():
 
 # -- For the Rust test ---------------------------------------------------------
 def expected():
+    other = reference(arms(), plain=True)[NAMES["water"]]
+    print(f"// two arms: t_boot {float(other['t_boot'])!r}, p_boot {float(other['p_boot'])!r}, failed {other['failed']}")
     rows = read(FIXTURE)
     for fixed in [("region",), ("place",)]:
         second = club(rows, fixed)

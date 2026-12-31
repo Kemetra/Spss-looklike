@@ -53,6 +53,11 @@ fn app() -> Option<App> {
 impl App {
     /// Runs places.R on `data`, with these lines in place of its block of settings.
     fn run(&self, data: &str, fixed: &str, factors: &str) -> ScriptResult {
+        self.run_with(data, fixed, factors, "")
+    }
+
+    /// The same, with lines of settings that replace some of those.
+    fn run_with(&self, data: &str, fixed: &str, factors: &str, other: &str) -> ScriptResult {
         let path = self.dir.path().join("حدائق.csv");
         fs::write(&path, data).unwrap();
         let token = self
@@ -67,7 +72,7 @@ impl App {
 factors <- {factors}
 controls <- "العمر"
 categories <- c()
-fixed <- "{fixed}"
+fixed <- {fixed}
 place <- "الحديقة"
 test <- c()
 level <- 0.95
@@ -77,6 +82,7 @@ seed <- 1
 statistic <- "CR1"
 restricted <- TRUE
 no_answer <- c()
+{other}
 "#
         );
         let code = format!("{}{settings}{}", &SCRIPT[..start], &SCRIPT[end..]);
@@ -122,7 +128,7 @@ fn errors_and_bootstrap_agree_with_two_other_sources() {
         ("المنطقة", "region", BESIDE_REGIONS),
         ("الحديقة", "garden", BESIDE_THE_GARDENS),
     ] {
-        let result = app.run(GARDENS, fixed, FACTORS);
+        let result = app.run(GARDENS, &format!("\"{fixed}\""), FACTORS);
         assert_eq!(result.status, ScriptStatus::Finished, "{result:?}");
         assert_eq!(result.files, ["places.csv"]);
         let rows = app.written();
@@ -140,6 +146,10 @@ fn errors_and_bootstrap_agree_with_two_other_sources() {
             for (column, value) in [
                 ("people", "62"),
                 ("clusters", "9"),
+                ("result", "المحصول"),
+                ("factors", "الماء+التربة"),
+                ("controls", "العمر"),
+                ("categories", ""),
                 ("cluster", "الحديقة"),
                 ("fixed", fixed),
                 ("weights", "rademacher"),
@@ -175,9 +185,92 @@ fn refuses_what_it_cannot_answer() {
         .filter(|(i, line)| *i == 0 || line.contains(",g01,") || line.contains(",g02,"))
         .map(|(_, line)| line)
         .collect();
-    let said = refusal(&two.join("\n"), "المنطقة", FACTORS);
+    let said = refusal(&two.join("\n"), r#""المنطقة""#, FACTORS);
     assert!(said.contains("At least 3"), "{said}");
     // Every garden lies in one region, so beside the gardens the region says nothing.
-    let said = refusal(GARDENS, "الحديقة", r#""المنطقة""#);
+    let said = refusal(GARDENS, r#""الحديقة""#, r#""المنطقة""#);
     assert!(said.contains("beside the fixed effects"), "{said}");
+    // accept.R splits its settings at ";", so such a name could not be asked for.
+    let renamed = GARDENS.replacen("العمر", "العمر;2", 1);
+    let said = refusal(&renamed, r#""المنطقة""#, r#"c("الماء", "العمر;2")"#);
+    assert!(said.contains("Rename it"), "{said}");
+}
+
+fn said(result: &ScriptResult) -> String {
+    assert_eq!(result.status, ScriptStatus::Finished, "{result:?}");
+    result
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            Block::Text { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Six gardens, three of each arm, whose means are +1 or -1 about 10: under some sign patterns every arm is
+/// all alike, so a draw has no variance, with a numerator of zero (0/0) or without (an infinite t).
+fn two_arms(codes: [&str; 2]) -> String {
+    let gardens = [
+        (1, 1.0),
+        (1, 1.0),
+        (1, -1.0),
+        (0, -1.0),
+        (0, -1.0),
+        (0, 1.0),
+    ];
+    let mut csv = String::from("المحصول,الماء,الحديقة\n");
+    for (i, (arm, mean)) in gardens.into_iter().enumerate() {
+        for part in [-0.5, -0.25, 0.25, 0.5] {
+            let y = 10.0 + mean + part;
+            csv.push_str(&format!("{y},{},g{i}\n", codes[arm]));
+        }
+    }
+    csv
+}
+
+const ALONE: &str = "controls <- c()";
+
+#[test]
+fn a_draw_without_variance_counts_unless_it_is_nothing_over_nothing() {
+    let Some(app) = app() else { return };
+    let result = app.run_with(&two_arms(["0", "1"]), "c()", r#""الماء""#, ALONE);
+    assert_eq!(result.status, ScriptStatus::Finished, "{result:?}");
+    let row = &app.written()["الماء"];
+    assert_eq!(row["draws"], "64");
+    assert_eq!(row["failed"], "2");
+    // Both from the numpy of check_places.py, which follows the definition.
+    for (column, value) in [
+        ("t_boot", 0.7731921410338597),
+        ("p_boot", 0.7096774193548387),
+    ] {
+        let found: f64 = row[column].parse().unwrap();
+        assert!((found - value).abs() <= 1e-9, "{column}: {found}");
+    }
+}
+
+#[test]
+fn the_lowest_p_is_said_only_with_the_null_imposed() {
+    let Some(app) = app() else { return };
+    let data = two_arms(["0", "1"]);
+    let run = |restricted: &str| {
+        let other = format!("{ALONE}\nlevel <- 0.99\nrestricted <- {restricted}");
+        said(&app.run_with(&data, "c()", r#""الماء""#, &other))
+    };
+    assert!(run("TRUE").contains("cannot be below"));
+    assert!(!run("FALSE").contains("cannot be below"));
+}
+
+#[test]
+fn whole_numbers_are_written_as_digits() {
+    let Some(app) = app() else { return };
+    let other = format!("{ALONE}\ncategories <- \"الماء\"\nweights <- \"webb\"\ndraws <- 100000");
+    let result = app.run_with(&two_arms(["100000", "200000"]), "c()", r#""الماء""#, &other);
+    assert!(said(&result).contains("compared with 100000)"));
+    let rows = app.written();
+    let row = &rows["الماء=200000"];
+    assert_eq!(row["draws"], "100000");
+    assert_eq!(row["categories"], "الماء");
+    assert_eq!(row["controls"], "");
 }

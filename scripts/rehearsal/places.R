@@ -38,6 +38,11 @@ no_answer <- c()            # values that mean no answer, for example c(99, "no 
 refuse <- function(...) stop(..., call. = FALSE)
 quoted <- function(x) paste0("\"", x, "\"", collapse = ", ")
 one_of <- function(x, choices) is.character(x) && length(x) == 1L && x %in% choices
+# Whole numbers in digits: as.character() writes 100000 as 1e+05.
+written <- function(x) {
+  if (!is.numeric(x)) return(as.character(x))
+  ifelse(x == round(x) & abs(x) < 1e15, sprintf("%.0f", x), as.character(x))
+}
 
 # -- The settings --------------------------------------------------------------
 if (!exists("data") || !is.data.frame(data)) refuse("No data: open your file before you run this script.")
@@ -50,6 +55,10 @@ fixed <- as.character(fixed)
 predictors <- c(factors, controls)
 if (length(factors) == 0L) refuse("Fill in `factors`: at least one column whose effect you want.")
 used <- unique(c(result, predictors, fixed, place))
+# places.csv joins names with "+", and accept.R splits its settings at ";".
+if (length(split_up <- grep(";", used, value = TRUE, fixed = TRUE)) > 0L) {
+  refuse("The name of a column cannot have \";\" in it, which separates settings in accept.R: ", quoted(split_up), ". Rename it in your file.")
+}
 unknown <- setdiff(c(used, categories), names(data))
 if (length(unknown) > 0L) refuse("The file has no column named ", quoted(unknown), ".")
 twice <- unique(c(names(data)[duplicated(names(data))], predictors[duplicated(predictors)]))
@@ -67,7 +76,7 @@ if (!is.numeric(level) || length(level) != 1L || !is.finite(level) || level <= 0
 
 # -- The rows ------------------------------------------------------------------
 # A gap is an empty cell, or a value that is listed in no_answer.
-words <- trimws(as.character(no_answer))
+words <- trimws(written(no_answer))
 codes <- suppressWarnings(as.numeric(words))
 codes <- codes[!is.na(codes)]
 column <- function(name) {
@@ -117,7 +126,7 @@ if (is.null(y)) refuse("The result ", quoted(result), " has to be a column of nu
 dummies <- function(x, name, levels) {
   out <- matrix(0, people, length(levels) - 1L)
   for (k in seq_along(levels)[-1L]) out[, k - 1L] <- as.numeric(x == levels[[k]])
-  colnames(out) <- if (length(levels) > 1L) paste0(name, "=", levels[-1L])
+  colnames(out) <- if (length(levels) > 1L) paste0(name, "=", written(levels[-1L]))
   out
 }
 absorbed <- matrix(1, people, 1L, dimnames = list(NULL, "(intercept)"))
@@ -128,15 +137,18 @@ absorbed <- absorbed[, sort(q$pivot[seq_len(q$rank)]), drop = FALSE]
 
 own <- matrix(0, people, 0L)
 from <- character()
-read_as_groups <- character()
+# How each used column was read, to be said at the end: a coded factor that is not in `categories` shows there.
+as_numbers <- result
+as_categories <- character()
 for (name in predictors) {
   x <- numbers(name)
   if (is.null(x)) {
     levels <- groups_of(values[[name]])
     if (length(levels) < 2L) refuse("Column ", quoted(name), " has one value only, so its effect cannot be estimated.")
     more <- dummies(values[[name]], name, levels)
-    read_as_groups <- c(read_as_groups, paste0(name, " (", length(levels), " groups, compared with ", levels[[1L]], ")"))
+    as_categories <- c(as_categories, paste0(name, " (", length(levels), " groups, compared with ", written(levels[[1L]]), ")"))
   } else {
+    as_numbers <- c(as_numbers, name)
     more <- matrix(x, people, 1L, dimnames = list(NULL, name))
   }
   left <- qr.resid(qr(absorbed, tol = 1e-7), more)
@@ -215,7 +227,7 @@ fits <- lapply(tested, function(j) {
   Te <- by_place_vector(function(g) as.vector(crossprod(Q[rows[[g]], , drop = FALSE], er[rows[[g]]])))
   t_boot <- b[[j]] / sqrt(scale * sum(by_place(function(g) sum(u[[g]] * e[rows[[g]]]))^2))
   list(name = name, b = b[[j]], se = se, df = df, s = s, P = diag(d, clusters) - crossprod(U, Te),
-    scale = scale, tiny = 1e-24 * scale * sum(d^2), t_boot = t_boot)
+    scale = scale, tiny = 1e-24 * scale * sum(s^2 + d^2), none = 1e-12 * sum(abs(s)), t_boot = t_boot)
 })
 
 # -- The draws -------------------------------------------------------------------
@@ -239,8 +251,12 @@ while (done < total) {
   for (k in seq_along(fits)) {
     f <- fits[[k]]
     under <- f$scale * colSums((f$P %*% w)^2)
-    bad <- under <= f$tiny
-    t_star <- as.vector(crossprod(f$s, w))[!bad] / sqrt(under[!bad])
+    above <- as.vector(crossprod(f$s, w))
+    # A draw with no variance has an infinite t, and counts, unless its numerator is zero too: 0/0 is
+    # no statistic. Zero is meant up to rounding.
+    flat <- under <= f$tiny
+    bad <- flat & abs(above) <= f$none
+    t_star <- ifelse(flat, Inf, above / sqrt(under))[!bad]
     # Ties count against the finding. With the null imposed, the pattern of all +1 gives the data
     # back, and all -1 its mirror, so both have |t*| = |t| and both count: with every pattern used,
     # p is never below 2 / 2^G. Rounding can leave such a t* a hair below t, hence the tolerance.
@@ -261,7 +277,9 @@ table_of <- do.call(rbind, lapply(seq_along(fits), function(k) {
     p_boot = if (total > failed[[k]]) exceed[[k]] / (total - failed[[k]]) else NA_real_, stringsAsFactors = FALSE)
 }))
 fixed_said <- if (length(fixed) > 0L) paste(fixed, collapse = "+") else "none"
-about <- c(people = as.character(people), clusters = as.character(clusters), cluster = place, fixed = fixed_said,
+joined <- function(x) paste(x, collapse = "+")
+about <- c(people = written(people), clusters = written(clusters), result = result, factors = joined(factors),
+  controls = joined(controls), categories = joined(intersect(categories, predictors)), cluster = place, fixed = fixed_said,
   weights = weights, draws = sprintf("%.0f", total), enumerated = if (enumerated) "yes" else "no",
   failed = "", seed = if (enumerated) "none" else sprintf("%.0f", seed),
   null = if (restricted) "restricted" else "unrestricted", statistic = statistic, level = format(level, digits = 15))
@@ -279,14 +297,21 @@ close(out)
 
 cat("People: ", people, " in ", clusters, " places (", place, "). Fixed effects: ", fixed_said, ".\n", sep = "")
 cat("Rows left out for a gap or no answer: ", left_out, if (no_place > 0L) paste0(" (", no_place, " of them had no place)"), ".\n", sep = "")
-if (length(read_as_groups) > 0L) cat("Read as groups: ", paste(read_as_groups, collapse = "; "), ".\n", sep = "")
+for (name in setdiff(fixed, place)) as_categories <- c(as_categories, paste0(name, " (fixed effect, ", length(unique(values[[name]])), " groups)"))
+as_categories <- c(as_categories, paste0(place, " (the ", clusters, " places", if (place %in% fixed) ", also fixed effects", ")"))
+cat("Read as numbers: ", paste(as_numbers, collapse = ", "), ".\n", sep = "")
+cat("Read as categories: ", paste(as_categories, collapse = "; "), ". A column of codes belongs in `categories`.\n", sep = "")
 cat("Bootstrap: ", if (weights == "webb") "Webb six-point" else "Rademacher", " weights, ",
   if (enumerated) paste0("all ", sprintf("%.0f", total), " sign patterns once each (no seed matters)") else paste0(sprintf("%.0f", total), " random draws, seed ", sprintf("%.0f", seed)),
   ", null ", if (restricted) "imposed (restricted)" else "not imposed (unrestricted)", ", t scaled by ", statistic, ".\n", sep = "")
+# The file keeps hits / draws, which is 0 when no random draw was as large: that is not a p of zero.
+for (k in which(!enumerated & exceed == 0 & failed < total)) {
+  cat("No draw was as large as the t of ", quoted(table_of$coefficient[[k]]), ": its p_boot is below 1/", written(total - failed[[k]]), ".\n", sep = "")
+}
 if (any(failed > 0)) cat("Draws with no statistic, left out of p: ", paste(sprintf("%.0f", failed), collapse = ", "), " (in the order of the table).\n", sep = "")
 largest <- max(lengths(rows))
 if (clusters < 10L) cat("WARNING: fewer than 10 places. Treat every p and interval as rough.", if (weights == "rademacher") " Webb weights are meant for so few places.", "\n", sep = "")
-if (enumerated && 2 / total > alpha) cat("WARNING: with ", clusters, " places the bootstrap p cannot be below ", format(2 / total), ".\n", sep = "")
+if (restricted && enumerated && 2 / total > alpha) cat("WARNING: with ", clusters, " places the bootstrap p cannot be below ", format(2 / total), ".\n", sep = "")
 if (largest > people / 2) cat("WARNING: one place holds more than half of the people (", largest, " of ", people, ").\n", sep = "")
 low <- table_of$df_cr2 < 4
 if (any(low)) cat("WARNING: CR2 has fewer than 4 degrees of freedom for ", quoted(table_of$coefficient[low]), ". Its p and interval are not to be relied on.\n", sep = "")
