@@ -246,10 +246,47 @@ fn what_cannot_be_compared_is_refused_with_its_reason() {
         .collect();
     let said = compared(&file(&format!("{head}\n{unanswered}")), "V10").unwrap_err();
     assert!(
-        said.contains("model_group_too_small") && said.contains("Village"),
+        said.contains("nobody_whole_in_group") && said.contains("Village"),
         "{said}"
     );
     let one = file(&some(|_, c| c[9] == "City"));
     let said = compared(&one, "V10").unwrap_err();
     assert!(said.contains("one_group_only"), "{said}");
+}
+
+/// In the city one item runs the other way, so the solution of everybody is no start for that group. Its own numbers are.
+/// lavaan: `sem(..., group = "place", auto.cov.y = FALSE)`, and the same with `group.equal = "loadings"`.
+#[test]
+fn a_group_that_is_far_from_everybody_is_still_compared() {
+    if !has_r() {
+        return;
+    }
+    for (item, equal) in [(0, 173.569_71), (3, 133.806_85)] {
+        let (head, rows) = ANSWERS.split_once('\n').unwrap();
+        let turned: String = rows
+            .lines()
+            .map(|line| {
+                let mut cells: Vec<String> = line.split(',').map(String::from).collect();
+                if cells[9] == "City" {
+                    if let Ok(v) = cells[item].parse::<f64>() {
+                        cells[item] = (-v).to_string();
+                    }
+                }
+                format!("{}\n", cells.join(","))
+            })
+            .collect();
+        let result = compared(&file(&format!("{head}\n{turned}")), "V10").unwrap();
+        assert_eq!(noted(&result, "groups_unsolved"), None, "item {item}");
+        let steps = table(&result, "sem_group_steps").unwrap();
+        close(
+            &cells(steps, "pattern", &["chi2", "df"]),
+            &[43.580_19, 48.0],
+            1e-3,
+        );
+        close(
+            &cells(steps, "loadings", &["chi2", "df"]),
+            &[equal, 54.0],
+            1e-3,
+        );
+    }
 }

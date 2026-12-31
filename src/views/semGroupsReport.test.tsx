@@ -73,7 +73,7 @@ describe("whether a relationship differs between groups", () => {
     const none = { ...two, tables: two.tables.filter((t) => !["sem_group_paths", "sem_group_arrows", "sem_group_changes"].includes(t.id)) };
     const lost = withNote(none, "groups_unsolved", "pattern", []);
     expect(saidIn(lost)).toContain("The groups could not be compared");
-    expect(saidIn(withNote(lost, "group_alone_unsolved", "V10=2", ["Village"]))).toContain("The model has none by itself in: “Village”.");
+    expect(saidIn(withNote(lost, "group_alone_unsolved", "V10=2", ["Village"]))).toContain("None was found for the model by itself in: “Village”.");
     // Nothing says that they were compared.
     const item = { kind: "analysis", id: "a", at: "2026-12-31T00:00:00Z", result: lost, made: null } as unknown as AnalysisItem;
     expect(JSON.stringify(buildMethod([item], "en"))).not.toContain("compared between the groups");

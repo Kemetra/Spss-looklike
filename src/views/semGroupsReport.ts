@@ -150,8 +150,8 @@ export function describeSemGroups(result: DataAnalysisResult, { locale, pText, l
   if (lost.some((s) => s !== "paths")) {
     const alone = noted("group_alone_unsolved").map(groupName);
     warn(
-      `The groups could not be compared: the calculation of the model in all groups at once did not come to one clear solution. ${alone.length > 0 ? `The model has none by itself in: ${list(alone)}.` : "It often comes from a small group, or from an axis with few items."}`,
-      `لم يمكن مقارنة المجموعات: حساب النموذج في كل المجموعات معًا لم يصل إلى حل واحد واضح. ${alone.length > 0 ? `وليس للنموذج حل واضح وحده في: ${list(alone)}.` : "السبب في العادة مجموعة صغيرة، أو محور له فقرات قليلة."}`,
+      `The groups could not be compared: the calculation of the model in all groups at once did not come to one clear solution. ${alone.length > 0 ? `None was found for the model by itself in: ${list(alone)}.` : "It often comes from a small group, an axis with few items, or an item that runs the other way in one group."}`,
+      `لم يمكن مقارنة المجموعات: حساب النموذج في كل المجموعات معًا لم يصل إلى حل واحد واضح. ${alone.length > 0 ? `ولم يوجد حل واضح للنموذج وحده في: ${list(alone)}.` : "السبب في العادة مجموعة صغيرة، أو محور له فقرات قليلة، أو فقرة اتجاهها معكوس في إحدى المجموعات."}`,
     );
   }
   const impossible = noted("impossible_group").map(groupName);

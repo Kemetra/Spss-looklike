@@ -12,6 +12,7 @@
 - **Its calculation** (`sem_groups.R`, on the search of `fairness.R`): the model in all groups at once with the same pattern, then with equal loadings, then with all arrows equal. Each arrow is then made equal by itself beside equal loadings. What chi-square rises by is its test, with one degree of freedom less than there are groups, and p is corrected for the number of arrows (Holm). Chi-square multiplies by n, as lavaan does and as "Is the comparison fair?" does.
 - **The size in each group** is not standardised and comes from the model with equal loadings, because that is what the test compares. For two groups the difference has an interval, for that arrow alone; a note says that p (Holm) decides. The standardised value stands in the table of each group, and the page says why it can differ although the test finds nothing.
 
+- **A group that is far from everybody**, for example with an item that runs the other way in it, is searched from its own numbers when the solution of everybody leads nowhere.
 - **Time.** From 200 people in every group on, one start of the search is enough, and the second is kept for when it leads nowhere. 3,000 people, 60 items, six groups and 17 arrows take 141 seconds on the machine that built this, and 289 with two starts everywhere, with the same numbers; the limit is 300.
 
 ## Rules

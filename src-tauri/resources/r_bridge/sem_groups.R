@@ -27,7 +27,7 @@ sem_groups_ready <- function(data) {
   if (length(levels) < 2L) fail("one_group_only", key)
   if (length(levels) > 6L) fail("too_many_compared", key)
   refs <- vapply(levels, function(l) level_ref(key, l), "")
-  for (l in seq_along(levels)) if (!any(of == levels[[l]])) fail("model_group_too_small", refs[[l]])
+  for (l in seq_along(levels)) if (!any(of == levels[[l]])) fail("nobody_whole_in_group", refs[[l]])
   for (v in keys) if (is_constant(answers[, v])) fail("constant_column", v)
   X <- scale(answers)
   groups <- lapply(seq_along(levels), function(g) fair_group_of(X[of == levels[[g]], , drop = FALSE], refs[[g]], nrow(X), "sem_group_sizes"))
@@ -67,15 +67,19 @@ sem_groups <- function(ready) {
   start <- if (is.null(together)) sem_start(ready$R, m, a) else together$x
   from <- function(x, s) c(x, s$mean, numeric(k))
   same <- vapply(groups, function(s) from(start, s), numeric(nrow(u) + p + k))
-  alone <- lapply(groups, function(s) sem_fit(s$S, a, start, 1e-9))
+  # A group can be far from everybody, for example with an item that runs the other way in it: then its own numbers start it.
+  alone <- lapply(groups, function(s) {
+    fit <- sem_fit(s$S, a, start, 1e-9)
+    if (is.null(fit)) sem_find(s$S, m, a) else fit
+  })
   own <- mapply(function(one, s) from(if (is.null(one)) start else one$x, s), alone, groups)
   # With few people there can be several low points, so the search starts at two places and the lower point counts. In large
   # groups the second place only costs time, and serves where the first leads nowhere.
   large <- min(vapply(groups, `[[`, 0, "size")) >= SEM_LARGE_GROUP
-  solve_with <- function(alike, starts) {
+  solve_with <- function(alike, starts, both = !large) {
     names <- sem_group_names(u, p, k, G, alike)
-    first <- if (large) fair_best(a, groups, starts[1L], names)
-    if (is.null(first)) fair_best(a, groups, if (large) starts[-1L] else starts, names) else first
+    first <- if (!both) fair_best(a, groups, starts[1L], names)
+    if (is.null(first)) fair_best(a, groups, if (both) starts else starts[-1L], names) else first
   }
   # Where all groups at once have no clear solution, the groups that have none by themselves are named.
   no_pattern <- function() {
@@ -106,7 +110,8 @@ sem_groups <- function(ready) {
     do.call(put, c(list("sem_group_changes", "loadings"), fair_cost(equal, first)))
   }
   if (length(arrows) > 1L) {
-    every <- solve_with(measure | arrow, list(base$values, same))
+    # This one is far from the model before it when the groups differ much, so it always starts at both.
+    every <- solve_with(measure | arrow, list(base$values, same), both = TRUE)
     if (is.null(every)) note("groups_unsolved", "paths")
     else {
       look(every)
