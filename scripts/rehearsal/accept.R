@@ -4,8 +4,10 @@
 #
 # pack          the evidence pack of the app, unpacked. Each of its files is held against its list of files first, and a copy
 #               of it calculates every number again. Nothing in the pack itself is changed.
-# expected.csv  one line for each number that the chapter needs; docs/CHAPTER-REHEARSAL.md says what the columns mean. A line
-#               of cover app that was left wholly empty, as blank.R wrote it, is counted and not judged.
+# expected.csv  one line for each number that the chapter needs; docs/CHAPTER-REHEARSAL.md says what the columns mean. It
+#               separates its columns with commas, or with semicolons as Excel does on some computers: the headings say which.
+#               A line of cover app as blank.R wrote it, with a "?" still in settings and nothing filled in, is counted and not
+#               judged. A setting that is "?" is never passed.
 # thesis.docx   the written chapter: the text in the column "claim" has to be in it.
 # --sha256      the fingerprint that expected.csv had when it was agreed. With another one nothing is compared.
 # --pack-sha256 the fingerprint that manifest-sha256.txt had when the pack was saved. Without it nobody can tell whether
@@ -58,11 +60,11 @@ sha256 <- function(file) {
   if (length(found) > 0) tolower(found[1]) else NA_character_
 }
 # A file that cannot be read to its end must not look like a shorter one, so a warning stops here too.
-read <- function(file) {
+read <- function(file, sep = ",") {
   tryCatch({
     text <- readLines(file, encoding = "UTF-8", warn = FALSE)
     text[1] <- sub("^\ufeff", "", text[1])
-    d <- read.csv(text = text, colClasses = "character", na.strings = character(), encoding = "UTF-8", check.names = FALSE, blank.lines.skip = TRUE, fill = FALSE)
+    d <- read.csv(text = text, sep = sep, colClasses = "character", na.strings = character(), encoding = "UTF-8", check.names = FALSE, blank.lines.skip = TRUE, fill = FALSE)
     if (anyDuplicated(names(d))) stop()
     d[] <- lapply(d, function(x) trimws(enc2utf8(x)))
     names(d) <- enc2utf8(names(d))
@@ -74,7 +76,9 @@ print_of <- sha256(files[2])
 agreed <- option("sha256")
 if (length(agreed) > 0 && !identical(tolower(agreed), print_of)) stop_with("The file with the expected numbers is not the one that was agreed. Nothing was compared.")
 
-lines <- read(files[2])
+# Excel on some computers separates with ";" and not with ",". Only the line of headings decides, outside its quotes.
+headings <- gsub("\"[^\"]*\"", "", paste(readLines(files[2], 1, warn = FALSE, encoding = "UTF-8"), collapse = ""))
+lines <- read(files[2], if (grepl(";", headings, fixed = TRUE) && !grepl(",", headings, fixed = TRUE)) ";" else ",")
 NEEDED <- c("id", "label", "cover", "analysis", "title", "settings", "table", "row", "column", "expected", "tolerance", "source", "claim")
 if (length(missing <- setdiff(NEEDED, names(lines))) > 0) stop_with(paste("The file with the expected numbers has no column", paste(missing, collapse = ", ")))
 if (nrow(lines) == 0) stop_with("The file with the expected numbers has no lines.")
@@ -86,12 +90,16 @@ COVERS <- c("app", "script", "none", "person")
 KINDS <- c("analysis", "table", "figure", "claim", "appendix", "workflow")
 # The columns "seen", "kind" and "target" can be left out, which is the same as leaving them empty.
 optional <- function(name) paste0(lines[[name]], character(nrow(lines)))
-# A line of blank.R for a number that was not needed has nothing of the person in it. It is counted and not judged.
+# A line of blank.R for a number that was not needed still asks with "?" and has nothing of the person in it. It is counted
+# and not judged. Another line with nothing in it was written by hand, and is judged like every line.
 filled <- paste0(lines$label, lines$expected, lines$tolerance, lines$source, lines$claim, optional("seen"), optional("kind"), optional("target"))
-unused <- sum(lines$cover == "app" & filled == "")
-lines <- lines[!(lines$cover == "app" & filled == ""), , drop = FALSE]
+empty <- lines$cover == "app" & filled == ""
+left <- empty & grepl("=[[:space:]]*\\?[[:space:]]*(;|$)", lines$settings)
+unused <- sum(left)
+bare <- empty[!left]
+lines <- lines[!left, , drop = FALSE]
 if (nrow(lines) == 0) stop_with("No line of the file is filled in. Nothing was compared.")
-if (!all(lines$label %in% LABELS)) stop_with(paste("The label of a line is one of:", paste(LABELS, collapse = ", ")))
+if (!all(lines$label %in% LABELS | bare)) stop_with(paste("The label of a line is one of:", paste(LABELS, collapse = ", ")))
 if (!all(lines$cover %in% COVERS)) stop_with(paste("The cover of a line is one of:", paste(COVERS, collapse = ", ")))
 seen <- tolower(optional("seen"))
 kind <- optional("kind")
@@ -106,6 +114,12 @@ if (any((kind == "") != (target == ""))) stop_with("A line names both a kind and
 
 # "1,5", "0x1" and "Inf" are no numbers here.
 number <- function(x) ifelse(grepl("^[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)([eE][-+]?[0-9]+)?$", x), suppressWarnings(as.numeric(x)), NA_real_)
+# What a spreadsheet makes of a label: "1.10" and "1.1" are one number to it, and "true" is TRUE. As in blank.R.
+like <- function(x) {
+  short <- ifelse(grepl("^[-+]?[0-9]{1,3}(,[0-9]{3})+(\\.[0-9]*)?$", x), gsub(",", "", x, fixed = TRUE), x)
+  value <- number(short)
+  ifelse(!is.na(value), paste0("#", sprintf("%.15g", value)), ifelse(tolower(x) %in% c("true", "false"), toupper(x), x))
+}
 
 # 1. The pack is as the app saved it, before any code of it runs, and a clean R calculates its numbers again.
 manifest <- file.path(pack, "manifest-sha256.txt")
@@ -247,8 +261,14 @@ NAMES <- "(?<![\\p{L}])(?:[\u0394\u03b7](?=[R\u03b7]?p?\u00b2|R))?(R|Q|f|X|\u03c
 FREEDOM <- "(?<!\\p{L})(t|F|r|x|z|H|W|\u062a|\u0641|\u0631) ?\\( ?[1-9][0-9]*(\\.[0-9]+)?( ?, ?(N ?= ?)?[1-9][0-9]*(\\.[0-9]+)?)? ?\\)(?= ?[=<>\u2264\u2265])"
 # One spelling of Arabic letters, without vowel marks.
 letters_of <- function(text) chartr("\u0623\u0625\u0622\u0629", "\u0627\u0627\u0627\u0647", gsub("[\u064b-\u0652\u0640]", "", text))
-# A column of p-values, as the app and as the usual tables of R name it: "p", "p_two", "p.value", "Pr(>|t|)", "padj", "p_boot", "holm".
-is_p <- function(column) grepl("(^|[_. ])p($|[_. ])|(^|[_. ])p[_. -]?(value|val|adj)|^pr ?\\(>|^holm($|[_. ])|^sig($|[^a-z])", column, perl = TRUE, ignore.case = TRUE)
+# A column of p-values, as the app, the usual tables of R and other programs name it: "p", "p.value", "Pr(>|t|)" and what
+# read.csv makes of it ("Pr...t.."), "P>|t|", "Prob>F", "padj", "p_boot", "pclose", "holm", "fdr", "BH", "Asymp. Sig.".
+# Small letters, and one point for whatever stands between them.
+is_p <- function(column) {
+  name <- gsub("^\\.|\\.$", "", gsub("[^a-z0-9]+", ".", tolower(column)))
+  grepl(paste0("(^|\\.)p($|\\.|value|val|adj|boot|close|holm)|^(pr|prob)\\.(t|f|z|chi|chisq|chi2)($|\\.)|^(holm|sig)($|\\.|[0-9])|",
+    "(^|\\.)(fdr|bh)($|\\.)|(^|\\.)(asymp|exact|monte\\.carlo)\\.?sig($|\\.)"), name, perl = TRUE) | grepl("^pr ?\\(>", column, ignore.case = TRUE)
+}
 # A number agreed as .050 is the limit .05 in rounded form, and says nothing about the side it was on.
 at_limit <- function(expected, limit) {
   step <- 0.5 * 10^-nchar(sub("^[^.]*\\.?", "", format(expected, digits = 15, scientific = FALSE)))
@@ -261,7 +281,8 @@ turns <- function(expected, got, column) {
   limits <- c(0.05, 0.01, 0.001)
   any((expected < limits) != (got < limits) & !(expected > 0 & at_limit(expected, limits)))
 }
-says <- function(claim, expected, column, got) {
+# "least": what a p of 0 from random draws stands for at most, 1 divided by their number. A limit below it cannot be said.
+says <- function(claim, expected, column, got, least = 0) {
   has <- function(pattern, text) grepl(pattern, text, perl = TRUE, ignore.case = TRUE)
   claim <- letters_of(gsub(FREEDOM, "x", gsub(NAMES, "x", claim, perl = TRUE), perl = TRUE))
   at <- gregexpr(NUMBER, claim, perl = TRUE)[[1]]
@@ -286,7 +307,7 @@ says <- function(claim, expected, column, got) {
     # The agreed number has to keep it too, unless it is the limit itself in rounded form.
     can_equal <- grepl("=|\u2264|\u2265", form)
     keeps <- function(x) (can_equal && x == value) || (if (is_above) x > value else x < value)
-    return(if (keeps(got) && (keeps(expected) || at_limit(expected, value))) "same" else "other")
+    return(if (keeps(if (is_below) max(got, least) else got) && (keeps(expected) || at_limit(expected, value))) "same" else "other")
   }
   percent <- whole("(", letters_of(NAME), " ?[=:]? ?)?\\(?(#\\)?", PERCENT, "|% ?#)")
   if (!percent && !whole("((", letters_of(NAME), "|", p_name, ") ?[=:]? ?)?\\(?#\\)? ?\\*{0,3}")) return("unclear")
@@ -312,9 +333,12 @@ asked_of <- function(text) {
   one <- one[nzchar(one)]
   value <- sub("^[^=]*=", "", one)
   value[!grepl("=", one, fixed = TRUE)] <- NA
+  value[trimws(value) %in% "?"] <- "?"
   names(value) <- sub("=.*$", "", one)
   value
 }
+# A title with a count of the app, as blank.R writes it until the person has typed the number.
+UNTYPED <- "\\((without \\? people|\u0645\u0646 \u062f\u0648\u0646 \u0623\u0634\u062e\u0627\u0635 \u0639\u062f\u062f\u0647\u0645 \\?)\\)$"
 # "100000" and "1e+05" are one number.
 same_value <- function(said, asked) identical(said, asked) || isTRUE(number(said) == number(asked))
 cells_of <- function(line) {
@@ -325,10 +349,13 @@ cells_of <- function(line) {
     if (!file.exists(file) || identical(real(file), real(files[2]))) return(list(state = "NOT FOUND"))
     d <- read(file)
     row <- which(d[[1]] == line$row)
+    # A spreadsheet can have written "1.10" as 1.1, and then nobody knows which of the two was meant.
+    if (length(row) > 0 && sum(like(d[[1]]) == like(line$row)) > length(row) || line$column %in% names(d) && sum(like(names(d)) == like(line$column)) > 1) return(list(state = "AMBIGUOUS"))
     # A setting is a column of this CSV, held against the same row as the number, or the fingerprint of the whole file.
     for (i in seq_along(asked)) {
       key <- names(asked)[i]
       if (is.na(asked[i])) return(other)
+      if (asked[i] == "?") next
       if (key == "file.sha256") {
         if (!identical(tolower(asked[[i]]), sha256(file))) return(other)
       } else if (!key %in% names(d) || length(row) == 1 && !same_value(d[row, key], asked[[i]])) {
@@ -336,14 +363,19 @@ cells_of <- function(line) {
       }
     }
     if (!line$column %in% names(d)) return(list(state = "NOT FOUND"))
-    return(list(values = d[row, line$column], name = line$column, asked = asked))
+    draws <- if ("draws" %in% names(d) && length(row) == 1) number(d[row, "draws"]) else NA_real_
+    return(list(values = d[row, line$column], name = line$column, asked = asked, draws = draws))
   }
+  if (grepl(UNTYPED, line$title, perl = TRUE)) return(list(state = "SETTINGS NOT CHECKED"))
   mine <- which(results$analysis == line$analysis & (line$title == "" | results$title == line$title))
   if (length(mine) == 0) return(list(state = "NOT FOUND"))
-  if (length(mine) > 1) return(list(state = "AMBIGUOUS"))
-  for (i in seq_along(asked)) if (is.na(asked[i]) || !same_value(unname(settings[[mine]][names(asked)[i]]), asked[[i]])) return(other)
+  if (length(mine) > 1 || line$title != "" && sum(results$analysis == line$analysis & like(results$title) == like(line$title)) > 1) return(list(state = "AMBIGUOUS"))
+  for (i in seq_along(asked)) if (is.na(asked[i]) || asked[i] != "?" && !same_value(unname(settings[[mine]][names(asked)[i]]), asked[[i]])) return(other)
   d <- tables[[mine]]
-  d <- d[(d$row_key == line$row | d$row == line$row) & (d$column_key == line$column | d$column == line$column) & (line$table == "" | d$title == line$table), ]
+  # The rows that fit the labels as they are written, and as a spreadsheet would read them: more of the second is a doubt.
+  fits <- function(as) which((as(d$row_key) == as(line$row) | as(d$row) == as(line$row)) & (as(d$column_key) == as(line$column) | as(d$column) == as(line$column)) & (line$table == "" | as(d$title) == as(line$table)))
+  if (length(fits(identity)) > 0 && length(fits(like)) > length(fits(identity))) return(list(state = "AMBIGUOUS"))
+  d <- d[fits(identity), ]
   # The number of this cell came out again, and not only others of the same result.
   again <- sure[[mine]]
   value <- number(d$number)
@@ -374,7 +406,9 @@ judge <- function(line) {
   if (abs(got - expected) > tolerance * (1 + 1e-9) + 1e-14) return(said("DIFFERS", got))
   if (line$claim != "") {
     claim <- plain(line$claim)
-    told <- says(claim, expected, found$name, got)
+    # Only a line of a script, whose row says how many draws there were: a p of 0 there is "none of the draws".
+    least <- if (got == 0 && isTRUE(found$draws > 0)) 1 / found$draws else 0
+    told <- says(claim, expected, found$name, got, least)
     if (told == "other") return(said("CLAIM HAS ANOTHER NUMBER", got))
     if (told == "unclear") return(said("CLAIM NOT UNDERSTOOD", got))
     if (is.null(thesis)) return(said("CLAIM NOT CHECKED", got))
@@ -386,7 +420,7 @@ judge <- function(line) {
   if (line$label == "confirmatory" && line$cover == "app" && found$evidence %in% c("impossible", "rows", "unsettled") && !grepl(DESCRIBES, found$name)) return(said("RESULT IS NO EVIDENCE", got))
   # Without the number of people nobody knows that the number is about the same sample.
   people <- number(found$asked[names(found$asked) == "people"])
-  if (!any(!is.na(people) & people >= 1 & people == round(people))) return(said("SETTINGS NOT CHECKED", got))
+  if (!any(!is.na(people) & people >= 1 & people == round(people)) || "?" %in% found$asked) return(said("SETTINGS NOT CHECKED", got))
   # What the app calculated and what a script of the researcher wrote are never counted together.
   said(if (line$cover == "script") "PASS (R SCRIPT)" else "PASS", got)
 }
@@ -409,16 +443,18 @@ cat("Pack: ", nrow(results), " results, sha256 of its list of files ", pack_prin
 if (length(files) == 3) cat("Thesis: sha256 ", sha256(files[3]), "\n", sep = "")
 cat("R: ", as.character(getRversion()), "\n", sep = "")
 cat("Calculated again by R alone: ", if (again == 0) "every number that the pack has code for is the same" else if (again == 2) "NOT RUN, the pack has no answers or R has no tool for it" else "SOMETHING IS WRONG, see run-all.R", "\n\n", sep = "")
-for (cover in COVERS) for (label in LABELS) {
+for (cover in COVERS) for (label in c(LABELS, "")) {
   some <- lines[lines$cover == cover & lines$label == label, ]
   if (nrow(some) == 0) next
   counted <- table(factor(some$state, c(PASSED, WRONG, OPEN)))
   counted <- counted[counted > 0]
-  cat(switch(cover, app = "In the app", script = "By a script", none = "Not covered", person = "Looked at by a person"), ", ", label, ": ", paste(names(counted), counted, collapse = ", "), "\n", sep = "")
+  cat(switch(cover, app = "In the app", script = "By a script", none = "Not covered", person = "Looked at by a person"), ", ", if (label == "") "without a label" else label, ": ", paste(names(counted), counted, collapse = ", "), "\n", sep = "")
 }
 # A table or a figure passes only when each of its lines does, and one that is not covered is still counted.
 # "Table 4-1", "table 4 - 1" and the same in Arabic digits are one target.
-one_name <- gsub(" ", "", tolower(letters_of(vapply(target, plain, "", USE.NAMES = FALSE))), fixed = TRUE)
+one_name <- gsub("[ ()]", "", tolower(letters_of(vapply(target, plain, "", USE.NAMES = FALSE))))
+# "4.7" and "4/7" are "4-7", and "A-1" is "A1", as blank.R or a person can write them.
+one_name <- gsub("(?<=\\p{L})[-.](?=[0-9])", "", gsub("(?<=[0-9])[./](?=[0-9])", "-", one_name, perl = TRUE), perl = TRUE)
 for (k in KINDS[KINDS %in% kind]) {
   whole <- tapply(lines$state[kind == k] %in% PASSED, one_name[kind == k], all)
   cat("Targets, ", k, ": ", sum(whole), " of ", length(whole), " passed\n", sep = "")
@@ -436,9 +472,15 @@ if (is.null(results$evidence) && nrow(results) > 0) cat("To look at: this older 
 notice(sum(results$plan[used] %in% c("changed", "late", "before", "broken")), "lines rest on a result that is not as planned")
 notice(sum(number(lines$tolerance) > abs(number(lines$expected)) / 10, na.rm = TRUE), "lines have a tolerance of more than a tenth of their number")
 notice(sum(lines$claim == "" & lines$cover %in% c("app", "script")), "lines name no words of the thesis")
+# A "?" is what blank.R leaves for the person to type: in settings, or for a count in a title.
+asks <- vapply(seq_len(nrow(lines)), function(i) lines$cover[i] %in% c("app", "script") && ("?" %in% asked_of(lines$settings[i]) || grepl(UNTYPED, lines$title[i], perl = TRUE)), NA)
+notice(sum(asks), "lines still have a ? in settings or title and cannot pass: type what the approved plan says, or delete a setting that the plan says nothing about, never people")
+comma <- lines$cover %in% c("app", "script") & (grepl(",", lines$expected, fixed = TRUE) | grepl(",", lines$tolerance, fixed = TRUE))
+notice(sum(comma), "lines have a comma in expected or tolerance, which is not guessed at: write these numbers with a point, such as 0.5, save, and take the fingerprint of the file again")
 # The sample alone does not say how a number was calculated: another method can give one within the tolerance.
 sample_only <- vapply(seq_len(nrow(lines)), function(i) {
-  keys <- names(asked_of(lines$settings[i]))
+  asked <- asked_of(lines$settings[i])
+  keys <- names(asked[!asked %in% "?"])
   lines$cover[i] %in% c("app", "script") && "people" %in% keys && all(keys %in% c("people", "plan", "old", "file.sha256"))
 }, NA)
 notice(sum(sample_only), "lines name the sample and nothing of the method")
