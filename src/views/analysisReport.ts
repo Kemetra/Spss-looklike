@@ -2,6 +2,7 @@ import { numbersFollow } from "../i18n/direction";
 import { madeOfAxes, outerModel } from "./axesOfAxes";
 import { columnCounts, pairCounts, peopleOf } from "./findings";
 import { whoIsOut } from "../i18n/questionnaire";
+import { neededAnswers } from "./questionnaire";
 import { formatChance, formatRatio, theoryNames, theoryReport } from "./theoryReport";
 import { OTHERS, columnOf, describeFactors } from "./factorWords";
 import { SMALL_D, intervalBesideP, isVeryWeak, midSentence } from "./effectWords";
@@ -1583,7 +1584,19 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
   if (result.details?.oneSided) footnotes.push(L(ONE_SIDED));
   // A second reader often judges only a part of the cases, on purpose.
   if (excluded > MANY_EXCLUDED * result.rowsTotal && result.analysis !== "readers") {
-    const many = L(["More than 5% of the rows were left out. Check that these people are not different from the rest.", "تم استبعاد أكثر من 5% من الصفوف. تأكد أن أصحابها لا يختلفون عن الباقين."]);
+    // The counts of an axis are of the whole file, so they say nothing of one group or of a run without some rows.
+    const lost = result.only || result.leftOut?.length ? [] : result.preparation.scores.filter((s) => s.unscored > 0);
+    const strict = lost.some((s) => s.minAnswered < 1 && neededAnswers(s.minAnswered, s.items) === s.items);
+    const share = Math.round((100 * excluded) / result.rowsTotal);
+    const who = (own: Locale) =>
+      lost.map((s) => {
+        const needed = neededAnswers(s.minAnswered, s.items);
+        return own === "ar" ? `${s.unscored} في «${s.name}» (المطلوب ${needed} من ${s.items})` : `${s.unscored} in “${s.name}” (${needed} of ${s.items} needed)`;
+      });
+    const many = L([
+      `More than 5% of the rows were left out: ${excluded} of ${result.rowsTotal} (${share}%).${lost.length > 0 ? ` People without a score, because they answered too few items: ${who("en").join(", ")}.${lost.length > 1 ? " One person can be counted in more than one of them." : ""}${strict ? " Where all items are needed, one blank answer is enough to leave a person out." : ""}` : ""} Check that these people are not different from the rest.`,
+      `تم استبعاد أكثر من 5% من الصفوف: ${excluded} من ${result.rowsTotal} (${share}%).${lost.length > 0 ? ` من لا درجة لهم لقلة إجاباتهم: ${who("ar").join("، ")}.${lost.length > 1 ? " وقد يُحسب الشخص الواحد في أكثر من محور." : ""}${strict ? " وحيث تُطلب كل الفقرات، تكفي إجابة واحدة ناقصة لاستبعاد الشخص." : ""}` : ""} تأكد أن أصحابها لا يختلفون عن الباقين.`,
+    ]);
     footnotes.push(many);
     cautions.push(many);
   }

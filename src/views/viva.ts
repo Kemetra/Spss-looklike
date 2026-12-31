@@ -8,7 +8,7 @@ import { isObject } from "./analysisChoices";
 import { buildReport, formatNumber, formatP, levelLimits } from "./analysisReport";
 import { reasonsOf } from "./chapterReasons";
 import { decide, disagreements, resolve, tableKeys, type Chapter } from "./chapter";
-import { cell, find, findingsOf, hasErrorsByPlace, noEvidence, saidWithNumbers, testName, type Finding } from "./findings";
+import { cell, find, findingsOf, hasErrorsByPlace, hasGaps, noEvidence, peopleOf, saidWithNumbers, testName, type Finding } from "./findings";
 import { isOrdered } from "./orderedAnswers";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -189,8 +189,11 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
   const has = (...ids: string[]) => (r: DataAnalysisResult) => ids.some((id) => find(r, id));
   const kind = (...kinds: string[]) => (r: DataAnalysisResult) => kinds.includes(r.analysis);
   const stats = (i: AnalysisItem) => main(i).map(told);
-  const ofTheFile = ({ result: { only, rowsUsed, rowsTotal } }: AnalysisItem) =>
-    only ? L(`${rowsUsed} of the ${rowsTotal} people of one group`, `${rowsUsed} من ${rowsTotal} في مجموعة واحدة`) : L(`${rowsUsed} of the ${rowsTotal} rows of the file`, `${rowsUsed} من ${rowsTotal} صفًا في الملف`);
+  const ofTheFile = ({ result }: AnalysisItem) => {
+    const { only, rowsTotal } = result;
+    const rowsUsed = peopleOf(result, locale);
+    return only ? L(`${rowsUsed} of the ${rowsTotal} people of one group`, `${rowsUsed} من ${rowsTotal} في مجموعة واحدة`) : L(`${rowsUsed} of the ${rowsTotal} rows of the file`, `${rowsUsed} من ${rowsTotal} صفًا في الملف`);
+  };
 
   // The study. Numbers typed from another study say nothing about this sample.
   const own = used.filter((i) => i.result.analysis !== "published" && i.result.rowsTotal > 0);
@@ -202,7 +205,7 @@ export function vivaQuestions(given: OutputItem[], chapter: Chapter | null, loca
       L("How the size was planned before the answers were collected, or that it was not.", "كيف تم تحديد العدد قبل جمع الإجابات، أو أنه لم يُحدد مسبقًا."),
       L("To whom the results do not extend.", "من لا تنطبق عليهم النتائج."),
     ]);
-    const short = own.filter((i) => i.result.rowsUsed < i.result.rowsTotal);
+    const short = own.filter((i) => hasGaps(i.result));
     if (short.length > 0) {
       add("study", "missing", L("Some analyses use fewer cases than the file has. What happened to the others?", "بعض التحليلات تستخدم عددًا أقل مما في الملف. ماذا حدث للباقين؟"), short.map(counted), [
         L("How many answers are missing, and in which questions.", "عدد الإجابات الناقصة، وفي أي أسئلة."),

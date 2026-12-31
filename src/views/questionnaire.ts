@@ -420,6 +420,14 @@ export function widestRange(columns: DataColumn[]): [number, number] {
   return [Math.min(low, 1), TOPS.find((top) => high <= top) ?? high];
 }
 
+/** How many answers a person needs for a score. `prepare.rs` counts them in the same way. */
+export const neededAnswers = (share: number, items: number) => Math.max(1, Math.ceil(share * items - 1e-9));
+/** The rules to choose from, each once: with four items, 80% of them are all four, so one that lets a single answer be missing stands beside it. */
+export function answerRules(items: number, ...own: number[]): number[] {
+  const shares = [1, 0.8, 0.5, ...own, ...(items > 2 && neededAnswers(0.8, items) === items ? [(items - 1) / items] : [])];
+  return [...new Set(shares)].sort((a, b) => b - a);
+}
+
 export const nextAxisKey = (axes: Axis[]) => `S${1 + Math.max(0, ...axes.map((a) => Number(a.key.slice(1))))}`;
 /** The axes with this one among them. `isNew`: another axis can have been saved meanwhile under the key that it was to get. */
 export function withAxis(axes: Axis[], axis: Axis, isNew: boolean): Axis[] {

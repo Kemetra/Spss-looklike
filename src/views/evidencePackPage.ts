@@ -3,6 +3,7 @@ import { evidencePackText } from "../i18n/evidencePack";
 import { directionOn } from "../i18n/direction";
 import type { DataAnalysisResult, ReportTable } from "../types/dataAnalysis";
 import type { PackFacts, PackedResult } from "./evidencePack";
+import { peopleOf } from "./findings";
 
 type Locale = "ar" | "en";
 
@@ -67,7 +68,7 @@ export function packPage({ answers, results, hypotheses, changes, codebooks, met
 
   const found = (f: PackFacts["hypotheses"][number]["found"][number]) => [`${link(`#r${f.n}`, name(f))}${f.about ? `: ${said(f.about)}` : ""}`, ...(f.numbers.length > 0 ? [f.numbers.map(statisticIn(locale)).join(comma)] : [])].join("<br>");
   const files = (r: PackedResult) => [link(`results/${r.n}/tables.csv`, t.tables), ...("code" in r.code ? [link(`results/${r.n}/code.R`, t.code)] : []), link(`results/${r.n}/settings.json`, t.settings)].join(comma);
-  const people = (r: DataAnalysisResult) => unique((r.joined?.sources.map((s) => s.result) ?? [r]).map((x) => t.of(x.rowsUsed, x.rowsTotal))).join(comma);
+  const people = (r: DataAnalysisResult) => unique((r.joined?.sources.map((s) => s.result) ?? [r]).map((x) => t.of(peopleOf(x, locale), x.rowsTotal))).join(comma);
   const numbers = ({ code }: PackedResult) => plain("code" in code ? t.allSame(code.code.numbers) : t.noCode);
 
   const hasPlans = plans.list.length > 0 || plans.old || plans.unread + plans.lost > 0;
