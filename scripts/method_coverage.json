@@ -23,7 +23,7 @@
     "mediation": ["Least squares for each arrow; side by side, in a chain, or with a moderator", "Percentile or bias-corrected bootstrap; errors of the model, or HC3"],
     "moderation": ["Least squares with a product", "Errors of the model, or HC3; simple slopes and Johnson-Neyman"],
     "pls": ["PLS path model, weights by correlation or regression, path or factor scheme", "Bootstrap, percentile or bias-corrected"],
-    "sem": ["Maximum likelihood on covariances; WLSMV for answers as an order", "Expected information, bootstrap intervals, and robust errors with a scaled chi-square"],
+    "sem": ["Maximum likelihood on covariances; from every answer that is there (FIML) by choice; WLSMV for answers as an order", "Expected information, bootstrap intervals, and robust errors with a scaled chi-square; observed information with FIML"],
     "fairness": ["Maximum likelihood in several groups with equal parts", "Change of chi-square and of CFI and RMSEA"],
     "method_bias": ["Share of one factor; full collinearity", "none for the shares; t for the correlation of two axes"],
     "theories": ["Approximate adjusted fractional Bayes factor", "Volumes of the normal distribution"],

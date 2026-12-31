@@ -1,6 +1,7 @@
 import type { AnalysisReport, CellMark, DataAnalysisResult, ReportFigure, ReportTable } from "../types/dataAnalysis";
 import { outerModel } from "./axesOfAxes";
 import { chanceIn, intervalDecides, intervalPercent } from "./chosenSettings";
+import { byFormula } from "./everyoneCounts";
 import { isOrdered } from "./orderedAnswers";
 import { usualGuide } from "./reportParts";
 
@@ -162,7 +163,7 @@ export function modelView(result: DataAnalysisResult, report: AnalysisReport): M
 
   const routes = rowsOf(pls ? "pls_indirect" : "sem_indirect").flatMap((r): ModelRoute[] => {
     const through = r.of.rows[r.i].split("|").map((k) => keys.indexOf(k));
-    const p = intervalDecides(result) ? null : pls ? chanceIn(result, "pls_indirect_boot", r.of.rows[r.i]) : isOrdered(result) ? (r.table.numbers?.[r.i]?.[r.of.columns.indexOf("p")] ?? null) : null;
+    const p = intervalDecides(result) ? null : pls ? chanceIn(result, "pls_indirect_boot", r.of.rows[r.i]) : byFormula(result) ? (r.table.numbers?.[r.i]?.[r.of.columns.indexOf("p")] ?? null) : null;
     return through.length > 2 && through.every((i) => i in axes) ? [{ through, estimate: estimateOf(r, pls ? "b" : "beta"), ...(p !== null && { clear: p < 0.05 }) }] : [];
   });
 

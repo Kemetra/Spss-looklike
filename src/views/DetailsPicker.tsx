@@ -12,8 +12,8 @@ type Part = { choices: Choices; model?: ModelInUse | null; change: (patch: Parti
 const HIDDEN = [30, 40, 50];
 
 /** What brings the settings of a model back to those of the app. */
-const { manySamples, level, corrected, seed, oneSided, factorScheme, fillMeans, aroundMean, contrasts, ordered } = NO_CHOICES;
-const USUAL = { manySamples, level, corrected, seed, oneSided, factorScheme, fillMeans, aroundMean, contrasts, ordered };
+const { manySamples, level, corrected, seed, oneSided, factorScheme, fillMeans, aroundMean, contrasts, ordered, everyone } = NO_CHOICES;
+const USUAL = { manySamples, level, corrected, seed, oneSided, factorScheme, fillMeans, aroundMean, contrasts, ordered, everyone };
 
 /** Closed until someone needs it: what most people leave as it is. */
 export const DetailsPicker: React.FC<Part & { sides?: boolean }> = ({ choices, model, change, sides = false }) => {
@@ -84,6 +84,18 @@ export const DetailsPicker: React.FC<Part & { sides?: boolean }> = ({ choices, m
             </label>
           ))}
           <p className="sheet-meta">{t.answersHint}</p>
+        </fieldset>
+      )}
+      {kind === "sem" && (
+        <fieldset className="da-question" disabled={choices.ordered}>
+          <legend>{t.gaps}</legend>
+          {[false, true].map((v) => (
+            <label key={String(v)} className="da-check">
+              <input type="radio" name="da-everyone" checked={(choices.everyone && !choices.ordered) === v} onChange={() => change({ everyone: v })} />
+              <span>{v ? t.everyone : t.usual(t.leaveOut)}</span>
+            </label>
+          ))}
+          <p className="sheet-meta">{choices.ordered ? t.everyoneNotOrdered : t.everyoneHint}</p>
         </fieldset>
       )}
       {isDrawn(choices) && (

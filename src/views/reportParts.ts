@@ -153,6 +153,7 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
           [["Fit measures", "أهم المؤشرات"], "sem_fit"],
           [["Chi-square", "مربع كاي"], "sem_test"],
           [["Measurement model", "نموذج القياس"], "sem_measurement"],
+          [["Who counts", "من يدخل في الحساب"], "sem_people"],
           [["This model", "هذا النموذج"], "pls_fit"],
           [["As common factors", "كعوامل مشتركة"], "pls_fit_factors"],
           [SAMPLES, "pls_fit_boot"],
@@ -225,7 +226,7 @@ const MODEL_LAYOUT: [part: Pair, cards: [card: Pair, tabs: [tab: Pair, ...ids: s
     [
       [["Inner model", "النموذج الداخلي"], [[MATRIX, "inner_model"]]],
       [["Outer model", "النموذج الخارجي"], [[MATRIX, "outer_model"]]],
-      [["Indicator data (original)", "إجابات الفقرات كما في الملف"], [[["Answers", "الإجابات"], "pls_answers", "sem_answers"], [SEEN, "pls_items_seen", "sem_items_seen"], [["Cut points", "النقاط الفاصلة"], "sem_cuts"]]],
+      [["Indicator data (original)", "إجابات الفقرات كما في الملف"], [[["Answers", "الإجابات"], "pls_answers", "sem_answers"], [SEEN, "pls_items_seen", "sem_items_seen", "sem_items_answered"], [["Cut points", "النقاط الفاصلة"], "sem_cuts"]]],
       [["Indicator data (standardized)", "إجابات الفقرات بعد المعايرة"], [[["Answers", "الإجابات"], "pls_answers_standard"]]],
       [["Indicator data (rescaled)", "إجابات الفقرات من 0 إلى 100"], [[["Answers", "الإجابات"], "pls_answers_100"]]],
       [

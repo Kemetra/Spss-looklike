@@ -237,6 +237,10 @@ def later_cases(s, d):
       cfaw=("sem", dict(structure=W)),
       cfau=("sem", dict(structure=T)),
       cfat=("sem", dict(structure=T | dict(rests=[[2,3]]))),
+      # The same three models with everybody who answered at least one item.
+      kept=("sem", dict(structure=dict(constructs=S["constructs"][:2], paths=[[0,1]]), details=dict(everyone=True))),
+      keptw=("sem", dict(structure=W, details=dict(everyone=True))),
+      keptt=("sem", dict(structure=T | dict(rests=[[2,3]]), details=dict(everyone=True))),
       pls=("pls", dict(variables=[], structure=S)),
       high=("pls", dict(variables=[], structure=H)),
       medf=("mediation", dict(outcome="@y", robust=bool(s % 2), model=dict(focal="@x1", mediators=V("x2","i1"), moderator="@x3", moderates=["first"]))),
@@ -319,7 +323,7 @@ def about(file, sha256, people, result, analyses):
 def name_of(analysis, kw):
     """The analysis under whose name columns.json keeps the columns. The model of ordered answers is another calculation
     with tables of the same names."""
-    return analysis + " ordered" if kw.get("details", {}).get("ordered") else analysis
+    return next((f"{analysis} {way}" for way in ("ordered", "everyone") if kw.get("details", {}).get(way)), analysis)
 
 
 def ask(d, name, analysis, kw):

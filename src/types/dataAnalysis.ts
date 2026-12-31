@@ -557,6 +557,8 @@ export interface Details {
   fillMeans?: boolean;
   /** The covariance model: the answers are an order (WLSMV), not numbers with equal steps. No samples are drawn then. */
   ordered?: boolean;
+  /** The covariance model: everybody who answered at least one item counts (FIML), not only those without a gap. No samples are drawn then. */
+  everyone?: boolean;
 }
 
 /** What one of two theories says. Its targets are "V3=2" or "V17" in a request, and names in a result. */

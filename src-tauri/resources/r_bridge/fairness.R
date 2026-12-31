@@ -156,7 +156,7 @@ fairness <- function(data) {
   spread <- attr(X, "scaled:scale")
   R <- crossprod(X) / (n - 1)
 
-  m <- sem_leading_items(m, X)
+  m <- sem_leading_items(m, R)
   # The unknowns of one group, with the loadings that give the units as extra, fixed ones.
   free <- sem_unknowns(m)
   first <- match(vapply(m$items, function(b) b[[1L]], ""), keys)

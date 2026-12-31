@@ -272,7 +272,7 @@ const FEW: &str = "V1,V2,V3,V4,V5,V6,V7,V8\n\
 5,2,5,4,1,4,0.38,-0.2\n";
 
 #[test]
-fn a_model_with_the_link_never_fits_worse_than_without_it() {
+fn the_search_with_the_link_also_starts_where_the_model_without_it_ends() {
     if !has_r() {
         return;
     }

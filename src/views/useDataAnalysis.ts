@@ -51,7 +51,7 @@ const UPDATE_DELAY = 600;
 /** How many results of earlier choices are kept until the app closes, for whoever goes back to them. */
 const REMEMBERED = 20;
 /** What was chosen for one question, so another analysis begins without it. */
-const OF_ONE_QUESTION = { oneSided: NO_CHOICES.oneSided, corrected: NO_CHOICES.corrected, seed: NO_CHOICES.seed, factorScheme: NO_CHOICES.factorScheme, fillMeans: NO_CHOICES.fillMeans, ordered: NO_CHOICES.ordered };
+const OF_ONE_QUESTION = { oneSided: NO_CHOICES.oneSided, corrected: NO_CHOICES.corrected, seed: NO_CHOICES.seed, factorScheme: NO_CHOICES.factorScheme, fillMeans: NO_CHOICES.fillMeans, ordered: NO_CHOICES.ordered, everyone: NO_CHOICES.everyone };
 
 export type DataTab = "check" | "prepare" | "analyse" | "history";
 

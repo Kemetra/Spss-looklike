@@ -32,6 +32,7 @@ const PLS_PREDICT: &str = include_str!("../../../resources/r_bridge/pls_predict.
 const SEM_PRINTOUT: &str = include_str!("../../../resources/r_bridge/sem_printout.R");
 /// The model of `SEM` for answers that are an order, such as "agree" above "neutral" (WLSMV).
 const SEM_ORDERED: &str = include_str!("../../../resources/r_bridge/sem_ordered.R");
+const SEM_EVERYONE: &str = include_str!("../../../resources/r_bridge/sem_everyone.R");
 /// What matters most in it, and whether two groups share it.
 const PLS_MORE: &str = include_str!("../../../resources/r_bridge/pls_more.R");
 /// Long work, shared with other copies of R.
@@ -97,7 +98,7 @@ const RECIPES: &str = include_str!("../../../resources/r_bridge/recipes.R");
 const CHOICES: &str = include_str!("../../../resources/r_bridge/choices.R");
 const JOINT_MODEL: &str = include_str!("../../../resources/r_bridge/joint_model.R");
 /// The files beside the script, in the order they are read.
-pub(crate) const PARTS: [(&str, &str); 54] = [
+pub(crate) const PARTS: [(&str, &str); 55] = [
     ("models.R", MODELS),
     ("share.R", SHARE),
     ("prediction.R", PREDICTION),
@@ -108,6 +109,7 @@ pub(crate) const PARTS: [(&str, &str); 54] = [
     ("pls_printout.R", PLS_PRINTOUT),
     ("sem_printout.R", SEM_PRINTOUT),
     ("sem_ordered.R", SEM_ORDERED),
+    ("sem_everyone.R", SEM_EVERYONE),
     ("pls_more.R", PLS_MORE),
     ("pls_parts.R", PLS_PARTS),
     ("pls_moderated.R", PLS_MODERATED),
@@ -483,6 +485,10 @@ pub struct Details {
     /// a formula, so nobody is drawn again.
     #[serde(skip_serializing_if = "is_false")]
     pub ordered: bool,
+    /// CB-SEM: everybody who answered an item counts with what they answered, not only those who answered them all.
+    /// Another calculation as well, whose errors come from a formula. It takes the answers as numbers.
+    #[serde(skip_serializing_if = "is_false")]
+    pub everyone: bool,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -517,7 +523,13 @@ impl Details {
             Pls | Regression | FindFactors | Checkup | Ask | Prediction
         );
         let ordered = self.ordered && analysis == Sem;
-        let drawn = matches!(analysis, Mediation | Pls | Sem) && !ordered;
+        let everyone = self.everyone && analysis == Sem;
+        if everyone && ordered {
+            return Err(CoreError::InvalidArgument(
+                "Answers taken as an order need people who answered every item".into(),
+            ));
+        }
+        let drawn = matches!(analysis, Mediation | Pls | Sem) && !ordered && !everyone;
         let pls = analysis == Pls;
         let level = has_level(analysis) && !experts;
         let sides = matches!(analysis, Pls | CompareGroups | Correlation | Repeated);
@@ -534,6 +546,7 @@ impl Details {
             factor_scheme: self.factor_scheme && pls,
             fill_means: self.fill_means && fills,
             ordered,
+            everyone,
         };
         if used.level.is_some_and(|l| ![90, 99].contains(&l)) {
             return Err(CoreError::InvalidArgument(
@@ -1049,6 +1062,7 @@ pub(crate) fn script_args(data: &Dataset, req: &DataAnalysisRequest) -> CoreResu
     }
     let mode = match (req.analysis, req.ranks, req.paired) {
         (AnalysisKind::Sem, _, _) if req.details.ordered => "sem_ordered",
+        (AnalysisKind::Sem, _, _) if req.details.everyone => "sem_everyone",
         (AnalysisKind::CompareGroups, true, _) => "compare_ranks",
         (AnalysisKind::Repeated, true, _) => "repeated_ranks",
         (AnalysisKind::Association, _, true) => "mcnemar",

@@ -285,8 +285,8 @@ export function differencesOf(plan: LockedPlan, { request }: Pick<LockedPlan["an
   if (!isSame) found.push({ what: "columns", added: names(done, planned, made.work), gone: names(planned, done, work) });
   if (!other && isSame && planned.places !== done.places) found.push({ what: "model" });
   if (!other) {
-    // Answers taken as an order draw no samples, so nothing about samples can differ there.
-    const drawn = request.details?.ordered !== true && made.request.details?.ordered !== true;
+    // Answers taken as an order, and a model that keeps everybody, draw no samples, so nothing about samples can differ there.
+    const drawn = [request, made.request].every(({ details }) => !details?.ordered && !details?.everyone);
     for (const setting of new Set([...planned.settings.keys(), ...done.settings.keys()])) {
       const [was, is] = [planned.settings.get(setting), done.settings.get(setting)];
       if (!drawn && ["details.samples", "details.corrected", "details.seed"].includes(setting)) continue;
