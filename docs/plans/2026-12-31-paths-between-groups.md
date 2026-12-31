@@ -39,3 +39,7 @@ The parts of `fairness.R` and `sem.R` that both calculations now share were move
 - No comparison of indirect effects, and no pairs among three or more groups: the test says that the groups differ, not which two.
 - No partly equal loadings: when one item differs, the app says which step fails, and "Is the comparison fair?" shows the items.
 - Not compared with AMOS itself.
+
+## Known limit
+
+When an item runs the other way in one group (a reversed item that was not turned), the search with equal loadings can end at a point that is not the lowest. The chi-square of that step, the tests after it and their p-values can then be far from the right ones, and lavaan with its usual start can end at the same point or at another. In a review with made-up groups this came up in seven files. In all seven the fit fell far when the loadings were made equal (CFI by .09 to .18), so the title of the table says that the tests are not to be relied on, and no sentence is made from them. Starting from two places at once did not repair the five files where it was tried.

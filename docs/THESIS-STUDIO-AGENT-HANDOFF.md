@@ -1,6 +1,6 @@
 # Handoff for the next engineering agent
 
-**State of:** 2026-12-30, 15:00 UTC, `main` with #253, together with the last rows of the ledger for the last critique of R4.0 and R4.1 that come with this version of the page. The [log at the end](#log-of-this-page) says what changed when.
+**State of:** 2026-12-31, 08:00 UTC, `main` with #273, together with the last rows of the ledger for [round 7](ROADMAP-AND-LEDGER.md#round-7-what-a-look-at-the-whole-app-asked-for) that come with this version of the page. The [log at the end](#log-of-this-page) says what changed when.
 
 This page says where things stand, what must not break, and what to do next. It does not repeat the evidence. The evidence for each of the 20 items stands in the [ledger](ROADMAP-AND-LEDGER.md#candidate-register-of-the-evolution-program), and for each promise of the brief in [the whole program, tried from end to end](plans/2026-12-28-whole-program.md). Where this page and the ledger differ, the ledger and the code are right.
 
@@ -13,11 +13,11 @@ This page says where things stand, what must not break, and what to do next. It 
 | **Completed** | 15 of the 20 items: A1 to A5, A7, B1, B3 to B6, C2, C4, C5, C6, with the limits in the ledger |
 | **Verified** in a named scope | 5 items: A6, B2, B7, C1, C3 |
 | **Deferred or blocked** | The tutor (B7); a public release and a certificate, and a real assistant service, which need the owner |
-| **Pending** | The new interface, by order of the owner, is in (#253 to #258 and the change that brings this line). Nothing of the 20 items, R3.0, R4.0 or R4.1 for engineering; the candidates in section 3 are optional. R3.0, the pieces of R4.0 and R4.1, and the changes that the last critique of the whole asked for are in, with their limits in the ledger |
+| **Pending** | Nothing for engineering: the 20 items, R3.0, R4.0, R4.1, the new interface and round 7 are in, with their limits in the ledger. The candidates in section 3 are optional. A copy of the results for the supervisor (round 7, item 10) is kept for later by the owner: do not build it before the owner asks |
 | **`NOT RUN`** | A real assistant service, a person's own Windows computer, Microsoft Office, SPSS, AMOS and SmartPLS, a screen reader, a trial with a person who did not build the app, the whole way with the network cut off, speed on an ordinary laptop |
 
 1. Read this page, then the ledger rows of the items you touch, then the page in `docs/plans/` that the row links to.
-2. Check what changed since the time above: `git fetch origin && git log --oneline --since=2026-12-30T15:00Z origin/main`, the open pull requests, and the last runs on `main`.
+2. Check what changed since the time above: `git fetch origin && git log --oneline --since=2026-12-31T08:00Z origin/main`, the open pull requests, and the last runs on `main`.
 3. Finish what is open in [section 3](#3-open-work-in-order) before anything new.
 
 **The R3.0 Final Blueprint is not in this repository.** The owner has given it to the lead, and what it asks for was held against the code: the result is the table [R3.0 in the ledger](ROADMAP-AND-LEDGER.md#r30-what-is-added-to-the-items-above), with what is there, the real gap, and when a line is done. The 20 items below come from the brief before it (R2.1).
@@ -26,7 +26,7 @@ This page says where things stand, what must not break, and what to do next. It 
 
 | | |
 |---|---|
-| `main` | #253, then this page. See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
+| `main` | #273, then this page. See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
 | Rules of calculation | `ENGINE` is 15; in `data_analysis.rs` and `engineRules.ts` |
 | Published release | None |
 | Open issues | None |
@@ -45,6 +45,7 @@ This page says where things stand, what must not break, and what to do next. It 
 
 | | Next action | Waits for | Done when |
 |---|---|---|---|
+| – | Round 7, finished: six pieces around questionnaires, hypotheses and sample size, wide tables on paper, and three additions to the covariance model (#262 to #273) | – | Its rows, with their limits, are in [the ledger](ROADMAP-AND-LEDGER.md#round-7-what-a-look-at-the-whole-app-asked-for) |
 | 1 | **The new interface**, by order of the owner of 2026-12-30, is in | – | Only what a person's trial shows. [The plan](plans/2026-12-30-new-interface.md) says what changed and what must stay; `python e2e/every_place.py` must lose nothing |
 | – | The planned runs of three nights (C5), finished | – | What came of them stands in the ledger |
 | – | The last critique of R4.0 and R4.1, finished | – | An independent critic looked at `main` at `6245fc49` and planned the changes; others built them, and each was reviewed by somebody who had not written it. Its rows, with what is left, are at the end of [R4.0 and R4.1 in the ledger](ROADMAP-AND-LEDGER.md#r40-and-r41-what-is-added-to-the-items-above) |
@@ -56,6 +57,7 @@ This page says where things stand, what must not break, and what to do next. It 
 
 - The Windows test `a_declined_or_cut_reply_is_never_shown_as_an_answer` failed twice: it found no key right after it had saved one (`NoKey`, runs 52345045923, first attempt, and 52547628574). The cause is not known. The guess that tests side by side disturb each other in the Windows credential store was tried in #206 and not confirmed (none of 480 keys lost), but that trial was too small for a fault of about 1 in 4,000 saves. Since #225 all calls go through one lock, as a precaution. The authors of the store warn only of several threads at the same name, and here each test has its own. If `NoKey` comes again, look for another cause.
 - The 201 places where axe-core could not decide, nearly all about contrast.
+- After #269, the number of pages before saving can stay on the screen out of date when a save fails during the count.
 - A claim such as "significant, p = .925" gets no remark (R4-B3).
 
 ## 4. The 20 items
@@ -83,7 +85,7 @@ This page says where things stand, what must not break, and what to do next. It 
 | **C3** Files in and out | Verified for files in and out, and for a study that moves to another computer | #144, #154 | [Files in and out](FILES-IN-AND-OUT.md), [moving a study](plans/2026-12-27-study-on-another-computer.md) | Attributes that an SPSS file defines itself are lost. The file for another computer is not encrypted |
 | **C4** Speed and resilience | Completed | #149, #159, #170, #171, #173, #178 | [Baseline and repairs](plans/2026-12-27-speed-baseline.md) | Not measured on an ordinary laptop. A small-sample covariance model with many questions still takes half a minute or more |
 | **C5** Lean checks | Completed | #121, #124, #127, #155, #189 | Section 2, and the ledger | A script that a pull request does not run can fail first at night |
-| **C6** Comparison with other programs | Completed, bounded | #118, #119, #122, #125, #131, #132, #137, #186 | [Depth round](plans/2026-12-28-depth-round.md) | PLS-SEM and covariance models over more than two groups are not built |
+| **C6** Comparison with other programs | Completed, bounded | #118, #119, #122, #125, #131, #132, #137, #186 | [Depth round](plans/2026-12-28-depth-round.md) | PLS-SEM over more than two groups is not built |
 
 ## 5. Rules that must hold
 
@@ -223,3 +225,4 @@ A run may be repeated once to see whether a failure is by chance. A failure that
 | 2026-12-30 15:00 | #252 and #253 are merged. The third night is looked at, five browser scripts are repaired, and C5 is done |
 | 2026-12-30 17:00 | #254 to #258 are merged: the new interface is in, and all browser scripts passed on the joined version, before its last small repairs. No number, rule of calculation or saved format changed |
 | 2026-12-30 19:00 | In Arabic sentences on the screen and in the page for a browser, a p-value could stand between “95%” and its interval, and some other numbers beside the wrong word. One rule for the sentences of every report and of the results chapter keeps them in place (`numbersFollow` in `src/i18n/direction.ts`); no number changed |
+| 2026-12-31 08:00 | #259 to #273 are merged (#107 is still open). Three looks at the whole app found no wrong number and ten things to build; nine are in, and the tenth is kept for later by the owner. The run of all browser scripts on the joined version found that wide tables were divided without need; that is repaired. `ENGINE` stays 15: the covariance model has three new choices, off by themselves, and without them every number is as before |

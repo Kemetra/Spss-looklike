@@ -1613,7 +1613,7 @@ function reportOf(given: DataAnalysisResult, locale: Locale, all: boolean, digit
       lost.map((s) => {
         const needed = neededAnswers(s.minAnswered, s.items);
         return own === "ar"
-          ? `${s.unscored} في «${s.name}» (المطلوب ${s.total ? "درجات" : "إجابات"} ${needed} من ${s.items}${s.total ? " محاور" : ""})`
+          ? `${s.unscored} في «${s.name}» (${s.total ? "المحاور" : "الإجابات"} المطلوبة: ${needed} من ${s.items})`
           : `${s.unscored} in “${s.name}” (${s.total ? `scores in ${needed} of ${s.items} axes` : `${needed} of ${s.items} answers`} needed)`;
       });
     const many = L(keepsEveryone(result) ? [`${peopleKept(result).none} rows, more than 5%, have no answer to any item of this model. Check that these people are not different from the rest.`, `عدد الصفوف التي ليست فيها أي إجابة عن فقرات هذا النموذج ${ltr(String(peopleKept(result).none), locale)}، وهي أكثر من 5% من الصفوف. تأكد أن أصحابها لا يختلفون عن الباقين.`] : [
