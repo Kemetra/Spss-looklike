@@ -1,3 +1,4 @@
+import { keyNumbers } from "./presentation";
 import { afterEach, describe, expect, it } from "vitest";
 import { explainError } from "../i18n/dataAnalysis";
 import { DEFAULT_LOOK, changeLook } from "../look";
@@ -7,6 +8,9 @@ import { limitsOf } from "./chapterCautions";
 import { explain } from "./plainReport";
 import { asHandedIn } from "./publication";
 import { inThesisVoice } from "./thesisVoice";
+import sample from "./testData/sampleResults.json";
+
+const results = sample as unknown as Record<string, DataAnalysisResult>;
 
 const word = (key: string) => ({ key, names: [] });
 
@@ -103,6 +107,22 @@ describe("result sentences", () => {
 
   it("points out a significant but small difference", () => {
     expect(buildReport(tTest(0.01, -0.1), "en").paragraphs[1]).toContain("small");
+  });
+
+  it("says how many people stand behind each column of a description, where some did not answer all", () => {
+    const { descriptives } = results;
+    const [n] = descriptives.tables[0].rows[0].cells;
+    const gap = { ...descriptives, tables: descriptives.tables.map((t) => (t.id === "descriptives" ? { ...t, rows: t.rows.map((r) => ({ ...r, cells: [Number(n) - 10, 10, ...r.cells.slice(2)] })) } : t)) } as DataAnalysisResult;
+    expect(buildReport(descriptives, "en").footnotes.join(" ")).toContain("Used: 120. Left out for missing answers: 0.");
+    for (const [locale, said] of [["en", "People behind each column: 110 to 120, because"], ["ar", "عدد المشاركين في كل عمود: من 110 إلى 120"]] as const) {
+      const notes = buildReport(gap, locale).footnotes.join(" ");
+      expect(notes).toContain(said);
+      expect(notes).not.toMatch(/Left out|المستبعد/);
+      // Its main numbers say the same.
+      const people = keyNumbers(gap, buildReport(gap, locale)).find((k) => k.term === "N")!;
+      expect(people.value).toBe(locale === "en" ? "110 to 120" : "من 110 إلى 120");
+      expect(people.beside).not.toContain("120");
+    }
   });
 
   it("reports used and excluded rows, and warns above 5%", () => {
