@@ -7,7 +7,7 @@ import { planRecordText, sayDay, sayDifference, upper } from "../i18n/planRecord
 import { thesisMapText } from "../i18n/thesisMap";
 import type { Hypothesis } from "../views/chapter";
 import { useDataToday } from "../views/filesNow";
-import { testName } from "../views/findings";
+import { peopleOf, testName } from "../views/findings";
 import type { NumberPlace } from "../views/numberTrace";
 import type { AnalysisItem } from "../views/outputs";
 import { readPlan } from "../views/planRecord";
@@ -87,7 +87,7 @@ export const NumberRoad: React.FC<{ number: string; place: NumberPlace; about: {
         </>
       ),
     },
-    { what: t.inR(testName(result, locale) ?? dataAnalysisText[locale].kinds[result.analysis as keyof (typeof dataAnalysisText)["ar"]["kinds"]]?.[0] ?? ""), more: t.people(result.rowsUsed, samples) },
+    { what: t.inR(testName(result, locale) ?? dataAnalysisText[locale].kinds[result.analysis as keyof (typeof dataAnalysisText)["ar"]["kinds"]]?.[0] ?? ""), more: t.people(peopleOf(result, locale), samples) },
     {
       what: <Mixed>{place.table}</Mixed>,
       more: (

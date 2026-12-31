@@ -102,7 +102,7 @@ const en = {
     tablesOf: (n: number) => (n === 1 ? "Its table" : `Its ${n} tables`),
     code: "R code",
     settings: "settings",
-    of: (n: number, all: number) => `${n} of ${all}`,
+    of: (n: string, all: number) => `${n} of ${all}`,
     allSame: (n: number) => `${n}, all the same`,
     noCode: "No R code",
     cautions: "Cautions",

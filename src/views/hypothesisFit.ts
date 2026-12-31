@@ -63,7 +63,7 @@ function filesOf(data: DatasetSummary): (key: string) => Set<string> {
 }
 
 /** Keys that the app gives to columns, also to those that are not there any more. */
-const A_KEY = /"([VCRSPD]\d+|T\d+x[^"]*)"/g;
+const A_KEY = /"([VCRSPD]\d+[abdg]?|T\d+x[^"]*)"/g;
 
 /** What a result is about; null when that cannot be said of the open data. */
 interface About {

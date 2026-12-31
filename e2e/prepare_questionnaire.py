@@ -185,6 +185,9 @@ def main():
             expect(turn).not_to_be_checked()
             turn.check()
             shot("3-axis")
+            # One person has one blank answer, one wrote words and one has two blanks: each rule says whom it leaves without a score.
+            expect(page.locator(".qn-card")).to_contain_text("من لا درجة لهم: 3 إذا كان المطلوب 5 من 5؛ 1 إذا كان المطلوب 4 من 5؛ 0 إذا كان المطلوب 3 من 5.")
+            shot("rule")
             button("احفظ المحور").click()
             page.get_by_text("ومن دون درجة لقلة إجاباتهم: 1").wait_for()
             button("راجع «سهولة الاستخدام» (الفقرات: 4)").click()

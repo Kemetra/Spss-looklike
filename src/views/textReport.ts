@@ -1,7 +1,7 @@
 import { planRecordText } from "../i18n/planRecord";
 import { reasonOf, wordingText } from "../i18n/thesisWording";
 import type { AnalysisReport, ReportBlock } from "../types/dataAnalysis";
-import { noEvidence } from "./findings";
+import { noEvidence, peopleOf } from "./findings";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import type { Standing } from "./planRecord";
@@ -15,7 +15,7 @@ export const sayCell = ({ table, row, column }: CellNow) => [table, row, column]
 /** How many people a result rests on, and what it is beside the plan of the thesis. */
 export const sayBasis = (item: AnalysisItem, standing: StandingOf, locale: Locale) => {
   const state = standing(item)?.state;
-  return [wordingText[locale].counted(item.result.rowsUsed), ...(state ? [planRecordText[locale].state[state]] : [])].join(wordingText[locale].comma);
+  return [wordingText[locale].counted(peopleOf(item.result, locale)), ...(state ? [planRecordText[locale].state[state]] : [])].join(wordingText[locale].comma);
 };
 
 /** The check of the text as Word receives it: what to review, what could not be checked, and where each number that fits comes from. */

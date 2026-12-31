@@ -1,3 +1,4 @@
+import { leastShare } from "./questionnaire";
 import { codebookText } from "../i18n/codebook";
 import type { AnalysisReport, DataColumn, DatasetSummary, Preparation, ReportBlock } from "../types/dataAnalysis";
 import { upper } from "../i18n/planRecord";
@@ -93,7 +94,7 @@ export function buildDefinitions(data: DatasetSummary, preparation: Preparation,
     const turned = axis.reversed.map(root);
     const shared = put(`${L("Axis", "محور")}: ${axis.name}`, items, turned.length > 0 ? (c) => (turned.includes(c.key) ? L("Reversed", "معكوسة") : L("As it is", "كما هي")) : undefined, [axis.min, axis.max]);
     if (shared) blocks.push({ type: "text", tone: "note", text: L(`Answers to every item: ${shared}.`, `الإجابات عن كل فقرة: ${shared}.`) });
-    const share = ltr(`${Math.round(100 * axis.minAnswered)}%`);
+    const share = ltr(leastShare(axis.minAnswered, axis.items.length));
     blocks.push({
       type: "text",
       tone: "note",

@@ -86,7 +86,7 @@ const en = {
   whereHint: "For each number that fits: the saved result that has it, and its place there. When a result has the same number in more than one place, all of them are listed.",
   columns: { sentence: "Sentence", number: "Number in the text", result: "Saved result", place: "Table, row and column", saved: "In the result" },
   noCell: "The result has this number. The app cannot tell which cell of its tables is meant.",
-  counted: (n: number) => `n = ${n}`,
+  counted: (n: string) => `n = ${n}`,
   save: "Save this check in Word",
   saving: "Saving...",
   file: "The text of the thesis beside its results",

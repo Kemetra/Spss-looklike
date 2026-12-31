@@ -1,3 +1,4 @@
+import { leastShare } from "./questionnaire";
 import { sayMended } from "../i18n/mends";
 import { whoIsOut } from "../i18n/questionnaire";
 import { keepTogether } from "../look";
@@ -5,7 +6,7 @@ import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/d
 import { buildReport, fixed } from "./analysisReport";
 import { apartName } from "./apartReport";
 import { intervalPercent } from "./chosenSettings";
-import { find, countRange, peopleOf, testKey, testName } from "./findings";
+import { find, countRange, hasGaps, peopleOf, testKey, testName } from "./findings";
 import type { AnalysisItem } from "./outputs";
 import { overTime, sameWork, type SameWork } from "./papers";
 import { R_YEARS, SOURCES, inText, sourcesOf } from "./references";
@@ -127,10 +128,13 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
     }
     // Axes made in the same way need one sentence.
     const kinds = new Map<string, typeof scores>();
-    for (const s of scores) kinds.set(`${s.total === true}|${s.minAnswered}|${s.min}|${s.max}`, [...(kinds.get(`${s.total === true}|${s.minAnswered}|${s.min}|${s.max}`) ?? []), s]);
+    for (const s of scores) {
+      const made = `${s.total === true}|${leastShare(s.minAnswered, s.items)}|${s.min}|${s.max}`;
+      kinds.set(made, [...(kinds.get(made) ?? []), s]);
+    }
     for (const group of kinds.values()) {
-      const [{ total, minAnswered, min, max }] = group;
-      const share = ltr(`${Math.round(100 * minAnswered)}%`);
+      const [{ total, items, minAnswered, min, max }] = group;
+      const share = ltr(leastShare(minAnswered, items));
       const names = group.map((s) => `${quote(s.name)} (${total ? L(`${s.items} axes`, `عدد المحاور ${s.items}`) : L(`${s.items} items`, `عدد الفقرات ${s.items}`)})`).join(comma);
       const range = L(`from ${min} to ${max}`, `من ${ltr(min)} إلى ${ltr(max)}`);
       say(
@@ -198,7 +202,7 @@ export function buildMethod(chosen: AnalysisItem[], locale: Locale): AnalysisRep
   }
   const results = chosen.map((i) => i.result);
   const holm = results.some((r) => r.tables.some((t) => t.columns.some((c) => c.key === "p_holm")));
-  const gaps = results.some((r) => r.analysis !== "published" && r.analysis !== "trend_change" && (r.rowsUsed < r.rowsTotal || countRange(r) !== null));
+  const gaps = results.some((r) => r.analysis !== "published" && r.analysis !== "trend_change" && hasGaps(r));
   if (gaps) say(L("Each analysis used the people who had answers in the columns that it needed, so the number of people can differ from one analysis to another.", "دخل في كل تحليل من لديه إجابات في الأعمدة التي يحتاجها، ولذلك قد يختلف عدد الأشخاص من تحليل إلى آخر."));
   say(
     L("The significance level is 0.05.", "مستوى الدلالة المعتمد هو \u200e0.05\u200e."),

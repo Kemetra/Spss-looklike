@@ -2,7 +2,7 @@ import type { DataAnalysisResult, DatasetSummary, DesignRecord, ResultTable } fr
 import { isObject } from "./analysisChoices";
 import type { Chapter } from "./chapter";
 import { yoursIn } from "./chapterNeeds";
-import { testName } from "./findings";
+import { hasGaps, testName } from "./findings";
 import { isDoubted } from "./modelChecks";
 import { titleOf } from "./outputExport";
 import type { AnalysisItem, OutputItem } from "./outputs";
@@ -207,7 +207,7 @@ export function reportPoints({ items, words, chapter, prior, data, plans }: Stud
   const writers = unique(drafts.flatMap((i) => (i.draftBy ? [sayWriter(i.draftBy, locale)] : [])));
   const yours = chapter && chapter.hypotheses.length > 0 ? yoursIn(chapter, items, locale) : null;
   const doubted = tests.filter((i) => isDoubted(i.result));
-  const gaps = ofPeople.filter((r) => r.rowsUsed > 0 && r.rowsUsed < r.rowsTotal).length;
+  const gaps = ofPeople.filter((r) => r.rowsUsed > 0 && hasGaps(r)).length;
   const excluded = unique(ofPeople.map((r) => r.preparation.excluded?.total ?? 0).filter((n) => n > 0));
   const names = unique(tests.flatMap((i) => testName(i.result, locale) ?? []));
   const versions = unique(results.map((r) => r.rVersion).filter(Boolean));
