@@ -20,7 +20,7 @@ HELD = ("quick", "whole", "stored", "nowhere")
 CHECKS = HERE.parents[1] / "src-tauri/resources/checks/checks.json"
 MATRIX = HERE.parents[1] / "docs/VERIFICATION-MATRIX.md"
 # Each column that nothing holds needs a reason below. In these analyses a column with a stored value needs one too.
-COMPLETE = ("sem", "sem ordered", "pls", "fairness", "who_missing")
+COMPLETE = ("sem", "sem ordered", "sem everyone", "sem groups", "pls", "fairness", "who_missing")
 REASONS = {
     ("sem", "sem_rounds/round#/*"): "The way of the app to the solution, round by round. Every program goes its own way; where it ends is compared: every unknown, every implied covariance and chi-square.",
     ("sem", "sem_settings/*rounds/value"): "How many rounds the app allows and how many it took on its own way.",
@@ -49,6 +49,7 @@ SEARCHES = {
     "kept*": "lavaan searches the loadings and arrows",
     "wls*": "lavaan searches the loadings and arrows",
     "fair": "lavaan searches the loadings of each group",
+    "grp*": "lavaan searches the loadings and arrows of each group",
     "p[0-9]*": "metafor searches the spread between studies",
     "efa": "both sides search the shares and the turn of the axes",
     "tables[0-9]*": "metafor searches the spread between studies",
@@ -75,6 +76,7 @@ LOOSER = {
     ("cfa*", "sem_all_*"): (1e-4, 1e-4, "slopes of the fit at the solution, which magnify where the app stopped"),
     ("cfaw", "sem_add_paths/C|Y/mi"): (1e-4, 1e-4, "the same slopes; only file 29 needs it, where this arrow does nearly what the others do and lavaan has no number of its own"),
     ("fair", "fair_*"): (1e-4, 1e-4, "the same search, in two groups at once"),
+    ("grp*", "sem_group_*"): (1e-4, 1e-4, "the same search, in several groups at once"),
     ("p[0-9]*", "tau"): (1e-5, 1e-5, "the search is for tau squared, and near zero the root makes a gap of 1e-10 into 1e-5"),
     ("prof", "profile_shares/*"): (2e-3, 1e-4, "the same search; these percentages are worked out by subtracting, which makes its gap ten times as wide"),
     ("prof", "profile_[!f]*"): (1e-4, 1e-4, "the search moves slowly where groups overlap, and the two sides stop at different digits"),

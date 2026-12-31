@@ -48,13 +48,14 @@ try1("fair", {d<-cc("g2",I); m<-cfa("A=~i1+i2+i3\nB=~i4+i5+i6",d,group="g2"); m2
 try1("grow", {d<-D[!is.na(D$g2),c("x1","x2","y","g2")]; d$id<-seq_len(nrow(d)); l<-data.frame(id=rep(d$id,3),t=rep(c(0,1,3),each=nrow(d)),v=c(d$x1,d$x2,d$y),g2=rep(d$g2,3)); l<-l[!is.na(l$v),]; m<-lmer(v~t*g2+(t|id),l,control=lmerControl(optimizer="bobyqa",optCtrl=list(rhoend=1e-9))); a<-coef(summary(m)); for(i in 1:4) add("grow",paste0(c("b","se"),i),a[i,1:2])})
 
 # The analyses that came later. Hidden groups and samples of PLS-SEM take long, so only some files have them.
-for (part in c("usual", "missing", "gaps", "sem", "everyone", "pls", "axes", "moderated", "mediated", "bias", "manova", "more", "groups", "rest")) source(file.path(here, paste0("reference_", part, ".R")))
+for (part in c("usual", "missing", "gaps", "sem", "everyone", "sem_groups", "pls", "axes", "moderated", "mediated", "bias", "manova", "more", "groups", "rest")) source(file.path(here, paste0("reference_", part, ".R")))
 for (part in names(usual)) try1(part, usual[[part]]())
 for (part in names(gaps)) try1(part, gaps[[part]]())
 for (part in names(absent)) try1(part, absent[[part]]())
 slow <- s %% 8 == 1 || s == 20; pls_people_of <- function(...) cc(I, "x1", "x2", "y", ...)
 for (case in c("cfa", "cfaw", "cfat", "cfau")) { try1(case, sem_whole(case)); if (slow && case != "cfau") try1(paste0(case, "b"), sem_samples(case)) }
 for (case in names(KEPT_MODELS)) try1(case, kept_case(case))
+for (case in names(GROUP_MODELS)) try1(case, groups_case(case))
 try1("pls", {d <- pls_people_of(); e <- pls_everybody(d); pls_quality(e, d); pls_items_seen(d); pls_people_and_squares("pls", d, e$s); pls_fit(e, d); pls_importance(e, d); pls_people(e); if (e$n >= 30) pls_hidden(e, d)})
 try1("high", high_all(pls_people_of())); if (slow) try1("highb", high_samples(high_everybody(pls_people_of())))
 try1("bias", bias_case("bias"))
