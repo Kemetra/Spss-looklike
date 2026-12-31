@@ -101,6 +101,8 @@ const en = {
     undo: "Undo",
     inUse: "Delete the axes that use these columns first.",
   },
+  shortWay: "Do you have your questionnaire and your hypotheses in Word or as text? The thesis map can read from them which items belong to which axis, also without AI, and plan the analyses. You see everything before it is made.",
+  shortWayGo: "Read them in the thesis map",
   axis: {
     title: "2. Make the axes",
     hint: "An axis is a group of items that measure one thing, such as satisfaction. Each person's score is the mean of their answers.",
@@ -315,6 +317,8 @@ const ar: typeof en = {
     undo: "تراجع",
     inUse: "احذف أولًا المحاور التي تستخدم هذه الأعمدة.",
   },
+  shortWay: "هل عندك الاستبيان والفروض في ملف Word أو مكتوبة كنص؟ خريطة الرسالة تقرأ منها فقرات كل محور، حتى بدون ذكاء اصطناعي، وتخطط التحليلات. سترى كل شيء قبل تنفيذه.",
+  shortWayGo: "اقرأها في خريطة الرسالة",
   axis: {
     title: "2. كوّن المحاور",
     hint: "المحور مجموعة فقرات تقيس شيئًا واحدًا، مثل الرضا. ودرجة كل شخص هي متوسط إجاباته.",
