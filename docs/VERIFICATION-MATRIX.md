@@ -94,6 +94,7 @@ Whether these intervals hold what they promise was tried in another way, see bel
 | Analysis | Column | Why nothing stands beside it |
 |---|---|---|
 | `sem` | `sem_rounds/round#/*` | The way of the app to the solution, round by round. Every program goes its own way; where it ends is compared: every unknown, every implied covariance and chi-square. |
+| `sem` | `sem_settings/slowly/value` | Says only that the app took its slower search, which it needs for some models of few people. |
 | `sem` | `sem_settings/*rounds/value` | How many rounds the app allows and how many it took on its own way. |
 | `sem` | `sem_unknowns/*/start` | The first guess of the app. No result keeps it; the value at the end is compared. |
 | `pls` | `pls_settings/most_rounds/value` | A limit that the app sets itself, printed as it is. |
