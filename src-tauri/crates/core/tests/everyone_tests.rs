@@ -176,7 +176,7 @@ fn it_says_who_counts() {
         .collect();
     let data = file(&format!("{head}\n{}\n", rows.join("\n")));
     let axis = |i: usize| json!({ "name": (["X", "M", "Y"][i]), "items": (1..=3).map(|k| format!("V{}", 3 * i + k + 1)).collect::<Vec<_>>() });
-    let structure = json!({ "constructs": (0..3).map(axis).collect::<Vec<_>>(), "paths": arrows });
+    let structure = json!({ "constructs": (0..3).map(axis).collect::<Vec<_>>(), "paths": ARROWS });
     let request = json!({ "token": data.summary.token, "analysis": "sem", "variables": [], "structure": structure, "details": { "everyone": true } });
     let r = find_rscript_executable(None).unwrap();
     let result = run_analysis(&data, &serde_json::from_value(request).unwrap(), &r).unwrap();
