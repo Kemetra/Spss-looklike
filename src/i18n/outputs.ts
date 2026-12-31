@@ -44,7 +44,10 @@ const en = {
   mainOnly: "The main tables only, in",
   countPages: "How many pages is that?",
   countPagesHint: "Counts all the results, and the main tables only. Saves nothing",
-  pages: (all: number, main: number) => `All the results fill ${all === 1 ? "1 page" : `${all} pages`} as a PDF, and the main tables only ${main === 1 ? "1 page" : `${main} pages`}. Word may differ by a few pages.`,
+  counting: "Counting the pages…",
+  /** `of`: the language of the file, where there are two. */
+  pages: (all: number, main: number, of: "ar" | "en" | null) => `${of ? `The ${of === "ar" ? "Arabic" : "English"} file: all` : "All"} the results fill ${all === 1 ? "1 page" : `${all} pages`} as a PDF, and the main tables only ${main === 1 ? "1 page" : `${main} pages`}.`,
+  pagesWord: "Word may differ by a few pages.",
   exportHints: {
     docx: "To write in and change",
     xlsx: "Each result in a sheet, with full numbers",
@@ -119,7 +122,9 @@ const ar: typeof en = {
   mainOnly: "الجداول الأساسية فقط في",
   countPages: "كم صفحة ستكون؟",
   countPagesHint: "يعدّ صفحات كل النتائج، وصفحات الجداول الأساسية وحدها، ولا يحفظ شيئًا",
-  pages: (all: number, main: number) => `عدد الصفحات في ملف PDF: كل النتائج ${all}، والجداول الأساسية فقط ${main}. وقد يختلف العدد قليلًا في Word.`,
+  counting: "جارٍ عدّ الصفحات…",
+  pages: (all: number, main: number, of: "ar" | "en" | null) => `عدد الصفحات في ملف PDF${of ? ` ${of === "ar" ? "العربي" : "الإنجليزي"}` : ""}: كل النتائج ${all}، والجداول الأساسية فقط ${main}.`,
+  pagesWord: "وقد يختلف العدد قليلًا في Word.",
   exportHints: {
     docx: "للكتابة والتعديل",
     xlsx: "كل نتيجة في صفحة، والأرقام كاملة",

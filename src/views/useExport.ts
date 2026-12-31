@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { BookOpen, FileText, Globe, type LucideIcon, Printer, Sheet, Users } from "lucide-react";
 import type { Act } from "../components/ActionMenu";
 import { useBeside } from "../components/OldNumbers";
@@ -12,7 +13,7 @@ import { withPlanLine } from "./publication";
 import { FILE_KINDS, countPages, lookFor, saveReports, type FileKind } from "./saveReports";
 import { useThesisFiles } from "./thesisFiles";
 import { itemsIn, sayIn } from "./thesisWords";
-import type { useTheses } from "./useTheses";
+import type { Notice, useTheses } from "./useTheses";
 
 const ICONS: Record<FileKind, LucideIcon> = { docx: FileText, xlsx: Sheet, pdf: Printer, html: Globe };
 
@@ -51,17 +52,35 @@ export function useExport(items: OutputItem[], theses: ReturnType<typeof useThes
     }
   };
 
+  /** What was said of the pages. It is about these results in this look, and goes when they change. */
+  const counted = useRef<Notice | null>(null);
+  useEffect(
+    () => () => {
+      const old = counted.current;
+      counted.current = null;
+      if (old) setNotice((now) => (now === old ? null : now));
+    },
+    [items, look, files.locales, setNotice],
+  );
+
   /** Says how long the file will be, before anything is saved. */
   const count = async () => {
-    setNotice(null);
+    const say = (lines: Notice["lines"]) => setNotice((counted.current = { lines, stays: true }));
+    say([(_, l) => outputsText[l].counting]);
     setExporting(true);
     try {
-      const l = files.shown;
-      const of = (main: boolean) => countPages(reports(items, l, "pdf", false, main), look, files.terms[l]);
-      const [all, main] = [await of(false), await of(true)];
-      setNotice({ lines: [() => t.pages(all, main)], stays: true });
+      const both = files.locales.length > 1;
+      const lines: Notice["lines"] = [];
+      for (const of of files.locales) {
+        const pages = (main: boolean) => countPages(reports(items, of, "pdf", false, main), look, files.terms[of]);
+        const [all, main] = [await pages(false), await pages(true)];
+        lines.push((_, l) => outputsText[l].pages(all, main, both ? of : null));
+      }
+      // Something changed meanwhile, so the numbers are of results that are gone.
+      if (counted.current) say([...lines, (_, l) => outputsText[l].pagesWord]);
     } catch (e) {
-      setNotice({ lines: [() => explainOutputError(e, locale)], wrong: true });
+      counted.current = null;
+      setNotice({ lines: [(_, l) => explainOutputError(e, l)], wrong: true });
     } finally {
       setExporting(false);
     }

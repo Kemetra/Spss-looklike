@@ -8,7 +8,7 @@ import { getLook, numberTables, type Look } from "../look";
 import type { AnalysisReport, DataAnalysisResult, ReportBlock } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { isOfPeople } from "./furtherReport";
-import { onlyMain } from "./mainTables";
+import { allHere, onlyMain } from "./mainTables";
 import { methodLines } from "./methodLines";
 import { usedOf, type OutputItem, type ScriptItem, type SpssItem } from "./outputs";
 import { asHandedIn, withoutPeople } from "./publication";
@@ -144,8 +144,10 @@ export function reportsOf(items: OutputItem[], locale: Locale, look: Look, befor
     if (item.kind === "text") {
       return { locale, title, paragraphs: item.text.split("\n").filter((line) => line.trim()), tables: [], footnotes: [] };
     }
-    if (item.kind === "script") return scriptReport(item, title, locale);
-    if (item.kind === "spss") return spssReport(item, title, locale);
+    if (item.kind === "script" || item.kind === "spss") {
+      const report = item.kind === "script" ? scriptReport(item, title, locale) : spssReport(item, title, locale);
+      return main ? allHere(report) : report;
+    }
     const built = asHandedIn(buildReport(item.result, locale, all));
     const report = numberTables(main ? onlyMain(built, item) : people ? built : withoutPeople(built), look, before);
     before += numberedIn(report);

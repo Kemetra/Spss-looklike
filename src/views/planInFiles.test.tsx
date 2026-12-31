@@ -59,7 +59,8 @@ describe("a file of single results", () => {
     await act(async () => result.current.pages().run());
     await waitFor(() => expect(count).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(setNotice).toHaveBeenCalledTimes(2));
-    expect(setNotice.mock.calls.at(-1)![0].lines[0]()).toMatch(/80 pages.*22 pages/);
+    expect(setNotice.mock.calls.at(-1)![0].lines[0](null, "en")).toBe("All the results fill 80 pages as a PDF, and the main tables only 22 pages.");
+    expect(setNotice.mock.calls.at(-1)![0].lines[0](null, "ar")).toContain("80");
     expect(write).not.toHaveBeenCalled();
     const tables = (n: number) => (count.mock.calls[n][0] as { tables: unknown[] }[]).flatMap((r) => r.tables).length;
     expect(tables(1)).toBeLessThanOrEqual(tables(0));

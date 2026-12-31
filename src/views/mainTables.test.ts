@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LOOK } from "../look";
+import { changeLook, DEFAULT_LOOK, takeLook } from "../look";
 import type { DataAnalysisResult } from "../types/dataAnalysis";
+import { figureWords } from "./figureWords";
+import { onlyMain } from "./mainTables";
 import { buildReport } from "./analysisReport";
 import { NEW_CHAPTER } from "./chapter";
 import { buildChapter } from "./chapterReport";
@@ -57,6 +59,51 @@ describe("the main tables only", () => {
     expect(note("anova")).toBe("This file holds the main tables only. Not in it: Multiple Comparisons: Tukey HSD, Multiple Comparisons: Scheffé.");
     expect(note("mediation")).toBe("This file holds the main tables only. Not in it: The equations of the model, Coefficients.");
     expect(note("cfa")).toContain("HTMT: every pair of axes");
+  });
+
+  it("names in full what is left out beside a table of nearly the same name", () => {
+    const whole = asHandedIn(buildReport(results.pls, "en"));
+    const more = whole.more!.tables.find((t) => t.title.startsWith("Direct relationships: "))!;
+    const main = onlyMain({ ...whole, more: { ...whole.more!, tables: [...whole.more!.tables, { ...more, title: "Direct relationships: bootstrap in full" }] } }, item("pls"));
+    expect(main.tables.some((t) => t.title.startsWith("Direct relationships ("))).toBe(true);
+    expect(main.footnotes.at(-2)).toContain("Direct relationships: from the row to the column, Direct relationships: bootstrap in full");
+  });
+
+  it("names the drawings that go with a table that is left out", () => {
+    for (const id of Object.keys(results)) {
+      const [whole] = of([item(id)], false);
+      const [main] = of([item(id)], true);
+      const gone = (whole.figures ?? []).filter((f) => !f.again && !main.figures!.some((m) => figureWords(m, "en").title === figureWords(f, "en").title));
+      for (const f of gone) expect(main.footnotes.at(-2), id).toMatch(new RegExp(`Drawings not in it: .*${figureWords(f, "en").title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+    }
+    expect(of([item("reliability")], true)[0].footnotes.at(-2)).toContain("Drawings not in it: ");
+  });
+
+  it("explains no star and no table that is not there", () => {
+    changeLook({ stars: true });
+    for (const id of ["paired", "studies_means"]) {
+      const [main] = of([item(id)], true);
+      const stars = main.tables.some((t) => t.rows.some((r) => r.some((c) => /\d\*{1,2}$/.test(c))));
+      expect(main.footnotes.some((f) => f.startsWith("* p < .05")), id).toBe(stars);
+    }
+    takeLook(DEFAULT_LOOK);
+    expect(of([item("association")], false)[0].footnotes.some((f) => f.startsWith("Adjusted residuals: "))).toBe(true);
+    expect(of([item("association")], true)[0].footnotes.some((f) => f.startsWith("Adjusted residuals: "))).toBe(false);
+  });
+
+  it("keeps the numbers of the answers of several questions as numbers, in one table", () => {
+    const one = results.descriptives;
+    const counted = one.tables.find((t) => t.id === "frequencies")!;
+    const two = { ...one, tables: [...one.tables, { ...counted, subject: { key: "V2", names: ["Another question"] } }] } as DataAnalysisResult;
+    const [main] = of([item("two", two)], true);
+    const table = main.tables.find((t) => t.numbers && t.rows[0].length === 4 && t.rows.some((r) => r[0] === "Another question"))!;
+    table.rows.forEach((row, i) => {
+      expect(table.numbers![i]).toHaveLength(3);
+      expect(table.numbers![i][0]).toBeNull();
+      expect(String(table.numbers![i][1])).toBe(row[2]);
+      expect(table.numbers![i][2]!.toFixed(1)).toBe(row[3]);
+    });
+    expect(main.footnotes.at(-2)).toContain("Frequencies");
   });
 
   it("says nothing of a table about single people that no file gets unasked", () => {
