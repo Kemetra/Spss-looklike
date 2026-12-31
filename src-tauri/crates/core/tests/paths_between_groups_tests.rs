@@ -254,39 +254,99 @@ fn what_cannot_be_compared_is_refused_with_its_reason() {
     assert!(said.contains("one_group_only"), "{said}");
 }
 
-/// In the city one item runs the other way, so the solution of everybody is no start for that group. Its own numbers are.
-/// lavaan: `sem(..., group = "place", auto.cov.y = FALSE)`, and the same with `group.equal = "loadings"`.
+/// The answers with some items turned round (as `-v`) for the people that `who` picks by the row and its cells.
+fn turned(items: &[usize], who: impl Fn(usize, &[String]) -> bool) -> String {
+    let (head, rows) = ANSWERS.split_once('\n').unwrap();
+    let rows = rows.lines().enumerate().map(|(r, line)| {
+        let mut cells: Vec<String> = line.trim_end().split(',').map(String::from).collect();
+        if who(r, &cells) {
+            for &item in items {
+                if let Ok(v) = cells[item].parse::<f64>() {
+                    cells[item] = (-v).to_string();
+                }
+            }
+        }
+        format!("{}\n", cells.join(","))
+    });
+    format!("{head}\n{}", rows.collect::<String>())
+}
+
+fn details<'a>(result: &'a DataAnalysisResult, code: &str) -> Vec<&'a str> {
+    let of = result.notes.iter().filter(|n| n.code == code);
+    of.map(|n| n.detail.key.as_str()).collect()
+}
+
+/// An item that runs the other way in one group. With equal loadings the lowest point then has a variance below zero in that
+/// group, so there is nothing to compare: the item and the group are named, and no test is shown.
+#[test]
+fn an_item_that_runs_the_other_way_in_one_group_stops_the_comparison() {
+    if !has_r() {
+        return;
+    }
+    let plain = compared(&file(ANSWERS), "V10").unwrap();
+    assert!(details(&plain, "item_turned_in_group").is_empty());
+    assert!(details(&plain, "item_unclear_in_group").is_empty());
+    for (items, place, said) in [
+        (vec![0], "City", vec!["L1|V1|V10=1"]),
+        (vec![4], "Village", vec!["L2|V5|V10=2"]),
+        (vec![3, 8], "City", vec!["L2|V4|V10=1", "L3|V9|V10=1"]),
+    ] {
+        let result = compared(&file(&turned(&items, |_, c| c[9] == place)), "V10").unwrap();
+        assert_eq!(details(&result, "item_turned_in_group"), said);
+        let names = &(result.notes.iter())
+            .find(|n| n.code == "item_turned_in_group")
+            .unwrap()
+            .detail
+            .names;
+        assert_eq!(names.last().unwrap(), place);
+        assert!(table(&result, "sem_group_sizes").is_some());
+        for id in [
+            "sem_group_steps",
+            "sem_group_changes",
+            "sem_group_paths",
+            "sem_group_arrows",
+        ] {
+            assert!(table(&result, id).is_none(), "{id}");
+        }
+    }
+    // Turned in every group alike: the groups do not differ in it, so they are compared.
+    let result = compared(&file(&turned(&[1], |_, _| true)), "V10").unwrap();
+    assert!(details(&result, "item_turned_in_group").is_empty());
+    assert!(table(&result, "sem_group_paths").is_some());
+}
+
+/// Of two items that run against each other nobody can say which one is turned, so the axis is named and not an item.
+#[test]
+fn an_axis_in_two_halves_is_named_and_no_item_is_blamed() {
+    if !has_r() {
+        return;
+    }
+    let data = file(&turned(&[1], |_, c| c[9] == "City"));
+    let axis = |i: usize, items: &[&str]| json!({ "name": (["X", "M"][i]), "items": items });
+    let structure = json!({ "constructs": [axis(0, &["V1", "V2"]), axis(1, &["V4", "V5", "V6"])], "paths": [[0, 1]] });
+    let request = json!({ "token": data.summary.token, "analysis": "sem", "variables": [], "structure": structure, "group": "V10" });
+    let r = find_rscript_executable(None).unwrap();
+    let result = run_analysis(&data, &serde_json::from_value(request).unwrap(), &r).unwrap();
+    assert_eq!(details(&result, "axis_split_in_group"), ["L1|V10=1"]);
+    assert!(details(&result, "item_turned_in_group").is_empty());
+    assert!(table(&result, "sem_group_paths").is_none());
+}
+
+/// A whole axis turned round in one group: its items still go together, and the same model holds with the other sign.
+/// The solution of everybody is no start for that group. Its own numbers are, and every step costs what it cost before.
 #[test]
 fn a_group_that_is_far_from_everybody_is_still_compared() {
     if !has_r() {
         return;
     }
-    for (item, equal) in [(0, 173.569_71), (3, 133.806_85)] {
-        let (head, rows) = ANSWERS.split_once('\n').unwrap();
-        let turned: String = rows
-            .lines()
-            .map(|line| {
-                let mut cells: Vec<String> = line.split(',').map(String::from).collect();
-                if cells[9] == "City" {
-                    if let Ok(v) = cells[item].parse::<f64>() {
-                        cells[item] = (-v).to_string();
-                    }
-                }
-                format!("{}\n", cells.join(","))
-            })
-            .collect();
-        let result = compared(&file(&format!("{head}\n{turned}")), "V10").unwrap();
-        assert_eq!(noted(&result, "groups_unsolved"), None, "item {item}");
-        let steps = table(&result, "sem_group_steps").unwrap();
-        close(
-            &cells(steps, "pattern", &["chi2", "df"]),
-            &[43.580_19, 48.0],
-            1e-3,
-        );
-        close(
-            &cells(steps, "loadings", &["chi2", "df"]),
-            &[equal, 54.0],
-            1e-3,
-        );
+    let result = compared(&file(&turned(&[3, 4, 5], |_, c| c[9] == "City")), "V10").unwrap();
+    assert_eq!(noted(&result, "groups_unsolved"), None);
+    assert!(details(&result, "item_turned_in_group").is_empty());
+    let steps = table(&result, "sem_group_steps").unwrap();
+    for (step, wanted) in [
+        ("pattern", [43.580_19, 48.0]),
+        ("loadings", [47.201_99, 54.0]),
+    ] {
+        close(&cells(steps, step, &["chi2", "df"]), &wanted, 1e-3);
     }
 }

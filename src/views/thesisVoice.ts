@@ -22,6 +22,9 @@ const ENGLISH: Rule[] = [
   [/ To use it, choose “As an order” .*$/, ""],
   [/ The model of one group can take the answers as an order .*$/, ""],
   [/^For whoever wants to check it, this line of lavaan .*$/, ""],
+  // An item that runs the other way in one group.
+  [/ ?Check whether it was worded or coded in reverse in that group alone\. .*$/, ""],
+  [/ Read it and check its coding in that group.*$/, ""],
   // Is the comparison fair?
   ["Do not rely on this result yet: ", "This result is not dependable yet: "],
   [" Look at the model of the axes first.", ""],
@@ -177,6 +180,8 @@ const ARABIC: Rule[] = [
   [/ فلا تبنِ (?:عليه وحده|عليها وحدها) استنتاجًا\./, ""],
   [/ فلا تعكس الدرجات بسبب هذا التشبع\.(?: ويساعدك تحليل «ثبات الاستبيان» .*)?$/, ""],
   [/ راجع نصه مرة أخرى: .* ثم قارن\.$/, ""],
+  [/ ?راجع هل صياغتها أو ترميزها معكوس في هذه المجموعة وحدها\. .*$/, ""],
+  [/ راجع نصها وترميزها في هذه المجموعة.*$/, ""],
   [/ اختبر الرسم نفسه بتحليل «اختبار المحاور مثل AMOS .*$/, ""],
   [/ ويراعيه تحليل «اختبار المحاور مثل AMOS [^»]*»\./, ""],
   [" فلا تطمئن إلى قيمة احتمالية أقل من 0.05 بقليل.", " فالقيمة الاحتمالية التي تقل عن 0.05 بقليل غير مؤكدة."],

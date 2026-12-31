@@ -58,15 +58,17 @@ export const testsGroups = (result: DataAnalysisResult) => comparesGroups(result
 
 /**
  * Why the tests of the arrows cannot be relied on, the gravest first; null when nothing speaks against them.
- * `unchecked`: every axis has one item, so nothing shows whether it means the same.
+ * `unchecked`: every axis has one item, so nothing shows whether it means the same. `item`: one seems to run the other way in a
+ * group that is too small to tell.
  */
-export function groupsDoubt(result: DataAnalysisResult): "impossible" | "misfit" | "loadings" | "open" | "unchecked" | null {
+export function groupsDoubt(result: DataAnalysisResult): "impossible" | "misfit" | "loadings" | "open" | "unchecked" | "item" | null {
   const { find, noted } = readers(result);
   if (!find("sem_group_paths")) return null;
   if (noted("impossible_group").length > 0) return "impossible";
   if (outsideGuides(result).length > 0) return "misfit";
   const holds = stepHolds(find("sem_group_changes"), "loadings");
-  return holds === null ? "unchecked" : holds === "open" ? "open" : holds ? null : "loadings";
+  if (holds === true) return noted("item_unclear_in_group").length > 0 ? "item" : null;
+  return holds === null ? "unchecked" : holds === "open" ? "open" : "loadings";
 }
 const outsideGuides = (result: DataAnalysisResult) =>
   (Object.keys(FAIR) as (keyof typeof FAIR)[]).filter((k) => {
@@ -80,6 +82,7 @@ const BESIDE: Record<NonNullable<ReturnType<typeof groupsDoubt>>, Pair> = {
   misfit: ["not to be relied on: the model does not fit the groups", "لا يُعتمد عليها: النموذج لا يطابق إجابات المجموعات"],
   loadings: ["not to be relied on: equal loadings are not supported", "لا يُعتمد عليها: تساوي التشبعات غير مدعوم"],
   open: ["with caution: it is not clear whether the loadings are equal", "بحذر: ليس واضحًا هل التشبعات متساوية"],
+  item: ["with caution: an item does not go along with its axis in one group", "بحذر: فقرة لا تسير مع محورها في إحدى المجموعات"],
   unchecked: ["with caution: equal loadings could not be checked", "بحذر: لم يمكن فحص تساوي التشبعات"],
 };
 export const semGroupTitle = (result: DataAnalysisResult, id: string): Pair | undefined => {
@@ -133,7 +136,8 @@ export function describeSemGroups(result: DataAnalysisResult, { locale, pText, l
     return [ltr(`ΔCFI\u00a0=\u00a0${format("cfi", cell(changes, "loadings", "cfi_change"))}`), ltr(`ΔRMSEA\u00a0=\u00a0${format("rmsea", cell(changes, "loadings", "rmsea_change"))}`), ...(p === null ? [] : [pText(p)])].join(and);
   };
 
-  say(
+  const stopped = noted("item_turned_in_group").length + noted("axis_split_in_group").length > 0;
+  if (!stopped) say(
     `The groups of ${by} are compared after the model of everybody: ${list(groups)}.`,
     `بعد نموذج الجميع تتم مقارنة مجموعات ${by}: ${list(groups)}.`,
   );
@@ -142,6 +146,36 @@ export function describeSemGroups(result: DataAnalysisResult, { locale, pText, l
     warn(
       `People with no answer in ${by}: ${without.key}. They count in the model of everybody and not in the comparison of the groups.`,
       `عدد من ليس لهم إجابة في ${by}: ${ltr(without.key)}. هم داخل نموذج الجميع وخارج مقارنة المجموعات.`,
+    );
+  }
+
+  // An item that runs the other way in one group: nothing was compared, and the reader hears which item and where.
+  const itemIn = ({ names }: ResultLabel) => (ar ? `${quote(names[1])} (محور ${quote(names[0])}) في ${quote(names[2])}` : `${quote(names[1])} (axis ${quote(names[0])}) in ${quote(names[2])}`);
+  const items = (labels: ResultLabel[]) => labels.map(itemIn).join(ar ? "؛ " : "; ");
+  const turned = noted("item_turned_in_group");
+  const halves = noted("axis_split_in_group");
+  const check: Pair = [
+    "Check whether it was worded or coded in reverse in that group alone. If so, turn its answers round in your file for that group only, open the file again and repeat the analysis. If not, it means something else there: leave it out of its axis. “Prepare the questionnaire” turns an item for everybody, so it does not help here. Nothing in your data was changed, and the model of everybody still mixes both directions.",
+    "راجع هل صياغتها أو ترميزها معكوس في هذه المجموعة وحدها. إذا كان كذلك، فاعكس إجاباتها في ملفك لهذه المجموعة فقط، ثم افتح الملف من جديد وأعد التحليل. وإذا لم يكن، فلها هناك معنى آخر: استبعدها من محورها. «جهّز الاستبيان» يعكس الفقرة للجميع، فلا يفيد هنا. لم يتغير شيء في بياناتك، ونموذج الجميع ما زال يخلط الاتجاهين.",
+  ];
+  if (turned.length > 0) {
+    warn(
+      `The relationships were not compared between the groups, because an item runs against the rest of its axis in one group and with it in another: ${items(turned)}. No loading can be equal in such groups, and the tests would stand on impossible numbers. ${check[0]}`,
+      `لم تتم مقارنة العلاقات بين المجموعات، لأن فقرة تسير عكس باقي محورها في مجموعة ومعه في مجموعة أخرى: ${items(turned)}. لا يمكن أن يتساوى تشبعها في هذه المجموعات، وكانت الاختبارات ستقوم على أرقام غير ممكنة. ${check[1]}`,
+    );
+  }
+  if (halves.length > 0) {
+    const where = halves.map(({ names }) => (ar ? `محور ${quote(names[0])} في ${quote(names[1])}` : `axis ${quote(names[0])} in ${quote(names[1])}`)).join(ar ? "؛ " : "; ");
+    warn(
+      `The relationships were not compared between the groups, because half of the items of an axis run against the other half in one group and not in another: ${where}. The numbers cannot say which half is the reversed one. ${check[0]}`,
+      `لم تتم مقارنة العلاقات بين المجموعات، لأن نصف فقرات محور يسير عكس النصف الآخر في مجموعة ولا يحدث ذلك في مجموعة أخرى: ${where}. والأرقام وحدها لا تبين أي النصفين هو المعكوس. ${check[1]}`,
+    );
+  }
+  const unclear = noted("item_unclear_in_group");
+  if (unclear.length > 0) {
+    warn(
+      `An item goes along with its axis in one group and not in another: ${items(unclear)}. The answers there are not enough to tell whether it runs the other way or is only weakly tied to its axis. Read it and check its coding in that group${find("sem_group_paths") ? ", and take the tests of the relationships with caution" : ""}.`,
+      `فقرة تسير مع محورها في مجموعة ولا تسير معه في أخرى: ${items(unclear)}. الإجابات هناك لا تكفي لمعرفة هل اتجاهها معكوس أم أن ارتباطها بمحورها ضعيف فقط. راجع نصها وترميزها في هذه المجموعة${find("sem_group_paths") ? "، وخذ اختبارات العلاقات بحذر" : ""}.`,
     );
   }
 
@@ -223,6 +257,10 @@ export function describeSemGroups(result: DataAnalysisResult, { locale, pText, l
   foot(
     "Comparison of the groups: the model in all groups at once (multi-group analysis), by maximum likelihood. The loadings are made equal first. Then each relationship is made equal by itself, and the rise in chi-square is its test (chi-square difference test). Chi-square uses the number of people itself here, and not that number less one as in the model of everybody.",
     `مقارنة المجموعات: النموذج في كل المجموعات معًا (${ltr("Multi-group analysis")}) بالأرجحية العظمى. تُثبَّت التشبعات متساوية أولًا، ثم تُثبَّت كل علاقة متساوية وحدها، والزيادة في مربع كاي هي اختبارها (${ltr("Chi-square difference test")}). ويستخدم مربع كاي هنا عدد الأشخاص نفسه، وليس العدد ناقص واحد كما في نموذج الجميع.`,
+  );
+  foot(
+    "Before the comparison, each item is checked for running against its axis in one group alone. A whole axis that was coded the other way in one group cannot be seen like this: its relationships then have the opposite sign there.",
+    "قبل المقارنة يُفحص هل تسير فقرة عكس محورها في مجموعة وحدها. أما محور كامل ترميزه معكوس في إحدى المجموعات فلا يظهر بهذا الفحص: تكون إشارة علاقاته هناك معكوسة.",
   );
   foot(
     "The values in the groups are not standardised: they are in the units of the first item of each axis, from the step with equal loadings. The standardised values can differ between groups although the test finds nothing, because the answers of one group are more spread out than those of another.",

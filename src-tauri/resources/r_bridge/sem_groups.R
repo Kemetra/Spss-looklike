@@ -35,6 +35,50 @@ sem_groups_ready <- function(data) {
   list(m = m, keys = keys, refs = refs, groups = groups, n = nrow(X), spread = attr(X, "scaled:scale"), R = crossprod(X) / (nrow(X) - 1), all = cor(all))
 }
 
+# Does an item run against its axis in one group and with it in another, for example because it was coded in reverse for one
+# of them? No equal loading can say both. The lowest point then has an axis with a variance below zero in that group, so the
+# tests of the arrows would stand on numbers that cannot be, and in a long axis or a small group the guides for equal
+# loadings can miss it. So it is looked for first, in the answers themselves and not in a solution.
+#
+# How each item goes with the sum of the others of its axis, after those that run the other way are turned, as Fisher's z
+# in standard errors, with the direction of the item. An item is `turned` in a group when it runs against the axis there
+# beyond chance (5%) and with it in another group quite clearly (1%), or the other way round. Where it only seems to in a
+# group, that is `unclear`.
+SEM_WAY <- qnorm(0.975)
+SEM_WAY_CLEAR <- qnorm(0.995)
+sem_ways <- function(b, groups) {
+  z <- vapply(groups, function(s) {
+    C <- cov2cor(s$S[b, b])
+    way <- directions_in(C)
+    C <- C * tcrossprod(way)
+    rest <- rowSums(C) - 1
+    way * atanh(pmin(rest / sqrt(sum(C) - 2 * rest - 1), 1 - 1e-9)) * sqrt(s$size - 3)
+  }, numeric(length(b)))
+  matrix(z, length(b), dimnames = list(b, NULL))
+}
+
+# Names such items with their group. TRUE when the groups cannot be compared because of them.
+sem_items_turned <- function(m, groups, refs) {
+  stop_here <- FALSE
+  for (l in m$lv) {
+    b <- m$items[[l]]
+    if (length(b) < 2L) next
+    z <- sem_ways(b, groups)
+    with <- apply(z, 1L, max)
+    turned <- z < -SEM_WAY & with > SEM_WAY_CLEAR | z < -SEM_WAY_CLEAR & with > SEM_WAY
+    unclear <- z < 0 & with > SEM_WAY_CLEAR & !turned
+    for (g in seq_along(groups)) {
+      # Of two halves that run against each other, nobody can say which one is turned.
+      halves <- 2L * sum(z[, g] < 0) == length(b)
+      if (any(turned[, g])) stop_here <- TRUE
+      if (halves && any(turned[, g])) note("axis_split_in_group", paste(l, refs[[g]], sep = "|"))
+      else for (v in b[turned[, g]]) note("item_turned_in_group", paste(l, v, refs[[g]], sep = "|"))
+      for (v in b[unclear[, g]]) note("item_unclear_in_group", paste(l, v, refs[[g]], sep = "|"))
+    }
+  }
+  stop_here
+}
+
 # The names of the numbers of each group. Equal names are one number (fair_fit). `alike`: numbers that all groups share.
 sem_group_names <- function(u, p, k, groups, alike) {
   sapply(seq_len(groups), function(g) {
@@ -49,6 +93,7 @@ SEM_LARGE_GROUP <- 200L
 sem_groups <- function(ready) {
   groups <- ready$groups
   refs <- ready$refs
+  if (sem_items_turned(ready$m, groups, refs)) return(invisible())
   n <- ready$n
   G <- length(groups)
   # The same item gives the unit as in the model of everybody.
@@ -67,7 +112,7 @@ sem_groups <- function(ready) {
   start <- if (is.null(together)) sem_start(ready$R, m, a) else together$x
   from <- function(x, s) c(x, s$mean, numeric(k))
   same <- vapply(groups, function(s) from(start, s), numeric(nrow(u) + p + k))
-  # A group can be far from everybody, for example with an item that runs the other way in it: then its own numbers start it.
+  # A group can be far from everybody, for example with a whole axis that runs the other way in it: then its own numbers start it.
   alone <- lapply(groups, function(s) {
     fit <- sem_fit(s$S, a, start, 1e-9)
     if (is.null(fit)) sem_find(s$S, m, a) else fit

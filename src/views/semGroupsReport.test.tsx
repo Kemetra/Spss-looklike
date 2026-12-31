@@ -12,6 +12,7 @@ import type { AnalysisItem } from "./outputs";
 import { partsOf } from "./references";
 import { groupsDoubt } from "./semGroupsReport";
 import { StructurePicker } from "./StructurePicker";
+import { inThesisVoice } from "./thesisVoice";
 import made from "./testData/pathsBetweenGroups.json";
 
 const { two, three } = structuredClone(made) as unknown as Record<string, DataAnalysisResult>;
@@ -65,6 +66,41 @@ describe("whether a relationship differs between groups", () => {
     expect(saidIn(result, "ar")).not.toContain("فيمكن مقارنة العلاقات");
     expect(/This relationship differs|no sufficient evidence that any/.test(saidIn(result))).toBe(["open", "unchecked"].includes(groupsDoubt(result)!));
     expect(buildReport(result, "en").tables.filter((t) => t.of?.id.startsWith("sem_group_arrows")).every((t) => title.test(t.title))).toBe(true);
+  });
+
+  it("names the item and the group when an item runs the other way in one of them, and compares nothing", () => {
+    const none = { ...two, tables: two.tables.filter((t) => !["sem_group_steps", "sem_group_paths", "sem_group_arrows", "sem_group_changes"].includes(t.id)) };
+    const turned = withNote(none, "item_turned_in_group", "L1|V1|V10=1", ["X", "x1", "City"]);
+    expect(saidIn(turned)).toContain("The relationships were not compared between the groups");
+    expect(saidIn(turned)).toContain("“x1” (axis “X”) in “City”");
+    expect(saidIn(turned)).toContain("turn its answers round in your file for that group only");
+    expect(saidIn(turned)).toContain("Nothing in your data was changed");
+    expect(saidIn(turned, "ar")).toContain("«x1» (محور «X») في «City»");
+    const split = withNote(none, "axis_split_in_group", "L1|V10=1", ["X", "City"]);
+    expect(saidIn(split)).toContain("axis “X” in “City”. The numbers cannot say which half");
+    for (const result of [turned, split]) {
+      for (const locale of LOCALES) expect(limitsOf(result, locale).length).toBeGreaterThan(limitsOf(two, locale).length);
+      // The chapter names the item and does not talk to the reader.
+      const inChapter = (locale: "ar" | "en") => limitsOf(result, locale).map((l) => inThesisVoice(clean(l), locale)).join("\n");
+      expect(inChapter("en")).toContain("were not compared between the groups");
+      expect(inChapter("en")).not.toMatch(/Check whether|your/);
+      expect(inChapter("ar")).not.toMatch(/راجع|ملفك/);
+      expect(saidIn(result)).not.toContain("are compared after the model of everybody");
+      expect(saidIn(result)).not.toMatch(/differs between the groups: |no sufficient evidence that any|so relationships can be compared|undefined/);
+      expect(findingsOf(result, "en").filter((f) => f.key.startsWith("group:"))).toEqual([]);
+      const item = { kind: "analysis", id: "a", at: "2026-12-31T00:00:00Z", result, made: null } as unknown as AnalysisItem;
+      expect(JSON.stringify(buildMethod([item], "en"))).not.toContain("compared between the groups");
+    }
+  });
+
+  it("warns beside the tests when a small group cannot show whether an item runs the other way", () => {
+    const unclear = withNote(two, "item_unclear_in_group", "L1|V1|V10=1", ["X", "x1", "City"]);
+    expect(groupsDoubt(unclear)).toBe("item");
+    const said = saidIn(unclear);
+    expect(said).toMatch(/not enough to tell whether it runs the other way/);
+    expect(said).not.toContain("so relationships can be compared");
+    expect(said.indexOf("not enough to tell")).toBeLessThan(said.indexOf("This relationship differs"));
+    for (const locale of LOCALES) expect(buildReport(unclear, locale).tables.find((t) => t.of?.id === "sem_group_paths")!.title).toMatch(/with caution|بحذر/);
   });
 
   it("gives every trouble its own sentence", () => {

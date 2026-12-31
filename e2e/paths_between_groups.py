@@ -19,8 +19,9 @@ from data_analysis import ROOT, wait
 from two_languages import WINDOW
 
 SHOTS = Path(os.environ.get("SHOTS") or tempfile.mkdtemp())
-BRIDGE, UI = 16051, 16052
+BRIDGE, UI, FRESH = 16051, 16052, 16053
 clean = lambda s: re.sub(r"\s+", " ", re.sub("[\u200e\u200f\u2066-\u2069\u061c]", "", s)).strip()
+ANSWERS = ROOT / "src-tauri/crates/core/tests/data/two_places.csv"
 AXES = {"Support": "x", "Trust": "m", "Results": "y"}
 ARROWS = [("Support", "Trust"), ("Trust", "Results"), ("Support", "Results")]
 
@@ -28,12 +29,14 @@ ARROWS = [("Support", "Trust"), ("Trust", "Results"), ("Support", "Results")]
 def main():
     work = Path(tempfile.mkdtemp())
     env = {**os.environ, "THESIS_STUDIO_BRIDGE_PORT": str(BRIDGE), "THESIS_STUDIO_DB_PATH": str(work / "db.sqlite")}
+    fresh = {**env, "THESIS_STUDIO_BRIDGE_PORT": str(FRESH), "THESIS_STUDIO_DB_PATH": str(work / "fresh.sqlite")}
     started = [
-        subprocess.Popen([ROOT / "src-tauri/target/debug/preview_bridge"], env=env, stderr=subprocess.DEVNULL),
+        *(subprocess.Popen([ROOT / "src-tauri/target/debug/preview_bridge"], env=e, stderr=subprocess.DEVNULL) for e in (env, fresh)),
         subprocess.Popen([ROOT / "node_modules/.bin/vite", "--port", str(UI), "--strictPort", "--host", "127.0.0.1"], cwd=ROOT, stdout=subprocess.DEVNULL),
     ]
     try:
         wait(f"http://127.0.0.1:{BRIDGE}/health")
+        wait(f"http://127.0.0.1:{FRESH}/health")
         wait(f"http://127.0.0.1:{UI}/")
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM"))
@@ -52,25 +55,28 @@ def main():
                 page.wait_for_timeout(500)
                 expect(result).to_have_attribute("aria-busy", "false", timeout=120000)
 
-            page.evaluate("(p) => Object.assign(window.pick, p)", {"open": str(ROOT / "src-tauri/crates/core/tests/data/two_places.csv")})
-            page.locator(".nav-item", has_text="التحليل").click()
-            page.keyboard.press("Control+o")
-            page.get_by_role("button", name="استخدم هذا الملف", exact=True).click()
-            shell.pick(page, "sem")
-            for n, (name, letter) in enumerate(AXES.items(), 1):
-                if page.locator(".da-construct").count() < n:
-                    page.get_by_role("button", name="أضف محورًا", exact=True).click()
-                page.get_by_role("textbox", name=f"اسم المحور {n}").fill(name)
-                page.get_by_role("textbox", name=f"اسم المحور {n}").press("Enter")
-                axis = page.locator(".da-construct").nth(n - 1)
-                if not axis.locator("details").evaluate("d => d.open"):
-                    axis.locator("summary").click()
-                for column in [f"{a}{i}" for a in "xmy" for i in (1, 2, 3)]:
-                    box = axis.get_by_role("checkbox", name=column, exact=True)
-                    if column[0] == letter or box.count():
-                        box.set_checked(column[0] == letter)
-            for a, b in ARROWS:
-                page.get_by_role("group", name=f"يؤدي إلى «{b}»").get_by_role("checkbox", name=a).check()
+            def build(file):
+                page.evaluate("(p) => Object.assign(window.pick, p)", {"open": str(file)})
+                page.locator(".nav-item", has_text="التحليل").click()
+                page.keyboard.press("Control+o")
+                page.get_by_role("button", name="استخدم هذا الملف", exact=True).click()
+                shell.pick(page, "sem")
+                for n, (name, letter) in enumerate(AXES.items(), 1):
+                    if page.locator(".da-construct").count() < n:
+                        page.get_by_role("button", name="أضف محورًا", exact=True).click()
+                    page.get_by_role("textbox", name=f"اسم المحور {n}").fill(name)
+                    page.get_by_role("textbox", name=f"اسم المحور {n}").press("Enter")
+                    axis = page.locator(".da-construct").nth(n - 1)
+                    if not axis.locator("details").evaluate("d => d.open"):
+                        axis.locator("summary").click()
+                    for column in [f"{a}{i}" for a in "xmy" for i in (1, 2, 3)]:
+                        box = axis.get_by_role("checkbox", name=column, exact=True)
+                        if column[0] == letter or box.count():
+                            box.set_checked(column[0] == letter)
+                for a, b in ARROWS:
+                    page.get_by_role("group", name=f"يؤدي إلى «{b}»").get_by_role("checkbox", name=a).check()
+
+            build(ANSWERS)
 
             # 1. As before: one model of everybody.
             calculate()
@@ -136,6 +142,38 @@ def main():
                 body = clean(re.sub("<[^>]+>", " ", word.read("word/document.xml").decode()))
             for said in ("Does each relationship differ between the groups?", "equal loadings", "1.840"):
                 assert said in body, (said, body[:600])
+
+            # 5. One item runs the other way in one group: the page names both, and no test is shown.
+            turned = work / "turned.csv"
+            head, *rows = [line.split(",") for line in ANSWERS.read_text().splitlines()]
+            for row in rows:
+                if row[head.index("place")] == "City" and row[head.index("m2")]:
+                    row[head.index("m2")] = str(6 - float(row[head.index("m2")]))
+            turned.write_text("\n".join(",".join(row) for row in [head, *rows]) + "\n")
+            # An app with an empty store, so that nothing of the study before it is left.
+            page = browser.new_page(viewport={"width": 1366, "height": 900}, device_scale_factor=2)
+            page.set_default_timeout(20000)
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.add_init_script(f"({WINDOW})(['http://127.0.0.1:{FRESH}'])")
+            page.goto(f"http://127.0.0.1:{UI}/?bridge=http://127.0.0.1:{FRESH}")
+            result = page.locator(".an-answer section[aria-busy]")
+            if page.locator("html").get_attribute("lang") != "ar":
+                page.locator("[data-language-switch]").click()
+            build(turned)
+            page.get_by_label(re.compile("^هل تختلف العلاقات بين المجموعات؟")).select_option(label="place")
+            calculate()
+            for language, sentence, named in (("ar", "لم تتم مقارنة العلاقات بين المجموعات", "«m2» (محور «Trust») في «City»"), ("en", "The relationships were not compared between the groups", "“m2” (axis “Trust”) in “City”")):
+                shell.answer(page)
+                words = clean(result.inner_text())
+                assert sentence in words and named in words, words[:4000]
+                result.get_by_text(sentence).first.scroll_into_view_if_needed()
+                shot(f"6-turned-{language}")
+                assert fits()
+                shell.tables(page)
+                words = clean(result.inner_text())
+                assert "هل تختلف كل علاقة بين المجموعات؟" not in words and "Does each relationship differ" not in words, words[:4000]
+                if language == "ar":
+                    page.locator("[data-language-switch]").click()
             assert not errors, errors
             browser.close()
         print("Paths between groups: all checks passed. Screenshots:", SHOTS)
