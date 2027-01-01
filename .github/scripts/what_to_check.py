@@ -33,7 +33,7 @@ RULES = [
     # test_gate.py finds a reason there for every column that is compared with nothing.
     # It also holds the table of methods against the files that it is written from.
     (r"docs/(VERIFICATION-MATRIX|METHOD-COVERAGE)\.md$", {"numbers"}),
-    (r"docs/|README\.md$|LICENSE$", set()),
+    (r"docs/|(README|CLAUDE)\.md$|LICENSE$", set()),
     # Tools that a person runs by hand. No check runs them.
     (r"scripts/(guide_pictures|make_icons|make_sample_questionnaire|make_spss_trial|generate_fixtures|generate_manifest)\.py$", set()),
     # Times and memory depend on the computer, so a person measures them by hand.

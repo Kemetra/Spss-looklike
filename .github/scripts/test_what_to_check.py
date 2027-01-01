@@ -17,7 +17,7 @@ ANSWERS = {"ci.yml": "CI passed", "numbers-and-pages.yml": "Numbers and pages pa
 
 class Examples(unittest.TestCase):
     def test_words_need_no_check(self):
-        self.assertEqual(choose(["docs/UX-SPECIFICATION.md", "docs/pictures/map-ar.png", "README.md"]), set())
+        self.assertEqual(choose(["docs/UX-SPECIFICATION.md", "docs/pictures/map-ar.png", "README.md", "CLAUDE.md"]), set())
 
     def test_a_study_beside_the_app_needs_no_check(self):
         for file in ["scripts/ordered_study/ordered.R", "scripts/robustness/trials.R", "scripts/robustness/limits.csv",
