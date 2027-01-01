@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { PencilLine, RotateCcw } from "lucide-react";
+import { CopyWith, useAlong } from "../components/CopyPart";
 import { InOrder, Mixed } from "../components/Mixed";
 import { NumberRoad } from "../components/NumberRoad";
 import { NumberAt, ReportBody } from "../components/ReportBody";
@@ -55,7 +56,9 @@ export const JoinedEntry: React.FC<{
   /** Opens a result, at one of its tables when that is named. */
   onShow: (id: string, table?: string) => void;
   onCode: (id: string) => void;
-}> = ({ item, items, report, tableId, onEdit, onRenew, onShow, onCode }) => {
+  /** What a file says under this table, such as that its numbers are old. */
+  beside?: string;
+}> = ({ item, items, report, tableId, onEdit, onRenew, onShow, onCode, beside }) => {
   const { locale } = useI18n();
   const t = joinedText[locale];
   const [shown, setShown] = useState<Shown | null>(null);
@@ -64,6 +67,7 @@ export const JoinedEntry: React.FC<{
   const record = isTable(item) ? item.result.joined : null;
   const moved = useMemo(() => (record ? movedIn(record, items) : new Map<string, Moved>()), [record, items]);
   const road = useRef<HTMLDivElement | null>(null);
+  const along = useAlong(report, report.footnotes, beside);
   useEffect(() => {
     if (shown) road.current?.scrollIntoView?.({ block: "nearest" });
   }, [shown]);
@@ -101,7 +105,9 @@ export const JoinedEntry: React.FC<{
         </button>
       </div>
       <NumberAt.Provider value={{ at: shown?.at ?? null, show: (number, at) => setShown(JSON.stringify(at) === JSON.stringify(shown?.at) ? null : { number, at }) }}>
-        <ReportBody report={{ ...report, tables, footnotes: notes }} tableId={tableId} top={<JoinedTop lead={lead} figures={report.figures} />} />
+        <CopyWith.Provider value={along}>
+          <ReportBody report={{ ...report, tables, footnotes: notes }} tableId={tableId} top={<JoinedTop lead={lead} figures={report.figures} />} />
+        </CopyWith.Provider>
       </NumberAt.Provider>
       <div ref={road}>
         {shown && source && live && (

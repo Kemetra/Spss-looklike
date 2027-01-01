@@ -55,6 +55,38 @@ function axisNow(before: Axis, then: ReturnType<typeof byName>, now: ReturnType<
   return axis.name === before.name || is.filter((i) => was.includes(i)).length * 2 >= Math.max(is.length, was.length) ? axis : undefined;
 }
 
+/**
+ * The axes of older work whose key means something else today, such as one that was deleted or has other items. A key can
+ * be used again for another axis, so a choice with it must not be taken over.
+ */
+export function axesNotSame(work: SavedSession, now: SavedSession): Set<string> {
+  const [then, today] = [byName(work), byName(now)];
+  const gone = new Set<string>();
+  const isSame = (axis: Axis | undefined, seen: string[] = []): boolean => {
+    const is = axis && now.preparation?.axes.find((a) => a.key === axis.key);
+    if (!axis || !is || seen.includes(axis.key)) return false;
+    return axis.name === is.name && text(then.axis(axis)) === text(today.axis(is)) && axis.items.every((k) => !k.startsWith("S") || isSame(then.preparation.axes.find((a) => a.key === k), [...seen, axis.key]));
+  };
+  for (const axis of then.preparation.axes) if (!isSame(axis)) gone.add(axis.key);
+  return gone;
+}
+
+/**
+ * Columns of older work that the app made and that have the same key today but another meaning: with other numbers for the
+ * words, or of the other person of a pair.
+ */
+export function madeOtherwise(work: SavedSession, now: SavedSession): (key: string) => boolean {
+  const [then, today] = [byName(work), byName(now)];
+  const isPaired = text(then.pairs ?? null) !== text(today.pairs ?? null);
+  const isOneSided = Boolean(then.pairs) !== Boolean(today.pairs);
+  return (key) => {
+    if (isOneSided || (isPaired && /[abdg]$/.test(key))) return true;
+    if (!/^[A-Z]\d/.test(key) || key.startsWith("V") || key.startsWith("S")) return false;
+    const name = then.nameOf(key).slice(2);
+    return text(then.numbers(name)) !== text(today.numbers(name)) || text(then.written(name)) !== text(today.written(name));
+  };
+}
+
 const CHECKS: readonly string[] = ["reliability", "steadiness"];
 /** What a check of an axis is calculated from: a reversed item counts with its turned answers. */
 const checked = (axis: Axis, side = "") => axis.items.map((k) => `${axis.reversed.includes(k) ? `R${k.slice(1)}` : k}${side}`);

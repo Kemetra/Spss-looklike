@@ -4,6 +4,7 @@ import { useI18n } from "../i18n";
 import { aiText } from "../i18n/ai";
 import type { AiReply, AiResultText, AiSegment, AiTask } from "../types/ai";
 import { ownersIn } from "../views/numbersInAiText";
+import { draftLines } from "../views/outputExport";
 import type { AnalysisItem, DraftWriter } from "../views/outputs";
 import { AiSend } from "./AiSend";
 import { CopyButton } from "./CopyButton";
@@ -89,7 +90,7 @@ export const AiResult: React.FC<{
           <UnverifiedNumbers numbers={invented} />
           <NumberOwners found={drafted} marked={invented} />
           <div className="row-wrap">
-            <CopyButton text={draft.text} />
+            <CopyButton text={draftLines({ aiDraft: draft.text, draftBy: draft.by }, locale).join("\n")} />
             <label className="da-check">
               <input
                 type="checkbox"

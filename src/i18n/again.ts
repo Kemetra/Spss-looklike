@@ -1,0 +1,33 @@
+/** The choices of an earlier result opened again, and what a result answers in the chapter. */
+export const againText = {
+  en: {
+    change: "Change the choices",
+    hint: "Opens the analysis with the choices of this result. This result stays, and the next Run adds another one.",
+    otherFile: (name: string) => `This result is from other data than the ones that are open: ${name}. Its choices open on those data.`,
+    prepared: "You changed how the data are prepared after this result. Its choices open on the data as they are prepared now, and the older preparation does not come back. What means something else now is left empty for you to choose.",
+    stays: "This result stays as it is. The next Run adds another one.",
+    unrun: "The Analysis page has choices that you did not run. They make room for these, and wait in My data, under “Go back in time”.",
+    open: "Open the choices",
+    cancel: "Cancel",
+    answers: "Answers:",
+    backTo: "Back to:",
+    chapter: "the results chapter",
+    byHypothesis: "The results chapter in Word",
+    byHypothesisHint: "In the order of your hypotheses, with a sentence for each. It is saved from its own page.",
+  },
+  ar: {
+    change: "غيّر الاختيارات",
+    hint: "يفتح التحليل باختيارات هذه النتيجة. النتيجة تبقى كما هي، والتشغيل القادم يضيف نتيجة أخرى.",
+    otherFile: (name: string) => `هذه النتيجة من بيانات غير المفتوحة الآن: ${name}. اختياراتها ستُفتح على تلك البيانات.`,
+    prepared: "غيّرت تجهيز البيانات بعد هذه النتيجة. اختياراتها ستُفتح على البيانات كما هي مجهزة الآن، والتجهيز القديم لا يرجع. وما تغيّر معناه يُترك فارغًا لتختاره من جديد.",
+    stays: "هذه النتيجة تبقى كما هي، والتشغيل القادم يضيف نتيجة أخرى.",
+    unrun: "في صفحة التحليل اختيارات لم تشغّلها. ستحل هذه محلها، وتجد تلك في «بياناتي»، في «ارجع بالزمن».",
+    open: "افتح الاختيارات",
+    cancel: "إلغاء",
+    answers: "تجيب عن:",
+    backTo: "ارجع إلى:",
+    chapter: "فصل النتائج",
+    byHypothesis: "فصل النتائج في Word",
+    byHypothesisHint: "بترتيب فروضك، ولكل فرض جملة. يُحفظ من صفحته.",
+  },
+} as const;

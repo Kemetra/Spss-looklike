@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ChartColumn, ChartNoAxesGantt, ClipboardList, Code2, FileDown, FolderArchive, FolderOpen, GitCompare, PencilLine, Repeat, StickyNote, Table2, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, BookOpenText, ChartColumn, ChartNoAxesGantt, ClipboardList, Code2, FileDown, FolderArchive, FolderOpen, GitCompare, PencilLine, Repeat, StickyNote, Table2, Trash2 } from "lucide-react";
 import { PracticeNotice } from "../components/FileNotes";
 import { ActionMenu, type Entry } from "../components/ActionMenu";
 import { api } from "../api/client";
@@ -14,7 +14,8 @@ import { SpssOutputBody } from "../components/SpssOutputBody";
 import { MethodNote } from "../components/MethodNote";
 import { ScriptBody, ScriptFacts } from "../components/ScriptOutput";
 import { useI18n } from "../i18n";
-import { chapterText } from "../i18n/chapter";
+import { againText } from "../i18n/again";
+import { chapterText, documentText } from "../i18n/chapter";
 import { evidencePackText } from "../i18n/evidencePack";
 import { joinedText } from "../i18n/joined";
 import { sayDamaged } from "../i18n/damaged";
@@ -26,8 +27,15 @@ import { versionsText } from "../i18n/versions";
 import { numberTables, useLook } from "../look";
 import { buildReport } from "./analysisReport";
 import { FileLanguagePicker, useItemsShown, useReport, useTerms, useThesisFiles } from "./thesisFiles";
-import { setName } from "./thesisWords";
-import { tablesBefore, titleOf } from "./outputExport";
+import { sayIn, setName } from "./thesisWords";
+import { draftLines, tablesBefore, titleOf } from "./outputExport";
+import type { Made } from "./analysisChoices";
+import { besideLine } from "./chapterPlan";
+import { partNames } from "./chapterReport";
+import { hasChoices, isOpenData, isPreparedAlike } from "./choicesAgain";
+import { useDataToday } from "./filesNow";
+import { CopyButton } from "../components/CopyButton";
+import { ChangeChoicesButton, ChangeChoicesNotice } from "../components/ChangeChoices";
 import { isOutOfDate, usedOf, type AnalysisItem, type OutputItem } from "./outputs";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import { shortKinds, useExport } from "./useExport";
@@ -48,7 +56,7 @@ import { DraftBy } from "../components/DraftBy";
 import { WaysNote } from "../components/WaysNote";
 import { waysText } from "../i18n/ways";
 import { isOtherWay, wayBeside } from "./ways";
-import { OldMark, OldNumbers } from "../components/OldNumbers";
+import { OldMark, OldNumbers, useBeside } from "../components/OldNumbers";
 import { PlanMark } from "../components/PlanMark";
 import { planRecordText } from "../i18n/planRecord";
 import { PlanRecordPanel } from "./PlanRecordPanel";
@@ -173,6 +181,12 @@ export const OutputsView: React.FC<{
   onData: () => void;
   onVersions: () => void;
   onPage: (page: StepPage) => void;
+  /** Opens the choices of a result again on the page of the analyses. */
+  onChange?: (item: AnalysisItem & { made: Made }) => void;
+  /** Opens the results chapter at one of its hypotheses. */
+  onHypothesis?: (id: string) => void;
+  /** The person came here from the results chapter. */
+  onBack?: (() => void) | null;
   theses: ReturnType<typeof useTheses>;
   code: CodeShown;
   /** Opens a thesis or an SPSS output that was saved before. */
@@ -180,7 +194,7 @@ export const OutputsView: React.FC<{
   /** Counts how often the page of the plans was asked for; 0 when it is closed. */
   plansAsked?: number;
   onClosePlans?: () => void;
-}> = ({ outputs, analysis, repeat, onAnalyse, onData, onVersions, onPage, theses, code, onOpenFile, plansAsked = 0, onClosePlans = () => {} }) => {
+}> = ({ outputs, analysis, repeat, onAnalyse, onData, onVersions, onPage, onChange, onHypothesis, onBack = null, theses, code, onOpenFile, plansAsked = 0, onClosePlans = () => {} }) => {
   const { locale, tx } = useI18n();
   const t = outputsText[locale];
   const { items, selected, removed, error, work, unread, damaged } = outputs;
@@ -197,6 +211,25 @@ export const OutputsView: React.FC<{
   const acts = useItemActs(outputs, theses, code);
   const section = useRef<HTMLElement | null>(null);
   const files = useThesisFiles();
+  const again = againText[locale];
+  const { preparedNow } = useDataToday();
+  const standing = useBeside(items, analysis.data);
+  /** What a file says under a result. Whoever copies a part of it takes that along. */
+  const beside = selected ? besideLine(selected, { ...standing, called: sayIn(files.words, locale) }, locale, items) : "";
+  /** The result whose choices were asked for, while the person reads what is different now. */
+  const [asking, setAsking] = useState<string | null>(null);
+  const changing = onChange && selected?.kind === "analysis" && !isTable(selected) && hasChoices(selected.made) ? { ...selected, made: selected.made } : null;
+  const prepared = changing && preparedNow(changing.made);
+  const isOpen = Boolean(changing && prepared && analysis.data && isOpenData(changing.made, prepared, outputs.shelf, analysis.data));
+  const isAlike = changing !== null && prepared !== null && isPreparedAlike(changing.made, prepared);
+  const askChange = changing && (() => (isOpen && isAlike && !analysis.hasUnrun ? onChange!(changing) : setAsking(changing.id)));
+  /** The hypotheses of the chapter that rest on this result, by their names there. */
+  const answers = useMemo(() => {
+    const { chapter } = outputs;
+    if (!chapter || !selected) return [];
+    const names = partNames(chapter.hypotheses, documentText(locale, chapter.feminine));
+    return chapter.hypotheses.flatMap((h, i) => (h.results.some((r) => r.itemId === selected.id) ? [{ id: h.id, name: names[i], text: h.text }] : []));
+  }, [outputs, selected, locale]);
   const terms = useTerms(locale);
   const shownItems = useItemsShown(items);
   const shown = shownItems.find((i) => i.id === selected?.id) ?? null;
@@ -273,7 +306,7 @@ export const OutputsView: React.FC<{
     { id: "versions", label: versionsText[locale].open, icon: GitCompare, run: onVersions },
   ];
   const pack = evidencePackText[locale];
-  const saveAll: Entry[] = [...exports.all(), ...(items.some((i) => i.kind === "analysis") ? (["line", { head: t.mainOnly, acts: exports.main() }, exports.pages(), "line", { id: "evidence", label: pack.open, hint: pack.openHint, icon: FolderArchive, run: () => setPacking(true) }] satisfies Entry[]) : [])];
+  const saveAll: Entry[] = [...exports.all(), ...(items.some((i) => i.kind === "analysis") ? (["line", { head: t.mainOnly, acts: exports.main() }, exports.pages(), { id: "chapter", label: again.byHypothesis, hint: again.byHypothesisHint, icon: BookOpenText, run: () => onPage("chapter") }, "line", { id: "evidence", label: pack.open, hint: pack.openHint, icon: FolderArchive, run: () => setPacking(true) }] satisfies Entry[]) : [])];
   const otherData = work && analysis.data?.sha256 !== work.sha256;
 
   return (
@@ -389,10 +422,45 @@ export const OutputsView: React.FC<{
               />
             </h2>
             <div className="out-acts">
+              {askChange && <ChangeChoicesButton onPress={askChange} disabled={analysis.busy !== null} />}
               {theses.can && <ActionMenu label={t.exportOne} icon={FileDown} entries={exports.one(selected)} end className="btn btn-sm" />}
               <ActionMenu label={t.acts} entries={acts(selected)} dots end className="btn btn-sm" area={section} />
             </div>
           </div>
+          {(onBack || answers.length > 0) && (
+            <p className="out-places">
+              {answers.length > 0 && onHypothesis && (
+                <span>
+                  {again.answers}{" "}
+                  {answers.map((h, i) => (
+                    <React.Fragment key={h.id}>
+                      {i > 0 && (locale === "ar" ? "، " : ", ")}
+                      <button type="button" className="link" title={h.text || undefined} onClick={() => onHypothesis(h.id)}>{h.name}</button>
+                    </React.Fragment>
+                  ))}
+                </span>
+              )}
+              {onBack && (
+                <span>
+                  {again.backTo} <button type="button" className="link" onClick={onBack}>{again.chapter}</button>
+                </span>
+              )}
+            </p>
+          )}
+          {asking === selected.id && changing && (
+            <ChangeChoicesNotice
+              file={isOpen ? null : (selected.kind === "analysis" && selected.result.dataName) || changing.made.work.fileName}
+              prepared={!isAlike}
+              unrun={analysis.hasUnrun}
+              busy={analysis.busy !== null}
+              onOpen={() => (setAsking(null), onChange!(changing))}
+              onCancel={() => {
+                setAsking(null);
+                // Back to the button that asked, once it can be pressed.
+                setTimeout(() => section.current?.querySelector<HTMLElement>("[data-change]")?.focus(), 0);
+              }}
+            />
+          )}
           {selected.kind === "analysis" && code.of === selected.id && <RCodePanel item={selected} title={shownTitle} onClose={() => code.show(null)} />}
           {selected.kind === "text" ? (
             <textarea
@@ -423,7 +491,7 @@ export const OutputsView: React.FC<{
             <SpssOutputBody output={selected.output} tableId={(i) => tableId(selected, i)} />
           ) : (
             <>
-              <OldNumbers item={selected} data={analysis.data} />
+              <OldNumbers item={selected} data={analysis.data} onChange={asking === selected.id ? undefined : (askChange ?? undefined)} busy={analysis.busy !== null} />
               {!isTable(selected) && <WaysNote item={selected} onShow={() => outputs.showWay(selected.id)} />}
               {!isTable(selected) && <PlanMark item={selected} data={analysis.data} />}
               {report && isTable(selected) && (
@@ -436,9 +504,10 @@ export const OutputsView: React.FC<{
                   onRenew={() => outputs.renewTable(selected.id)}
                   onShow={showResult}
                   onCode={(id) => (outputs.select(id), code.show(id))}
+                  beside={beside}
                 />
               )}
-              {report && !isTable(selected) && <WholeResult report={numberTables(report, look, tablesBefore(items, selected.id, locale))} result={selected.result} tableId={(i) => tableId(selected, i)} />}
+              {report && !isTable(selected) && <WholeResult report={numberTables(report, look, tablesBefore(items, selected.id, locale))} result={selected.result} tableId={(i) => tableId(selected, i)} beside={beside} />}
               {versions && (
                 <div>
                   <button type="button" className="btn btn-sm" onClick={() => setJoining({ of: null, start: versions })}>
@@ -471,6 +540,7 @@ export const OutputsView: React.FC<{
                   <p className="sheet-meta">{t.aiDraft}</p>
                   <DraftBy by={selected.draftBy} />
                   <p className="ai-text ai-reply">{shown?.kind === "analysis" ? shown.aiDraft : selected.aiDraft}</p>
+                  <CopyButton text={draftLines(shown?.kind === "analysis" ? shown : selected, locale).join("\n")} />
                 </div>
               )}
             </>

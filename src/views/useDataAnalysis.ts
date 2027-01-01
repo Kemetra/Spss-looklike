@@ -35,7 +35,9 @@ import { NO_PUBLISHED, type PublishedDraft } from "./publishedNumbers";
 import { carry, keptOf, measuringOf, timeOf, type Left, type Measuring } from "./measurements";
 import { insteadOf, lookForOlder, movedTo, readingOf, type Older } from "./newer";
 import { calledAs, otherNames } from "./otherNames";
-import type { DraftWriter } from "./outputs";
+import type { AnalysisItem, DraftWriter } from "./outputs";
+import { choicesAgain, isPreparedAlike } from "./choicesAgain";
+import { canDiffer } from "./engineRules";
 import { withoutToken, type Asked } from "./planRecord";
 import type { Renames } from "./repeat";
 import { NO_SHELF, entryFor, isFar, isPrepared, nameOf, openEntry as openOf, parked, readBefore, withCombined, withCopy, withOpen, withPlace, type DataEntry, type DataShelf, type EntryName } from "./dataShelf";
@@ -87,6 +89,10 @@ export interface ResultSink {
   onStep?: (what: StepKind, work: SavedSession, run?: Run) => void;
   /** Changes the list of the data files of the thesis, and gives the new one. */
   onShelf?: (change: (shelf: DataShelf) => DataShelf) => DataShelf;
+  /** What the results in Output were calculated from. */
+  ran?: Made[];
+  /** An earlier result stands on the page again, so what is changed there belongs to it. */
+  onShownAgain?: (id: string) => void;
   /** Whether a data file was opened from this place before, on this computer. */
   knows?: (path: string) => boolean;
   /** The file of the open thesis. Its data can stand beside it. */
@@ -132,6 +138,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
   };
   /** The list of analyses is on the page, and not the choices of one of them. */
   const [picking, setPicking] = useState(true);
+  /** The choices of an earlier result were asked for, so they are open until the next run. */
+  const [reopened, setReopened] = useState(false);
   /** The latest result and the exact request that produced it. */
   const [shown, setShown] = useState<{ key: string; result: DataAnalysisResult } | null>(null);
   /** What came of the latest question of each kind about the shown result, and the exact request it came from. */
@@ -178,6 +186,16 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const form = useMemo(() => (data ? readChoices(data, choices) : null), [data, choices]);
   const key = keyOf(form?.request ?? null);
   const fresh = shown !== null && shown.key === key;
+  const ran = outputs?.ran;
+  /** Choices on the form that gave no result yet. */
+  const hasUnrun = useMemo(() => {
+    if (!data || !source || fresh || isBlank(choices)) return false;
+    const asked = form?.request;
+    if (!asked) return true;
+    const wanted = keyOf({ ...asked, token: "" });
+    const session = sessionOf(data, source, choices, preparation, false, false);
+    return !ran?.some((made) => keyOf({ ...made.request, token: "" }) === wanted && isSameData(made.work, data) && isPreparedAlike(made, session));
+  }, [data, source, fresh, choices, form, preparation, ran]);
   const updating = live && autoUpdate && key !== null && !fresh && key !== failed;
 
   const showResult = fresh || updating;
@@ -218,6 +236,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
 
   const startOver = () => {
     round.current += 1;
+    setReopened(false);
     setShown(null);
     setLive(false);
   };
@@ -279,6 +298,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     const mine = round.current;
     const run = { key: asked, how, left: false, stopped: false, round: mine };
     running.current = run;
+    setReopened(false);
     const back = keepPlace();
     const name = begin();
     setBusy("run");
@@ -919,6 +939,62 @@ export function useDataAnalysis(outputs?: ResultSink) {
     // Its entry is newer than any copy of the work somewhere else.
     return continueWith(entry?.work ?? saved, entry?.id ?? null);
   };
+  /**
+   * Puts the choices of an earlier result on the form again, on its data as they are prepared now. The result itself stays
+   * as it is, and the next run gives another one. Returns whether the result stands beside its choices.
+   */
+  const reopen = async ({ id, made, result, aiDraft }: Pick<AnalysisItem, "id" | "result" | "aiDraft"> & { made: Made }, isOpen: boolean): Promise<"shown" | "opened" | "waiting"> => {
+    // What R works on belongs to the choices that are on the page.
+    if (busy !== null) return "waiting";
+    later.current = null;
+    // Choices that did not run yet become a step of the history, so nothing of them is lost.
+    const unrun = hasUnrun ? snapshot() : null;
+    if (unrun) sink.current?.onStep?.("choices", unrun);
+    const list = park();
+    const entry = list.all.find((e) => e.id === made.entry?.id) ?? entryFor(list, made.work);
+    if (!isOpen && !(await openWork(made.work, entry?.id))) {
+      const waiting = shelf().open;
+      // Work that has no place in the list cannot be told from other work, such as the sample.
+      if (waiting !== null) later.current = { item: { id, made, result, aiDraft }, id: waiting };
+      return "waiting";
+    }
+    const { data: now, source: from, preparation: today } = open.current;
+    if (!now || !from) return "waiting";
+    // Another version of the file can have its columns in other places.
+    const known = isOpen ? choicesNow.current : entry && (isSameData(entry.work, now) ? entry.work.choices : moveChoices(entry.work, now));
+    const session = sessionOf(now, from, known ?? NO_CHOICES, today, false, autoUpdate);
+    const next = choicesAgain(made, session, now);
+    startOver();
+    setLook(null);
+    setMeasuring(null);
+    setChoices(next);
+    begun.current = { levels: next.levels, manySamples: next.manySamples, level: next.level };
+    setPicking(false);
+    setReopened(true);
+    setError(null);
+    setStopped(null);
+    setFailed(null);
+    setSaved(false);
+    const { request } = readChoices(now, next);
+    // An older version can have given other numbers for the same question.
+    const isShown = request !== null && !canDiffer(result) && isSameData(made.work, now) && isPreparedAlike(made, session) && keyOf({ ...request, token: "" }) === keyOf({ ...made.request, token: "" });
+    setAiDraft(isShown ? aiDraft : null);
+    if (isShown) {
+      setShown({ key: keyOf(request)!, result });
+      setMain({ request, result, work: made.work });
+      sink.current?.onShownAgain?.(id);
+    }
+    return isShown ? "shown" : "opened";
+  };
+  /** A result whose choices were asked for while its file could not be found. They open once the file is there. */
+  const later = useRef<{ item: Pick<AnalysisItem, "id" | "result" | "aiDraft"> & { made: Made }; id: string | null } | null>(null);
+  useEffect(() => {
+    const asked = later.current;
+    if (!asked || !data || busy !== null) return;
+    later.current = null;
+    if (shelf().open === asked.id) void reopen(asked.item, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Once, when the data are there.
+  }, [data, busy]);
   const openEntry = async (id: string) => {
     const entry = park().all.find((e) => e.id === id);
     return entry ? continueWith(entry.work, id, true) : false;
@@ -965,6 +1041,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   /** Leaves the open data, for a thesis that has none yet. The file itself stays where it is. */
   const close = () => {
     startOver();
+    later.current = null;
     typed.current += 1;
     open.current = { token: "", preparation: NO_PREPARATION, file: open.current.file + 1, data: null, source: null };
     setMain(null);
@@ -1035,7 +1112,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setPublishedError(null);
     },
     runExample, planned, runSteps, startOver,
-    lookAt, turnRound, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, nameByQuestions, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, otherNamed, nameColumns, calledNow, autosaved,
-    preparation, prepare, prepareWith, saveThemes, lostSteps, tab, setTab, picking, setPicking,
+    lookAt, turnRound, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, nameByQuestions, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, reopen, reopened, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, otherNamed, nameColumns, calledNow, autosaved,
+    preparation, prepare, prepareWith, saveThemes, lostSteps, tab, setTab, picking, setPicking, hasUnrun,
   };
 }

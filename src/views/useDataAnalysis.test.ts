@@ -1341,3 +1341,107 @@ it("asks again whether a question was asked twice once one of the two is another
   act(() => s.current.change({ outcome: "V3" }));
   expect(s.current.choices.askedTwice).toBeNull();
 });
+
+/** A result of V1 in /f.csv, as Output keeps it. */
+async function withResult() {
+  const onStep = vi.fn(), onResult = vi.fn();
+  const all = await withList(true, { onStep, onResult });
+  const { s, openFile } = all;
+  await openFile("/f.csv", "one");
+  act(() => s.current.change({ chosen: ["V1"] }));
+  await act(async () => s.current.run());
+  const [result, , made] = onResult.mock.lastCall! as [DataAnalysisResult, string, Made];
+  const item = { id: "one", result: { ...result, notes: [] }, made, aiDraft: null } as Parameters<typeof s.current.reopen>[0];
+  return { ...all, onStep, onResult, item };
+}
+
+it("opens the choices of a result again, beside it only while the data are prepared as they were", async () => {
+  const { s, item, onResult } = await withResult();
+  act(() => s.current.askNew({ kind: "correlation", chosen: ["V2", "V3"] }));
+  let how: string | undefined;
+  await act(async () => void (how = await s.current.reopen(item, true)));
+  expect(s.current.choices).toMatchObject({ kind: item.made.work.choices.kind, chosen: ["V1"] });
+
+  // With a 9 that means no answer now, the same question has other numbers. The result is not shown as if it were of today, and Run adds another one.
+  await act(async () => void (await s.current.prepare(nine)));
+  await act(async () => void (how = await s.current.reopen(item, true)));
+  expect([how, s.current.fresh, s.current.result]).toEqual(["opened", false, null]);
+  expect(s.current.choices.chosen).toEqual(["V1"]);
+  await act(async () => s.current.run());
+  expect(onResult.mock.lastCall![1]).toBe("new");
+});
+
+it("keeps what was said about a number of another column, and what did not run yet", async () => {
+  const { s, item, onStep } = await withResult();
+  act(() => s.current.change({ noAnswer: { "V2:99": true } }));
+  act(() => s.current.askNew({ kind: "correlation", chosen: ["V2", "V3"] }));
+  expect(s.current.hasUnrun).toBe(true);
+  onStep.mockClear();
+  await act(async () => void (await s.current.reopen(item, true)));
+  expect(s.current.choices.noAnswer).toEqual({ "V2:99": true });
+  expect(onStep.mock.calls[0]).toMatchObject(["choices", { choices: { kind: "correlation", chosen: ["V2", "V3"] } }]);
+});
+
+it("takes what was said about a number to the place where its column stands now", async () => {
+  const { s, item, openFile } = await withResult();
+  act(() => s.current.change({ noAnswer: { "V1:99": true } }));
+  await openFile("/g.csv", "two");
+  // The file of the result got a new first column meanwhile.
+  open.mockResolvedValue(file("t9", ["new", "a", "b", "c"], "nine"));
+  await act(async () => void (await s.current.reopen(item, false)));
+  expect(s.current.choices).toMatchObject({ chosen: ["V2"], noAnswer: { "V2:99": true } });
+  expect(s.current.choices.noAnswer).not.toHaveProperty("V1:99");
+});
+
+it("never takes the place of what R works on", async () => {
+  const { s, item, onResult } = await withResult();
+  let finish = (_: DataAnalysisResult) => {};
+  run.mockImplementationOnce(() => new Promise((r) => (finish = r)));
+  act(() => s.current.askNew({ kind: "correlation", chosen: ["V2", "V3"] }));
+  act(() => void s.current.run());
+  await act(async () => void (await s.current.reopen(item, true)));
+  expect(s.current.choices.kind).toBe("correlation");
+  onResult.mockClear();
+  await act(async () => finish(answer({ variables: ["V2", "V3"] } as DataAnalysisRequest)));
+  expect(onResult).toHaveBeenCalledTimes(1);
+});
+
+it("opens the choices that were asked for once a missing file is found", async () => {
+  const { s, item, openFile } = await withResult();
+  act(() => s.current.askNew({ kind: "correlation", chosen: ["V2", "V3"] }));
+  await openFile("/g.csv", "two");
+  open.mockRejectedValue("data_error|file_not_found|");
+  let how: string | undefined;
+  await act(async () => void (how = await s.current.reopen(item, false)));
+  expect([how, s.current.data]).toEqual(["waiting", null]);
+  open.mockResolvedValue(file("t1"));
+  await act(() => s.current.restore());
+  await wait(0);
+  expect(s.current.choices).toMatchObject({ kind: item.made.work.choices.kind, chosen: ["V1"] });
+});
+
+it("does not say that choices never ran when their result is in Output", async () => {
+  const ran: Made[] = [], onShownAgain = vi.fn();
+  const { s, openFile } = await withList(true, { onResult: (_r, _h, made) => void (made && ran.push(made)), onShownAgain, get ran() { return [...ran]; } });
+  await openFile("/f.csv", "one");
+  act(() => s.current.change({ chosen: ["V1"] }));
+  await act(async () => s.current.run());
+  await openFile("/g.csv", "two");
+  await openFile("/f.csv", "one");
+  expect([s.current.choices.chosen, s.current.fresh, s.current.hasUnrun]).toEqual([["V1"], false, false]);
+  act(() => s.current.change({ chosen: ["V2"] }));
+  expect(s.current.hasUnrun).toBe(true);
+});
+
+it("forgets a request for a missing file once the page is closed", async () => {
+  const { s, item, openFile } = await withResult();
+  act(() => s.current.askNew({ kind: "correlation", chosen: ["V2", "V3"] }));
+  await openFile("/g.csv", "two");
+  open.mockRejectedValue("data_error|file_not_found|");
+  await act(async () => void (await s.current.reopen(item, false)));
+  act(() => s.current.close());
+  open.mockResolvedValue(file("t1"));
+  await openFile("/f.csv", "one");
+  await wait(0);
+  expect(s.current.choices.kind).toBe("correlation");
+});

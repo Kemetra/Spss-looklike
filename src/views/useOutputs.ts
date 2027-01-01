@@ -186,6 +186,12 @@ export function useOutputs() {
     [edit, put],
   );
 
+  /** The page of the analyses shows this entry again, so what is run or asked there belongs beside it. */
+  const goOn = useCallback((id: string) => {
+    asked.current = true;
+    put({ ...now.current, liveId: id });
+  }, [put]);
+
   /** The outcome of repeating an entry: in its place, with the earlier numbers kept, or as a new entry with a title of its own. A step of a template has no entry yet, and the chapter knows it by its id. */
   const addRepeated = useCallback(
     (id: string, given: DataAnalysisResult, repeated: Made, names: Renames, title: string | null) => {
@@ -601,7 +607,7 @@ export function useOutputs() {
   }, [loaded, list, keep]);
 
   return {
-    items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, workId: list.workId, shelf: list.shelf, chapter: list.chapter, viva: list.viva, papers: list.papers, comments: list.comments, prior: list.prior, words: list.words, plans: list.plans, screens: list.screens, reported: list.reported, liveId: list.liveId, running, removed, error, busy,
+    goOn, items: list.items, path: list.path, unsaved: list.unsaved, work: list.work, workId: list.workId, shelf: list.shelf, chapter: list.chapter, viva: list.viva, papers: list.papers, comments: list.comments, prior: list.prior, words: list.words, plans: list.plans, screens: list.screens, reported: list.reported, liveId: list.liveId, running, removed, error, busy,
     /** Entries of the file that this version cannot show. They stay in it. */
     unread: list.unread.items.length,
     /** The parts that could be read only in part. They stay in the file as they came. */

@@ -640,7 +640,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       setupLabel={t.step2}
       strip={t.kinds[kind][0]}
       top={question || undefined}
-      needed={sentence !== null && (form.matters === "wrong" || form.askRole.some((c) => !choices.roles[c.key]))}
+      needed={sentence !== null && (form.matters === "wrong" || form.askRole.some((c) => !choices.roles[c.key])) || session.reopened}
       setup={
           <section className="stack an-form" aria-label={t.step2}>
             {!sentence && (

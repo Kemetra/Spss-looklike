@@ -13,8 +13,8 @@
   font-size: 0.9em;
 }
 
-.look-spss .title-term,
-.look-thesis .title-term {
+.look.look-spss .title-term,
+.look.look-thesis .title-term {
   text-align: center;
 }
 
