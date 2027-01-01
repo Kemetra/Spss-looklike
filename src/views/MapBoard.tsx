@@ -229,6 +229,22 @@ export const MapBoard: React.FC<{
   const coded = data.columns.flatMap((c) => (c.origin?.type === "coded" && map.codings.some((x) => x.columns.includes(c.origin?.type === "coded" ? c.origin.from : "")) ? [c.origin] : []));
   const scales = [...new Map(coded.map((o) => [JSON.stringify(o.answers), o.answers])).values()];
 
+  /** The numbers that the answers in words got. Who approves the map approves them too, so they stand where the map is approved. */
+  const numbersGiven = scales.length > 0 && (
+      <div className="stack tm-scales">
+        <h3 className="field-label">{t.numbers}</h3>
+        {scales.map((scale) => (
+          <p key={JSON.stringify(scale)}>
+            {scale.map((a, i) => (
+              <span key={i} className="tm-scale">
+                <Mixed>{a.text}</Mixed> {a.value === null ? <Minus size={13} aria-hidden="true" /> : <strong>{a.value}</strong>}
+              </span>
+            ))}
+          </p>
+        ))}
+      </div>
+  );
+
   const proposedBy = map.source.from === "ai" ? "ai" : steps.some((s) => s.why) ? "app" : null;
   const reasonOf = (step: MapStep) => (step.why ? t.why[step.why] : step.reason);
   /** What stands in the place of an analysis that is not chosen yet. */
@@ -387,6 +403,7 @@ export const MapBoard: React.FC<{
         )}
       />
 
+      {open && numbersGiven}
       {(session.error ?? notSettled) !== null && (
         <p className="callout callout-err" role="alert">
           {explainError(session.error ?? notSettled, locale)}
@@ -508,27 +525,14 @@ export const MapBoard: React.FC<{
         </section>
       )}
       {open && <PlannedMethods methods={session.methods} onTurn={session.turnMethod} />}
-      {(map.axes.length > 0 || scales.length > 0) && (
+      {(map.axes.length > 0 || (!open && scales.length > 0)) && (
         <Disclosure title={t.axes} hint={t.axesHint(map.axes.length)}>
           <div className="tm-axes">
             {map.axes.map((axis) => (
               <AxisCard key={axis.key} map={map} axis={axis} used={used.has(axis.key)} onItems={(list) => session.setItems(axis.key, list)} />
             ))}
           </div>
-          {scales.length > 0 && (
-            <div className="stack tm-scales">
-              <h3 className="field-label">{t.numbers}</h3>
-              {scales.map((scale) => (
-                <p key={JSON.stringify(scale)}>
-                  {scale.map((a, i) => (
-                    <span key={i} className="tm-scale">
-                      <Mixed>{a.text}</Mixed> {a.value === null ? <Minus size={13} aria-hidden="true" /> : <strong>{a.value}</strong>}
-                    </span>
-                  ))}
-                </p>
-              ))}
-            </div>
-          )}
+          {!open && numbersGiven}
         </Disclosure>
       )}
       {open && (

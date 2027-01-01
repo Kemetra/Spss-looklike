@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n";
 import type { AnalysisKind, DataColumn } from "../types/dataAnalysis";
@@ -49,6 +50,18 @@ describe("the question as a sentence", () => {
     expect(document.activeElement).toBe(slot);
   });
 
+  it("leads first to a place that is empty for a reason, and says it", () => {
+    const note = { text: "8 columns have answers in words.", label: "Turn them into numbers", go: () => {} };
+    render(
+      <I18nProvider initialLocale="en">
+        <QuestionSentence guide words={questionOf("compare_groups", "en")!} places={{ outcome: place({ label: "The number", options: [], note }), group: place(), chosen: place() }} />
+      </I18nProvider>,
+    );
+    expect(screen.getByRole("listbox", { name: "The number" })).toBeTruthy();
+    expect(screen.getByText(/8 columns have answers in words/)).toBeTruthy();
+    expect(screen.queryByText("No column by this name.")).toBeNull();
+  });
+
   it("closes with Escape and with a press elsewhere, and changes nothing", () => {
     const onChange = vi.fn();
     show("compare_groups", { group: place({ onChange }) });
@@ -82,6 +95,63 @@ describe("the question as a sentence", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("checkbox", { name: "Age" }));
     expect(onChange).toHaveBeenCalledWith(["V1", "V3"]);
     expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+});
+
+describe("a question that was just begun", () => {
+  const onGuided = vi.fn();
+  const Begun: React.FC<{ note?: Place["note"] }> = ({ note }) => {
+    const [guide, setGuide] = useState(true);
+    const [outcome, setOutcome] = useState<string[]>([]);
+    const [group, setGroup] = useState<string[]>([]);
+    return (
+      <I18nProvider initialLocale="en">
+        <QuestionSentence
+          words={questionOf("compare_groups", "en")!}
+          guide={guide}
+          onGuided={() => {
+            onGuided();
+            setGuide(false);
+          }}
+          places={{ outcome: place({ label: "The number", value: outcome, onChange: setOutcome, note }), group: place({ value: group, onChange: setGroup }), chosen: place() }}
+        />
+      </I18nProvider>
+    );
+  };
+  const list = () => screen.queryByRole("listbox")?.getAttribute("aria-label") ?? null;
+  const slot = (name: RegExp) => screen.getByRole("button", { name });
+
+  it("opens its first empty place, and the next one when that is filled", () => {
+    render(<Begun />);
+    expect(list()).toBe("The number");
+    expect(screen.getByRole("listbox")).toHaveFocus();
+    // Who presses the place all the same keeps its list.
+    fireEvent.click(slot(/^The number/));
+    expect(list()).toBe("The number");
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Enter" });
+    expect(list()).toBe("The groups");
+    expect(screen.getByRole("listbox")).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "ArrowDown" });
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Enter" });
+    expect(list()).toBeNull();
+    expect(slot(/^The groups/)).toHaveFocus();
+  });
+
+  it("opens nothing by itself after Escape", () => {
+    render(<Begun />);
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+    expect(list()).toBeNull();
+    fireEvent.click(slot(/^The number/));
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Enter" });
+    expect(list()).toBeNull();
+  });
+
+  it("says why columns are missing in a list, and leads to them", () => {
+    const go = vi.fn();
+    render(<Begun note={{ text: "8 columns with answers in words are not listed here.", label: "Prepare", go }} />);
+    expect(screen.getByText(/8 columns/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Prepare" }));
+    expect(go).toHaveBeenCalled();
   });
 });
 

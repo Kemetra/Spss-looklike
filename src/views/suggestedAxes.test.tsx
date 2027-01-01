@@ -16,9 +16,9 @@ const prepareWith = vi.fn(async (change: (p: Preparation) => Partial<Preparation
   now = { ...now, ...change(now) };
   return null;
 });
-const page = (token: string) => (
+const page = (token: string, data = file(token)) => (
   <I18nProvider initialLocale="en">
-    <PreparePanel session={{ data: file(token), preparation: now, prepareWith, busy: null, change: () => {}, setTab: () => {} } as unknown as Parameters<typeof PreparePanel>[0]["session"]} planning={{ library: null } as unknown as Parameters<typeof PreparePanel>[0]["planning"]} onMap={toMap} />
+    <PreparePanel session={{ data, preparation: now, prepareWith, busy: null, change: () => {}, setTab: () => {} } as unknown as Parameters<typeof PreparePanel>[0]["session"]} planning={{ library: null } as unknown as Parameters<typeof PreparePanel>[0]["planning"]} onMap={toMap} />
   </I18nProvider>
 );
 const toMap = vi.fn();
@@ -31,12 +31,37 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-it("makes the axes that are clear, says so, and names the one that is not", async () => {
-  vi.spyOn(api, "runDataAnalysis").mockImplementation(async (r) => (JSON.stringify(r).includes("V4") ? ({ notes: [{ code: "reversed_item", detail: { key: "V6", names: [] } }] } as unknown as DataAnalysisResult) : fine));
+const against = (r: unknown) => ((JSON.stringify(r).includes("V4") ? { notes: [{ code: "reversed_item", detail: { key: "V6", names: [] } }] } : fine) as unknown as DataAnalysisResult);
+
+it.each([["Yes, turn it round and save the axis", ["V6"]], ["No, save the axis as it is", []]])("asks one question about an item that goes the other way: %s", async (answer, reversed) => {
+  vi.spyOn(api, "runDataAnalysis").mockImplementation(async (r) => against(r));
   const { rerender } = render(page("one"));
   await act(async () => void fireEvent.click(all()));
   rerender(page("two"));
   expect(now.axes.map((a) => a.name)).toEqual(["Support"]);
+  expect(screen.getByText(/The answers to .*Trust 3.* go against the rest of .*Trust/)).toBeTruthy();
+  // No answer is suggested.
+  const answers = ["Yes, turn it round and save the axis", "No, save the axis as it is", "Look at the items"].map((name) => screen.getByRole("button", { name: new RegExp(name) }).className);
+  expect(new Set(answers).size).toBe(1);
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: new RegExp(answer) })));
+  expect(now.axes.map((a) => [a.name, a.reversed])).toEqual([["Support", []], ["Trust", reversed]]);
+});
+
+it("asks nothing about answers that have other numbers now", async () => {
+  vi.spyOn(api, "runDataAnalysis").mockImplementation(async (r) => against(r));
+  const { rerender } = render(page("one"));
+  await act(async () => void fireEvent.click(all()));
+  const other = { ...file("two"), columns: columns.map((c) => ({ ...c, answers: c.answers.map((a) => ({ ...a, value: 6 - a.value })) })) };
+  rerender(page("two", other));
+  expect(screen.queryByText(/go against the rest/)).toBeNull();
+  expect(screen.getByRole("button", { name: /^Review “Trust”/ })).toBeEnabled();
+});
+
+it("names an axis that a person has to look at", async () => {
+  vi.spyOn(api, "runDataAnalysis").mockImplementation(async (r) => (JSON.stringify(r).includes("V4") ? ({ notes: [{ code: "weak_item", detail: { key: "V6", names: [] } }] } as unknown as DataAnalysisResult) : fine));
+  const { rerender } = render(page("one"));
+  await act(async () => void fireEvent.click(all()));
+  rerender(page("two"));
   expect(screen.getByText(/1 axis was made\..*Look at these yourself.*Trust/)).toBeTruthy();
   expect(screen.getByRole("button", { name: /^Review “Trust”/ })).toBeEnabled();
 });

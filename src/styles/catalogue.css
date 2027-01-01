@@ -17,6 +17,7 @@
 .cat-search > svg { position: absolute; inset-inline-start: 13px; top: 50%; translate: 0 -50%; color: var(--text-muted); }
 .cat-search .input { width: 100%; padding-inline-start: 40px; }
 
+.cat-open { margin: 0 0 16px; gap: 4px 12px; }
 .cat-shelves { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 24px; margin-bottom: 20px; }
 .cat-shelves:empty { display: none; }
 .cat-shelves .da-try { margin: 0; }

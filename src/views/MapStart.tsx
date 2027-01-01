@@ -1,9 +1,10 @@
-import React, { useId, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import { Check, FileSpreadsheet, FileText, FlaskConical, ListTodo, Lock, Plus, Send, Waypoints, X, type LucideIcon } from "lucide-react";
 import { loadAiSettings } from "../ai";
 import { pickDataFileDialog, pickOpenFileDialog } from "../api/client";
 import { AiSend, receiverOf } from "../components/AiSend";
 import { Mixed } from "../components/Mixed";
+import { lastPlace } from "./lastPlace";
 import { PageHeader } from "../components/PageHeader";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
@@ -73,7 +74,9 @@ export const MapStart: React.FC<{
   const t = thesisMapText[locale].start;
   const { words } = questionnaireText[locale];
   const [ai] = useState(loadAiSettings);
-  const [pasting, setPasting] = useState(false);
+  const [pasting, setPasting] = useState(lastPlace.pasting);
+  const [isSent] = useState(lastPlace.pasting);
+  useEffect(() => void (lastPlace.pasting = false), []);
   const [pasted, setPasted] = useState("");
   const [choosing, setChoosing] = useState(false);
   const [notPrepared, setNotPrepared] = useState<unknown>(null);
@@ -189,7 +192,7 @@ export const MapStart: React.FC<{
             >
               <label className="da-field">
                 <span>{t.pasteLabel}</span>
-                <textarea className="textarea" rows={5} dir="auto" value={pasted} onChange={(e) => setPasted(e.target.value)} />
+                <textarea className="textarea" rows={5} dir="auto" autoFocus={isSent} value={pasted} onChange={(e) => setPasted(e.target.value)} />
               </label>
               <div>
                 <button type="submit" className="btn" disabled={!pasted.trim()}>

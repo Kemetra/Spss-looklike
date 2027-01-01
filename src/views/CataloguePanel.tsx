@@ -7,6 +7,7 @@ import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { CATALOGUE, COLUMNS, GROUPS, kindsOf, recentKinds, search, starredKinds, toggleStar, type GroupId, type Kind } from "./catalogue";
 import { GUIDE } from "./catalogueGuide";
 import { absentFrom, type Opened } from "./notHere";
+import { lastPlace } from "./lastPlace";
 import { SENTENCES, questionOf } from "./questionSentence";
 import "../styles/catalogue.css";
 
@@ -55,17 +56,28 @@ export const GuideFacts: React.FC<{ kind: Kind }> = ({ kind }) => {
 export const CataloguePanel: React.FC<{
   /** `set`: choices that are settled already, such as ranks. */
   onPick: (kind: Kind, set?: Opened["set"]) => void;
+  /** What is open already, and the way back to it. */
+  back?: React.ReactNode;
   /** Other ways to begin, beside the title. */
   actions?: React.ReactNode;
   /** The questions that lead to an analysis. They open into the page. */
   chooser?: React.ReactNode;
   /** Ready-made questions about the sample. */
   examples?: React.ReactNode;
-}> = ({ onPick, actions, chooser, examples }) => {
+}> = ({ onPick: pick, back, actions, chooser, examples }) => {
   const { locale, dir, tx } = useI18n();
   const kinds = dataAnalysisText[locale].kinds;
   const at = locale === "ar" ? 1 : 0;
-  const [typed, setTyped] = useState("");
+  const [typed, setFilter] = useState(lastPlace.filter);
+  // It waits while the person looks at another page, and has done its work once an analysis is picked.
+  const setTyped = (text: string) => {
+    lastPlace.filter = text;
+    setFilter(text);
+  };
+  const onPick: typeof pick = (...picked) => {
+    lastPlace.filter = "";
+    pick(...picked);
+  };
   const [recent] = useState(recentKinds);
   const [starred, setStarred] = useState(starredKinds);
   const [shown, setShown] = useState<Kind | null>(() => recent[0] ?? null);
@@ -167,6 +179,7 @@ export const CataloguePanel: React.FC<{
           </label>
           {actions && <div className="page-actions">{actions}</div>}
         </div>
+        {back}
         {!searching && (
           <ul className="cat-asked" aria-label={tx("Start from your question", "ابدأ من سؤالك")}>
             {ASKED.map((kind) => (

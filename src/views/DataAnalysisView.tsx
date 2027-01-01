@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, ChartColumn, ChevronDown, Copy, FileDown, FlaskConical, FolderOpen, Layers, Play, Rows3 } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, ChartColumn, ChevronDown, Copy, FileDown, FlaskConical, FolderOpen, Layers, Play, Rows3, Waypoints } from "lucide-react";
 import { loadAiSettings } from "../ai";
 import { api, pickDataFileDialog } from "../api/client";
 import { AiResult } from "../components/AiResult";
@@ -111,6 +111,8 @@ import { useItemsShown, useReport, useThesisFiles } from "./thesisFiles";
 import { sayIn, translated } from "./thesisWords";
 import { questionOf as sentenceOf } from "./questionSentence";
 import { stillToDo } from "./stillToDo";
+import { lastPlace } from "./lastPlace";
+import { isBlank } from "./analysisChoices";
 import { fitOf } from "./studyDesign";
 import { resultForAi } from "./resultsForAi";
 import { isolated } from "../i18n/direction";
@@ -201,7 +203,7 @@ const BeforeResult: React.FC<{ kind: Choices["kind"]; /** The columns that stand
   );
 };
 
-export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results, where the R code of the one on the page comes from, and the data files of the thesis. */ outputs: ReturnType<typeof useOutputs>; /** Begins with the questions that lead to an analysis. */ startChooser?: boolean; /** How to get R, while it is missing. */ rSetup?: React.ReactNode; onChooseAnalysis: () => void; /** Saves the open data as a file for SPSS. */ onSaveData: () => void; onShowOutputs: () => void; onPage: (page: StepPage) => void; /** The thesis map, which reads the axes from the questionnaire file. */ onMap: () => void; /** Analyses that the assistant or Claude proposed. */ plan: PlanSession; onShowResult: (id: string) => void }> = ({ session, plan, onShowResult, history, planning, outputs, startChooser, rSetup, onChooseAnalysis, onSaveData, onShowOutputs, onPage, onMap }) => {
+export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnalysis>; history: ReturnType<typeof useHistory>; planning: Planning; /** The saved results, where the R code of the one on the page comes from, and the data files of the thesis. */ outputs: ReturnType<typeof useOutputs>; /** Begins with the questions that lead to an analysis. */ startChooser?: boolean; /** How to get R, while it is missing. */ rSetup?: React.ReactNode; onChooseAnalysis: () => void; /** Saves the open data as a file for SPSS. */ onSaveData: () => void; onShowOutputs: () => void; onPage: (page: StepPage) => void; /** The thesis map, which reads the axes from the questionnaire file. */ onMap: () => void; /** The map has a plan or hypotheses already, so nothing is pasted there. */ isMapBegun?: boolean; /** Analyses that the assistant or Claude proposed. */ plan: PlanSession; onShowResult: (id: string) => void }> = ({ session, plan, onShowResult, history, planning, outputs, startChooser, rSetup, onChooseAnalysis, onSaveData, onShowOutputs, onPage, onMap, isMapBegun = false }) => {
   const { locale, tx, dir } = useI18n();
   const Forward = dir === "rtl" ? ArrowLeft : ArrowRight;
   const t = dataAnalysisText[locale];
@@ -214,7 +216,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     data, source, look, form, choices, change, error, setError, busy, setBusy, saved, setSaved, aiDraft, setAiDraft,
     result, fresh, updating, autoUpdate, setAutoUpdate, run, runExample, startOver, lookAt, turnRound, openLooked, cancelLook, openSheet, openSample,
     offer, restore, forget, fileChanged, autosaved,
-    preparation, prepareWith, lostSteps, tab, setTab, picking, setPicking,
+    preparation, prepareWith, lostSteps, tab, setTab, picking, setPicking, guiding, setGuiding,
   } = session;
   const { kind, method, completeRows, robust } = choices;
   const paired = form ? form.paired : choices.paired;
@@ -227,9 +229,14 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const entry = openEntry(outputs.shelf);
   const [path, setPath] = useState("");
   const [showPublished, setShowPublished] = useState(false);
-  const [resultTab, setResultTab] = useState<ResultTab>(wayToRead);
-  // Another kind of analysis begins with its own result, in the way that the person reads.
-  useEffect(() => setResultTab(wayToRead()), [kind]);
+  // Another kind of analysis begins with its own result, in the way that the person reads. Who comes back to a result finds the tab that was open.
+  const [openTab, setOpenTab] = useState(lastPlace.tab);
+  // Another file or thesis begins anew, also while this page stays open.
+  const resultTab = openTab !== null && openTab === lastPlace.tab && openTab.kind === kind ? (openTab.id as ResultTab) : wayToRead();
+  const setResultTab = (id: ResultTab) => {
+    lastPlace.tab = { kind, id };
+    setOpenTab(lastPlace.tab);
+  };
   const showView = (to: ResultTab) => {
     if (to === "result" || to === "details") keep(READ_KEY, to);
     setResultTab(to);
@@ -274,7 +281,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const columns = data?.columns ?? [];
   const halves = useMemo(() => (data ? halvesOf(data) : []), [data]);
   const ticks = useMemo(() => tickQuestions(data?.columns ?? []), [data]);
-  const wordColumns = useMemo(() => (data && !data.joined ? suggestCodings(data, preparation).flatMap((d) => d.columns).length : 0), [data, preparation]);
+  const worded = useMemo(() => (data && !data.joined ? suggestCodings(data, preparation).flatMap((d) => d.columns) : []), [data, preparation]);
+  const wordColumns = worded.length;
   const axesInNames = useMemo(() => (data && !data.joined ? suggestAxes(data, preparation).length : 0), [data, preparation]);
   /** What somebody calculated in the file before it came here. */
   const waiting = useMemo(() => (data && !data.joined ? scoresToTake(data, preparation) : []), [data, preparation]);
@@ -300,6 +308,12 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     // The right analysis depends on how the answers were collected, so nobody is led past that question.
     setPart({ id: !preparation.design ? "qn-design" : wordColumns > 0 ? "qn-coding" : "qn-axes" });
   };
+  /** A question was begun and left open, for example to prepare its columns. The way on leads back to it, and says so. */
+  const isLeftOpen = !picking && result === null && !isBlank(choices);
+  const toAnalysis = isLeftOpen ? tx("Back to your question", "ارجع إلى سؤالك") : tx("Choose the analysis", "اختر التحليل");
+  const checkFirst = tx("Or check and prepare the data below first.", "أو راجع البيانات وجهّزها أولًا من الأسفل.");
+  /** Nothing was done with the file yet, so the two ways to begin stand side by side. */
+  const isNewFile = data !== null && items.length === 0 && result === null && !data.joined && !isLeftOpen;
   const axes = columns.flatMap((c) => {
     const o = c.origin;
     // Axes, and their means of two people; a total has axes behind it instead of items.
@@ -487,6 +501,18 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       {data && ai.on && !plan.plan && <AiPlanForm key={data.token} settings={ai} data={data} chapter={chapter} onProposal={plan.propose} onOpen={openKind} />}
 
       <CataloguePanel
+        back={
+          data && (result !== null || !isBlank(choices)) && (
+            <p className="row-wrap cat-open">
+              <span>
+                {result !== null ? tx("Open result:", "النتيجة المفتوحة:") : tx("Open question:", "السؤال المفتوح:")} <strong><Mixed>{made ? titleOf(made, locale) : t.kinds[kind][0]}</Mixed></strong>
+              </span>
+              <button type="button" className="link" onClick={() => setPicking(false)}>
+                {tx("Back to it", "ارجع إليه")}
+              </button>
+            </p>
+          )
+        }
         onPick={(kind, set) => openKind({ kind, set })}
         actions={
           <button type="button" className="btn" onClick={() => setShowPublished(true)}>
@@ -607,6 +633,13 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       )}
     </div>
   );
+  /** Why questions that were answered in words are not in a list, and the way to them. */
+  const withoutWorded = (list: DataColumn[]) => {
+    // A column that stands in another place of the question is not missing.
+    const used = form ? [form.outcome, form.group, ...form.variables] : [];
+    const n = worded.filter((key) => !used.includes(key) && !list.some((c) => c.key === key)).length;
+    return n > 0 ? { text: q.wordsNotHere(n), label: q.goPrepare, go: goPrepare } : undefined;
+  };
   const question = sentence && form && ((panes: { open: boolean; toggle: () => void }) => (
     <section className="question" data-answered={report ? "" : undefined} aria-label={tx("The question", "السؤال")}>
       <div className="question-head">
@@ -616,10 +649,12 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       <QuestionSentence
         key={kind}
         words={sentence}
+        guide={guiding}
+        onGuided={() => setGuiding(false)}
         places={{
-          outcome: { label: outcomeLabel, options: madeFirst(holds(form.outcomes)), value: form.outcome ? [form.outcome] : [], onChange: ([outcome]) => change({ outcome }) },
-          group: { label: groupLabel, options: madeFirst(holds(groupList)), value: form.group ? [form.group] : [], onChange: ([group]) => change({ group }) },
-          chosen: { label: kind === "regression" ? t.pick.predictors : kind === "reliability" ? t.pick.items : t.pick.variables, options: madeFirst(form.options), value: form.variables, before: session.columnsBefore, onChange: (chosen) => change({ chosen }) },
+          outcome: { label: outcomeLabel, options: madeFirst(holds(form.outcomes)), value: form.outcome ? [form.outcome] : [], note: withoutWorded(form.outcomes), onChange: ([outcome]) => change({ outcome }) },
+          group: { label: groupLabel, options: madeFirst(holds(groupList)), value: form.group ? [form.group] : [], note: withoutWorded(groupList), onChange: ([group]) => change({ group }) },
+          chosen: { label: kind === "regression" ? t.pick.predictors : kind === "reliability" ? t.pick.items : t.pick.variables, options: madeFirst(form.options), value: form.variables, before: session.columnsBefore, note: withoutWorded(form.options), onChange: (chosen) => change({ chosen }) },
         }}
       />
       {adviceNote}
@@ -1101,10 +1136,6 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           <NewerFile session={session} />
           <FileNotes session={session} />
           <NamesRow session={session} />
-          <div className="da-look">
-            <DataTable data={look.summary} rows={LOOK_ROWS} />
-          </div>
-          {!look.summary.noticed.onItsSide && <StrayText columns={look.summary.columns} turn={turnOf(look.path, look.summary)} />}
           <div className="row-wrap">
             {look.summary.sheets.length > 1 && (
               <label className="row-wrap sheet-meta">
@@ -1134,14 +1165,8 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </label>
             )}
           </div>
-          {!look.older && look.summary.sheets.length > 1 && !isSpss(look.summary.fileName) && (
-            <p className="callout row-wrap">
-              <span>{m.sheets}</span>
-              <button type="button" className="btn btn-sm" onClick={() => session.measureLooked(m.names)} disabled={busy !== null}>
-                {m.sheetsGo}
-              </button>
-            </p>
-          )}
+          {/* What is odd about the file stands before the button that takes it. */}
+          {!look.summary.noticed.onItsSide && <StrayText columns={look.summary.columns} turn={turnOf(look.path, look.summary)} />}
           {!look.older && (
             <div className="row-wrap">
               <strong>{look.summary.encoding ? t.look.question : t.look.questionPlain}</strong>
@@ -1152,6 +1177,17 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 {t.look.cancel}
               </button>
             </div>
+          )}
+          <div className="da-look">
+            <DataTable data={look.summary} rows={LOOK_ROWS} />
+          </div>
+          {!look.older && look.summary.sheets.length > 1 && !isSpss(look.summary.fileName) && (
+            <p className="callout row-wrap">
+              <span>{m.sheets}</span>
+              <button type="button" className="btn btn-sm" onClick={() => session.measureLooked(m.names)} disabled={busy !== null}>
+                {m.sheetsGo}
+              </button>
+            </p>
           )}
         </section>
       )}
@@ -1215,23 +1251,58 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           )}
           {source?.type === "file" && <ChangesNote quiet changes={data.changes} />}
           {source?.type === "file" && <PracticeNotice outputs={outputs} />}
-          <div className="data-next">
-            {toPrepare && (
-              <p className="row-wrap">
-                <button type="button" className="btn btn-primary" onClick={goPrepare} disabled={busy !== null}>
-                  {toPrepare.label}
+          {isNewFile ? (
+            <div className="data-ways">
+              <section aria-label={tx("I have written hypotheses", "عندي فرضيات مكتوبة")}>
+                <h2>{tx("I have written hypotheses", "عندي فرضيات مكتوبة")}</h2>
+                <p>{isMapBegun ? tx("You have begun a thesis map. Your hypotheses stand there.", "بدأت خريطة الرسالة، وفرضياتك موجودة فيها.") : tx("Paste them, and the app suggests an analysis for each. Nothing runs before you approve.", "الصقها، ويقترح البرنامج تحليل كل فرضية. لا يعمل شيء قبل موافقتك.")}</p>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busy !== null}
+                  onClick={() => {
+                    lastPlace.pasting = !isMapBegun;
+                    onMap();
+                  }}
+                >
+                  <Waypoints size={16} aria-hidden="true" />
+                  {isMapBegun ? tx("Back to the thesis map", "ارجع إلى خريطة الرسالة") : tx("Paste the hypotheses", "الصق الفرضيات")}
                 </button>
-                <span className="sheet-meta">{toPrepare.why}</span>
+              </section>
+              <section aria-label={tx("I want to choose by myself", "أريد أن أختار بنفسي")}>
+                <h2>{tx("I want to choose by myself", "أريد أن أختار بنفسي")}</h2>
+                <p>{toPrepare ? toPrepare.why : checkFirst}</p>
+                <div className="row-wrap">
+                  {toPrepare && (
+                    <button type="button" className="btn" onClick={goPrepare} disabled={busy !== null}>
+                      {toPrepare.label}
+                    </button>
+                  )}
+                  <button type="button" className="btn" onClick={onChooseAnalysis} disabled={busy !== null}>
+                    {toAnalysis}
+                  </button>
+                </div>
+              </section>
+            </div>
+          ) : (
+            <div className="data-next">
+              {toPrepare && (
+                <p className="row-wrap">
+                  <button type="button" className="btn btn-primary" onClick={goPrepare} disabled={busy !== null}>
+                    {toPrepare.label}
+                  </button>
+                  <span className="sheet-meta">{toPrepare.why}</span>
+                </p>
+              )}
+              <p className="row-wrap">
+                <button type="button" className={toPrepare ? "btn" : "btn btn-primary"} onClick={onChooseAnalysis} disabled={busy !== null}>
+                  <ChartColumn size={16} aria-hidden="true" />
+                  {toAnalysis}
+                </button>
+                <span className="sheet-meta">{checkFirst}</span>
               </p>
-            )}
-            <p className="row-wrap">
-              <button type="button" className={toPrepare ? "btn" : "btn btn-primary"} onClick={onChooseAnalysis} disabled={busy !== null}>
-                <ChartColumn size={16} aria-hidden="true" />
-                {tx("Choose the analysis", "اختر التحليل")}
-              </button>
-              <span className="sheet-meta">{tx("Or check and prepare the data below first.", "أو راجع البيانات وجهّزها أولًا من الأسفل.")}</span>
-            </p>
-          </div>
+            </div>
+          )}
           {sampleNotice}
           {notices}
         </section>
@@ -1254,7 +1325,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           {tab !== "history" && !data.joined && !(tab === "prepare" && toPrepare) && (
             <p className="row-wrap da-next">
               <button type="button" className="btn" onClick={tab === "check" && toPrepare ? goPrepare : again ? () => again(old) : onChooseAnalysis} disabled={busy !== null}>
-                {load.next(tab === "check" && toPrepare ? toPrepare.label : again ? repeatText[locale].againTitle : tx("Choose the analysis", "اختر التحليل"))}
+                {load.next(tab === "check" && toPrepare ? toPrepare.label : again ? repeatText[locale].againTitle : toAnalysis)}
                 <Forward size={16} aria-hidden="true" />
               </button>
             </p>

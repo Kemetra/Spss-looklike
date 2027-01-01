@@ -5,6 +5,9 @@ import { I18nProvider } from "../i18n";
 import { CataloguePanel } from "./CataloguePanel";
 import { HomeView } from "./HomeView";
 import type { ModelView } from "./modelView";
+import { lastPlace } from "./lastPlace";
+
+afterEach(() => void (lastPlace.filter = ""));
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
