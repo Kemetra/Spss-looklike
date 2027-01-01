@@ -55,15 +55,21 @@ export function calledSince(was: Mend[] = [], is: Mend[] = [], column: string, a
 
 /**
  * What the answers of two columns are called when they are put side by side, as the engine does it (`side_by_side`): names that the person
- * gave change nothing about which answers belong together.
+ * gave change nothing about which answers belong together, unless one name stands at other numbers in the two columns. `counts`: the answers
+ * that are not left out.
  */
-export function calledBeside(a: DataColumn, b: DataColumn): (column: DataColumn, answer: { text: string; value: number }) => string {
+export function calledBeside(a: DataColumn, b: DataColumn, counts: (column: DataColumn, value: number) => boolean = () => true): (column: DataColumn, answer: { text: string; value: number }) => string {
   const bare = (c: DataColumn) => c.kind === "numeric" && !c.origin && !c.labelled;
   const isNamed = Boolean(a.named || b.named) && [a, b].every((c) => c.named || bare(c));
   const nameIn = (c: DataColumn, value: number) => c.answers.find((x) => x.value === value && x.text !== String(value))?.text;
-  const names = (c: DataColumn) => c.answers.flatMap((x) => nameIn(c, x.value) ?? []);
-  const byNumber = Boolean(a.named && b.named) && !names(a).some((n) => names(b).includes(n));
-  return (column, { text, value }) => (byNumber ? String(value) : (isNamed && !nameIn(column, value) && nameIn(column === a ? b : a, value)) || text);
+  const names = (c: DataColumn) => c.answers.filter((x) => counts(c, x.value) && nameIn(c, x.value) !== undefined);
+  const isCrossed = names(a).some((x) => names(b).some((y) => y.text === x.text && y.value !== x.value));
+  return (column, { text, value }) => {
+    if (!isNamed) return text;
+    if (!isCrossed) return String(value);
+    const other = nameIn(column === a ? b : a, value);
+    return other !== undefined && nameIn(column, value) === undefined && !names(column).some((x) => x.text === other) ? other : text;
+  };
 }
 
 /** A group was made of these names, so they cannot go before it does. */

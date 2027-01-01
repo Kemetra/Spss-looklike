@@ -78,6 +78,8 @@ describe("two columns with the same numbers", () => {
     // Male and Female beside Yes and No: asked only where the person said yes before.
     expect(asks(named("V1", "Male", "Female"), named("V2", "Yes", "No"))).toBe(false);
     expect(asks(named("V1", "Agree", "Disagree"), named("V2", "Yes", "No"), true)).toBe(true);
+    // One slip in a name does not take the two columns apart.
+    expect(asks(named("V1", "Yes", "No"), named("V2", "Yes", "Not"))).toBe(true);
     // Names that an SPSS file brings are words of its own, as before.
     expect(asks(bare, { ...named("V2", "Yes", "No"), named: undefined })).toBe(false);
   });
@@ -86,8 +88,18 @@ describe("two columns with the same numbers", () => {
     const [a, b] = [named("V1", "Yes", "No"), named("V2", "No", "Yes")];
     expect(calledBeside(a, b)(a, a.answers[0])).toBe("Yes");
     expect(calledBeside(a, b)(b, b.answers[1])).toBe("Yes");
-    const c = named("V2", "Agree", "Disagree");
-    expect(calledBeside(a, c)(a, a.answers[0])).toBe(calledBeside(a, c)(c, c.answers[0]));
+    const meet = (x: DataColumn, y: DataColumn, counts?: (c: DataColumn, value: number) => boolean) => {
+      const called = calledBeside(x, y, counts);
+      return x.answers.map((answer, i) => called(x, answer) === called(y, y.answers[i]));
+    };
+    expect(meet(a, named("V2", "Agree", "Disagree"))).toEqual([true, true]);
+    expect(meet(a, named("V2", "Yes", "no"))).toEqual([true, true]);
+    // A name that only an answer left out has says nothing.
+    const [x, y] = [named("V1", "Yes", "No", "Missing"), named("V2", "Agree", "Missing", "Gone")];
+    expect(meet(x, y, (c, value) => value !== (c.key === "V1" ? 3 : 2))).toEqual([true, true, true]);
+    // A number never gets a name that its own column has for another number.
+    const [one, two] = [named("V1", "Yes", "2"), named("V2", "1", "Yes")];
+    expect(one.answers.map((answer) => calledBeside(one, two)(one, answer))).toEqual(["Yes", "2"]);
   });
 });
 

@@ -675,8 +675,60 @@ fn names_do_not_change_which_answers_of_two_columns_belong_together() {
             json!([words("V1", "Yes", "No"), words("V2", "Yes", "No")]),
             json!([words("V1", "Yes", "No"), words("V2", "Agree", "Disagree")]),
             json!([words("V1", "Yes", "No"), named("V2", &[("Yes", 1.0)])]),
+            json!([words("V1", "Yes", "No"), words("V2", "Yes", "no")]),
+            json!([words("V1", "Yes", "No"), words("V2", "Yes", "Not")]),
         ] {
             assert_eq!(run(mends.clone(), kappa), plain, "{mends}");
         }
+    }
+}
+
+/// How two people who read the same agree: the kappa, and how many people count.
+#[test]
+fn names_say_which_answers_agree_only_where_one_name_has_two_numbers() {
+    let Some(rscript) = find_rscript_executable(None) else {
+        return;
+    };
+    let file = open(
+        "first,second\n1,1\n1,1\n1,2\n2,2\n2,2\n2,1\n1,9\n9,2\n1,1\n9,9\n2,2\n1,2\n1,1\n2,1\n2,2\n",
+    );
+    let run = |mends: Value, left_out: bool| {
+        let data = mended(&file, json!({"mends": mends})).unwrap();
+        let codes = match left_out {
+            true => json!([{"column": "V1", "value": 9}, {"column": "V2", "value": 9}]),
+            false => json!([]),
+        };
+        let mut ask: DataAnalysisRequest = serde_json::from_value(json!({"token": "", "analysis": "readers", "variables": ["V1"], "missingCodes": codes, "further": {"split": false, "times": [], "others": ["V2"], "count": null}})).unwrap();
+        ask.token = data.summary.token.clone();
+        let result = run_analysis(&data, &ask, &rscript).unwrap();
+        (result.tables.iter().flat_map(|t| &t.rows))
+            .map(|row| serde_json::to_value(row).unwrap()["cells"].clone())
+            .collect::<Vec<_>>()
+    };
+    let three = |key: &str, one: &str, two: &str, nine: &str| {
+        named(key, &[(one, 1.0), (two, 2.0), (nine, 9.0)])
+    };
+    // The only name that both have belongs to a code that is left out, here at the same number.
+    let plain = run(json!([]), true);
+    let agreed = json!([
+        three("V1", "yes", "no", "missing"),
+        three("V2", "agree", "disagree", "missing")
+    ]);
+    assert_eq!(run(agreed, true), plain);
+    // At another number: the 2 of the second column is called as the left out 9 of the first one.
+    let odd = json!([
+        three("V1", "yes", "no", "missing"),
+        three("V2", "agree", "missing", "gone")
+    ]);
+    assert_eq!(run(odd, true), plain);
+    // Names at other numbers decide, and no two answers of one column become one.
+    let crossed = run(
+        json!([named("V1", &[("yes", 1.0)]), named("V2", &[("yes", 2.0)])]),
+        false,
+    );
+    let whole = run(json!([]), false);
+    assert_ne!(crossed, whole);
+    for rows in [&whole, &crossed] {
+        assert_eq!(rows[0][0], json!(15.0), "{rows:?}");
     }
 }

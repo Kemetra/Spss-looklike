@@ -647,10 +647,11 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
   const suspects = used.flatMap((c) => c.suspectCodes.map((value) => ({ column: c, value, id: `${c.key}:${value}` })));
   const answersOf = (key: string) => (byKey.get(key)?.answers ?? []).filter((a) => !noAnswer[`${key}:${a.value}`]).map((a) => a.text).sort();
   const pair = association ? [outcome, group].flatMap((key) => byKey.get(key) ?? []) : [];
-  const alike = pair.length === 2 ? calledBeside(pair[0], pair[1]) : null;
-  const [here, there] = pair.map((c) => c.answers.filter((a) => !noAnswer[`${c.key}:${a.value}`]).map((a) => alike?.(c, a) ?? a.text).sort());
+  const counts = (c: DataColumn, value: number) => !noAnswer[`${c.key}:${value}`];
+  const alike = pair.length === 2 ? calledBeside(pair[0], pair[1], counts) : null;
+  const [here, there] = pair.map((c) => c.answers.filter((a) => counts(c, a.value)).map((a) => alike?.(c, a) ?? a.text).sort());
   /** Male and Female beside Yes and No are no one question asked twice, unless the person said so before they had names. */
-  const isApart = pair.length === 2 && pair.every((c) => c.named) && !pair[0].answers.some((a) => pair[1].answers.some((b) => b.text === a.text));
+  const isApart = pair.length === 2 && pair.every((c) => c.named) && !pair[0].answers.some((a) => counts(pair[0], a.value) && pair[1].answers.some((b) => counts(pair[1], b.value) && b.text === a.text));
   /** Only two columns with the same two answers can be one question asked twice. */
   const maybeTwice = alike !== null && here.length === 2 && there.length === 2 && here.every((a, i) => a === there[i]) && (!isApart || choices.askedTwice === true);
   const threeGroups = answersOf(group).length > 2;
