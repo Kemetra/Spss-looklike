@@ -1,12 +1,12 @@
 import type { AnalysisKind, Axis, Construct, DataAnalysisRequest, DataAnalysisResult, Exclusion, Mend, Preparation } from "../types/dataAnalysis";
 import { NO_PREPARATION, inOrder, sameContents, type Choices, type Made, type SavedSession } from "./analysisChoices";
-import { withMend } from "./mends";
+import { calledSince, withMend } from "./mends";
 import { keysOf } from "./repeat";
 import { GUESSES, NEEDS } from "./studyDesign";
 
 /** Something that was decided in another way when a result was calculated. */
 export interface Changed {
-  what: "words" | "groups" | "order" | "numbers" | "missing" | "written" | "axis" | "axis_gone" | "people" | "pairs" | "design";
+  what: "words" | "names" | "groups" | "order" | "numbers" | "missing" | "written" | "axis" | "axis_gone" | "people" | "pairs" | "design";
   name: string;
   /** What a model calls the axis, where the person gave it another name there. */
   as?: string;
@@ -26,7 +26,8 @@ function byName({ columns, choices, preparation = NO_PREPARATION }: Pick<SavedSe
     preparation,
     nameOf,
     groups: (column: string) => sorted((preparation.mends ?? []).flatMap((m) => (m.type === "same" && isGroup(m) && of(column)(m.column) ? [{ to: m.to, texts: sorted(m.texts) }] : []))),
-    words: (column: string) => (preparation.mends ?? []).filter((m) => !isGroup(m) && of(column)(m.column)).map((m) => (m.type === "same" ? { to: m.to, texts: sorted(m.texts) } : sorted(m.answers))),
+    words: (column: string) => (preparation.mends ?? []).filter((m) => !isGroup(m) && m.type !== "names" && of(column)(m.column)).map((m) => (m.type === "same" ? { to: m.to, texts: sorted(m.texts) } : sorted(m.answers))),
+    names: (column: string) => sorted((preparation.mends ?? []).flatMap((m) => (m.type === "names" && of(column)(m.column) ? m.answers : []))),
     order: (column: string) => (preparation.orders ?? []).filter((o) => of(column)(o.column)).map((o) => o.answers),
     numbers: (column: string) => preparation.codings.filter((c) => c.columns.some(of(column))).map((c) => sorted(c.answers)),
     missing: (column: string) => sorted(preparation.missing.filter((m) => of(column)(m.column)).map((m) => m.value)),
@@ -202,7 +203,7 @@ export function changedSince(made: Made, now: SavedSession, notes: DataAnalysisR
   const axes = then.preparation.axes.filter((a) => keys.includes(a.key));
   const columns = [...new Set(keys.filter((k) => !k.startsWith("S")).map((k) => then.nameOf(k).slice(2)))];
   const found: Changed[] = [];
-  for (const what of ["words", "groups", "order", "numbers", "missing", "written"] as const) {
+  for (const what of ["words", "names", "groups", "order", "numbers", "missing", "written"] as const) {
     // A number that nobody was asked about today says nothing.
     const isOther = (name: string) => what === "missing" && [...today.codes(name)].some(([value, isCode]) => isCode !== (then.codes(name).get(value) ?? false));
     for (const name of columns) if (text(then[what](name)) !== text(today[what](name)) || isOther(name)) found.push({ what, name });
@@ -238,8 +239,9 @@ export function withMendsOf(own: Preparation, today: Preparation): Preparation {
   const mended = new Set(mends.map((m) => m.column));
   const others = (own.mends ?? []).filter((m) => !isGroup(m) && !mended.has(m.column));
   /** A group holds an answer in the way that it is written now. */
-  const now = (column: string, answer: string) => mends.reduce((said, m) => (m.type === "same" && m.column === column && m.texts.includes(said) ? m.to : said), answer);
+  const now = (column: string, answer: string) => (mended.has(column) ? calledSince(own.mends, mends, column, answer) : answer);
   const groups = (own.mends ?? []).flatMap((m) => (m.type === "same" && isGroup(m) ? [{ ...m, texts: [...new Set(m.texts.map((x) => now(m.column, x)))] }] : []));
-  const start = mends.reduce(withMend, { ...own, mends: others });
+  const excluded = own.excluded?.map((e) => (e.type === "answer" && (own.mends ?? []).some((m) => m.type === "names" && m.column === e.column) ? { ...e, text: now(e.column, e.text) } : e));
+  const start = mends.reduce(withMend, { ...own, ...(excluded && { excluded }), mends: others });
   return { ...start, mends: [...(start.mends ?? []), ...groups], design: today.design };
 }

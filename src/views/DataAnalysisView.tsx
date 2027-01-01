@@ -97,7 +97,7 @@ import { suggestAxes, suggestCodings } from "./questionnaire";
 import { fileNowText, sayDecided } from "../i18n/fileNow";
 import { mendsText, quoted, shortList } from "../i18n/mends";
 import { repeatText } from "../i18n/repeat";
-import { strayWords } from "./mends";
+import { nameable, strayWords } from "./mends";
 import type { Planning } from "./usePlanning";
 import type { DataTab, useDataAnalysis } from "./useDataAnalysis";
 import "../styles/data-analysis.css";
@@ -293,8 +293,11 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const { old, again: calculate } = useDataToday();
   const again = old.length > 0 ? calculate : null;
   /** The part of the questionnaire's page that comes next; a new object for each press. */
-  const [part, setPart] = useState<{ id: string } | null>(null);
+  const [part, setHere] = useState(lastPlace.going);
+  /** From an analysis this is another page, which begins anew. */
+  const setPart = (to: NonNullable<typeof part>) => setHere((lastPlace.going = to));
   useEffect(() => {
+    lastPlace.going = null;
     const place = part && document.getElementById(part.id);
     place?.scrollIntoView?.({ block: "start" });
     place?.focus({ preventScroll: true });
@@ -586,6 +589,17 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       }}
     />
   );
+  /** Groups that the file writes as 1 and 2 stand in every table like this. */
+  const inGroups = form && (form.asGroups || kind === "nested" ? [form.group, form.second] : kind === "association" ? [form.group, form.outcome] : form.more && form.request?.group && choices.roles[form.group] !== "amount" ? [form.group] : kind === "logistic" ? [form.outcome] : []);
+  const bare = data && inGroups && nameable(data, preparation).find((c) => inGroups.includes(c.key));
+  const namesNote = bare && (
+    <p className={report ? "row-wrap sheet-meta" : "callout callout-info row-wrap"}>
+      <span>{mendsText[locale].namesAsk(quoted(bare.name, locale), load.names(bare.answers.slice(0, 2).map((a) => String(a.value))))}</span>
+      <button type="button" className="btn btn-sm" disabled={busy !== null} onClick={() => { setTab("prepare"); setPart({ id: "qn-names", column: bare.key, file: data.sha256 }); }}>
+        {mendsText[locale].namesGo}
+      </button>
+    </p>
+  );
   /** The one answer about the whole file. While nobody gave it and the file shows a sign, it is open. */
   const collected = data && fit !== null && (
     <details key={`${data.fileName} ${fit === "unsaid"}`} className="an-more" open={fit === "unsaid" && data.designSign !== undefined && data.designSign !== null}>
@@ -659,9 +673,11 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
       />
       {adviceNote}
       {!report && fitNote}
+      {!report && namesNote}
       {noNumbers}
       {askedAbove && whoQuestion}
       {runButton(panes)}
+      {report && namesNote}
     </section>
   ));
   const inPlace = form && { outcome: [form.outcome], group: [form.group], chosen: form.variables };
@@ -695,6 +711,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
               </div>
             )}
             {(!sentence || report) && fitNote}
+            {!sentence && namesNote}
             {!sentence && noNumbers}
             {Object.keys(places).length > 0 && !places.chosen && <ColumnTray columns={madeFirst(holds(columns))} places={places} onDrop={drop} />}
             {form.theories && <TheoryQuestion choices={choices} change={change} />}
@@ -1316,12 +1333,12 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
           label={q.tabsLabel}
           tabs={[...(["check", "prepare"] as const).map((id) => ({ id, label: q.tabs[id] })), { id: "history" as const, label: historyText[locale].tab }]}
           current={tab}
-          onSelect={setTab}
+          onSelect={(to) => { setHere(null); setTab(to); }}
         >
           {tab === "check" && <ColumnLookPanel key={`look ${data.fileName}`} data={data} table={(chosen, onLook) => preview(data, { chosen, onLook })} />}
           {tab !== "check" && preview(data)}
           {tab === "check" && <DataCheckPanel key={data.fileName} session={session} goTo={goTo} onDesign={() => { setTab("prepare"); setPart({ id: "qn-design" }); }} onCount={(outcome) => { change({ kind: "many_choices", task: "list", outcome }); setTab("analyse"); }} />}
-          {tab === "prepare" && <PreparePanel session={session} planning={planning} onMap={onMap} />}
+          {tab === "prepare" && <PreparePanel session={session} planning={planning} onMap={onMap} naming={part?.file === data.sha256 ? part.column : undefined} />}
           {tab !== "history" && !data.joined && !(tab === "prepare" && toPrepare) && (
             <p className="row-wrap da-next">
               <button type="button" className="btn" onClick={tab === "check" && toPrepare ? goPrepare : again ? () => again(old) : onChooseAnalysis} disabled={busy !== null}>

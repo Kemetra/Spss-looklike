@@ -11,7 +11,9 @@ export const lastPlace: {
   tab: { kind: string; id: string } | null;
   /** The person is on the way to the thesis map to paste hypotheses there. */
   pasting: boolean;
-} = { filter: "", part: null, tab: null, pasting: false };
+  /** The part of the questionnaire's page that a press on another page leads to, and the column that it is about. */
+  going: { id: string; column?: string; file?: string } | null;
+} = { filter: "", part: null, tab: null, pasting: false, going: null };
 
 /** Another file or thesis has other results and questions. The way to paste hypotheses goes on: it leads to the map of what is open. */
-export const forgetPlaces = () => void Object.assign(lastPlace, { filter: "", part: null, tab: null });
+export const forgetPlaces = () => void Object.assign(lastPlace, { filter: "", part: null, tab: null, going: null });

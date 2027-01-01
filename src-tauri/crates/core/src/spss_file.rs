@@ -10,7 +10,6 @@ use crate::dataset::{
     MAX_COLUMNS, MAX_ROWS,
 };
 use crate::error::{CoreError, CoreResult};
-use crate::mend::Mend;
 use crate::output_file::replace;
 use crate::prepare::Origin;
 use crate::responses::latin_digits;
@@ -1198,11 +1197,7 @@ pub(crate) fn sav(data: &Dataset) -> Result<(Vec<u8>, SpssSaved), String> {
     }
     let spss = data.spss.as_deref();
     let names = names(data);
-    let is_mended = |key: &str| {
-        (data.preparation.mends.iter()).any(|m| match m {
-            Mend::Numbers { column, .. } | Mend::Same { column, .. } => column == key,
-        })
-    };
+    let is_mended = |key: &str| (data.preparation.mends.iter()).any(|m| m.column() == key);
     let mut befores = Vec::with_capacity(names.len());
     // By the name in the file before: the name in the new one.
     let mut still: BTreeMap<&str, &str> = BTreeMap::new();

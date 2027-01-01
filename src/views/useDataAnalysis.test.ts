@@ -1451,6 +1451,6 @@ it("forgets where the person was on a page once another file is open", async () 
   const { openFile } = await withResult();
   Object.assign(lastPlace, { filter: "t", part: "h1", tab: { kind: "correlation", id: "checks" }, pasting: true });
   await openFile("/g.csv", "two");
-  expect(lastPlace).toEqual({ filter: "", part: null, tab: null, pasting: true });
+  expect(lastPlace).toEqual({ filter: "", part: null, tab: null, pasting: true, going: null });
   lastPlace.pasting = false;
 });

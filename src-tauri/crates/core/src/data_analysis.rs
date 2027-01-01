@@ -1841,6 +1841,36 @@ pub(crate) fn answers_of(
 /// More different answers than this are not categories that two people can agree on.
 const MOST_AGREED_ANSWERS: usize = 20;
 
+/// What the answers of two columns are called when they are put side by side: by their words. Names that the person gave
+/// to numbers change nothing about which answers belong together. A number without a name has the one that the other
+/// column gives it, and where no name is in both columns, such as Yes and Agree, the numbers say it as before.
+fn side_by_side(data: &Dataset, pair: [usize; 2]) -> impl Fn(usize, f64) -> String + '_ {
+    let about = |i: usize| &data.summary.columns[i];
+    let bare = |i: usize| {
+        about(i).kind == ColumnKind::Numeric && about(i).origin.is_none() && !about(i).labelled
+    };
+    let named =
+        pair.iter().any(|i| about(*i).named) && pair.iter().all(|i| about(*i).named || bare(*i));
+    let text = move |side: usize, value: f64| {
+        let label = |i: usize| {
+            (value.fract() == 0.0)
+                .then(|| data.columns[i].labels.get(&(value as i64)))
+                .flatten()
+        };
+        match label(pair[1 - side]) {
+            Some(other) if named && label(pair[side]).is_none() => other.clone(),
+            _ => data.value_text(pair[side], value),
+        }
+    };
+    let names = |i: usize| data.columns[i].labels.values().collect::<BTreeSet<_>>();
+    let by_number =
+        pair.iter().all(|i| about(*i).named) && names(pair[0]).is_disjoint(&names(pair[1]));
+    move |side, value| match by_number {
+        true => value.to_string(),
+        false => text(side, value),
+    }
+}
+
 /// The codes of every answer in either column, one answer after another; "NA" where a column does
 /// not have it. The same word can have another code in the other column.
 fn shared_answers(
@@ -1851,6 +1881,10 @@ fn shared_answers(
 ) -> CoreResult<(Vec<String>, Vec<String>)> {
     let mut codes: BTreeMap<String, [Option<f64>; 2]> = BTreeMap::new();
     let mut order: Vec<(f64, String)> = Vec::new();
+    let called = side_by_side(
+        data,
+        [known_column(data, first)?, known_column(data, second)?],
+    );
     for (side, key) in [first, second].into_iter().enumerate() {
         let i = known_column(data, key)?;
         let about = &data.summary.columns[i];
@@ -1861,7 +1895,7 @@ fn shared_answers(
             if is_left_out(data, req, i, *value) {
                 continue;
             }
-            let text = data.value_text(i, *value);
+            let text = called(side, *value);
             if !codes.contains_key(&text) {
                 order.push((*value, text.clone()));
             }
@@ -1884,18 +1918,24 @@ fn same_two_answers(
     first: &str,
     second: &str,
 ) -> CoreResult<([f64; 2], [f64; 2])> {
-    let answers = |key: &str| -> CoreResult<Vec<(String, f64)>> {
+    let called = side_by_side(
+        data,
+        [known_column(data, first)?, known_column(data, second)?],
+    );
+    let answers = |side: usize, key: &str| -> CoreResult<Vec<(String, f64)>> {
         let i = known_column(data, key)?;
         let found = answers_of(data, req, key)?;
         match found[..] {
-            [_, _] => Ok(found.into_iter().map(|(c, text)| (text, c)).collect()),
+            [_, _] => Ok((found.into_iter())
+                .map(|(c, _)| (called(side, c), c))
+                .collect()),
             _ => Err(CoreError::data(
                 "two_answers_needed",
                 &data.summary.columns[i].name,
             )),
         }
     };
-    let (a, b) = (answers(first)?, answers(second)?);
+    let (a, b) = (answers(0, first)?, answers(1, second)?);
     let other = |text: &str| b.iter().find(|(t, _)| t == text).map(|(_, code)| *code);
     match (other(&a[0].0), other(&a[1].0)) {
         (Some(x), Some(y)) => Ok(([a[0].1, a[1].1], [x, y])),

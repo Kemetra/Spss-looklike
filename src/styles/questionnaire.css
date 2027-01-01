@@ -183,6 +183,22 @@ section.qn > div + div {
   color: var(--text-muted);
 }
 
+/* The numbers of a column and a name for each */
+.qn-names {
+  max-width: 34rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qn-names label {
+  display: grid;
+  grid-template-columns: minmax(4ch, max-content) 10rem minmax(0, 1fr);
+  gap: var(--sp-2) var(--sp-3);
+  align-items: center;
+  padding-block: var(--sp-1);
+}
+
 /* Written answers and the ideas ticked beside them */
 .oa-list {
   margin: 0;

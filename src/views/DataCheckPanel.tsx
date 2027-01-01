@@ -11,7 +11,7 @@ import { Mixed, NameOption } from "../components/Mixed";
 import { Reaches } from "../components/Reaches";
 import type { DataCheck, DataColumn, DatasetSummary, Exclusion, Mend, Preparation } from "../types/dataAnalysis";
 import { fileColumns } from "./analysisChoices";
-import { canBeNumbers, canJoin, groupable, isJoin, joinOf, nameOfJoin, strayWords, withMend, withoutMend, type Join } from "./mends";
+import { canBeNumbers, canJoin, groupable, isJoin, isUnderGroup, joinOf, nameOfJoin, strayWords, withMend, withoutMend, type Join } from "./mends";
 import { readNumber } from "./planning";
 import { readRows } from "./questionnaire";
 import { emptyMeansNo } from "./tickQuestions";
@@ -293,7 +293,7 @@ export const DataCheckPanel: React.FC<{ session: ReturnType<typeof useDataAnalys
 
       <Codes columns={codes} busy={busy !== null} onMend={onMend} />
 
-      <Mended mends={mends} kept={(m) => !canJoin(m.column, preparation)} nameOf={nameOf} busy={busy !== null} onUndo={(m) => save((now) => withoutMend(now, m))} />
+      <Mended mends={mends} kept={(m) => !canJoin(m.column, preparation) || isUnderGroup(m, mends)} nameOf={nameOf} busy={busy !== null} onUndo={(m) => save((now) => withoutMend(now, m))} />
 
       {found.several.length > 0 && (
         <div>

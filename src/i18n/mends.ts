@@ -31,6 +31,18 @@ const en = {
   given: (pairs: string) => `Words with a number: ${pairs}.`,
   noAnswer: (words: string) => `Without an answer: ${words}.`,
   became: (texts: string, to: string) => `${texts} became ${to}.`,
+  named: (pairs: string) => `Names of the numbers: ${pairs}.`,
+  groupFirst: "A group was made of these names. Undo the group first.",
+  namesTitle: "Names for the numbers",
+  namesHint: "Where the file writes 1 and 2 for two groups, say here what each number stands for. Tables and drawings then show the names. The numbers stay as they are.",
+  namesOf: (column: string) => `The numbers of “${column}”`,
+  namesCount: (n: number) => (n === 1 ? "1 person" : `${n} people`),
+  nameFor: (value: number, n: number) => `Name for ${value}, ${n === 1 ? "1 person" : `${n} people`}`,
+  namesSave: "Save the names",
+  namesSaved: "The names were saved. Results from before show the numbers until you calculate them again. To take the names back, go to “Check the data”.",
+  namesTwice: "Two numbers have the same name here, or a name is another number of this column.",
+  namesAsk: (column: string, example: string) => `The groups of ${column} are written as numbers, such as ${example}. Results show them like this.`,
+  namesGo: "Give them names",
   goThere: "Say what they mean",
   groupHint: "Small groups can be put together in one group with a name.",
   group: "Put groups together",
@@ -84,6 +96,18 @@ const ar: Texts = {
   given: (pairs) => `كلام أصبح رقمًا: ${pairs}.`,
   noAnswer: (words) => `بلا إجابة: ${words}.`,
   became: (texts, to) => `${texts} أصبحت ${to}.`,
+  named: (pairs) => `أسماء الأرقام: ${pairs}.`,
+  groupFirst: "جُمعت هذه الأسماء في فئة. تراجع عن الفئة أولًا.",
+  namesTitle: "أسماء الأرقام",
+  namesHint: "إذا كان الملف يكتب 1 و2 لمجموعتين، فحدّد هنا معنى كل رقم، فتظهر الأسماء في الجداول والرسومات. الأرقام نفسها تبقى كما هي.",
+  namesOf: (column) => `أرقام «${column}»`,
+  namesCount: (n) => `عدد الأشخاص: ${n}`,
+  nameFor: (value, n) => `اسم الرقم ${value}، عدد الأشخاص: ${n}`,
+  namesSave: "احفظ الأسماء",
+  namesSaved: "حُفظت الأسماء. النتائج السابقة تعرض الأرقام حتى تعيد حسابها. للتراجع عن الأسماء اذهب إلى «راجع البيانات».",
+  namesTwice: "هنا رقمان لهما الاسم نفسه، أو اسم هو رقم آخر في هذا العمود.",
+  namesAsk: (column, example) => `مجموعات ${column} مكتوبة أرقامًا، مثل ${example}، وهكذا تظهر في النتائج.`,
+  namesGo: "اكتب أسماءها",
   goThere: "حدّد معناها",
   groupHint: "يمكنك جمع المجموعات الصغيرة في فئة واحدة لها اسم.",
   group: "اجمعها في فئة واحدة",
@@ -140,6 +164,10 @@ export function sayMended(record: MendRecord, locale: "ar" | "en"): string {
   if (record.type === "same") {
     const ways = list(record.texts.map(quote));
     return isArabic ? `إجابة واحدة كانت مكتوبة بأكثر من شكل في ${name}: ${ways} حُسبت مع ${quote(record.to)}.` : `One answer was written in several ways in ${name}: ${ways} counted as ${quote(record.to)}.`;
+  }
+  if (record.type === "names") {
+    const all = list(record.given.map((a) => `${isArabic ? `\u200e${a.value}\u200e\u200f` : a.value} = ${quote(a.text)}`));
+    return isArabic ? `أرقام ${name} لها أسماء كتبها الباحث: ${all}.` : `The researcher named the numbers of ${name}: ${all}.`;
   }
   if (record.given.length + record.none.length === 0) return isArabic ? `في ${name} أكواد استخدمها الباحث كأرقام، فلا يُحسب الصفر في أولها.` : `${name} holds codes that the researcher used as numbers, so a zero before them does not count.`;
   // After its number a word goes on from right to left, also when it begins with a digit.

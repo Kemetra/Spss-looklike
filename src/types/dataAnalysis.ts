@@ -121,6 +121,8 @@ export interface DataColumn {
   doubtfulNumber?: { text: string; value: number } | null;
   categorical: boolean;
   labelled: boolean;
+  /** The person gave the numbers their names, and no group was made of them. */
+  named?: boolean;
   suspectCodes: number[];
   /** The lowest and the highest number. Missing in the tests of older parts. */
   low?: number | null;
@@ -232,9 +234,11 @@ export type Mend =
   /** What the words in a column of numbers mean; null: no answer. */
   | { type: "numbers"; column: string; answers: { text: string; value: number | null }[] }
   /** All of `texts` are the answer `to`, which is one of them. `grouped`: they are different answers, and `to` is the name of their group. */
-  | { type: "same"; column: string; texts: string[]; to: string; grouped?: boolean };
+  | { type: "same"; column: string; texts: string[]; to: string; grouped?: boolean }
+  /** What the numbers of a column stand for, such as 1 = Male. The numbers stay as they are. */
+  | { type: "names"; column: string; answers: { text: string; value: number }[] };
 /** The same in a result, where `column` is a name. */
-export type MendRecord = { type: "numbers"; column: string; given: { text: string; value: number }[]; none: string[]; cells: number } | { type: "same"; column: string; texts: string[]; to: string; grouped?: boolean };
+export type MendRecord = { type: "numbers"; column: string; given: { text: string; value: number }[]; none: string[]; cells: number } | { type: "names"; column: string; given: { text: string; value: number }[] } | { type: "same"; column: string; texts: string[]; to: string; grouped?: boolean };
 
 /** The answers of a column of words, from the first to the last, as the person put them. */
 export interface AnswerOrder {

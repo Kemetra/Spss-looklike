@@ -476,6 +476,7 @@ pub(crate) fn add_column(
         doubtful_number: None,
         categorical: false,
         labelled: !column.labels.is_empty(),
+        named: false,
         suspect_codes: vec![],
         low: None,
         high: None,

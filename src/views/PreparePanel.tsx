@@ -8,8 +8,10 @@ import { questionnaireText } from "../i18n/questionnaire";
 import { sheetDesignText } from "../i18n/sheetDesign";
 import { studyDesignText } from "../i18n/studyDesign";
 import { sheetSays, type SheetSays } from "./sheetDesign";
+import { withMend } from "./mends";
 import { designOfJoined } from "./studyDesign";
 import { DesignQuestion } from "../components/DesignQuestion";
+import { NameAnswers } from "../components/NameAnswers";
 import { OrderAnswers } from "../components/OrderAnswers";
 import { Reaches } from "../components/Reaches";
 import { RulePreview } from "../components/RulePreview";
@@ -496,7 +498,7 @@ const SuggestedAxes: React.FC<{ data: DatasetSummary; axes: Axis[]; busy: boolea
 /** Fewer items than this are quicker to put together by hand. */
 const SHORT_WAY = 6;
 
-export const PreparePanel: React.FC<{ session: Session; planning: Planning; onMap: () => void }> = ({ session, planning, onMap }) => {
+export const PreparePanel: React.FC<{ session: Session; planning: Planning; onMap: () => void; /** A column whose numbers the person wants to name. */ naming?: string }> = ({ session, planning, onMap, naming }) => {
   const { locale } = useI18n();
   const q = questionnaireText[locale];
   const { data, preparation, prepareWith, busy, change, setTab } = session;
@@ -757,6 +759,7 @@ export const PreparePanel: React.FC<{ session: Session; planning: Planning; onMa
         )}
       </section>
       <OpenAnswersPanel session={session} />
+      <NameAnswers key={`names ${data.fileName} ${naming ?? ""}`} data={data} preparation={preparation} busy={working} start={naming} onMend={(mend) => apply((now) => withMend(now, mend))} />
       <OrderAnswers key={`order ${data.fileName}`} data={data} preparation={preparation} busy={working} onSave={({ orders }) => apply({ orders })} />
       <JoinSection key={`join ${preparation.design?.rows} ${preparation.design?.unit}`} data={data} design={preparation.design} busy={working} apply={apply} says={says} />
     </div>
