@@ -71,6 +71,14 @@ function keptOf(was: AnalysisItem, now: Pick<AnalysisItem, "result" | "made">): 
 
 const stamp = () => ({ id: crypto.randomUUID(), title: null, addedAt: new Date().toISOString() });
 
+/** A title that the app gives to a repeated entry, with a number behind it when another entry has it already. */
+const untaken = (title: string, items: OutputItem[]): string => {
+  const taken = new Set(items.map((i) => i.title));
+  let next = title;
+  for (let n = 2; taken.has(next); n++) next = `${title} (${n})`;
+  return next;
+};
+
 /** Every finished result, in one list that the person can arrange, save to a file and open again. */
 export function useOutputs() {
   const [list, setList] = useState<OutputsDraft>(EMPTY);
@@ -138,8 +146,10 @@ export function useOutputs() {
         // A copy of the data never changes a result of the original, nor the other way round.
         if (live.kind === "analysis" && live.made?.entry && made?.entry && live.made.entry.id !== made.entry.id) return false;
         if (live.kind !== "analysis" || questionOf(live.result) === questionOf(result)) return true;
-        // A result that the person wrote about, accepted a draft for, or used on another page, never turns into another analysis.
-        if (live.why || live.aiDraft || isUsed(live.id)) return false;
+        // A result that the person wrote about, or used on another page, never turns into another analysis.
+        if (live.why || isUsed(live.id)) return false;
+        // Nor does one with an accepted draft. Under another option of the same question it goes along, with the result that it is about.
+        if (live.aiDraft && !takesPlaceOf({ result, made }, live)) return false;
         // What it was calculated in before belongs to its own question.
         if (live.earlier?.length && !takesPlaceOf({ result, made }, live)) return false;
         // What they asked for stays when they go on to other columns. Another option of the same analysis still takes its place.
@@ -147,8 +157,8 @@ export function useOutputs() {
       };
       const same = how === "beside" ? undefined : items.find((i) => i.kind === "analysis" && sameRun(i, { result, made }));
       if (same?.kind === "analysis") {
-        // The same choices on the same data are there already. What the page tried on the way to them is not needed any more.
-        const passing = live && live.id !== same.id && how === "update" && !asked.current && live.kind === "analysis" && !live.why && !live.aiDraft && !live.title && !live.earlier?.length && !isUsed(live.id) ? live.id : null;
+        // The same choices on the same data are there already. What the page tried on the way to them is not needed any more, but another way to answer this question stays.
+        const passing = live && live.id !== same.id && !(live.kind === "analysis" && isOneQuestion({ result, made }, live)) && how === "update" && !asked.current && live.kind === "analysis" && !live.why && !live.aiDraft && !live.title && !live.earlier?.length && !isUsed(live.id) ? live.id : null;
         const moved = movedData(same.made, made);
         // An entry of an older version learns which of its answers only one person gave.
         const looked = (r: DataAnalysisResult) => r.saidByOne?.some((l) => l.key === "|") ?? false;
@@ -192,7 +202,7 @@ export function useOutputs() {
         edit((all) => all.map((i) => (i.id === id && i.kind === "analysis" ? { ...i, result, made, ...kept } : i)), now.current.liveId === id ? null : now.current.liveId);
         return;
       }
-      edit((all) => [...all, { ...stamp(), ...(title === null && !old && { id }), title, kind: "analysis", result, made, aiDraft: null }]);
+      edit((all) => [...all, { ...stamp(), ...(title === null && !old && { id }), title: title && untaken(title, all), kind: "analysis", result, made, aiDraft: null }]);
     },
     [edit],
   );

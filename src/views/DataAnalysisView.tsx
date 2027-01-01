@@ -903,7 +903,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                   />
                 }
                 under={
-                  fresh && ai.on ? (
+                  fresh && (ai.on || accepted.aiDraft !== null) ? (
                     <AiResult
                       key={`${result.ranAt}:${locale}`}
                       settings={ai}

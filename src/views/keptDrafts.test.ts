@@ -2,9 +2,9 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { DataAnalysisRequest, DatasetSummary } from "../types/dataAnalysis";
-import { NO_CHOICES } from "./analysisChoices";
+import { NO_CHOICES, choicesBy, keepKnown } from "./analysisChoices";
 import { isWhole, knownAnswers, questionsAbout, type MapChange } from "./mapChange";
-import type { AnalysisItem } from "./outputs";
+import { questionOf, type AnalysisItem } from "./outputs";
 import type { Step } from "./repeat";
 import { AFTER, BEFORE, GROUPS, LATER, ran, real, request, work } from "./testData/plans";
 import { useOutputs } from "./useOutputs";
@@ -58,6 +58,42 @@ describe("a result with an accepted draft", () => {
     const all = o.current.items as AnalysisItem[];
     expect(all.flatMap((i) => [i.aiDraft, ...(i.earlier ?? []).map((e) => e.aiDraft)])).toContain("Draft of the table");
   });
+});
+
+describe("ranks in place of means, whose tables are others", () => {
+  const other = by({ ranks: true }, AFTER, 0.038);
+  const ranks = { ...other, result: { ...other.result, tables: other.result.tables.map((t) => ({ ...t, subject: { key: "r", names: ["ranks"] } })) } } as AnalysisItem;
+  const seen = (o: Awaited<ReturnType<typeof list>>) => (o.current.items as AnalysisItem[]).map((i) => [i.made?.request.ranks ?? false, i.aiDraft, ...(i.earlier ?? []).map((e) => [e.made?.request.ranks ?? false, e.aiDraft])]);
+
+  it("keep the means and their draft under them, and going back keeps the ranks", async () => {
+    expect(questionOf(MEANS.result)).not.toBe(questionOf(ranks.result));
+    const o = await list();
+    act(() => void o.current.add(MEANS.result, "new", MEANS.made));
+    act(() => o.current.setDraft("Draft"));
+    act(() => void o.current.add(ranks.result, "update", ranks.made));
+    expect(seen(o)).toEqual([[true, null, [false, "Draft"]]]);
+    act(() => void o.current.add(MEANS.result, "update", MEANS.made));
+    expect(seen(o)).toEqual([[false, "Draft", [true, null]]]);
+  });
+
+  it("stay beside means that the person wrote about", async () => {
+    const o = await list();
+    act(() => void o.current.add(MEANS.result, "new", MEANS.made));
+    act(() => o.current.setWhy(o.current.items[0].id, "My reason"));
+    act(() => void o.current.add(ranks.result, "update", ranks.made));
+    act(() => void o.current.add(MEANS.result, "update", MEANS.made));
+    expect(seen(o).map((i) => i[0])).toEqual([false, true]);
+  });
+});
+
+it("the answer about the same people goes with its column", () => {
+  const asked = { ...NO_CHOICES, kind: "compare_groups" as const, outcome: "V1", group: "C2", paired: false, askedTwice: false };
+  const data = { columns: ["V1", "V3"].map((key) => ({ key })) } as unknown as DatasetSummary;
+  expect(keepKnown(asked, data)).toMatchObject({ group: "", paired: null, askedTwice: null });
+  expect(choicesBy(asked, (k) => (k === "C2" ? "" : k))).toMatchObject({ group: "", paired: null, askedTwice: null });
+  expect(choicesBy(asked, (k) => (k === "V1" ? "" : k))).toMatchObject({ outcome: "", paired: false, askedTwice: null });
+  // The chooser asks before any column is there.
+  expect(keepKnown({ ...asked, outcome: "", group: "" }, data)).toMatchObject({ paired: false, askedTwice: false });
 });
 
 describe("another option", () => {

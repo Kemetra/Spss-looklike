@@ -61,7 +61,7 @@ export const AiResult: React.FC<{
       <h2 className="sheet-title">{t.resultTitle}</h2>
       {task ? (
         <AiSend settings={settings} task={task} onReply={receive} onCancel={() => setTask(null)} />
-      ) : (
+      ) : settings.on && (
         <div className="row-wrap">
           {(["explain", "draft"] as const).map((kind) => (
             <button key={kind} type="button" className="btn" onClick={() => setTask({ task: kind, language: locale, result })}>
