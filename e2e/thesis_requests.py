@@ -195,7 +195,7 @@ def main():
             # Other groups: whether they are different people is asked again, and nothing runs before the answer.
             approve = button("موافق، نفّذ التغييرات")
             expect(approve).to_be_disabled()
-            page.locator("input[name=ch-once]").first.check()
+            page.locator("label:has(input[name=ch-once])", has_text="نعم").click()
             expect(approve).to_be_enabled()
 
             # 4. One approval does it. Every result has its new number, and the chapter tells the change with its reason.
