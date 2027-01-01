@@ -192,6 +192,12 @@ def main():
             shot("3-editor")
             button("إلغاء").click()
 
+            # Other groups: whether they are different people is asked again, and nothing runs before the answer.
+            approve = button("موافق، نفّذ التغييرات")
+            expect(approve).to_be_disabled()
+            page.locator("input[name=ch-once]").first.check()
+            expect(approve).to_be_enabled()
+
             # 4. One approval does it. Every result has its new number, and the chapter tells the change with its reason.
             button("موافق، نفّذ التغييرات").click()
             page.wait_for_timeout(500)
