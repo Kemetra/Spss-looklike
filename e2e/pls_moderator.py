@@ -60,7 +60,7 @@ def main():
             page.locator("details", has=arrow).screenshot(path=SHOTS / "1-form.png")
             page.get_by_role("heading", name="ما يغيّر قوة العلاقة (التفاعل)").wait_for()
             expect(result).to_contain_text("Two-stage approach")
-            slopes = result.locator("h3", has_text="قوة العلاقة عند قيم مختلفة").first.locator("..").locator("tbody tr")
+            slopes = result.locator("h3", has_text="قوة العلاقة عند قيم مختلفة").first.locator("xpath=ancestor::*[contains(@class, 'report-table')]").locator("tbody tr")
             expect(slopes).to_have_count(3)
             page.set_viewport_size({"width": 1280, "height": 5600})
             result.screenshot(path=SHOTS / "2-tables.png")

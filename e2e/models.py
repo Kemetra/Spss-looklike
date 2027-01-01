@@ -68,7 +68,7 @@ def main():
             shot("2-parallel")
             page.get_by_label("بعضها يؤدي إلى بعض").check()
             settled()
-            routes = result.locator("h3", has_text="العلاقات غير المباشرة").locator("..").locator("tbody tr")
+            routes = result.locator("h3", has_text="العلاقات غير المباشرة").locator("xpath=ancestor::*[contains(@class, 'report-table')]").locator("tbody tr")
             expect(routes).to_have_count(4)
             shot("3-serial")
 
@@ -141,7 +141,7 @@ def main():
             settings.get_by_role("button", name="الرجوع إلى الإعدادات المعتادة").click()
             settled()
             expect(result).to_contain_text("Path weighting")
-            arrows = result.locator("h3", has_text=re.compile("^العلاقات المباشرة(?!:)")).locator("..").locator("tbody tr")
+            arrows = result.locator("h3", has_text=re.compile("^العلاقات المباشرة(?!:)")).locator("xpath=ancestor::*[contains(@class, 'report-table')]").locator("tbody tr")
             expect(arrows).to_have_count(3)
             expect(page.get_by_role("group", name="يؤدي إلى «السهولة»").get_by_role("checkbox").first).to_be_disabled()
             page.get_by_role("group", name="يؤدي إلى «الرضا»").get_by_role("checkbox", name="السهولة").uncheck()
@@ -167,7 +167,7 @@ def main():
                 first.get_by_label(name).fill(value)
                 first.get_by_label(name).blur()
             settled()
-            importance = result.locator("h3", has_text="الأهمية والمستوى").first.locator("..").locator("tbody")
+            importance = result.locator("h3", has_text="الأهمية والمستوى").first.locator("xpath=ancestor::*[contains(@class, 'report-table')]").locator("tbody")
             expect(importance.get_by_text("10", exact=True)).to_be_visible()
             page.set_viewport_size({"width": 1280, "height": 7000})
             result.screenshot(path=SHOTS / "7-pls-groups.png")
@@ -209,7 +209,7 @@ def main():
             settings.screenshot(path=SHOTS / "10-ordered-settings.png")
             for text in ("تُعرض هذه المؤشرات هنا بدون حكم", "ولا تنتقل إلى الإجابات المأخوذة كترتيب", "auto.cov.lv.x = TRUE, auto.cov.y = FALSE", "ثبات مجموع الفقرات"):
                 expect(result).to_contain_text(text)
-            fit = result.locator("h3", has_text="مؤشرات جودة المطابقة").locator("..").locator("tbody tr")
+            fit = result.locator("h3", has_text="مؤشرات جودة المطابقة").locator("xpath=ancestor::*[contains(@class, 'report-table')]").locator("tbody tr")
             assert [("▾" in t or "▴" in t, "is-good" in t) for t in fit.all_inner_texts()[:5]] == [(False, False)] * 5
             expect(fit).to_have_count(6)
             expect(fit.nth(5)).to_contain_text("غير المتحيز")
