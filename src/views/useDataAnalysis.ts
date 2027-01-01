@@ -1,3 +1,4 @@
+import { forgetPlaces } from "./lastPlace";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useKeeper } from "../keep";
@@ -138,6 +139,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
   };
   /** The list of analyses is on the page, and not the choices of one of them. */
   const [picking, setPicking] = useState(true);
+  /** A question was just begun from a list, so its empty places open one after the other. It ends with the first run, or when the person closes a list. */
+  const [guiding, setGuiding] = useState(false);
   /** The choices of an earlier result were asked for, so they are open until the next run. */
   const [reopened, setReopened] = useState(false);
   /** The latest result and the exact request that produced it. */
@@ -279,6 +282,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     const isAnswered = shown !== null && patch.kind !== choices.kind;
     if (isAnswered && data && choices.chosen.length > 0) setBefore({ file: data.sha256, keys: choices.chosen });
     change({ others: [], ...(isAnswered && { chosen: [] }), ...patch });
+    setGuiding(true);
   };
 
   /** The main analysis that R works on. `left`: newer choices took its place, so what it gives belongs nowhere. `stopped`: the person pressed Stop. */
@@ -298,6 +302,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     const mine = round.current;
     const run = { key: asked, how, left: false, stopped: false, round: mine };
     running.current = run;
+    setGuiding(false);
     setReopened(false);
     const back = keepPlace();
     const name = begin();
@@ -479,6 +484,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
 
   const adopt = (opened: DatasetSummary, from: DataSource, next: Choices = NO_CHOICES, prepared: Preparation = NO_PREPARATION, back?: HistoryStep, into?: EntryName) => {
     const work = sessionOf(opened, from, next, prepared, false, autoUpdate);
+    forgetPlaces();
     shelf((now) => withOpen(now, work, into));
     sink.current?.onStep?.(back ? "back" : "open", work, back && { title: back.title });
     setSwitched(null);
@@ -970,6 +976,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setChoices(next);
     begun.current = { levels: next.levels, manySamples: next.manySamples, level: next.level };
     setPicking(false);
+    setGuiding(false);
     setReopened(true);
     setError(null);
     setStopped(null);
@@ -1042,6 +1049,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const close = () => {
     startOver();
     later.current = null;
+    forgetPlaces();
     typed.current += 1;
     open.current = { token: "", preparation: NO_PREPARATION, file: open.current.file + 1, data: null, source: null };
     setMain(null);
@@ -1113,6 +1121,6 @@ export function useDataAnalysis(outputs?: ResultSink) {
     },
     runExample, planned, runSteps, startOver,
     lookAt, turnRound, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, nameByQuestions, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, reopen, reopened, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, otherNamed, nameColumns, calledNow, autosaved,
-    preparation, prepare, prepareWith, saveThemes, lostSteps, tab, setTab, picking, setPicking, hasUnrun,
+    preparation, prepare, prepareWith, saveThemes, lostSteps, tab, setTab, picking, setPicking, guiding, setGuiding, hasUnrun,
   };
 }

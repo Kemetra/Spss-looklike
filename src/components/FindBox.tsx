@@ -3,11 +3,15 @@ import { Search } from "lucide-react";
 import { Mixed } from "./Mixed";
 import { useI18n } from "../i18n";
 import { dataAnalysisText } from "../i18n/dataAnalysis";
-import { plain, search, type Kind } from "../views/catalogue";
+import { CATALOGUE, plain, search, type Kind } from "../views/catalogue";
 
 export interface Place {
   id: string;
   label: string;
+  /** The name of the method, beside that of the analysis. */
+  beside?: string;
+  /** Other words that people look for, in either language. */
+  also?: string;
   open: () => void;
 }
 const MOST_ANALYSES = 6;
@@ -37,13 +41,13 @@ export const FindBox: React.FC<{ pages: Place[]; results: Place[]; onAnalysis: (
   }, []);
 
   const wanted = plain(typed);
-  const has = (p: Place) => plain(p.label).includes(wanted);
+  const has = (p: Place) => plain(p.label).includes(wanted) || ` ${plain(p.also ?? "")}`.includes(` ${wanted}`);
   const groups = wanted
     ? [
         { title: tx("Pages", "الصفحات"), found: pages.filter(has) },
         {
           title: tx("Analyses", "التحليلات"),
-          found: search(typed).slice(0, MOST_ANALYSES).map((k) => ({ id: `kind-${k}`, label: dataAnalysisText[locale].kinds[k][0], open: () => onAnalysis(k) })),
+          found: search(typed).slice(0, MOST_ANALYSES).map((k) => ({ id: `kind-${k}`, label: dataAnalysisText[locale].kinds[k][0], beside: CATALOGUE[k].term[locale === "ar" ? 1 : 0], open: () => onAnalysis(k) })),
         },
         { title: tx("Your results", "نتائجك"), found: results.filter(has).slice(0, MOST_RESULTS) },
       ].filter((g) => g.found.length > 0)
@@ -101,6 +105,7 @@ export const FindBox: React.FC<{ pages: Place[]; results: Place[]; onAnalysis: (
                   // The box keeps the keyboard, so a press must not take the focus from it.
                   <div key={p.id} id={`${list}-${n}`} role="option" aria-selected={n === at} onMouseEnter={() => setAt(n)} onMouseDown={(e) => e.preventDefault()} onClick={() => go(p)}>
                     <Mixed>{p.label}</Mixed>
+                    {p.beside && <small aria-hidden="true"><Mixed>{p.beside}</Mixed></small>}
                   </div>
                 );
               })}

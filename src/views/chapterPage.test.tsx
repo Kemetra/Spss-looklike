@@ -3,6 +3,7 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { documentText } from "../i18n/chapter";
 import { DEFAULT_LOOK } from "../look";
+import { lastPlace } from "./lastPlace";
 import type { DataAnalysisResult, DatasetSummary } from "../types/dataAnalysis";
 import { NO_CHOICES, type Made } from "./analysisChoices";
 import { NEW_CHAPTER, newLink, readChapter, type Chapter, type Hypothesis } from "./chapter";
@@ -33,7 +34,10 @@ const part = (name: string) => screen.getAllByRole("article", { name })[0];
 const head = (name: string) => within(part(name)).getAllByRole("button")[0];
 const press = (button: HTMLElement) => act(async () => void fireEvent.click(button));
 
-beforeEach(() => localStorage.setItem("thesis-studio-locale", "en"));
+beforeEach(() => {
+  localStorage.setItem("thesis-studio-locale", "en");
+  lastPlace.part = null;
+});
 
 describe("the page of the results chapter", () => {
   it("links the hypotheses that one saved result fits together, and leaves the others to the person", async () => {
@@ -155,6 +159,15 @@ describe("the page of the results chapter", () => {
     expect(page.querySelector("[data-current]")).toHaveTextContent(said);
     fireEvent.change(within(part("Hypothesis 2")).getByLabelText("Your interpretation"), { target: { value: "Older students know the site." } });
     expect(await within(page).findByText("Older students know the site.")).toBeInTheDocument();
+  });
+
+  it("opens the part where the person was, also after another page", async () => {
+    const pageOf = () => <Page items={[item("welch"), item("anova")]} first={{ ...NEW_CHAPTER, hypotheses: [hypothesis("a", SEXES, ["welch"]), hypothesis("b", YEARS, ["anova"])] }} />;
+    const { unmount } = render(pageOf());
+    await press(head("Hypothesis 2"));
+    unmount();
+    render(pageOf());
+    expect(head("Hypothesis 2")).toHaveAttribute("aria-expanded", "true");
   });
 
   it("gives a deleted hypothesis back in its place", async () => {

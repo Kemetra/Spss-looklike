@@ -53,13 +53,14 @@ describe("making all suggested axes at once", () => {
   const answer = (notes: (about13: boolean) => [string, string][]) => vi.spyOn(api, "runDataAnalysis").mockImplementation(async (r: DataAnalysisRequest) => said(notes(JSON.stringify(r).includes("V13"))));
   const sort = (axes: Axis[]) => sortSuggested(data, axes, () => {});
 
-  it("makes what is clear and leaves an item that goes the other way to the person", async () => {
+  it("makes what is clear and asks one question about an item that goes the other way", async () => {
     answer((about13) => (about13 ? [["reversed_item", "V15"]] : []));
     const looked: number[] = [];
     // Nobody gave the highest of the numbers that the person approved, but the scale is known.
-    const { ready, open } = await sortSuggested(data, [good, axis("Turned", three(13)), axis("Approved numbers", three(10))], (n) => looked.push(n));
+    const { ready, turned, open } = await sortSuggested(data, [good, axis("Turned", three(13)), axis("Approved numbers", three(10))], (n) => looked.push(n));
     expect(names(ready)).toEqual(["Good", "Approved numbers"]);
-    expect(names(open)).toEqual(["Turned"]);
+    expect(turned.map((t) => [t.axis.name, t.against])).toEqual([["Turned", ["V15"]]]);
+    expect(open).toEqual([]);
     expect(looked).toEqual([1, 2, 3]);
   });
 

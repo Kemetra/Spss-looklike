@@ -147,6 +147,12 @@
   cursor: pointer;
 }
 
+.find-list small {
+  margin-inline-start: 8px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
 .find-list [aria-selected="true"] {
   background: var(--accent-soft);
   color: var(--frame);

@@ -36,7 +36,7 @@ export interface Entry {
 
 /** In the order of the page. A new kind of analysis does not compile until it has a place here. */
 export const CATALOGUE: Record<Kind, Entry> = {
-  descriptives: { group: "describe", name: ["Means and percentages", "المتوسطات والنسب"], term: ["descriptives", "وصفي"], also: "frequencies descriptives تكرارات وصفي انحراف معياري" },
+  descriptives: { group: "describe", name: ["Means and percentages", "المتوسطات والنسب"], term: ["descriptives", "وصفي"], also: "frequencies descriptives standard deviation percent تكرارات نسب مئوية وصفي متوسط حسابي انحراف معياري الإحصاء الوصفي" },
   item_table: { group: "describe", name: ["Table of axis items", "جدول فقرات المحور"], term: ["relative weight", "الوزن النسبي"], also: "relative weight likert وزن نسبي ليكرت رتبة" },
   many_choices: { group: "describe", name: ["Choose all that apply", "اختر كل ما ينطبق"], term: ["multiple response", "استجابات متعددة"], also: "multiple response متعدد الاختيارات" },
   preferences: { group: "describe", name: ["What do people prefer?", "ماذا يفضل الناس؟"], term: ["ranking", "ترتيب"], also: "ranking paired comparisons ترتيب تفضيل" },
@@ -46,7 +46,7 @@ export const CATALOGUE: Record<Kind, Entry> = {
 
   choices: { group: "describe", name: ["How do people choose?", "كيف يختار الناس؟"], term: ["conjoint", "المفاضلة"], also: "choice experiment dce conditional logit تجارب الاختيار" },
 
-  reliability: { group: "survey", name: ["Reliability", "ثبات الاستبيان"], term: ["alpha", "ألفا"], also: "cronbach كرونباخ" },
+  reliability: { group: "survey", name: ["Reliability", "ثبات الاستبيان"], term: ["alpha", "ألفا"], also: "cronbach alpha cronbach's كرونباخ ألفا كرونباخ الثبات" },
   steadiness: { group: "survey", name: ["More reliability checks", "طرق أكثر للثبات"], term: ["omega", "أوميغا"], also: "split half guttman test retest تجزئة نصفية جتمان إعادة الاختبار" },
   find_factors: { group: "survey", name: ["Find the axes", "اكتشف المحاور"], term: ["EFA", "استكشافي"], also: "exploratory factor analysis pca kmo التحليل العاملي الاستكشافي" },
   fairness: { group: "survey", name: ["Is the comparison fair?", "هل المقارنة عادلة؟"], term: ["invariance", "تكافؤ القياس"], also: "measurement invariance تكافؤ القياس" },
@@ -57,7 +57,7 @@ export const CATALOGUE: Record<Kind, Entry> = {
   readers: { group: "survey", name: ["Do two people agree?", "هل يتفق شخصان؟"], term: ["kappa", "كابا"], also: "cohen كوهين" },
   agreement: { group: "survey", name: ["When two people disagree", "عندما يختلف شخصان"], term: ["response surface", "سطح الاستجابة"], also: "response surface polynomial dyadic سطح الاستجابة" },
 
-  compare_groups: { group: "differences", name: ["Compare groups", "المقارنة بين المجموعات"], term: ["t, ANOVA", "ت، أنوفا"], also: "t-test welch mann-whitney kruskal scheffe اختبار ت تحليل التباين الأحادي مان ويتني كروسكال شيفيه" },
+  compare_groups: { group: "differences", name: ["Compare groups", "المقارنة بين المجموعات"], term: ["t, ANOVA", "ت، أنوفا"], also: "t-test welch mann-whitney kruskal scheffe one way anova significant differences فروق دالة ت تست تي تست تيست اختبار ت تحليل التباين الأحادي مان ويتني كروسكال شيفيه" },
   factorial: { group: "differences", name: ["Compare by two columns", "المقارنة بعمودين معًا"], term: ["ANCOVA", "أنكوفا"], also: "two-way anova تحليل التباين الثنائي التغاير" },
   known_number: { group: "differences", name: ["Compare with a known number", "مقارنة برقم معروف"], term: ["one-sample t", "ت لعينة واحدة"], also: "one-sample t test binomial اختبار ت لعينة واحدة" },
   mixed_design: { group: "differences", name: ["Groups before and after", "مجموعات قبل وبعد"], term: ["mixed ANOVA", "تباين مختلط"], also: "mixed anova control experimental تجريبية ضابطة قبلي بعدي" },
@@ -69,12 +69,12 @@ export const CATALOGUE: Record<Kind, Entry> = {
   trend_change: { group: "time", name: ["Did a trend change?", "هل تغير الاتجاه؟"], term: ["time series", "سلسلة زمنية"], also: "interrupted time series سلسلة زمنية" },
   waiting: { group: "time", name: ["How long until it happens", "كم من الوقت حتى يحدث؟"], term: ["survival", "البقاء"], also: "kaplan-meier cox كابلان ماير كوكس" },
 
-  correlation: { group: "relations", name: ["How columns relate", "العلاقة بين الأعمدة"], term: ["Pearson", "بيرسون"], also: "correlation spearman ارتباط سبيرمان" },
+  correlation: { group: "relations", name: ["How columns relate", "العلاقة بين الأعمدة"], term: ["Pearson", "بيرسون"], also: "correlation spearman relationship ارتباط سبيرمان معامل الارتباط مصفوفة الارتباط" },
   association: { group: "relations", name: ["How two categories relate", "العلاقة بين تصنيفين"], term: ["chi-square", "كاي تربيع"], also: "chi square mcnemar fisher crosstab كا2 مربع كاي ماكنمار فيشر جدول تقاطعي" },
   pair_links: { group: "relations", name: ["Stronger for one of two people?", "أقوى عند أحد الطرفين؟"], term: ["actor-partner", "الفاعل والشريك"], also: "apim actor partner interdependence dyadic dyads couples actor effect partner effect أزواج ثنائي الطرفان أم وأب نموذج الفاعل والشريك" },
   partial: { group: "relations", name: ["Relation with one thing constant", "علاقة مع تثبيت شيء"], term: ["partial r", "ارتباط جزئي"], also: "partial correlation ارتباط جزئي" },
 
-  regression: { group: "factors", name: ["Factors and one result", "عدة عوامل ونتيجة"], term: ["regression", "الانحدار"], also: "linear regression ols hc3 انحدار خطي متعدد" },
+  regression: { group: "factors", name: ["Factors and one result", "عدة عوامل ونتيجة"], term: ["regression", "الانحدار"], also: "linear regression multiple regression effect impact ols hc3 انحدار خطي بسيط انحدار خطي متعدد تأثير أثر" },
   blocks: { group: "factors", name: ["Factors in steps", "عوامل على خطوات"], term: ["hierarchical", "هرمي"], also: "hierarchical regression r2 change الانحدار الهرمي" },
   importance: { group: "factors", name: ["Which factor matters most?", "أي العوامل أهم؟"], term: ["LMG", "LMG"], also: "relative importance shapley dominance أهمية نسبية" },
   turning: { group: "factors", name: ["Turning point", "نقطة التحول"], term: ["threshold", "عتبة"], also: "threshold segmented breakpoint عتبة" },
@@ -84,8 +84,8 @@ export const CATALOGUE: Record<Kind, Entry> = {
   missing_answers: { group: "factors", name: ["With missing answers", "مع إجابات ناقصة"], term: ["imputation", "تعويض"], also: "multiple imputation missing data قيم مفقودة تعويض" },
   nested: { group: "factors", name: ["People inside places", "أشخاص داخل أماكن"], term: ["multilevel", "متعدد المستويات"], also: "multilevel hlm mixed model متعدد المستويات" },
 
-  mediation: { group: "models", name: ["Through what?", "من خلال ماذا؟"], term: ["mediation", "الوساطة"], also: "process hayes indirect effect وسيط أثر غير مباشر" },
-  moderation: { group: "models", name: ["When is it stronger?", "متى تقوى العلاقة؟"], term: ["moderation", "المعدِّل"], also: "interaction process hayes معدل تفاعل" },
+  mediation: { group: "models", name: ["Through what?", "من خلال ماذا؟"], term: ["mediation", "الوساطة"], also: "process hayes indirect effect mediator mediating variable متغير وسيط المتغيرات الوسيطة أثر غير مباشر" },
+  moderation: { group: "models", name: ["When is it stronger?", "متى تقوى العلاقة؟"], term: ["moderation", "المعدِّل"], also: "interaction process hayes moderator moderating variable متغير معدل متغير مُعدِّل تفاعل" },
   pls: { group: "models", name: ["Several axes", "عدة محاور"], term: ["PLS-SEM", "PLS-SEM"], also: "smartpls path model نموذج مسارات سمارت" },
   sem: { group: "models", name: ["As in AMOS", "مثل AMOS"], term: ["CFA, SEM", "CFA, SEM"], also: "confirmatory factor analysis structural equation التحليل العاملي التوكيدي المعادلات البنائية أموس" },
   cause_map: { group: "models", name: ["Draw the causes", "ارسم الأسباب"], term: ["DAG", "DAG"], also: "dag cause map causal خريطة سببية" },
@@ -122,7 +122,7 @@ const words = (k: Kind) => {
 };
 const INDEX = ALL.map((kind) => ({ kind, ...words(kind) }));
 
-/** Analyses whose words begin with every word typed, in either language. Names come before explanations. */
+/** Analyses whose words begin with every word typed, in either language. The whole phrase comes before its words apart, and names before explanations. */
 export function search(typed: string): Kind[] {
   const wanted = plain(typed).split(" ").filter(Boolean);
   if (wanted.length === 0) return [];
@@ -130,7 +130,14 @@ export function search(typed: string): Kind[] {
   const hits = (text: string) => wanted.every((w) => starts(text, w));
   const byName = INDEX.filter((x) => hits(x.names));
   const byHelp = INDEX.filter((x) => !byName.includes(x) && hits(`${x.names} ${x.help}`));
-  return [...byName, ...byHelp].map((x) => x.kind);
+  const phrase = wanted.join(" ");
+  /** 0: a name has just these words. 1: a name goes on from them. 2: they stand apart. */
+  const far = ({ names }: { names: string }) => {
+    const text = ` ${names} `.replace(/ ال/g, " ");
+    const asked = phrase.replace(/(^| )ال/g, "$1");
+    return text.includes(` ${asked} `) ? 0 : text.includes(` ${asked}`) ? 1 : 2;
+  };
+  return [...byName.sort((a, b) => far(a) - far(b)), ...byHelp].map((x) => x.kind);
 }
 
 const RECENT = "thesis-studio-recent-analyses";

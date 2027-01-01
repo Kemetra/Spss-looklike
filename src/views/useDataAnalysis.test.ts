@@ -1,3 +1,4 @@
+import { lastPlace } from "./lastPlace";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
@@ -1444,4 +1445,12 @@ it("forgets a request for a missing file once the page is closed", async () => {
   await openFile("/f.csv", "one");
   await wait(0);
   expect(s.current.choices.kind).toBe("correlation");
+});
+
+it("forgets where the person was on a page once another file is open", async () => {
+  const { openFile } = await withResult();
+  Object.assign(lastPlace, { filter: "t", part: "h1", tab: { kind: "correlation", id: "checks" }, pasting: true });
+  await openFile("/g.csv", "two");
+  expect(lastPlace).toEqual({ filter: "", part: null, tab: null, pasting: true });
+  lastPlace.pasting = false;
 });

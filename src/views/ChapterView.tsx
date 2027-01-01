@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, CircleHelp, Link2, Minus, Plus } from "lucide-react";
 import { loadAiSettings, type AiSettingsValue } from "../ai";
 import { ChapterNeeds, countNeeds } from "../components/ChapterNeeds";
@@ -25,6 +25,7 @@ import type { AnalysisItem, OutputItem } from "./outputs";
 import { resultsForAi } from "./resultsForAi";
 import { ReviewPanel } from "./ReviewPanel";
 import { useItemsShown } from "./thesisFiles";
+import { lastPlace } from "./lastPlace";
 import { itemsIn, type ThesisWords } from "./thesisWords";
 import type { ChangeSession } from "./useMapChange";
 import type { useOutputs } from "./useOutputs";
@@ -86,7 +87,14 @@ export const ChapterView: React.FC<{
   const offered = ready.length > 1;
   const taken = ready.filter((r) => !without.includes(r.h.id));
 
-  const [part, setPart] = useState<string | null>(() => at ?? (offered ? null : firstToDo(entries)));
+  const [part, setOpenPart] = useState<string | null>(() => {
+    if (at !== null || offered) return at;
+    return entries.find((e) => e.h.id === lastPlace.part)?.h.id ?? firstToDo(entries);
+  });
+  const setPart = useCallback((id: string | null) => {
+    lastPlace.part = id;
+    setOpenPart(id);
+  }, []);
   /** What to bring into sight once this part stands open: the part itself, the place to write in it, and its place on the page of the chapter. */
   const goal = useRef<{ id: string; write?: boolean; page?: boolean; keys?: boolean } | null>(null);
   const [, look] = useState(0);
@@ -102,7 +110,7 @@ export const ChapterView: React.FC<{
     goal.current = { id: at, write: true, page: true };
     setPart(at);
     onShown();
-  }, [at, onShown]);
+  }, [at, onShown, setPart]);
   useEffect(() => {
     const to = goal.current;
     const box = to && to.id === part && document.getElementById(partId(part));

@@ -67,9 +67,11 @@ def main():
             answer = page.locator(".an-answer section[aria-busy]")
 
             def take(which, name):
-                slot(which).click()
+                # In a question that was just begun, the next empty place is open by itself.
+                page.wait_for_timeout(150)
+                if slot(which).get_attribute("aria-expanded") != "true":
+                    slot(which).click()
                 page.locator(".qs-list [role=option]").filter(has=page.get_by_text(name, exact=True)).click()
-                expect(page.locator(".qs-list")).to_have_count(0)
                 expect(slot(which)).to_contain_text(name)
 
             def open_question():
@@ -99,8 +101,13 @@ def main():
                     expect(run).to_be_disabled()
 
                 # 1. Both places in the sentence, the one question that decides the test, and the result.
+                if language == "ar":
+                    expect(slot("outcome")).to_have_attribute("aria-expanded", "true")
                 take("outcome", "الرضا")
+                if language == "ar":
+                    expect(slot("group")).to_have_attribute("aria-expanded", "true")
                 take("group", "النوع")
+                expect(page.locator(".qs-list")).to_have_count(0)
                 expect(page.locator(".before-dots .dots")).to_have_count(2)
                 page.locator("input[name=da-paired]").first.check()
                 page.screenshot(path=shots / f"1-{language}-before.png")

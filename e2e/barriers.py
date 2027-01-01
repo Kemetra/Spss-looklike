@@ -90,7 +90,7 @@ def pages(me, work, new):
         look(p, f"{me.lang} form of {kind}")
     shell.analyses(p)
     me.press(p.locator(".cat-asked button").first, "the question: does it differ?")
-    me.press(p.locator(".qs-slot[data-slot=outcome]"), "open the gap")
+    journeys.open_gap(me, "outcome")
     look(p, f"{me.lang} list in the question")
     p.keyboard.press("Escape")
     journeys.fill(me, "outcome", liking)

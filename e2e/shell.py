@@ -30,6 +30,11 @@ def choices(page):
     """The other choices of an analysis. Where the question stands as a sentence, they are folded until they are asked for."""
     page.locator(".an-form").wait_for(state="attached")
     fold = page.locator(".question-choices[aria-expanded=false]")
+    if page.locator(".question-choices").count():
+        # In a question that was just begun, the list of its first gap is open by itself, over the choices.
+        page.wait_for_timeout(150)
+        if page.locator(".qs-slot[aria-expanded=true]").count():
+            page.keyboard.press("Escape")
     if fold.count():
         fold.click()
     page.locator(".an-form").wait_for()

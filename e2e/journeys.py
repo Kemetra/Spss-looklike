@@ -233,6 +233,12 @@ def make_axes(me, count):
     me.press(both if count == 2 else me.button(f"Make all {count} axes", f"كوّن كل المحاور ({count})"), "make all the axes")
 
 
+def answer_reversed(me, name):
+    """The one question about an axis that has an item worded in reverse."""
+    me.press(me.page.get_by_role("group", name=name, exact=True).get_by_role("button", name=me.say("Yes, turn it round and save the axis", "نعم، اقلبها واحفظ المحور"), exact=True), "turn the reversed item round and save")
+    me.until(me.page.locator("#qn-axes").locator("xpath=ancestor::section").locator("strong", has_text=name).last)
+
+
 def finished(me, name=None):
     """The result is there and belongs to these columns."""
     answer_ = me.page.locator(".an-answer")
@@ -248,16 +254,25 @@ def run(me):
     me.press(me.page.locator(".da-run .btn-primary:visible"), "run")
 
 
+def open_gap(me, slot):
+    """The list of a gap. In a question that was just begun, the next empty one is open by itself."""
+    gap = me.page.locator(f".qs-slot[data-slot={slot}]")
+    gap.wait_for()
+    me.page.wait_for_timeout(150)
+    if gap.get_attribute("aria-expanded") != "true":
+        me.press(gap, f"open the gap {slot}")
+
+
 def fill(me, slot, name):
     """A gap in the question: open its list, take the column."""
-    me.press(me.page.locator(f".qs-slot[data-slot={slot}]"), f"open the gap {slot}")
+    open_gap(me, slot)
     me.press(me.page.locator(".qs-list [role=option]").filter(has=me.page.get_by_text(name, exact=True)), f"take {name}")
 
 
 def related(me, *names):
     """The question of how columns go together, to its result."""
     me.press(me.page.locator(".cat-asked button").nth(1), "the question: how are they related?")
-    me.press(me.page.locator(".qs-slot[data-slot=chosen]"), "open the gap")
+    open_gap(me, "chosen")
     expect(me.page.locator(".qs-list input:checked")).to_have_count(0)
     for name in names:
         me.tick(me.page.locator(".qs-list").get_by_label(name, exact=True), f"take {name}")
@@ -361,8 +376,7 @@ def questionnaire(me, work, new):
     collected(me, "Every row", "كل صف")
     me.press(me.button("Approve these numbers", "اعتمد هذه الأرقام"), "approve the numbers of the words")
     make_axes(me, 2)
-    me.until(p.get_by_text(me.say("Look at these yourself", "راجع هذه المحاور بنفسك")))
-    make_axis(me, liking, turned=True)
+    answer_reversed(me, liking)
     me.press(p.locator(".da-next button").last, "next: choose the analysis")
     me.press(p.locator(".cat-asked button").first, "the question: does it differ?")
     fill(me, "outcome", liking)
@@ -405,8 +419,7 @@ def pairs(me, work, new):
     me.press(p.locator(".da-next button").last, "next: make the axes")
     collected(me, "Some rows are pairs", "بعض الصفوف أزواج")
     make_axes(me, 2)
-    me.until(p.get_by_text(me.say("Look at these yourself", "راجع هذه المحاور بنفسك")))
-    make_axis(me, trust, turned=True)
+    answer_reversed(me, trust)
     me.press(me.button("Put them in one row (step 3)", "اجعلهم في صف واحد (الخطوة 3)"), "go to the step that joins them")
     me.press(me.button("Put them in one row", "اجمعهما في صف واحد"), "put them in one row")
     me.press(p.locator("main .btn-primary").first, "choose the analysis")

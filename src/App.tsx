@@ -55,6 +55,7 @@ import { ThesisMapView } from "./views/ThesisMapView";
 import { PlansContext, usePlans } from "./views/plansNow";
 import { allToday } from "./views/readToday";
 import { usePlan } from "./views/usePlan";
+import { forgetPlaces } from "./views/lastPlace";
 import { useMapChange } from "./views/useMapChange";
 import { useThesisMap } from "./views/useThesisMap";
 import { answerCall } from "./views/claudeTools";
@@ -458,6 +459,7 @@ const WorkspaceApp: React.FC = () => {
     analysis: dataAnalysis,
     blocked: repeat.state === "running" || repeat.state === "opening" || scripts.running,
     onSwitched: () => {
+      forgetPlaces();
       thesis.close();
       // A repeat that was stopped would go on in the wrong list.
       repeat.close();
@@ -613,18 +615,18 @@ const WorkspaceApp: React.FC = () => {
   const { data } = dataAnalysis;
   const opened = openEntry(outputs.shelf);
   const shownItems = useMemo(() => itemsIn(readItems, outputs.words, locale), [readItems, outputs.words, locale]);
-  const menuPlace = (id: MenuId, label: string): Place => ({ id, label, open: () => openMenu(id) });
-  const page = (section: NavSection, label: string): Place => ({ id: section, label, open: () => handleNavigate({ section }) });
+  const menuPlace = (id: MenuId, label: string, also?: string): Place => ({ id, label, also, open: () => openMenu(id) });
+  const page = (section: NavSection, label: string, also?: string): Place => ({ id: section, label, also, open: () => handleNavigate({ section }) });
   const hasResults = outputs.items.some((i) => i.kind === "analysis");
   const places: Place[] = [
     menuPlace("home", tx("Start", "البداية")),
-    menuPlace("map", thesisMapText[locale].nav),
-    menuPlace("plan", planningText[locale].nav),
-    menuPlace("data", dataAnalysisText[locale].nav),
+    menuPlace("map", thesisMapText[locale].nav, "hypotheses hypothesis research questions فرضيات الفرضيات فروض الفروض أسئلة البحث"),
+    menuPlace("plan", planningText[locale].nav, "sample size power scales حجم العينة قوة الاختبار مقاييس"),
+    menuPlace("data", dataAnalysisText[locale].nav, "open file excel csv spss prepare questionnaire axes إكسل فتح ملف تجهيز الاستبيان المحاور"),
     menuPlace("analyse", dataAnalysisText[locale].navAnalyse),
-    menuPlace("outputs", outputsText[locale].nav),
+    menuPlace("outputs", outputsText[locale].nav, "results export save word excel pdf tables النتائج نتائج تصدير حفظ وورد إكسل جداول"),
     menuPlace("writing", tx("Thesis", "الرسالة")),
-    page("chapter", chapterText[locale].open),
+    page("chapter", chapterText[locale].open, "chapter four results chapter الفصل الرابع فصل النتائج"),
     ...(outputs.items.length > 0 ? [page("thesis", thesisText[locale].open)] : []),
     page("words", wordsText[locale].open),
     page("comments", commentsText[locale].open),
@@ -747,7 +749,7 @@ const WorkspaceApp: React.FC = () => {
           />
         )}
         {activeSection === "plan" && <PlanView planning={planning} onAnalyse={analyseResponses} />}
-        {activeSection === "data" && <DataAnalysisView session={dataAnalysis} plan={plan} onShowResult={showResult} history={history} planning={planning} outputs={outputs} startChooser={startChooser} rSetup={rSetup ?? rReady} onPage={openPage} onChooseAnalysis={() => openMenu("analyse")} onShowOutputs={() => handleNavigate({ section: "outputs" })} onSaveData={saveForSpss} onMap={() => openMenu("map")} />}
+        {activeSection === "data" && <DataAnalysisView session={dataAnalysis} plan={plan} onShowResult={showResult} history={history} planning={planning} outputs={outputs} startChooser={startChooser} rSetup={rSetup ?? rReady} onPage={openPage} onChooseAnalysis={() => openMenu("analyse")} onShowOutputs={() => handleNavigate({ section: "outputs" })} onSaveData={saveForSpss} isMapBegun={Boolean(map.map || map.plan)} onMap={() => openMenu("map")} />}
         {activeSection === "scripts" && (
           <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => openMenu("data")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
         )}

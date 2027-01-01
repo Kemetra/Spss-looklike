@@ -98,4 +98,13 @@ async function startApp() {
   return windowOfApp();
 }
 
-module.exports = { app, closeApp, giveUpAfter, hands, installed, instances, lastWords, need, python, running, say, shots, sleep, startApp, windowOfApp, within };
+/** Opens the folded choices of an analysis. In a question that was just begun, the list of its first gap is open by itself, over them. */
+async function openChoices(page) {
+  const fold = page.locator(".question-choices[aria-expanded=false]");
+  if (!(await fold.count())) return;
+  await sleep(300);
+  if (await page.locator(".qs-slot[aria-expanded=true]").count()) await page.keyboard.press("Escape");
+  await fold.click();
+}
+
+module.exports = { openChoices, app, closeApp, giveUpAfter, hands, installed, instances, lastWords, need, python, running, say, shots, sleep, startApp, windowOfApp, within };

@@ -63,7 +63,7 @@ def walk(me, work):
     J.collected(me, "Every row", "كل صف")
     me.press(me.button("Approve these numbers", "اعتمد هذه الأرقام"), "approve the numbers of the words")
     J.make_axes(me, 2)
-    J.make_axis(me, liking, turned=True)
+    J.answer_reversed(me, liking)
     me.press(page.locator(".da-next button").last, "next: choose the analysis")
     me.press(page.locator(".cat-asked button").first, "the question: does it differ?")
     J.fill(me, "outcome", liking)

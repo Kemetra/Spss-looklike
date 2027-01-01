@@ -50,24 +50,37 @@ function isScaleKnown(columns: DataColumn[], { min, max }: Axis): boolean {
   return widestRange(columns)[1] === max && ends.every((all) => Math.max(...all) === max && (min === 1 || Math.min(...all) === min));
 }
 
+/** A suggested axis of which only one thing is open: whether these items, whose answers go against the rest, are worded in reverse. */
+export interface TurnedAxis {
+  axis: Axis;
+  against: string[];
+}
+
 /**
- * Which suggested axes can be made as they are, and which a person has to look at first. An axis is made only when all of
- * it is known: R looked at the directions and found one axis whose items go the same way, all of them clearly linked, the
- * file marks none as turned, the name is no whole question, and the answers show where the scale begins and ends.
+ * Which suggested axes can be made as they are, which wait for one answer, and which a person has to look at first. An axis
+ * is made only when all of it is known: R looked at the directions and found one axis whose items go the same way, all of
+ * them clearly linked, the file marks none as turned, the name is no whole question, and the answers show where the scale
+ * begins and ends. When all of that holds but for the direction of a few items, those items are the one question.
  */
-export async function sortSuggested(data: DatasetSummary, axes: Axis[], onLooked: (count: number) => void): Promise<{ ready: Axis[]; open: Axis[] }> {
+export async function sortSuggested(data: DatasetSummary, axes: Axis[], onLooked: (count: number) => void): Promise<{ ready: Axis[]; turned: TurnedAxis[]; open: Axis[] }> {
   const ready: Axis[] = [];
+  const turned: TurnedAxis[] = [];
   const open: Axis[] = [];
   for (const [i, axis] of axes.entries()) {
     const columns = data.columns.filter((c) => axis.items.includes(c.key));
-    const isClear = async () => {
+    /** The items that go against the rest; `null` when something else is open too. */
+    const look = async (): Promise<string[] | null> => {
+      if (axis.reversed.length > 0 || !isAxisName(axis.name) || !isScaleKnown(columns, axis)) return null;
       const result = await askDirections(data, axis.items).catch(() => null);
-      if (!result || codes(result, "several_axes").length + codes(result, "weak_item").length > 0) return false;
-      const { against, doubled } = directionsOf(result, axis);
-      return against.length + doubled.length === 0;
+      if (!result || codes(result, "several_axes").length + codes(result, "weak_item").length > 0) return null;
+      return directionsOf(result, axis).against;
     };
-    (axis.reversed.length === 0 && isAxisName(axis.name) && isScaleKnown(columns, axis) && (await isClear()) ? ready : open).push(axis);
+    const against = await look();
+    // With as many items on one side as on the other, nobody can say which side is the axis without reading them all.
+    if (against === null || against.length * 2 >= axis.items.length) open.push(axis);
+    else if (against.length > 0) turned.push({ axis, against });
+    else ready.push(axis);
     onLooked(i + 1);
   }
-  return { ready, open };
+  return { ready, turned, open };
 }

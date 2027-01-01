@@ -7,7 +7,7 @@ const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { app, closeApp, giveUpAfter, hands, installed, lastWords, need, python, say, shots, sleep, startApp, within } = require("./app.cjs");
+const { app, closeApp, giveUpAfter, hands, installed, lastWords, need, openChoices, python, say, shots, sleep, startApp, within } = require("./app.cjs");
 
 const setup = path.resolve(process.argv[2]);
 const { version, sha256 } = JSON.parse(fs.readFileSync(path.join(__dirname, "../../scripts/r_runtime.json"), "utf8")).r;
@@ -74,7 +74,7 @@ giveUpAfter(21);
   await button("اختر التحليل").click();
   await page.locator('.cat-entry[data-kind="compare_groups"]').click();
   await page.locator(".question-choices").waitFor();
-  if ((await page.locator(".question-choices").getAttribute("aria-expanded")) === "false") await page.locator(".question-choices").click();
+  await openChoices(page);
   const pick = async (id, name) => page.locator(id).selectOption(await page.locator(`${id} option`, { hasText: name }).first().getAttribute("value"));
   await pick("#da-outcome", "الرضا");
   await pick("#da-group", "النوع");

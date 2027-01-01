@@ -15,7 +15,7 @@ import { Reaches } from "../components/Reaches";
 import { RulePreview } from "../components/RulePreview";
 import type { Axis, DataAnalysisResult, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { besideName, fileColumns, isTotal } from "./analysisChoices";
-import { askDirections, directionsOf, sortSuggested } from "./axisDirections";
+import { askDirections, directionsOf, sortSuggested, type TurnedAxis } from "./axisDirections";
 import {
   answerRules, axisScores, blankCoding, guessRange, isAxisName, itemColumns, limitCoding, neededAnswers, nextAxisKey, otherTextColumns, questionName, suggestAxes, suggestCodings, widestRange, withAxis, type CodingDraft,
 } from "./questionnaire";
@@ -301,7 +301,7 @@ const AxisForm: React.FC<{ data: DatasetSummary; start: Axis; total: boolean; bu
           {found.against.length > 0 && <p>{t.askAgainst(namesOf(found.against))}</p>}
           {found.doubled.length > 0 && <p>{t.directionDoubled(namesOf(found.doubled))}</p>}
           <div className="row-wrap">
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => saveAs(found.reversed)}>
+            <button type="button" className="btn" disabled={busy} onClick={() => saveAs(found.reversed)}>
               {found.doubled.length === 0 ? t.turnAndSave : found.against.length === 0 ? t.keepAndSave : t.bothAndSave}
             </button>
             <button type="button" className="btn" disabled={busy} onClick={() => saveAs(axis.reversed)}>
@@ -396,13 +396,17 @@ const JoinSection: React.FC<{ data: DatasetSummary; design: Preparation["design"
   );
 };
 
+/** An axis that waits for one answer, with the answers of its items as R saw them. */
+type Seen = TurnedAxis & { seen: string };
+const answersOf = (data: DatasetSummary, { items }: Axis) => JSON.stringify(data.columns.filter((c) => items.includes(c.key)).map(({ key, origin, valid, answers }) => [key, origin, valid, answers]));
+
 /** The axes that the column names show: all at once, or one by one. What was done is said here also when none is left. */
 const SuggestedAxes: React.FC<{ data: DatasetSummary; axes: Axis[]; busy: boolean; onMake: (axes: Axis[]) => Promise<unknown>; onReview: (axis: Axis) => void }> = ({ data, axes, busy, onMake, onReview }) => {
   const { locale } = useI18n();
   const t = questionnaireText[locale].axis;
   const [looked, setLooked] = useState<number | null>(null);
   /** How many were made, and the names of those that wait for the person. "changed": the data changed before anything was made. */
-  const [done, setDone] = useState<{ made: number; open: string[] } | "changed" | null>(null);
+  const [done, setDone] = useState<{ made: number; turned: Seen[]; open: string[] } | "changed" | null>(null);
   const [error, setError] = useState<unknown>(null);
   // Looking takes some seconds. What it finds is about these columns, so it is dropped when they are gone.
   const now = useRef<string | null>(data.token);
@@ -412,42 +416,73 @@ const SuggestedAxes: React.FC<{ data: DatasetSummary; axes: Axis[]; busy: boolea
       now.current = null;
     };
   }, [data.token]);
+  const goOn = () => {
+    if (document.activeElement === null || document.activeElement === document.body) document.getElementById("qn-axes")?.focus({ preventScroll: true });
+  };
   const makeAll = async () => {
     const { token } = data;
+    // Those that wait for an answer were looked at, and keep their question.
+    const before = { made: 0, turned: asked, open: [] };
     setError(null);
-    setDone(null);
+    setDone(before);
     setLooked(0);
-    const { ready, open } = await sortSuggested(data, axes, (n) => now.current === token && setLooked(n));
+    const { ready, turned, open } = await sortSuggested(data, others, (n) => now.current === token && setLooked(n));
     setLooked(null);
     if (now.current !== token) return setDone("changed");
     const problem = ready.length > 0 ? await onMake(ready) : null;
     setError(problem);
-    setDone(problem === null ? { made: ready.length, open: open.map((a) => a.name) } : null);
+    setDone(problem === null ? { made: ready.length, turned: [...before.turned, ...turned.map((one) => ({ ...one, seen: answersOf(data, one.axis) }))], open: open.map((a) => a.name) } : before);
     // The button that was pressed may be gone, and the keyboard goes on from here.
-    if (document.activeElement === null || document.activeElement === document.body) document.getElementById("qn-axes")?.focus({ preventScroll: true });
+    goOn();
+  };
+  /** One answer about the items that go against the rest makes the axis. */
+  const answer = async ({ axis: before, against }: TurnedAxis, isReversed: boolean) => {
+    const axis = liveOf(before);
+    if (!axis) return;
+    setError(null);
+    setError(await onMake([isReversed ? { ...axis, reversed: axis.items.filter((k) => against.includes(k)) } : axis]));
+    goOn();
   };
   const working = busy || looked !== null;
   const left = done === null || done === "changed" ? [] : axes.filter((a) => done.open.includes(a.name));
+  /** The same axis as it is suggested now. */
+  const liveOf = ({ name, items, min, max }: Axis) => axes.find((a) => a.name === name && a.items.join() === items.join() && a.min === min && a.max === max);
+  // The question is about the answers that R looked at. With other numbers, or other people, it is asked anew.
+  const asked = done === null || done === "changed" ? [] : done.turned.filter(({ axis, seen }) => liveOf(axis) !== undefined && seen === answersOf(data, axis));
+  const others = axes.filter((a) => !asked.some(({ axis }) => axis.name === a.name));
   const comma = locale === "ar" ? "، " : ", ";
-  const said = looked !== null ? t.looking(looked, axes.length) : done === "changed" ? t.dataChanged : done ? [done.made > 0 && t.made(done.made), left.length > 0 && t.leftOpen(left.map((a) => isolated(a.name, locale)).join(comma))].filter(Boolean).join(" ") : "";
+  const said = looked !== null ? t.looking(looked, others.length) : done === "changed" ? t.dataChanged : done ? [done.made > 0 && t.made(done.made), left.length > 0 && t.leftOpen(left.map((a) => isolated(a.name, locale)).join(comma))].filter(Boolean).join(" ") : "";
   return (
     <div className="stack">
       <ErrorText error={error} />
       <p role="status" className={left.length > 0 && looked === null ? "callout callout-info" : "sheet-meta"} hidden={said === "" && axes.length === 0}>
         {said}
       </p>
-      {axes.length > 0 && <p>{t.suggested}</p>}
-      {axes.length > 1 && left.length < axes.length && (
+      {asked.map((one) => {
+        const names = one.against.map((k) => isolated(questionName(data, data.columns.find((c) => c.key === k)!), locale)).join(comma);
+        return (
+          <div key={one.axis.name} className="callout callout-info stack" role="group" aria-label={one.axis.name}>
+            <p><strong><Mixed>{t.askReversed(names, isolated(one.axis.name, locale), one.against.length)}</Mixed></strong></p>
+            <div className="row-wrap">
+              <button type="button" className="btn" disabled={working} onClick={() => answer(one, true)}>{t.reversedYes(one.against.length)}</button>
+              <button type="button" className="btn" disabled={working} onClick={() => answer(one, false)}>{t.reversedNo}</button>
+              <button type="button" className="btn" disabled={working} onClick={() => onReview(one.axis)}>{t.reversedLook}</button>
+            </div>
+          </div>
+        );
+      })}
+      {others.length > 0 && <p>{t.suggested}</p>}
+      {others.length > 1 && left.length < others.length && (
         <div className="row-wrap">
           <button type="button" className="btn btn-primary" disabled={working} onClick={makeAll}>
-            {t.makeAll(axes.length)}
+            {t.makeAll(others.length)}
           </button>
           <span className="sheet-meta">{t.makeAllHint}</span>
         </div>
       )}
-      {axes.length > 0 && (
+      {others.length > 0 && (
         <div className="row-wrap">
-          {axes.map((a) => (
+          {others.map((a) => (
             <button key={a.name} type="button" className="btn" disabled={working} onClick={() => onReview(isAxisName(a.name) ? a : { ...a, name: "" })}>
               {t.review(a.name, a.items.length)}
             </button>

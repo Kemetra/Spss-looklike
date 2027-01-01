@@ -8,7 +8,7 @@ const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { app, closeApp, giveUpAfter, hands, installed, instances, lastWords, need, python, running, say, shots, sleep, windowOfApp, within } = require("./app.cjs");
+const { app, closeApp, giveUpAfter, hands, installed, instances, lastWords, need, openChoices, python, running, say, shots, sleep, windowOfApp, within } = require("./app.cjs");
 
 const setup = path.resolve(process.argv[2]);
 const work = path.join(os.homedir(), "Documents", "رسالتي");
@@ -177,7 +177,7 @@ giveUpAfter(31);
     await page.locator('.cat-entry[data-kind="compare_groups"]').click();
     // The question stands as a sentence, and the form is among the choices.
     await page.locator(".question-choices").waitFor();
-    if ((await page.locator(".question-choices").getAttribute("aria-expanded")) === "false") await page.locator(".question-choices").click();
+    await openChoices(page);
     await pick("#da-outcome", "الرضا");
     await pick("#da-group", "النوع");
     await page.locator("input[name=da-paired]").first().check();

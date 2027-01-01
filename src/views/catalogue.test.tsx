@@ -1,10 +1,13 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n";
 import { KINDS } from "./analysisChoices";
 import { CATALOGUE, COLUMNS, GROUPS, kindsOf, recentKinds, rememberKind, search, starredKinds, type GroupId } from "./catalogue";
 import { GUIDE } from "./catalogueGuide";
 import { CataloguePanel } from "./CataloguePanel";
+import { lastPlace } from "./lastPlace";
+
+afterEach(() => void (lastPlace.filter = ""));
 
 beforeEach(() => localStorage.clear());
 
@@ -12,6 +15,10 @@ describe("the list of analyses", () => {
   it("shows every analysis exactly once", () => {
     expect(COLUMNS.flat().flatMap(kindsOf).sort()).toEqual([...KINDS].sort());
     expect(COLUMNS.flat().sort()).toEqual((Object.keys(GROUPS) as GroupId[]).sort());
+  });
+
+  it("puts first what has just the words that were written", () => {
+    for (const [words, kind] of [["t-test", "compare_groups"], ["اختبار ت", "compare_groups"], ["one-sample t", "known_number"], ["ت المترابطة", "repeated"]] as const) expect([words, search(words)[0]]).toEqual([words, kind]);
   });
 
   it("names everything in both languages, and no two alike", () => {

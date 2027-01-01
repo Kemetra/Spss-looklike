@@ -7,7 +7,7 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { closeApp, giveUpAfter, hands, installed, lastWords, need, python, say, shots, sleep, startApp } = require("./app.cjs");
+const { closeApp, giveUpAfter, hands, installed, lastWords, need, openChoices, python, say, shots, sleep, startApp } = require("./app.cjs");
 
 const [older, newer] = process.argv.slice(2, 4).map((p) => path.resolve(p));
 const work = path.join(os.homedir(), "Documents", "رسالتي");
@@ -63,8 +63,7 @@ function personAt(page) {
       await page.locator('.cat-entry[data-kind="compare_groups"]').click();
       // The newer pages ask with a sentence, and keep the form folded.
       await page.locator(".question-choices, #da-outcome").first().waitFor();
-      const fold = page.locator(".question-choices[aria-expanded=false]");
-      if (await fold.count()) await fold.click();
+      await openChoices(page);
       for (const [id, name] of [["#da-outcome", "الرضا"], ["#da-group", "النوع"]]) {
         await page.locator(id).selectOption(await page.locator(`${id} option`, { hasText: name }).first().getAttribute("value"));
       }
