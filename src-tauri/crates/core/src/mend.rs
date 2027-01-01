@@ -29,6 +29,18 @@ pub enum Mend {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         grouped: bool,
     },
+    /// What the numbers of a column stand for, such as 1 = Male. The numbers stay as they are.
+    Names { column: String, answers: Vec<Meant> },
+}
+
+impl Mend {
+    pub fn column(&self) -> &str {
+        match self {
+            Mend::Numbers { column, .. }
+            | Mend::Same { column, .. }
+            | Mend::Names { column, .. } => column,
+        }
+    }
 }
 
 /// The order that the person gave the answers of a column, from the first to the last.
@@ -88,6 +100,10 @@ pub enum MendRecord {
         to: String,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         grouped: bool,
+    },
+    Names {
+        column: String,
+        given: Vec<Meant>,
     },
 }
 
@@ -173,6 +189,9 @@ pub(crate) fn mend(
             Mend::Same {
                 column, texts, to, ..
             } => (column.clone(), as_group(&mut file, column, texts, to)?),
+            Mend::Names { column, answers } => {
+                (column.clone(), with_names(&mut file, column, answers)?)
+            }
         });
     }
     for order in orders {
@@ -269,6 +288,71 @@ fn as_numbers(file: &mut Dataset, key: &str, answers: &[Meant]) -> CoreResult<Me
     })
 }
 
+/// Gives the numbers of a column their words, as an SPSS file does. No number changes.
+fn with_names(file: &mut Dataset, key: &str, answers: &[Meant]) -> CoreResult<MendRecord> {
+    let i = crate::prepare::index(file, key)?;
+    let name = file.summary.columns[i].name.clone();
+    if file.summary.columns[i].kind != ColumnKind::Numeric {
+        return Err(CoreError::data("not_codes", name));
+    }
+    let mut codes: BTreeMap<i64, String> = BTreeMap::new();
+    for Meant { text, value } in answers {
+        // Beyond this, a whole number has no exact place among the decimals.
+        let whole = value.filter(|v| v.fract() == 0.0 && v.abs() < 9e15);
+        let (Some(code), false) = (whole, text.trim().is_empty()) else {
+            return Err(CoreError::InvalidArgument(
+                "A name belongs to a whole number".into(),
+            ));
+        };
+        if codes.insert(code as i64, text.trim().to_string()).is_some() {
+            return Err(CoreError::InvalidArgument("One number, two names".into()));
+        }
+    }
+    let column = &mut file.columns[i];
+    let present = |v: &f64| v.fract() == 0.0 && codes.contains_key(&(*v as i64));
+    if !column.values.iter().flatten().any(present) {
+        return Err(CoreError::data("names_unknown", name));
+    }
+    column
+        .labels
+        .extend(codes.iter().map(|(c, t)| (*c, t.clone())));
+    let about = &mut file.summary.columns[i];
+    (about.labelled, about.named) = (true, true);
+    // "2" as the name of 1 would be read as the other group.
+    let others: BTreeSet<String> = (file.columns[i].values.iter().flatten())
+        .map(|v| v.to_string())
+        .collect();
+    if let Some((code, text)) =
+        (codes.iter()).find(|(c, t)| others.contains(*t) && c.to_string() != **t)
+    {
+        return Err(CoreError::data(
+            "names_twice",
+            format!("{name}: {code} = {text}"),
+        ));
+    }
+    // Two numbers with one name would look like one group, and be two.
+    let mut shown: BTreeMap<String, f64> = BTreeMap::new();
+    let listed = file.columns[i].labels.keys().map(|c| *c as f64);
+    for value in listed.chain(file.columns[i].values.iter().flatten().copied()) {
+        let text = file.value_text(i, value);
+        if shown
+            .insert(text.clone(), value)
+            .is_some_and(|v| v != value)
+        {
+            return Err(CoreError::data("names_twice", format!("{name}: {text}")));
+        }
+    }
+    Ok(MendRecord::Names {
+        column: name,
+        given: (codes.into_iter())
+            .map(|(code, text)| Meant {
+                text,
+                value: Some(code as f64),
+            })
+            .collect(),
+    })
+}
+
 fn as_one(file: &mut Dataset, key: &str, texts: &[String], to: &str) -> CoreResult<MendRecord> {
     let i = words_of(file, key)?;
     if !texts.iter().any(|t| t == to) {
@@ -319,6 +403,7 @@ fn as_group(file: &mut Dataset, key: &str, texts: &[String], to: &str) -> CoreRe
         }
         column.labels.retain(|code, _| !codes.contains(code));
         column.labels.insert(stays, to.to_string());
+        file.summary.columns[i].named = false;
     }
     Ok(MendRecord::Same {
         column: name,

@@ -1,4 +1,5 @@
 import { api } from "../api/client";
+import { calledNow, calledSince, renamed as namesBy } from "./mends";
 import type { DataAnalysisRequest, DataAnalysisResult, DatasetSummary, Design, Mend, OnlyGroup, Preparation, ReadAs, ShakeRecord } from "../types/dataAnalysis";
 import {
   NO_PREPARATION,
@@ -54,7 +55,7 @@ export class CannotRepeat extends Error {
 }
 
 /** What differs from the first time without changing the question. */
-export type Notice = { code: "rows_kept" | "answer_absent" | "mend_absent" | "unread_answers" | "new_code" | "own_decisions" | "design_gone" | "by_chance" | `design_${Design["rows"]}`; detail: string };
+export type Notice = { code: "rows_kept" | "answer_absent" | "mend_absent" | "names_absent" | "unread_answers" | "new_code" | "own_decisions" | "design_gone" | "by_chance" | `design_${Design["rows"]}`; detail: string };
 
 /** A request with every column key put through `move`. */
 /** A row of a regression can be a group of a column ("V2=1"). */
@@ -203,9 +204,22 @@ const saidIn = ({ question, theories, notes, shake, tables }: DataAnalysisResult
   (theories ?? []).map((t) => [t.name, [...t.claims].sort((a, b) => (a.target < b.target ? -1 : 1)).map((c) => [c.target, c.sign, c.place])]),
 ];
 
-/** Whether two results answer the same question. Answers that one of `mends` makes one are the same answer. */
-function saySame(a: DataAnalysisResult, b: DataAnalysisResult, mends: Mend[]): boolean {
-  const called = (text: string) => mends.reduce((now, m) => (m.type === "same" && m.texts.includes(now) ? m.to : now), text);
+/** Whether two results answer the same question. Answers that one of `mends` makes one are the same answer, and so is a number with another name. */
+export function saySame(a: DataAnalysisResult, b: DataAnalysisResult, mends: Mend[], was: Mend[] = [], is: Mend[] = []): boolean {
+  const columns = [...new Set([...was, ...is].flatMap((m) => (m.type === "names" ? m.column : [])))];
+  /** Nothing says here which column an answer is of, and two columns can have the same numbers with other names. */
+  const isOne = (x: unknown, y: unknown): boolean =>
+    Array.isArray(x) && Array.isArray(y)
+      ? x.length === y.length && x.every((v, i) => isOne(v, y[i]))
+      : x === y || (typeof x === "string" && typeof y === "string" && columns.some((c) => calledSince(was, is, c, x) === y));
+  const [before, after] = [saidIn(a), saidIn(b)];
+  // The parts of a theory stand in the order of their names, which can be another one now.
+  const claims = (r: DataAnalysisResult) => (r.theories ?? []).map((t) => t.claims.map((c) => [c.target, c.sign, c.place]));
+  const [first, second] = [claims(a), claims(b)];
+  const sameClaims = first.length === second.length && first.every((all, i) => all.length === second[i].length && all.every((c) => second[i].some((d) => isOne(c, d))));
+  const names = (r: DataAnalysisResult) => (r.theories ?? []).map((t) => t.name);
+  if (columns.length > 0 && isOne(before.slice(0, -1), after.slice(0, -1)) && isOne(names(a), names(b)) && sameClaims) return true;
+  const called = (text: string) => mends.reduce((now, m) => namesBy(m).find((r) => r.texts.includes(now))?.to ?? now, text);
   const joined = (v: unknown): unknown => {
     if (typeof v === "string") return called(v);
     if (!Array.isArray(v)) return v;
@@ -251,7 +265,7 @@ const codeOf = (error: unknown) => String(error instanceof Error ? error.message
 /** A group is called as its answer is written after these decisions. */
 export const groupNow = (only: OnlyGroup, mends: Mend[] = []): OnlyGroup => ({
   ...only,
-  text: mends.reduce((said, m) => (m.type === "same" && m.column === only.column && m.texts.includes(said) ? m.to : said), only.text),
+  text: calledNow(mends, only.column, only.text),
 });
 
 /** What is kept of a run, so that it can be made again. A version of the app that knows no groups finds the same people by their rows. */
@@ -287,9 +301,9 @@ async function prepareAgain(file: Reopened, wanted: Preparation, used: Set<strin
       const text = rest.join("|").trim();
       const others = (preparation.excluded ?? []).filter((e) => e.type !== "answer" || e.text !== text);
       const nameOf = (key: string) => file.summary.columns.find((c) => c.key === key)?.name;
-      const mends = (preparation.mends ?? []).filter((m) => m.type !== "same" || `${nameOf(m.column)}: ${m.to}` !== text);
-      if (code === "mend_unknown" && mends.length < (preparation.mends ?? []).length) {
-        notices.push({ code: "mend_absent", detail: text });
+      const mends = (preparation.mends ?? []).filter((m) => (code === "names_unknown" ? m.type !== "names" || nameOf(m.column) !== text : m.type !== "same" || `${nameOf(m.column)}: ${m.to}` !== text));
+      if ((code === "mend_unknown" || code === "names_unknown") && mends.length < (preparation.mends ?? []).length) {
+        notices.push({ code: code === "names_unknown" ? "names_absent" : "mend_absent", detail: text });
         preparation = { ...preparation, mends };
       } else if (code === "answer_unknown" && others.length < (preparation.excluded ?? []).length) {
         notices.push({ code: "answer_absent", detail: text });
@@ -380,7 +394,7 @@ export async function repeatStep({ made, result: before }: Pick<Asked, "made" | 
     if (today.whole && gone) notices.push({ code: "own_decisions", detail: gone.name });
   }
   const { data, preparation } = await prepareAgain(file, wanted, keysOf(asked, wanted), notices);
-  if (asked.only) asked.only = groupNow(asked.only, wanted.mends);
+  if (asked.only) asked.only = groupNow({ ...asked.only, text: calledSince(mine.mends, wanted.mends, asked.only.column, asked.only.text) }, wanted.mends);
 
   const mendsOf = (p: Preparation) => p.mends ?? [];
   const [was, is] = [mendsOf(mine), mendsOf(wanted)];
@@ -416,7 +430,7 @@ export async function repeatStep({ made, result: before }: Pick<Asked, "made" | 
   }
 
   const result = await api.runDataAnalysis(request, run);
-  if (before && !saySame(renamed(before, renames), result, mends)) throw new CannotRepeat("answers_gone");
+  if (before && !saySame(renamed(before, renames), result, mends, was, is)) throw new CannotRepeat("answers_gone");
   const again: Made = {
     work: sessionOf(data, file.source, choices, preparation, true, work.autoUpdate),
     ...ofRun(request, result),

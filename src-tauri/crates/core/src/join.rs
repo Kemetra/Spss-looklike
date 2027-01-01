@@ -181,6 +181,7 @@ pub fn join(people: &Dataset, wanted: &Join, words: &Words) -> CoreResult<Datase
             let mut mean = about.clone();
             mean.name = people.result_name(i).to_string();
             mean.labelled = false;
+            mean.named = false;
             mean.origin = Some(Origin::Pair {
                 from: [on_side(&about.key, 0), on_side(&about.key, 1)],
                 items,
@@ -209,6 +210,7 @@ pub fn join(people: &Dataset, wanted: &Join, words: &Words) -> CoreResult<Datase
                 own.name = people.result_name(i).to_string();
                 own.end_with(word);
                 own.labelled = false;
+                own.named = false;
                 own.origin = Some(Origin::Difference {
                     from: [on_side(&about.key, 0), on_side(&about.key, 1)],
                     absolute,

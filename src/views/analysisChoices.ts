@@ -5,7 +5,7 @@ import { DEFAULT_SEED, readSeed } from "./chosenSettings";
 import { mayBeCodes } from "./codedNumbers";
 import { codebookOf } from "./codebook";
 import { chosenWords, type ChosenWords } from "./followWords";
-import { isMend } from "./mends";
+import { calledBeside, isMend } from "./mends";
 import { isMore, readMore } from "./moreChoices";
 import { takes, tasksOf } from "./register";
 import { NEEDS } from "./studyDesign";
@@ -646,9 +646,14 @@ export function readChoices(data: DatasetSummary, choices: Choices) {
   const askRole = kind === "reliability" || judging || kind === "readers" || finding || signs || structure || association ? [] : used.filter((c) => (!more || more.asked.includes(c.key)) && mayBeCodes(c) && !c.origin && !((asGroups || nested) && c.key === group) && c.key !== second && !(logistic && c.key === outcome) && !measured.includes(c.key));
   const suspects = used.flatMap((c) => c.suspectCodes.map((value) => ({ column: c, value, id: `${c.key}:${value}` })));
   const answersOf = (key: string) => (byKey.get(key)?.answers ?? []).filter((a) => !noAnswer[`${key}:${a.value}`]).map((a) => a.text).sort();
-  const [here, there] = [answersOf(outcome), answersOf(group)];
+  const pair = association ? [outcome, group].flatMap((key) => byKey.get(key) ?? []) : [];
+  const counts = (c: DataColumn, value: number) => !noAnswer[`${c.key}:${value}`];
+  const alike = pair.length === 2 ? calledBeside(pair[0], pair[1], counts) : null;
+  const [here, there] = pair.map((c) => c.answers.filter((a) => counts(c, a.value)).map((a) => alike?.(c, a) ?? a.text).sort());
+  /** Male and Female beside Yes and No are no one question asked twice, unless the person said so before they had names. */
+  const isApart = pair.length === 2 && pair.every((c) => c.named) && !pair[0].answers.some((a) => counts(pair[0], a.value) && pair[1].answers.some((b) => counts(pair[1], b.value) && b.text === a.text));
   /** Only two columns with the same two answers can be one question asked twice. */
-  const maybeTwice = association && here.length === 2 && there.length === 2 && here.every((a, i) => a === there[i]);
+  const maybeTwice = alike !== null && here.length === 2 && there.length === 2 && here.every((a, i) => a === there[i]) && (!isApart || choices.askedTwice === true);
   const threeGroups = answersOf(group).length > 2;
   const targets = asGroups
     ? groupTargets(byKey.get(group), noAnswer)
@@ -1041,7 +1046,7 @@ export function preparationBy(before: Preparation, newKey: (old: string) => stri
   const all = (keys: string[]) => keys.map(newKey).filter(Boolean);
   const hasWords = (m: Mend) => {
     const column = data.columns.find((c) => c.key === m.column);
-    return column !== undefined && (column.kind === "text" || (m.type === "same" && m.grouped === true && column.labelled));
+    return column !== undefined && ((m.type === "names" ? column.kind === "numeric" : column.kind === "text") || (m.type === "same" && m.grouped === true && column.labelled));
   };
   return {
     ...before,

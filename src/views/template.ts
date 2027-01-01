@@ -1,4 +1,4 @@
-import type { Axis, DataAnalysisRequest, DatasetSummary, Preparation, Reading } from "../types/dataAnalysis";
+import type { Axis, DataAnalysisRequest, DatasetSummary, Mend, Preparation, Reading } from "../types/dataAnalysis";
 import type { KeptLook } from "../look";
 import {
   NO_CHOICES, NO_PREPARATION, choicesBy, fileColumnNames, fileColumns, isObject, isSameData, isTotal, keyMover, moveChoices, ownName, proposed, readMade,
@@ -166,7 +166,7 @@ export function templateOf({ items, chapter, look, work, data, now }: { items: O
     columns: fileColumnNames(data).map((name, i) => (isUsed(`V${i + 1}`) ? { name, kind: kinds.get(name) ?? "numeric" } : { name: "", kind: "numeric" })),
     reading: proposed(work.reading),
     preparation: {
-      mends: (p.mends ?? []).flatMap((m) => (m.type === "same" && m.grouped && isUsed(m.column) ? [{ type: "same" as const, column: m.column, texts: m.texts, to: m.to, grouped: true }] : [])),
+      mends: (p.mends ?? []).flatMap((m): Mend[] => (m.type === "same" && m.grouped && isUsed(m.column) ? [{ type: "same" as const, column: m.column, texts: m.texts, to: m.to, grouped: true }] : m.type === "names" && isUsed(m.column) ? [{ type: "names" as const, column: m.column, answers: m.answers.map(({ text, value }) => ({ text, value })) }] : [])),
       orders: (p.orders ?? []).filter((o) => isUsed(o.column)).map(({ column, answers }) => ({ column, answers })),
       missing: p.missing.filter((m) => isUsed(m.column)).map(({ column, value }) => ({ column, value })),
       codings: p.codings.map((c) => ({ columns: c.columns.filter(isUsed), answers: c.answers.map(({ text, value }) => ({ text, value })) })).filter((c) => c.columns.length > 0),
@@ -185,7 +185,7 @@ export function templateOf({ items, chapter, look, work, data, now }: { items: O
   };
   const behind: Behind[] = [
     ...((p.excluded ?? []).length > 0 ? ["people" as const] : []),
-    ...((p.mends ?? []).some((m) => m.type !== "same" || !m.grouped) ? ["words" as const] : []),
+    ...((p.mends ?? []).some((m) => m.type === "numbers" || (m.type === "same" && !m.grouped)) ? ["words" as const] : []),
     ...((p.themes ?? []).length > 0 ? ["written" as const] : []),
     ...(p.joined ? ["pairs" as const] : []),
     ...(p.design ? ["collected" as const] : []),
@@ -197,7 +197,7 @@ export function templateOf({ items, chapter, look, work, data, now }: { items: O
 /** Every answer in words that stands in the template, for the person to read before it goes to somebody. */
 export function wordsIn({ preparation: p, steps }: Pick<TemplateFile, "preparation" | "steps">): string[] {
   const chosen = steps.flatMap(({ choices, said, request }) => [...Object.values(said), request.only?.text ?? "", ...(choices.accepted ?? []), ...(choices.order ?? []), choices.against ?? ""]);
-  const prepared = [...p.codings.flatMap((c) => c.answers.map((a) => a.text)), ...(p.orders ?? []).flatMap((o) => o.answers), ...(p.mends ?? []).flatMap((m) => (m.type === "same" ? [m.to, ...m.texts] : []))];
+  const prepared = [...p.codings.flatMap((c) => c.answers.map((a) => a.text)), ...(p.orders ?? []).flatMap((o) => o.answers), ...(p.mends ?? []).flatMap((m) => (m.type === "same" ? [m.to, ...m.texts] : m.type === "names" ? m.answers.map((a) => a.text) : []))];
   return [...new Set([...prepared, ...chosen])].filter(Boolean);
 }
 

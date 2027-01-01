@@ -27,6 +27,54 @@ export const groupable = (data: DatasetSummary, preparation: Preparation): DataC
           !preparation.codings.some((x) => x.columns.includes(c.key)) && !preparation.axes.some((a) => a.items.includes(c.key)),
       );
 
+/** Different numbers that a person can still name one by one. */
+const MOST_NAMES = 10;
+/** Columns whose whole numbers can stand for answers, such as 1 and 2 for two groups, those with the fewest first. The items of an axis are left out: their numbers count. */
+export const nameable = (data: DatasetSummary, preparation: Preparation): DataColumn[] =>
+  preparation.joined
+    ? []
+    : data.columns
+        .filter(
+          (c) =>
+            !c.origin && c.kind === "numeric" && !c.labelled && c.answers.length > 1 && c.answers.length <= MOST_NAMES && c.answers.every((a) => Number.isInteger(a.value)) &&
+            !preparation.axes.some((a) => a.items.includes(c.key)),
+        )
+        .sort((a, b) => a.answers.length - b.answers.length);
+
+/** What an answer is called after a decision: the texts that it had, and its text now. */
+export const renamed = (m: Mend): { texts: string[]; to: string }[] => (m.type === "same" ? [m] : m.type === "names" ? m.answers.map((a) => ({ texts: [String(a.value)], to: a.text })) : []);
+/** An answer of a column as it is called after these decisions. */
+export const calledNow = (mends: Mend[] = [], column: string, answer: string): string =>
+  mends.reduce((said, m) => (m.column === column ? (renamed(m).find((r) => r.texts.includes(said))?.to ?? said) : said), answer);
+
+/** An answer as it is called after `is`, where it was called `answer` after `was`. A name goes by its number, so another name for it is the same answer. */
+export function calledSince(was: Mend[] = [], is: Mend[] = [], column: string, answer: string): string {
+  const number = was.flatMap((m) => (m.type === "names" && m.column === column ? m.answers : [])).find((a) => a.text === answer)?.value;
+  return calledNow(is, column, number === undefined ? answer : String(number));
+}
+
+/**
+ * What the answers of two columns are called when they are put side by side, as the engine does it (`side_by_side`): names that the person
+ * gave change nothing about which answers belong together, unless one name stands at other numbers in the two columns. `counts`: the answers
+ * that are not left out.
+ */
+export function calledBeside(a: DataColumn, b: DataColumn, counts: (column: DataColumn, value: number) => boolean = () => true): (column: DataColumn, answer: { text: string; value: number }) => string {
+  const bare = (c: DataColumn) => c.kind === "numeric" && !c.origin && !c.labelled;
+  const isNamed = Boolean(a.named || b.named) && [a, b].every((c) => c.named || bare(c));
+  const nameIn = (c: DataColumn, value: number) => c.answers.find((x) => x.value === value && x.text !== String(value))?.text;
+  const names = (c: DataColumn) => c.answers.filter((x) => counts(c, x.value) && nameIn(c, x.value) !== undefined);
+  const isCrossed = names(a).some((x) => names(b).some((y) => y.text === x.text && y.value !== x.value));
+  return (column, { text, value }) => {
+    if (!isNamed) return text;
+    if (!isCrossed) return String(value);
+    const other = nameIn(column === a ? b : a, value);
+    return other !== undefined && nameIn(column, value) === undefined && !names(column).some((x) => x.text === other) ? other : text;
+  };
+}
+
+/** A group was made of these names, so they cannot go before it does. */
+export const isUnderGroup = (mend: Mend, mends: Mend[]) => mend.type === "names" && mends.some((m) => m.type === "same" && m.column === mend.column);
+
 /** Columns of words whose answers are all listed, so that the person can put them in another order. */
 export const orderable = (data: DatasetSummary, preparation: Preparation): DataColumn[] =>
   preparation.joined
@@ -81,6 +129,8 @@ export function withMend(preparation: Preparation, mend: Mend): Preparation {
   const next = { ...preparation, mends: [...(preparation.mends ?? []), mend] };
   // Numbers have their own order.
   if (mend.type === "numbers") return { ...next, ...(next.orders && { orders: next.orders.filter((o) => o.column !== mend.column) }) };
+  // The numbers stay, so what was said about them stays too.
+  if (mend.type === "names") return next;
   const { column, texts, to } = mend;
   return {
     ...next,
@@ -94,13 +144,14 @@ export function withMend(preparation: Preparation, mend: Mend): Preparation {
 export function withoutMend(preparation: Preparation, mend: Mend): Preparation {
   const mends = (preparation.mends ?? []).filter((m) => m !== mend);
   /** The words behind an answer that people were left out by. */
-  const wordsOf = (text: string) => (mend.type === "same" ? (text === mend.to ? mend.texts : []) : mend.answers.filter((a) => a.value !== null && String(a.value) === text).map((a) => a.text));
+  const wordsOf = (text: string) => (mend.type !== "numbers" ? renamed(mend).filter((r) => r.to === text).flatMap((r) => r.texts) : mend.answers.filter((a) => a.value !== null && String(a.value) === text).map((a) => a.text));
   /** The name of a group is nobody's own answer. */
-  const isName = (text: string) => mend.type === "same" && text === mend.to && !mend.texts.includes(text);
+  const isName = (text: string) => renamed(mend).some((r) => r.to === text && !r.texts.includes(text));
   const excluded = preparation.excluded?.flatMap((e) => (e.type === "answer" && e.column === mend.column ? [...new Set([...(isName(e.text) ? [] : [e.text]), ...wordsOf(e.text)])].map((text) => ({ ...e, text })) : [e]));
   const next = { ...preparation, mends, ...(excluded && { excluded: excluded.filter((e, i) => !excluded.slice(0, i).some((o) => JSON.stringify(o) === JSON.stringify(e))) }) };
   // A number that means "no answer" says nothing about a column that has words again.
   if (mend.type === "numbers") return { ...next, missing: preparation.missing.filter((m) => m.column !== mend.column) };
+  if (mend.type === "names") return next;
   const { column, texts, to } = mend;
   const withWays = (answers: { text: string; value: number | null }[]) => {
     const kept = answers.find((a) => a.text === to);
@@ -113,6 +164,7 @@ export function withoutMend(preparation: Preparation, mend: Mend): Preparation {
       if (m.column !== column) return m;
       if (m.type === "numbers") return { ...m, answers: withWays(m.answers) };
       // A group inside another group: its answers are in the other one by themselves then.
+      if (m.type === "names") return m;
       return isName(to) && m.texts.includes(to) ? { ...m, texts: [...new Set([...m.texts.filter((t) => t !== to), ...texts])] } : m;
     }),
     codings: preparation.codings.map((c) => (c.columns.includes(column) ? { ...c, answers: withWays(c.answers) } : c)),
@@ -126,4 +178,4 @@ export const isMend = (m: unknown): m is Mend =>
   typeof m.column === "string" &&
   (m.type === "same"
     ? typeof m.to === "string" && [undefined, true, false].includes(m.grouped as boolean | undefined) && Array.isArray(m.texts) && m.texts.every((t) => typeof t === "string")
-    : m.type === "numbers" && Array.isArray(m.answers) && m.answers.every((a) => isRecord(a) && typeof a.text === "string" && (a.value === null || Number.isFinite(a.value))));
+    : (m.type === "numbers" || m.type === "names") && Array.isArray(m.answers) && m.answers.every((a) => isRecord(a) && typeof a.text === "string" && ((a.value === null && m.type === "numbers") || Number.isFinite(a.value))));

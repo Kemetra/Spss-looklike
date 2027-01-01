@@ -148,6 +148,7 @@ export function sayDecided({ what, names, detail = "" }: Decided, locale: Locale
   const [where, isArabic] = [list(names, locale), locale === "ar"];
   switch (what) {
     case "words": return isArabic ? `أرقام الكلام في ${where}` : `the numbers for the words in ${where}`;
+    case "names": return isArabic ? `أسماء الأرقام في ${where}` : `the names of the numbers in ${where}`;
     case "ways": return isArabic ? `أشكال كتابة ${quoted(detail, locale)} في ${where}` : `the ways of writing ${quoted(detail, locale)} in ${where}`;
     case "group": return isArabic ? `مجموعة ${quoted(detail, locale)} في ${where}` : `the group ${quoted(detail, locale)} in ${where}`;
     case "order": return isArabic ? `ترتيب الإجابات في ${where}` : `the order of the answers in ${where}`;
@@ -174,6 +175,7 @@ export function sayChanged(changed: Changed[], locale: Locale, called: (name: st
   const parts: [string[], string, string][] = [
     [[...of("axis"), ...of("axis_gone")], "المحاور", "the axes"],
     [of("words"), "الكلام الذي صحّحته في", "the words you mended in"],
+    [of("names"), "أسماء الأرقام في", "the names of the numbers in"],
     [of("groups"), "الإجابات التي جمعتها في", "the answers you put together in"],
     [of("order"), "ترتيب الإجابات في", "the order of the answers in"],
     [of("numbers"), "أرقام الإجابات في", "the numbers of the answers in"],

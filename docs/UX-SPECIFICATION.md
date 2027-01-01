@@ -238,6 +238,8 @@ Under the arrows of CB-SEM stands the question whether the relationships differ 
 
 `e2e/answer_order.py` opens a new file with degrees and ages, puts the degrees in another order with the keyboard, finds the older results by their mark, calculates one again, and reads the list of results at the start of the saved Word and Excel files.
 
+**Names for numbers.** A column with whole numbers that stand for groups (1 and 2) gets its names in “Prepare the questionnaire”, under “Names for the numbers”. The question leads there in one press: as a box before the first result, and as one quiet line above a result, because that is where somebody sees “1” in a table. The line only says it; it never holds the analysis back. It stands only where the column makes the groups of the analysis. Two numbers cannot have the same name, and a name cannot be another number of the column. The names stand with the other corrected answers in “Check the data”, with Undo. `e2e/names_for_numbers.py` goes through it in both languages and compares every cell of the tables before and after.
+
 `e2e/old_spss.py` opens an invented SPSS file with old Arabic letters, a right score, a wrong one and a choice of people, makes axes of its scores and compares a t-test, a reliability and a correlation with its own calculation, in both languages.
 
 `e2e/drawings.py` enlarges a drawing with the keyboard, saves it in every kind of file in both languages, compares its numbers with the tables, and checks that both themes save the same picture.

@@ -5,6 +5,7 @@ import { isolated } from "../i18n/direction";
 import { fileNowText } from "../i18n/fileNow";
 import { mendsText, quoted, readBeside, shortList } from "../i18n/mends";
 import type { DataCheck, DataColumn, Mend } from "../types/dataAnalysis";
+import { isUnderGroup } from "../views/mends";
 import { readNumber } from "../views/planning";
 
 /** More numbers that the app read itself than this stay folded. */
@@ -159,6 +160,7 @@ export const Mended: React.FC<{ mends: Mend[]; kept: (mend: Mend) => boolean; na
   const list = (texts: string[]) => shortList(texts, locale);
   const said = (m: Mend) => {
     if (m.type === "same") return t.became(list(m.texts.filter((x) => x !== m.to).map((x) => quoted(x, locale))), quoted(m.to, locale));
+    if (m.type === "names") return t.named(list(m.answers.map((a) => `\u2066${a.value}\u2069 = ${quoted(a.text, locale)}`)));
     if (m.answers.length === 0) return t.fromCodes;
     const numbers = m.answers.filter((a) => a.value !== null);
     const given = numbers.map((a) => `${quoted(a.text, locale)} = \u2066${a.value}\u2069`);
@@ -173,7 +175,7 @@ export const Mended: React.FC<{ mends: Mend[]; kept: (mend: Mend) => boolean; na
         {mends.map((m) => (
           <li key={JSON.stringify(m)}>
             <span>
-              <Mixed>{nameOf(m.column)}</Mixed>: {said(m)} {kept(m) && <span className="sheet-meta">{t.readAlready}</span>}
+              <Mixed>{nameOf(m.column)}</Mixed>: {said(m)} {kept(m) && <span className="sheet-meta">{isUnderGroup(m, mends) ? t.groupFirst : t.readAlready}</span>}
             </span>
             {!kept(m) && (
               <button type="button" className="btn btn-sm" disabled={busy} aria-label={`${t.undo}: ${nameOf(m.column)}, ${said(m)}`} onClick={() => onUndo(m)}>

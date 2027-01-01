@@ -670,8 +670,7 @@ impl<'a> Writer<'a> {
         // The words of the numbers in an SPSS file, as they are after each decision.
         let mut labels = BTreeMap::new();
         for m in &self.ask.preparation.mends {
-            let (Mend::Numbers { column, .. } | Mend::Same { column, .. }) = m;
-            let Some(i) = (self.base.index_of(column)).filter(|i| used.contains(i)) else {
+            let Some(i) = (self.base.index_of(m.column())).filter(|i| used.contains(i)) else {
                 continue;
             };
             let name = &self.names[i];
@@ -693,6 +692,16 @@ impl<'a> Writer<'a> {
                         others.map(|c| c.to_string()).collect(),
                         stays.to_string(),
                     );
+                }
+                // The script goes on with the numbers. A group that is made later is found by these names.
+                Mend::Names { answers, .. } => {
+                    let words = labels
+                        .entry(i)
+                        .or_insert_with(|| self.raw.columns[i].labels.clone());
+                    let named = answers
+                        .iter()
+                        .filter_map(|a| Some((a.value? as i64, a.text.trim())));
+                    words.extend(named.map(|(code, text)| (code, text.to_string())));
                 }
                 Mend::Same { texts, to, .. } => {
                     let others = texts.iter().filter(|t| *t != to);

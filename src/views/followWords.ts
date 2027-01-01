@@ -1,4 +1,5 @@
 import type { DatasetSummary, Mend } from "../types/dataAnalysis";
+import { calledSince, renamed } from "./mends";
 import type { Choices } from "./analysisChoices";
 
 /**
@@ -49,10 +50,10 @@ export const moveWords = (words: ChosenWords, move: (key: string) => string): Ch
     }),
   );
 
-type Same = Extract<Mend, { type: "same" }>;
+type Same = { column: string; texts: string[]; to: string };
 /** Ways of writing one answer that were joined by the last decision, and ways that came apart. */
 function changesOf(before: Mend[] = [], after: Mend[] = []) {
-  const joins = (mends: Mend[]) => mends.filter((m): m is Same => m.type === "same");
+  const joins = (mends: Mend[]) => mends.flatMap((m): Same[] => renamed(m).map(({ texts, to }) => ({ column: m.column, texts, to })));
   const without = (mends: Mend[], others: Mend[]) => joins(mends).filter((m) => !joins(others).some((o) => JSON.stringify(o) === JSON.stringify(m)));
   return { joined: without(after, before), apart: without(before, after) };
 }
@@ -60,7 +61,9 @@ function changesOf(before: Mend[] = [], after: Mend[] = []) {
 /** The choices with the same answers as before, whatever their numbers are in `data` now. */
 export function followWords(choices: Choices, words: ChosenWords, data: DatasetSummary, before?: Mend[], after?: Mend[]): Choices {
   const { joined, apart } = changesOf(before, after);
-  const called = (key: string, text: string) => joined.find((m) => m.column === key && m.texts.includes(text))?.to ?? text;
+  const called = (key: string, text: string) =>
+    // Of a group that came apart nobody knows which answer was meant. A number that lost its name, or got another one, is the same answer.
+    joined.find((m) => m.column === key && m.texts.includes(text))?.to ?? calledSince(before, after, key, text);
   const next = withAnswers(choices, (key, code) => {
     const text = words[`${key}=${code}`];
     const column = data.columns.find((c) => c.key === key);

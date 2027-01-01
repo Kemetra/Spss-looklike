@@ -75,6 +75,9 @@ pub struct ColumnSummary {
     pub categorical: bool,
     /// Whether SPSS gave names to the values.
     pub labelled: bool,
+    /// The person gave the numbers their names, and no group was made of them.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub named: bool,
     /// Values such as 99 or 999 that stand far from the rest and may mean "no answer".
     pub suspect_codes: Vec<f64>,
     /// The lowest and the highest number; `None` for text.
@@ -1260,6 +1263,7 @@ pub(crate) fn build_dataset(
             doubtful_number: doubtful.filter(|_| kind == ColumnKind::Numeric),
             categorical: false,
             labelled: kind == ColumnKind::Numeric && !labels.is_empty(),
+            named: false,
             suspect_codes: vec![],
             low: None,
             high: None,

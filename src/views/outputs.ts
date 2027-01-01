@@ -195,12 +195,14 @@ const isJoinedRecord = (x: unknown) =>
   isObject(x) && isText(x.unit) && Array.isArray(x.roles) && x.roles.length === 2 && x.roles.every(isText) && [x.units, x.leftOut, x.otherRows].every(isCount);
 
 /** How the answers were prepared. Results saved before that existed have none. */
-const isMendRecord = (m: unknown) =>
+export const isMendRecord = (m: unknown) =>
   isObject(m) &&
   isText(m.column) &&
   (m.type === "same"
     ? isText(m.to) && [undefined, true, false].includes(m.grouped as boolean | undefined) && Array.isArray(m.texts) && m.texts.every(isText)
-    : m.type === "numbers" && Array.isArray(m.given) && m.given.every((a) => isObject(a) && isText(a.text) && isCount(a.value)) && Array.isArray(m.none) && m.none.every(isText) && isCount(m.cells));
+    : m.type === "names"
+      ? Array.isArray(m.given) && m.given.every((a) => isObject(a) && isText(a.text) && isCount(a.value))
+      : m.type === "numbers" && Array.isArray(m.given) && m.given.every((a) => isObject(a) && isText(a.text) && isCount(a.value)) && Array.isArray(m.none) && m.none.every(isText) && isCount(m.cells));
 
 function isPreparationRecord(x: unknown): boolean {
   if (!isObject(x) || !Array.isArray(x.codings) || !Array.isArray(x.reversed) || !Array.isArray(x.scores)) return false;

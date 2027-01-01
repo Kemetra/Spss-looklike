@@ -159,7 +159,7 @@ function bookOf(columns: DataColumn[], preparation: Preparation, noAnswer: Recor
       made: madeOf(c),
       names: namesOf(c),
       order: preparation.orders?.find((o) => o.column === c.key)?.answers ?? [],
-      rewritten: mends.flatMap((m): Rewritten[] => (m.type === "same" ? [{ texts: m.texts, to: m.to, grouped: m.grouped === true }] : m.answers.map((a) => ({ texts: [a.text], to: a.value, grouped: false })))),
+      rewritten: mends.flatMap((m): Rewritten[] => (m.type === "same" ? [{ texts: m.texts, to: m.to, grouped: m.grouped === true }] : m.type === "names" ? [] : m.answers.map((a) => ({ texts: [a.text], to: a.value, grouped: false })))),
       noAnswer: own ? noAnswerIn([...(codes.get(c.key) ?? []), ...(c.noAnswer ?? [])]) : [],
       axes: own ? preparation.axes.flatMap((a) => (a.items.some((k) => fileKey(k) === c.key) ? [{ name: a.name, turned: a.reversed.some((k) => fileKey(k) === c.key) }] : [])) : [],
       role: own ? roleOf(c.key) : null,

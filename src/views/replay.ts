@@ -4,7 +4,7 @@ import { isTotal } from "./analysisChoices";
 
 /** One saved decision about the answers, and what it is about, so that one that no longer fits can be named. */
 export interface Decided {
-  what: "words" | "ways" | "group" | "order" | "rows" | "answer" | "range" | "missing" | "numbers" | "written" | "axis" | "pairs" | "design" | "meaning";
+  what: "words" | "names" | "ways" | "group" | "order" | "rows" | "answer" | "range" | "missing" | "numbers" | "written" | "axis" | "pairs" | "design" | "meaning";
   /** Names of columns, or of an axis. */
   names: string[];
   /** The answer or the value, where one is meant. */
@@ -25,12 +25,12 @@ export function decisionsIn(wanted: Preparation, data: DatasetSummary): Decided[
   const nameOf = (key: string) => data.columns.find((c) => c.key === key.replace(/^C/, "V"))?.name ?? key;
   return [
     ...(wanted.mends ?? []).map((mend): Decided => ({
-      what: mend.type === "numbers" ? "words" : mend.grouped ? "group" : "ways",
+      what: mend.type === "numbers" ? "words" : mend.type === "names" ? "names" : mend.grouped ? "group" : "ways",
       names: [nameOf(mend.column)],
       ...(mend.type === "same" && { detail: mend.to }),
       mend,
       put: (p) => ({ ...p, mends: [...(p.mends ?? []), mend] }),
-      isSettled: (p) => (p.mends ?? []).some((m) => (mend.type === "numbers" ? m.type === "numbers" && m.column === mend.column : same(m, mend))),
+      isSettled: (p) => (p.mends ?? []).some((m) => (mend.type !== "same" ? m.type === mend.type && m.column === mend.column : same(m, mend))),
     })),
     ...(wanted.orders ?? []).map((o): Decided => ({
       what: "order",

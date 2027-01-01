@@ -356,6 +356,7 @@ export function documentText(locale: "ar" | "en", f: boolean) {
         axis: L(`how these axes are calculated: ${names}`, `طريقة حساب هذه المحاور: ${names}`),
         axis_gone: L(`how these axes are calculated: ${names}`, `طريقة حساب هذه المحاور: ${names}`),
         words: L(`corrected answers in ${names}`, `إجابات صُححت في ${names}`),
+        names: L(`the names of the numbers in ${names}`, `أسماء الأرقام في ${names}`),
         groups: L(`answers put together in ${names}`, `إجابات جُمعت معًا في ${names}`),
         order: L(`the order of the answers in ${names}`, `ترتيب الإجابات في ${names}`),
         numbers: L(`the numbers of the answers in ${names}`, `أرقام الإجابات في ${names}`),

@@ -3,6 +3,7 @@
 
 use serde_json::{json, Value};
 use std::sync::Arc;
+use thesis_studio_core::data_analysis::{run_analysis, DataAnalysisRequest};
 use thesis_studio_core::data_check::check;
 use thesis_studio_core::dataset::{load_built_in_csv, ColumnKind, Dataset};
 use thesis_studio_core::prepare::{prepare, Preparation};
@@ -520,5 +521,214 @@ fn the_r_code_puts_the_same_answers_together() {
                 json!({"type": "same", "column": "المؤهل", "texts": ["ماجستير", "دكتوراه"], "to": "دراسات عليا", "grouped": true})
             );
         }
+    }
+}
+
+fn named(column: &str, all: &[(&str, f64)]) -> Value {
+    let answers: Vec<Value> = (all.iter())
+        .map(|(text, value)| json!({"text": text, "value": value}))
+        .collect();
+    json!({"type": "names", "column": column, "answers": answers})
+}
+
+/// Two groups that the file writes as 1 and 2, a score, and a column of amounts.
+const CODED: &str = "sex,score,height\n1,10,1.5\n2,12,1.6\n1,11,1.7\n2,15,1.8\n1,9,1.55\n2,14,1.65\n1,12,1.75\n2,16,1.85\n3,9,1.9\n";
+
+#[test]
+fn numbers_get_names_and_stay_the_same_numbers() {
+    let file = open(CODED);
+    let sexes = named("V1", &[("Male", 1.0), (" Female ", 2.0)]);
+    let data = mended(&file, json!({"mends": [sexes]})).unwrap();
+    assert_eq!(values(&data, "V1"), values(&file, "V1"));
+    let about = &data.summary.columns[0];
+    assert_eq!((about.kind, about.labelled), (ColumnKind::Numeric, true));
+    assert_eq!(
+        answers(&data, "V1"),
+        pairs(&[("Male", 4), ("Female", 4), ("3", 1)]),
+        "a number without a name is shown as it is"
+    );
+    // A group can be made of them afterwards, and whoever was left out by the number stays out.
+    let rest = json!({"type": "same", "column": "V1", "texts": ["Female", "3"], "to": "Others", "grouped": true});
+    let data = mended(&file, json!({"mends": [sexes, rest]})).unwrap();
+    assert_eq!(answers(&data, "V1"), pairs(&[("Male", 4), ("Others", 5)]));
+    let out = json!([{"type": "answer", "column": "V1", "text": "1"}]);
+    let data = mended(&file, json!({"mends": [sexes], "excluded": out})).unwrap();
+    assert_eq!(data.summary.rows, 5);
+}
+
+#[test]
+fn a_name_belongs_to_one_whole_number() {
+    let file = open(CODED);
+    let what = |m: Value| code(mended(&file, json!({"mends": [m]})));
+    assert_eq!(
+        what(named("V1", &[("A", 1.0), ("A", 2.0)])).0,
+        "names_twice"
+    );
+    assert_eq!(what(named("V1", &[("3", 1.0)])).0, "names_twice");
+    assert_eq!(
+        what(named("V1", &[("2", 1.0), ("1", 2.0)])).0,
+        "names_twice",
+        "who was left out by the number 1 would come back in the place of the others"
+    );
+    assert_eq!(what(named("V1", &[("A", 7.0)])).0, "names_unknown");
+    let words = open("sex,score\nm,1\nf,2\nm,3\n");
+    assert_eq!(
+        code(mended(
+            &words,
+            json!({"mends": [named("V1", &[("A", 1.0)])]})
+        ))
+        .0,
+        "not_codes"
+    );
+    for wrong in [
+        named("V3", &[("A", 1.5)]),
+        named("V1", &[(" ", 1.0)]),
+        named("V1", &[("A", 1.0), ("B", 1.0)]),
+        json!({"type": "names", "column": "V1", "answers": [{"text": "A", "value": null}]}),
+    ] {
+        assert!(matches!(
+            mended(&file, json!({"mends": [wrong]})),
+            Err(CoreError::InvalidArgument(_))
+        ));
+    }
+}
+
+#[test]
+fn the_same_comparison_has_the_same_numbers_with_names() {
+    let Some(rscript) = find_rscript_executable(None) else {
+        return;
+    };
+    let file = open(CODED);
+    let run = |mends: Value| {
+        let ask: RCodeRequest = serde_json::from_value(json!({
+            "path": null, "sheet": null, "encoding": null, "sha256": "", "sampleLocale": "en", "locale": "en",
+            "request": {"token": "", "analysis": "compare_groups", "outcome": "V2", "group": "V1", "variables": [], "missingCodes": []},
+            "preparation": {"mends": mends, "excluded": [{"type": "answer", "column": "V1", "text": "3"}]},
+        }))
+        .unwrap();
+        let (first, _) = scripts(&file, &ask, &rscript, false).unwrap();
+        let script = first.unwrap();
+        assert_eq!(script.same, script.numbers, "{}", script.code);
+        script.result
+    };
+    let plain = run(json!([]));
+    let names = run(json!([named("V1", &[("Male", 1.0), ("Female", 2.0)])]));
+    let cells = |r: &thesis_studio_core::data_analysis::DataAnalysisResult| -> Vec<Value> {
+        (r.tables.iter().flat_map(|t| &t.rows))
+            .map(|row| serde_json::to_value(row).unwrap()["cells"].clone())
+            .collect()
+    };
+    assert!(!cells(&plain).is_empty());
+    assert_eq!(cells(&plain), cells(&names));
+    assert!(serde_json::to_string(&names.tables)
+        .unwrap()
+        .contains("Female"));
+}
+
+/// Two columns that hold one question, asked twice or of two people.
+const TWICE: &str =
+    "before,after\n1,1\n1,1\n1,2\n2,2\n2,2\n2,1\n1,2\n2,2\n1,1\n1,2\n2,2\n1,2\n1,1\n2,1\n2,2\n";
+
+#[test]
+fn names_do_not_change_which_answers_of_two_columns_belong_together() {
+    let Some(rscript) = find_rscript_executable(None) else {
+        return;
+    };
+    let file = open(TWICE);
+    let run = |mends: Value, kappa: bool| {
+        let request = match kappa {
+            true => {
+                json!({"token": "", "analysis": "readers", "variables": ["V1"], "missingCodes": [], "further": {"split": false, "times": [], "others": ["V2"], "count": null}})
+            }
+            false => {
+                json!({"token": "", "analysis": "association", "outcome": "V1", "group": "V2", "variables": [], "paired": true, "missingCodes": []})
+            }
+        };
+        let result = if kappa {
+            let data = mended(&file, json!({"mends": mends})).unwrap();
+            let mut ask: DataAnalysisRequest = serde_json::from_value(request).unwrap();
+            ask.token = data.summary.token.clone();
+            run_analysis(&data, &ask, &rscript).unwrap()
+        } else {
+            let ask: RCodeRequest = serde_json::from_value(json!({
+                "path": null, "sheet": null, "encoding": null, "sha256": "", "sampleLocale": "en", "locale": "en",
+                "request": request, "preparation": {"mends": mends},
+            }))
+            .unwrap();
+            let (first, _) = scripts(&file, &ask, &rscript, false).unwrap();
+            let script = first.expect("code for this analysis");
+            assert_eq!(script.same, script.numbers, "{}", script.code);
+            script.result
+        };
+        (result.tables.iter().flat_map(|t| &t.rows))
+            .map(|row| serde_json::to_value(row).unwrap()["cells"].clone())
+            .collect::<Vec<_>>()
+    };
+    let words = |key: &str, one: &str, two: &str| named(key, &[(one, 1.0), (two, 2.0)]);
+    for kappa in [true, false] {
+        let plain = run(json!([]), kappa);
+        assert!(!plain.is_empty());
+        for mends in [
+            json!([words("V1", "Yes", "No")]),
+            json!([words("V2", "Yes", "No")]),
+            json!([named("V1", &[("Yes", 1.0)])]),
+            json!([words("V1", "Yes", "No"), words("V2", "Yes", "No")]),
+            json!([words("V1", "Yes", "No"), words("V2", "Agree", "Disagree")]),
+            json!([words("V1", "Yes", "No"), named("V2", &[("Yes", 1.0)])]),
+            json!([words("V1", "Yes", "No"), words("V2", "Yes", "no")]),
+            json!([words("V1", "Yes", "No"), words("V2", "Yes", "Not")]),
+        ] {
+            assert_eq!(run(mends.clone(), kappa), plain, "{mends}");
+        }
+    }
+}
+
+/// How two people who read the same agree: the kappa, and how many people count.
+#[test]
+fn names_say_which_answers_agree_only_where_one_name_has_two_numbers() {
+    let Some(rscript) = find_rscript_executable(None) else {
+        return;
+    };
+    let file = open(
+        "first,second\n1,1\n1,1\n1,2\n2,2\n2,2\n2,1\n1,9\n9,2\n1,1\n9,9\n2,2\n1,2\n1,1\n2,1\n2,2\n",
+    );
+    let run = |mends: Value, left_out: bool| {
+        let data = mended(&file, json!({"mends": mends})).unwrap();
+        let codes = match left_out {
+            true => json!([{"column": "V1", "value": 9}, {"column": "V2", "value": 9}]),
+            false => json!([]),
+        };
+        let mut ask: DataAnalysisRequest = serde_json::from_value(json!({"token": "", "analysis": "readers", "variables": ["V1"], "missingCodes": codes, "further": {"split": false, "times": [], "others": ["V2"], "count": null}})).unwrap();
+        ask.token = data.summary.token.clone();
+        let result = run_analysis(&data, &ask, &rscript).unwrap();
+        (result.tables.iter().flat_map(|t| &t.rows))
+            .map(|row| serde_json::to_value(row).unwrap()["cells"].clone())
+            .collect::<Vec<_>>()
+    };
+    let three = |key: &str, one: &str, two: &str, nine: &str| {
+        named(key, &[(one, 1.0), (two, 2.0), (nine, 9.0)])
+    };
+    // The only name that both have belongs to a code that is left out, here at the same number.
+    let plain = run(json!([]), true);
+    let agreed = json!([
+        three("V1", "yes", "no", "missing"),
+        three("V2", "agree", "disagree", "missing")
+    ]);
+    assert_eq!(run(agreed, true), plain);
+    // At another number: the 2 of the second column is called as the left out 9 of the first one.
+    let odd = json!([
+        three("V1", "yes", "no", "missing"),
+        three("V2", "agree", "missing", "gone")
+    ]);
+    assert_eq!(run(odd, true), plain);
+    // Names at other numbers decide, and no two answers of one column become one.
+    let crossed = run(
+        json!([named("V1", &[("yes", 1.0)]), named("V2", &[("yes", 2.0)])]),
+        false,
+    );
+    let whole = run(json!([]), false);
+    assert_ne!(crossed, whole);
+    for rows in [&whole, &crossed] {
+        assert_eq!(rows[0][0], json!(15.0), "{rows:?}");
     }
 }
