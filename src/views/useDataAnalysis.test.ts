@@ -1351,7 +1351,7 @@ async function withResult() {
   act(() => s.current.change({ chosen: ["V1"] }));
   await act(async () => s.current.run());
   const [result, , made] = onResult.mock.lastCall! as [DataAnalysisResult, string, Made];
-  const item = { result: { ...result, notes: [] }, made, aiDraft: null } as Parameters<typeof s.current.reopen>[0];
+  const item = { id: "one", result: { ...result, notes: [] }, made, aiDraft: null } as Parameters<typeof s.current.reopen>[0];
   return { ...all, onStep, onResult, item };
 }
 
@@ -1418,4 +1418,30 @@ it("opens the choices that were asked for once a missing file is found", async (
   await act(() => s.current.restore());
   await wait(0);
   expect(s.current.choices).toMatchObject({ kind: item.made.work.choices.kind, chosen: ["V1"] });
+});
+
+it("does not say that choices never ran when their result is in Output", async () => {
+  const ran: Made[] = [], onShownAgain = vi.fn();
+  const { s, openFile } = await withList(true, { onResult: (_r, _h, made) => void (made && ran.push(made)), onShownAgain, get ran() { return [...ran]; } });
+  await openFile("/f.csv", "one");
+  act(() => s.current.change({ chosen: ["V1"] }));
+  await act(async () => s.current.run());
+  await openFile("/g.csv", "two");
+  await openFile("/f.csv", "one");
+  expect([s.current.choices.chosen, s.current.fresh, s.current.hasUnrun]).toEqual([["V1"], false, false]);
+  act(() => s.current.change({ chosen: ["V2"] }));
+  expect(s.current.hasUnrun).toBe(true);
+});
+
+it("forgets a request for a missing file once the page is closed", async () => {
+  const { s, item, openFile } = await withResult();
+  act(() => s.current.askNew({ kind: "correlation", chosen: ["V2", "V3"] }));
+  await openFile("/g.csv", "two");
+  open.mockRejectedValue("data_error|file_not_found|");
+  await act(async () => void (await s.current.reopen(item, false)));
+  act(() => s.current.close());
+  open.mockResolvedValue(file("t1"));
+  await openFile("/f.csv", "one");
+  await wait(0);
+  expect(s.current.choices.kind).toBe("correlation");
 });

@@ -114,6 +114,7 @@ const WorkspaceApp: React.FC = () => {
   const history = useHistory();
   /** Whether a data file was opened from this place before, on this computer. */
   const knows = (path: string) => history.steps.some((s) => s.work.source.type === "file" && samePlace(s.work.source.path, path));
+  const ran = useMemo(() => outputs.items.flatMap((i) => (i.kind === "analysis" && i.made ? [i.made] : [])), [outputs.items]);
   const dataAnalysis = useDataAnalysis({
     onResult: outputs.add,
     onDraft: outputs.setDraft,
@@ -122,6 +123,8 @@ const WorkspaceApp: React.FC = () => {
       history.add(what, work, run, open && { id: open.id, name: open.name });
     },
     onShelf: outputs.changeShelf,
+    ran,
+    onShownAgain: outputs.goOn,
     knows,
     thesis: outputs.path,
     onMoved: (from, to) => {
@@ -591,7 +594,7 @@ const WorkspaceApp: React.FC = () => {
     const now = preparedNow(item.made);
     const isOpen = now !== null && openData !== null && isOpenData(item.made, now, outputs.shelf, openData);
     openMenu("analyse");
-    if ((await dataAnalysis.reopen(item, isOpen)) === "shown") outputs.goOn(item.id);
+    await dataAnalysis.reopen(item, isOpen);
   };
   const openForReport = (place: ReportPlace) => {
     if (place === "chapter") return showChapter();

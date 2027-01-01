@@ -89,6 +89,10 @@ export interface ResultSink {
   onStep?: (what: StepKind, work: SavedSession, run?: Run) => void;
   /** Changes the list of the data files of the thesis, and gives the new one. */
   onShelf?: (change: (shelf: DataShelf) => DataShelf) => DataShelf;
+  /** What the results in Output were calculated from. */
+  ran?: Made[];
+  /** An earlier result stands on the page again, so what is changed there belongs to it. */
+  onShownAgain?: (id: string) => void;
   /** Whether a data file was opened from this place before, on this computer. */
   knows?: (path: string) => boolean;
   /** The file of the open thesis. Its data can stand beside it. */
@@ -182,8 +186,16 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const form = useMemo(() => (data ? readChoices(data, choices) : null), [data, choices]);
   const key = keyOf(form?.request ?? null);
   const fresh = shown !== null && shown.key === key;
+  const ran = outputs?.ran;
   /** Choices on the form that gave no result yet. */
-  const hasUnrun = data !== null && !fresh && !isBlank(choices);
+  const hasUnrun = useMemo(() => {
+    if (!data || !source || fresh || isBlank(choices)) return false;
+    const asked = form?.request;
+    if (!asked) return true;
+    const wanted = keyOf({ ...asked, token: "" });
+    const session = sessionOf(data, source, choices, preparation, false, false);
+    return !ran?.some((made) => keyOf({ ...made.request, token: "" }) === wanted && isSameData(made.work, data) && isPreparedAlike(made, session));
+  }, [data, source, fresh, choices, form, preparation, ran]);
   const updating = live && autoUpdate && key !== null && !fresh && key !== failed;
 
   const showResult = fresh || updating;
@@ -931,7 +943,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
    * Puts the choices of an earlier result on the form again, on its data as they are prepared now. The result itself stays
    * as it is, and the next run gives another one. Returns whether the result stands beside its choices.
    */
-  const reopen = async ({ made, result, aiDraft }: Pick<AnalysisItem, "result" | "aiDraft"> & { made: Made }, isOpen: boolean): Promise<"shown" | "opened" | "waiting"> => {
+  const reopen = async ({ id, made, result, aiDraft }: Pick<AnalysisItem, "id" | "result" | "aiDraft"> & { made: Made }, isOpen: boolean): Promise<"shown" | "opened" | "waiting"> => {
     // What R works on belongs to the choices that are on the page.
     if (busy !== null) return "waiting";
     later.current = null;
@@ -941,7 +953,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
     const list = park();
     const entry = list.all.find((e) => e.id === made.entry?.id) ?? entryFor(list, made.work);
     if (!isOpen && !(await openWork(made.work, entry?.id))) {
-      later.current = { item: { made, result, aiDraft }, id: shelf().open };
+      const waiting = shelf().open;
+      // Work that has no place in the list cannot be told from other work, such as the sample.
+      if (waiting !== null) later.current = { item: { id, made, result, aiDraft }, id: waiting };
       return "waiting";
     }
     const { data: now, source: from, preparation: today } = open.current;
@@ -968,11 +982,12 @@ export function useDataAnalysis(outputs?: ResultSink) {
     if (isShown) {
       setShown({ key: keyOf(request)!, result });
       setMain({ request, result, work: made.work });
+      sink.current?.onShownAgain?.(id);
     }
     return isShown ? "shown" : "opened";
   };
   /** A result whose choices were asked for while its file could not be found. They open once the file is there. */
-  const later = useRef<{ item: Pick<AnalysisItem, "result" | "aiDraft"> & { made: Made }; id: string | null } | null>(null);
+  const later = useRef<{ item: Pick<AnalysisItem, "id" | "result" | "aiDraft"> & { made: Made }; id: string | null } | null>(null);
   useEffect(() => {
     const asked = later.current;
     if (!asked || !data || busy !== null) return;
@@ -1026,6 +1041,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
   /** Leaves the open data, for a thesis that has none yet. The file itself stays where it is. */
   const close = () => {
     startOver();
+    later.current = null;
     typed.current += 1;
     open.current = { token: "", preparation: NO_PREPARATION, file: open.current.file + 1, data: null, source: null };
     setMain(null);
