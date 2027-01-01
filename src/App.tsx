@@ -24,7 +24,7 @@ import { OutputsList, OutputsView } from "./views/OutputsView";
 import { ScriptsView } from "./views/ScriptsView";
 import { entryFor, isFar, openEntry } from "./views/dataShelf";
 import { DataTodayContext, useFilesNow, type DataToday } from "./views/filesNow";
-import { isItemOutOfDate, type OutputItem } from "./views/outputs";
+import { isItemOutOfDate, type AnalysisItem, type OutputItem } from "./views/outputs";
 import { isStep, type Step } from "./views/repeat";
 import { sharesUnsaid } from "./views/sharedUnsaid";
 import { hypothesesOn, touchedBy, unsureOf, wouldBeUnsure, wouldTouch } from "./views/touched";
@@ -86,6 +86,7 @@ import { SettingsView } from "./views/SettingsView";
 import { HomeView } from "./views/HomeView";
 import { WritingView } from "./views/WritingView";
 import { fileColumnNames, isSameSample, type Made } from "./views/analysisChoices";
+import { isOpenData } from "./views/choicesAgain";
 import { rememberKind } from "./views/catalogue";
 import { titleOf } from "./views/outputExport";
 import { assistantText } from "./i18n/assistant";
@@ -581,6 +582,17 @@ const WorkspaceApp: React.FC = () => {
     handleNavigate({ section: "chapter" });
   };
   /** Where the app holds what a point of the thesis needs. */
+  /** The result was opened from the results chapter, so Output leads back there. */
+  const [fromChapter, setFromChapter] = useState(false);
+  if (fromChapter && activeSection !== "outputs") setFromChapter(false);
+  /** Opens the choices of a result on the page of the analyses. The result stays as it is. */
+  const changeChoices = async (item: AnalysisItem & { made: Made }) => {
+    const { preparedNow } = today;
+    const now = preparedNow(item.made);
+    const isOpen = now !== null && openData !== null && isOpenData(item.made, now, outputs.shelf, openData);
+    openMenu("analyse");
+    if ((await dataAnalysis.reopen(item, isOpen)) === "shown") outputs.goOn(item.id);
+  };
   const openForReport = (place: ReportPlace) => {
     if (place === "chapter") return showChapter();
     if (place === "prior") return handleNavigate({ section: "prior" });
@@ -737,7 +749,7 @@ const WorkspaceApp: React.FC = () => {
           <ScriptsView session={scripts} data={dataAnalysis.data} onOpenData={() => openMenu("data")} onShowOutputs={() => handleNavigate({ section: "outputs" })} />
         )}
         {activeSection === "outputs" && (
-          <OutputsView outputs={told} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => openMenu("analyse")} onData={() => { openMenu("data"); setTab("check"); }} onVersions={() => handleNavigate({ section: "versions" })} onPage={openPage} theses={theses} code={code} onOpenFile={chooseFile} plansAsked={plansAsked} onClosePlans={() => setPlansAsked(0)} />
+          <OutputsView outputs={told} analysis={dataAnalysis} repeat={repeat} onAnalyse={() => openMenu("analyse")} onData={() => { openMenu("data"); setTab("check"); }} onVersions={() => handleNavigate({ section: "versions" })} onPage={openPage} onChange={changeChoices} onHypothesis={showChapter} onBack={fromChapter ? () => showChapter(outputs.chapter?.hypotheses.find((h) => h.results.some((r) => r.itemId === outputs.selected?.id))?.id) : null} theses={theses} code={code} onOpenFile={chooseFile} plansAsked={plansAsked} onClosePlans={() => setPlansAsked(0)} />
         )}
         {activeSection === "thesis" && (
           <ThesisView
@@ -757,7 +769,7 @@ const WorkspaceApp: React.FC = () => {
             busy={dataAnalysis.busy !== null}
             at={chapterAt}
             onShown={() => setChapterAt(null)}
-            onShowResult={showResult}
+            onShowResult={(id) => (showResult(id), setFromChapter(true))}
             onBack={showWriting}
             onChooser={openChooser}
             onMap={() => openMenu("map")}

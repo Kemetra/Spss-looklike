@@ -1,8 +1,10 @@
-import React, { createContext, useContext, useMemo } from "react";
+import React, { createContext, useContext, useMemo, useRef } from "react";
 import { useI18n } from "../i18n";
 import { directionOn } from "../i18n/direction";
-import { inOnePiece, listInOrder, setText } from "../look";
+import { copiedTable, putWords } from "../copied";
+import { inOnePiece, listInOrder, setText, useLook } from "../look";
 import type { AnalysisReport, CellSource } from "../types/dataAnalysis";
+import { CopyPart, CopyWith } from "./CopyPart";
 import { Disclosure } from "./Disclosure";
 import { LookFrame } from "./LookFrame";
 import { useTerms } from "../views/thesisFiles";
@@ -124,11 +126,22 @@ const isAt = (a: CellSource | null, b: CellSource) => a !== null && a.item === b
 export const ReportTable: React.FC<{ table: AnalysisReport["tables"][number]; id?: string }> = ({ table, id }) => {
   const { locale } = useI18n();
   const road = useContext(NumberAt);
+  const along = useContext(CopyWith);
+  const look = useLook();
+  const box = useRef<HTMLDivElement | null>(null);
   const told = table.headers.map((_, column) => isTold(table.rows, column));
   const words = table.headers.map((_, column) => column > 0 && (told[column] || !isNumbers(table.rows, column)));
   return (
-    <div id={id} className="report-table">
-      {table.title && <TableTitle title={table.title} term={table.term} />}
+    <div id={id} className="report-table" ref={box}>
+      {/* What single people answered leaves the app only when the researcher ticks it. */}
+      {along && !table.people && !table.onePerRow ? (
+        <div className="da-table-top">
+          {table.title && <TableTitle title={table.title} term={table.term} />}
+          <CopyPart what="table" of={table.title.replace(/[\u200e\u200f\u2066-\u2069]/g, "").replace("\n", " ")} copy={() => putWords(copiedTable(box.current!, along, look))} />
+        </div>
+      ) : (
+        table.title && <TableTitle title={table.title} term={table.term} />
+      )}
       <TableScroll name={table.title}>
         <table className={`data-table result-table${table.headers.length > 9 ? " many" : ""}`}>
           <thead>

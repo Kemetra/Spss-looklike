@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { CircleHelp, RotateCcw } from "lucide-react";
 import { useI18n } from "../i18n";
+import { ChangeChoicesButton } from "./ChangeChoices";
 import { fileNowText, sayChanged } from "../i18n/fileNow";
 import { quoted } from "../i18n/mends";
 import type { DatasetSummary } from "../types/dataAnalysis";
@@ -99,7 +100,7 @@ export const OldMark: React.FC<{ item: OutputItem; data?: DatasetSummary | null 
 };
 
 /** Says when a result is from before the answers, what the person decided about them, or the rules of the app changed; and calculates it again. */
-export const OldNumbers: React.FC<{ item: AnalysisItem; data: DatasetSummary | null }> = ({ item, data }) => {
+export const OldNumbers: React.FC<{ item: AnalysisItem; data: DatasetSummary | null; /** Opens its choices, where it has some. */ onChange?: () => void }> = ({ item, data, onChange }) => {
   const { locale } = useI18n();
   const t = fileNowText[locale];
   const { files, again, unsaid } = useDataToday();
@@ -129,6 +130,7 @@ export const OldNumbers: React.FC<{ item: AnalysisItem; data: DatasetSummary | n
           {isOld ? t.again : t.unsure.again}
         </button>
       )}
+      {onChange && isOld && <ChangeChoicesButton onPress={onChange} />}
     </div>
   );
 };

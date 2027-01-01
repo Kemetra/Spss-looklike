@@ -1,15 +1,20 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Maximize2, Minimize2, TriangleAlert } from "lucide-react";
 import { ClaimMark } from "../components/ClaimMark";
+import { CopyPart, CopyWith, useAlong } from "../components/CopyPart";
 import { LookFrame } from "../components/LookFrame";
 import { InOrder, Mixed } from "../components/Mixed";
+import { useBeside } from "../components/OldNumbers";
 import { PageTabs } from "../components/PageTabs";
 import { ModelExplorer } from "../components/model/ModelExplorer";
 import { ReportFigures } from "../components/ReportFigures";
 import { HowCalculated, HowList, ReportBody, ReportTable, howTitle, isAnswer, notesUnder } from "../components/ReportBody";
 import { scrollerOf, useFocus } from "../components/WorkPanes";
+import { copiedWords, putWords } from "../copied";
 import { useI18n } from "../i18n";
-import { listInOrder, setText } from "../look";
+import { listInOrder, setText, useLook } from "../look";
+import { besideLine } from "./chapterPlan";
+import { usePlansNow } from "./plansNow";
 import { keepsEveryone } from "./everyoneCounts";
 import { columnCounts, pairCounts, peopleOf } from "./findings";
 import type { AnalysisReport, DataAnalysisResult, ReportFigure } from "../types/dataAnalysis";
@@ -148,6 +153,9 @@ const TableIndex: React.FC<{ parts: Part[]; onOpen: (card: string) => void }> = 
 };
 
 const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult; model?: React.ReactNode; children?: React.ReactNode }> = ({ report, result, model, children }) => {
+  const { dir } = useI18n();
+  const along = useContext(CopyWith);
+  const look = useLook();
   const keys = useMemo(() => keyNumbers(result, report), [result, report]);
   const cautions = report.cautions ?? [];
   // The first words stay first, also when they warn.
@@ -173,6 +181,7 @@ const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult
         {lead && (
           <div className="summary-claim">
             <div className="summary-lead">{say(said[0])}</div>
+            {along && <CopyPart what="sentence" copy={() => putWords(Promise.resolve(copiedWords([setText(listInOrder(said[0], report.locale)), ...along.filter((l) => l !== said[0])], dir, look)))} />}
             {claim && <ClaimMark claim={claim} />}
           </div>
         )}
@@ -199,12 +208,16 @@ const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult
 };
 
 /** A result on one page, as it stands among the others: the summary with its drawing, and under it every table and note. */
-export const WholeResult: React.FC<{ report: AnalysisReport; result: DataAnalysisResult; tableId: (index: number) => string }> = ({ report: plain, result, tableId }) => {
+export const WholeResult: React.FC<{ report: AnalysisReport; result: DataAnalysisResult; tableId: (index: number) => string; /** What a file says under this result, such as that its numbers are old. */ beside?: string }> = ({ report: plain, result, tableId, beside }) => {
   const { locale } = useI18n();
   const terms = useTerms(locale);
   const report = useMemo(() => reportWith(plain, terms), [plain, terms]);
   const { named, model, rest } = useModel(result, report);
-  return <ReportBody report={rest(plain)} tableId={tableId} top={<SummaryView report={report} result={named} model={model} />} />;
+  return (
+    <CopyWith.Provider value={useAlong(report, beside)}>
+      <ReportBody report={rest(plain)} tableId={tableId} top={<SummaryView report={report} result={named} model={model} />} />
+    </CopyWith.Provider>
+  );
 };
 
 /** The model of a result, to look into, with the names in the language of the screen. `rest`: the report without the still drawings that it takes the place of. */
@@ -430,6 +443,11 @@ export function ResultWorkspace<T extends string>({
   const { named, explored, model, rest } = useModel(result, report);
   const lines = useMemo(() => modelLines(named), [named]);
   const parts = useMemo(() => partsOfReport(rest(report)), [rest, report]);
+  const { words } = useThesisNames();
+  const listed = useMemo(() => (item ? [item] : []), [item]);
+  const standing = useBeside(listed);
+  const { items: all = [] } = usePlansNow();
+  const along = useAlong(report, item ? besideLine(item, { ...standing, called: sayIn(words, locale) }, locale, all) : "");
   const views: { id: ResultView; label: string }[] = [
     { id: "result", label: tx("Summary", "الملخص") },
     { id: "details", label: tx("Scientific details", "التفاصيل العلمية") },
@@ -477,13 +495,19 @@ export function ResultWorkspace<T extends string>({
         {/* The evidence has the way of calculation open, on the page itself. */}
         <section hidden={!pages.includes(shown)} aria-label={tx("Result", "النتيجة")} aria-busy={!fresh}>
           <div hidden={shown !== "result"}>
-            <SummaryView report={report} result={named} model={model}>
-              <TableIndex parts={parts} onOpen={(card) => (setCard(card), onSelect("details"))} />
-            </SummaryView>
+            <CopyWith.Provider value={fresh ? along : null}>
+              <SummaryView report={report} result={named} model={model}>
+                <TableIndex parts={parts} onOpen={(card) => (setCard(card), onSelect("details"))} />
+              </SummaryView>
+            </CopyWith.Provider>
             {next}
             {under}
           </div>
-          {shown === "details" && <DetailsView report={report} parts={parts} at={card} />}
+          {shown === "details" && (
+            <CopyWith.Provider value={fresh ? along : null}>
+              <DetailsView report={report} parts={parts} at={card} />
+            </CopyWith.Provider>
+          )}
           {shown === "publish" && <PublishView result={result} fresh={fresh} choice={choice} onChoice={setChoice} draft={draft} item={item} onSaved={onSaved} />}
           <HowCalculated report={report} />
         </section>

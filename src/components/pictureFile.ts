@@ -44,7 +44,7 @@ async function lettersOf(families: Set<string>, text: string): Promise<string> {
 }
 
 /** A colour as every program reads it: #rrggbb, and how much of it can be seen. The browser may have mixed it from two others. */
-function plainColours(): (colour: string) => [colour: string, alpha: number] {
+export function plainColours(): (colour: string) => [colour: string, alpha: number] {
   const pen = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   const known = new Map<string, [string, number]>();
   return (colour) => {
@@ -62,10 +62,10 @@ function plainColours(): (colour: string) => [colour: string, alpha: number] {
 }
 
 /**
- * The same drawing on a page of its own, to read its colours from. That page is always light, whatever the theme of the app is,
+ * The same drawing or table on a page of its own, to read its colours from. That page is always light, whatever the theme of the app is,
  * and the look around the drawing is there too.
  */
-async function onPaper<T>(drawing: SVGSVGElement, read: (copy: SVGSVGElement) => Promise<T>): Promise<T> {
+export async function onPaper<T, E extends Element>(drawing: E, read: (copy: E) => Promise<T>): Promise<T> {
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.tabIndex = -1;
@@ -78,7 +78,7 @@ async function onPaper<T>(drawing: SVGSVGElement, read: (copy: SVGSVGElement) =>
     const style = page.createElement("style");
     style.textContent = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter((rule) => !(rule instanceof CSSFontFaceRule)).map((rule) => rule.cssText).join("\n");
     page.head.append(style);
-    const copy = drawing.cloneNode(true) as SVGSVGElement;
+    const copy = drawing.cloneNode(true) as E;
     let inside: Element = copy;
     for (let up = drawing.parentElement; up && up !== document.body; up = up.parentElement) {
       const around = page.createElement(up.tagName === "DIALOG" ? "div" : up.tagName);
@@ -282,8 +282,19 @@ export async function keepPicture(ask: string, name: string, kind: "svg" | "png"
   return first;
 }
 
-/** An SVG file as a PNG that is `cm` wide on paper. */
-export async function pngFile(svg: string, cm: number, dpi: number): Promise<Uint8Array> {
+/** Words in lines that are no wider than `room`. */
+function broken(pen: CanvasRenderingContext2D, text: string, room: number): string[] {
+  const lines: string[] = [];
+  for (const word of text.split(/\s+/)) {
+    const longer = lines.length > 0 ? `${lines[lines.length - 1]} ${word}` : word;
+    if (lines.length > 0 && pen.measureText(longer).width <= room) lines[lines.length - 1] = longer;
+    else lines.push(word);
+  }
+  return lines;
+}
+
+/** An SVG file as a PNG that is `cm` wide on paper. `under`: what has to go along with it, written under the drawing. */
+export async function pngFile(svg: string, cm: number, dpi: number, under: string[] = [], dir: "rtl" | "ltr" = "ltr"): Promise<Uint8Array> {
   const image = new Image();
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   await image.decode();
@@ -292,7 +303,27 @@ export async function pngFile(svg: string, cm: number, dpi: number): Promise<Uin
   canvas.height = Math.round((canvas.width * image.naturalHeight) / image.naturalWidth);
   const pen = canvas.getContext("2d");
   if (!pen) throw new Error("no canvas");
-  pen.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const tall = canvas.height;
+  if (under.length > 0) {
+    // Ten points, as the notes under a table.
+    const size = (10 / 72) * dpi;
+    const edge = size;
+    const letters = () => {
+      pen.font = `${size}px Arial, sans-serif`;
+      pen.direction = dir;
+      pen.textAlign = dir === "rtl" ? "right" : "left";
+    };
+    letters();
+    const lines = under.flatMap((text) => broken(pen, text, canvas.width - 2 * edge));
+    // A canvas forgets everything when its size changes.
+    canvas.height = Math.round(tall + (lines.length + 1) * size * 1.5);
+    pen.fillStyle = "#ffffff";
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    letters();
+    pen.fillStyle = "#000000";
+    lines.forEach((line, i) => pen.fillText(line, dir === "rtl" ? canvas.width - edge : edge, tall + (i + 1) * size * 1.5));
+  }
+  pen.drawImage(image, 0, 0, canvas.width, tall);
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
   if (!blob) throw new Error("no picture");
   return withDpi(new Uint8Array(await blob.arrayBuffer()), dpi);

@@ -16,9 +16,11 @@ import { MeasurementDiagram } from "./MeasurementDiagram";
 import { StructureDiagram } from "./StructureDiagram";
 import { ForestFigure, dotsOf } from "./ForestFigure";
 import { LargeDrawing } from "./LargeDrawing";
+import { putPicture } from "../copied";
+import { CopyPart, CopyWith } from "./CopyPart";
 import { SaveDrawing } from "./SaveDrawing";
 import { DrawingRoom, FULL, unitsIn, useWidth } from "./drawingRoom";
-import { smallestLetters, svgFile } from "./pictureFile";
+import { pngFile, smallestLetters, svgFile } from "./pictureFile";
 import { HistogramFigure, LevelsFigure, SpreadFigure } from "./DetailFigures";
 import { WholeModelDiagram } from "./WholeModelDiagram";
 import { BoxesFigure, DotsFigure, MatrixFigure, StackedFigure } from "./TableFigures";
@@ -830,12 +832,15 @@ const Drawing: React.FC<{ figure: ReportFigure }> = ({ figure }) => {
 /** The title of a drawing, and what can be done with it. `atFull` reads the drawing as it is on paper. */
 const Titled: React.FC<{ title: string; figure: ReportFigure; atFull: <T>(read: (svg: SVGSVGElement) => T) => T }> = ({ title, figure, atFull }) => {
   const plain = title.replace(/[\u200e\u200f\u2066-\u2069]/g, "");
+  const along = useContext(CopyWith);
+  const { dir } = useI18n();
   return (
     <div className="da-figure-top">
       <h3 className="da-figure-title">
         <InOrder>{title}</InOrder>
       </h3>
       <div className="fig-tools">
+        {along && !figure.people && <CopyPart what="drawing" of={plain} copy={() => putPicture(atFull((svg) => svgFile(svg, plain)).then((svg) => pngFile(svg, 16, 300, along, dir)))} />}
         <LargeDrawing name={title}>{() => <Drawing figure={figure} />}</LargeDrawing>
         {!figure.people && <SaveDrawing brief name={plain} letters={() => atFull((svg) => smallestLetters(svg))} take={() => atFull((svg) => svgFile(svg, plain))} />}
       </div>

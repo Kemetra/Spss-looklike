@@ -35,7 +35,9 @@ import { NO_PUBLISHED, type PublishedDraft } from "./publishedNumbers";
 import { carry, keptOf, measuringOf, timeOf, type Left, type Measuring } from "./measurements";
 import { insteadOf, lookForOlder, movedTo, readingOf, type Older } from "./newer";
 import { calledAs, otherNames } from "./otherNames";
-import type { DraftWriter } from "./outputs";
+import type { AnalysisItem, DraftWriter } from "./outputs";
+import { choicesAgain } from "./choicesAgain";
+import { canDiffer } from "./engineRules";
 import { withoutToken, type Asked } from "./planRecord";
 import type { Renames } from "./repeat";
 import { NO_SHELF, entryFor, isFar, isPrepared, nameOf, openEntry as openOf, parked, readBefore, withCombined, withCopy, withOpen, withPlace, type DataEntry, type DataShelf, type EntryName } from "./dataShelf";
@@ -132,6 +134,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
   };
   /** The list of analyses is on the page, and not the choices of one of them. */
   const [picking, setPicking] = useState(true);
+  /** The choices of an earlier result were asked for, so they are open until the next run. */
+  const [reopened, setReopened] = useState(false);
   /** The latest result and the exact request that produced it. */
   const [shown, setShown] = useState<{ key: string; result: DataAnalysisResult } | null>(null);
   /** What came of the latest question of each kind about the shown result, and the exact request it came from. */
@@ -218,6 +222,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
 
   const startOver = () => {
     round.current += 1;
+    setReopened(false);
     setShown(null);
     setLive(false);
   };
@@ -279,6 +284,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     const mine = round.current;
     const run = { key: asked, how, left: false, stopped: false, round: mine };
     running.current = run;
+    setReopened(false);
     const back = keepPlace();
     const name = begin();
     setBusy("run");
@@ -919,6 +925,39 @@ export function useDataAnalysis(outputs?: ResultSink) {
     // Its entry is newer than any copy of the work somewhere else.
     return continueWith(entry?.work ?? saved, entry?.id ?? null);
   };
+  /**
+   * Puts the choices of an earlier result on the form again, on its data as they are prepared now. The result itself stays
+   * as it is, and the next run gives another one. Returns whether the result stands beside its choices.
+   */
+  const reopen = async ({ made, result, aiDraft }: Pick<AnalysisItem, "result" | "aiDraft"> & { made: Made }, isOpen: boolean): Promise<"shown" | "opened" | "waiting"> => {
+    const list = park();
+    const entry = list.all.find((e) => e.id === made.entry?.id) ?? entryFor(list, made.work);
+    if (!isOpen && !(await openWork(made.work, entry?.id))) return "waiting";
+    const { data: now, source: from, preparation: today } = open.current;
+    if (!now || !from) return "waiting";
+    const known = isOpen ? choicesNow.current : entry?.work.choices;
+    const next = choicesAgain(made, sessionOf(now, from, known ?? NO_CHOICES, today, false, autoUpdate), now);
+    startOver();
+    setLook(null);
+    setMeasuring(null);
+    setChoices(next);
+    begun.current = { levels: next.levels, manySamples: next.manySamples, level: next.level };
+    setPicking(false);
+    setReopened(true);
+    setError(null);
+    setStopped(null);
+    setFailed(null);
+    setSaved(false);
+    const { request } = readChoices(now, next);
+    // An older version can have given other numbers for the same question.
+    const isShown = request !== null && !canDiffer(result) && isSameData(made.work, now) && keyOf({ ...request, token: "" }) === keyOf({ ...made.request, token: "" });
+    setAiDraft(isShown ? aiDraft : null);
+    if (isShown) {
+      setShown({ key: keyOf(request)!, result });
+      setMain({ request, result, work: made.work });
+    }
+    return isShown ? "shown" : "opened";
+  };
   const openEntry = async (id: string) => {
     const entry = park().all.find((e) => e.id === id);
     return entry ? continueWith(entry.work, id, true) : false;
@@ -1035,7 +1074,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
       setPublishedError(null);
     },
     runExample, planned, runSteps, startOver,
-    lookAt, turnRound, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, nameByQuestions, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, otherNamed, nameColumns, calledNow, autosaved,
+    lookAt, turnRound, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, nameByQuestions, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, reopen, reopened, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, otherNamed, nameColumns, calledNow, autosaved,
     preparation, prepare, prepareWith, saveThemes, lostSteps, tab, setTab, picking, setPicking,
   };
 }
