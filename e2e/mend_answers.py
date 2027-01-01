@@ -153,6 +153,8 @@ def main():
             assert "كانت مكتوبة بأكثر من شكل في «النوع»" in said and "«العمر»" not in said
             shot("4-result")
             page.locator("#da-group").select_option("V4")
+            # Other groups can be the same people, so that is asked again.
+            page.locator("input[name=da-paired]").first.check()
             said = run()
             for group in degrees:
                 assert f"{statistics.mean(group):.3f}" in said and f"{statistics.stdev(group):.3f}" in said, said

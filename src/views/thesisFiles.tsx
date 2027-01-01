@@ -1,9 +1,9 @@
 import "../styles/words.css";
 import React, { createContext, useContext, useMemo, useState } from "react";
 import { Languages } from "lucide-react";
-import { api, pickSaveFileDialog } from "../api/client";
+import { api } from "../api/client";
+import { placeToSave, useOneSave } from "../oneSave";
 import { keepPlace } from "../keepPlace";
-import { newSave, useOneSave } from "../oneSave";
 import { InLanguage, useI18n } from "../i18n";
 import { useLook } from "../look";
 import { wordsText } from "../i18n/words";
@@ -83,9 +83,8 @@ export function useThesisFiles() {
   /** Asks for one place and gives the names of the files that were written; null when the person changed their mind. */
   const save = async (file: ThesisFile): Promise<string[] | null> => {
     const [first, second] = locales;
-    const dest = await pickSaveFileDialog(file.title, `${cleanFileName(file.name(first)) || "thesis"}.${file.ext}`, file.ext, file.kind);
+    const dest = await placeToSave(file.title, `${cleanFileName(file.name(first)) || "thesis"}.${file.ext}`, file.ext, file.kind);
     if (!dest) return null;
-    newSave();
     await file.write(dest, first, terms[first]);
     if (!second) return [dest];
     // The save window asked about the first name only.

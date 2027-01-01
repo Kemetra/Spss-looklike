@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Save } from "lucide-react";
-import { api, pickSaveFileDialog } from "../api/client";
+import { api } from "../api/client";
+import { placeToSave, useOneSave } from "../oneSave";
 import { useI18n } from "../i18n";
 import { sayDecided } from "../i18n/fileNow";
 import { explainOutputError } from "../i18n/outputs";
@@ -44,6 +45,7 @@ export const TemplateSave: React.FC<{
   const { file, left, behind } = useMemo(() => templateOf({ items, chapter, look: keptLook(getLook()), work, data, now }), [items, chapter, work, data, now]);
   const [saved, setSaved] = useState<string | null>(null);
   const [wrong, setWrong] = useState<unknown>(null);
+  useOneSave(() => (setSaved(null), setWrong(null)));
   const names = file.columns.map((c) => c.name).filter(Boolean);
   const decided = decisionsOf(file, data);
   const words = wordsIn(file);
@@ -53,7 +55,7 @@ export const TemplateSave: React.FC<{
     setSaved(null);
     setWrong(null);
     try {
-      const dest = await pickSaveFileDialog(t.title, `${cleanFileName(both.fileName(name))}.${TEMPLATE_EXTENSION}`, TEMPLATE_EXTENSION, both.fileKind);
+      const dest = await placeToSave(t.title, `${cleanFileName(both.fileName(name))}.${TEMPLATE_EXTENSION}`, TEMPLATE_EXTENSION, both.fileKind);
       if (!dest) return;
       await api.saveTemplateFile(dest, file);
       setSaved(dest);

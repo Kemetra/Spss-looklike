@@ -284,12 +284,11 @@ export function beforeLast(chapter: Chapter, items: OutputItem[]): { chapter: Ch
   };
 }
 
-/** What the person said before about the numbers of this file, so that nothing is asked twice. */
+/** What the person said before about the columns of this file, so that nothing is asked twice. That two groups are different people says nothing about other groups, so it is asked again. */
 export function knownAnswers(steps: Step[]): MapAnswers {
   const all = steps.map((s) => s.made.work.choices);
   return {
     ...NO_ANSWERS,
-    once: all.some((c) => c.paired === false) ? true : null,
     roles: Object.assign({}, ...all.map((c) => c.roles)),
     noAnswer: Object.assign({}, ...all.map((c) => c.noAnswer)),
   };

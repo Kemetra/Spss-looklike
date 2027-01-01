@@ -96,6 +96,7 @@ def main():
             shot("3-tables")
             page.get_by_label("حدّث النتيجة وحدها").uncheck()
             page.locator("#da-group").select_option("V3")
+            page.locator("input[name=da-paired]").first.check()
             expect(result).to_have_count(0)
             page.get_by_label("حدّث النتيجة وحدها").check()
 

@@ -910,6 +910,7 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                       result={resultForAi({ result: asItem[0].result, made: made?.made ?? null }, locale)}
                       source={asItem}
                       included={accepted.aiDraft}
+                      includedBy={"draftBy" in accepted ? accepted.draftBy : undefined}
                       onInclude={(text, by) => {
                         setAiDraft(text, by, made?.id);
                         setSaved(false);

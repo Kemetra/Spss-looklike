@@ -123,14 +123,14 @@ export const PapersView: React.FC<{
     (l: "ar" | "en") => {
       if (tab === "definitions") return data && buildDefinitions(...dataIn(data, preparation, words, l), l, choices.noAnswer, codebookOf(data, preparation, choices.noAnswer).version);
       if (tab === "slides" || chosen.length === 0) return null;
-      const results = analysesIn(itemsIn(chosen, words, l));
+      const results = analysesIn(itemsIn(chosen, words, l, items));
       if (tab === "method") return buildMethod(results, l);
       return tab === "references" ? buildReferences(results.map((i) => i.result), l) : buildPlain(results, papersIn(papers, words, l).study, l, beside);
     },
-    [tab, data, preparation, choices.noAnswer, chosen, papers, words, beside],
+    [tab, data, preparation, choices.noAnswer, chosen, papers, words, items, beside],
   );
   const deckIn = useCallback(
-    (l: "ar" | "en") => (tab === "slides" && chosen.length > 0 ? buildDeck(analysesIn(itemsIn(chosen, words, l)), papersIn(papers, words, l), l, chapter && { chapter: chapterIn(chapter, items, words, l), items: itemsIn(items, words, l) }, { ...beside, called: sayIn(words, l) }) : null),
+    (l: "ar" | "en") => (tab === "slides" && chosen.length > 0 ? buildDeck(analysesIn(itemsIn(chosen, words, l, items)), papersIn(papers, words, l), l, chapter && { chapter: chapterIn(chapter, items, words, l), items: itemsIn(items, words, l) }, { ...beside, called: sayIn(words, l) }) : null),
     [tab, chosen, papers, words, chapter, items, beside],
   );
   const report = useMemo(() => reportIn(inFile), [reportIn, inFile]);

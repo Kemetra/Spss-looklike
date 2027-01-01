@@ -1,4 +1,5 @@
-import { api, pickSaveFileDialog } from "../api/client";
+import { api } from "../api/client";
+import { placeToSave } from "../oneSave";
 import { fileNameOf } from "../components/SavedFiles";
 import { useI18n } from "../i18n";
 import { dataAnalysisText, explainError } from "../i18n/dataAnalysis";
@@ -16,7 +17,7 @@ export function useDataForSpss({ data, setBusy }: ReturnType<typeof useDataAnaly
   const t = dataAnalysisText[locale];
   return async () => {
     if (!data) return;
-    const dest = await pickSaveFileDialog(t.saveSpss, `${data.fileName.replace(/\.[^.]+$/, "")}.sav`, "sav", "SPSS");
+    const dest = await placeToSave(t.saveSpss, `${data.fileName.replace(/\.[^.]+$/, "")}.sav`, "sav", "SPSS");
     if (!dest) return;
     setBusy("save");
     setNotice(null);
@@ -25,9 +26,9 @@ export function useDataForSpss({ data, setBusy }: ReturnType<typeof useDataAnaly
       const cut = LEFT.filter((what) => left[what].length > 0).map((what) => t.spssLeft[what](shortList(left[what].map((name) => quoted(name, locale)), locale)));
       const weight = [...(weightedBy === null ? [] : [t.spssWeight(isolated(weightedBy, locale))]), ...(weightLeft === null ? [] : [t.spssWeightLeft(isolated(weightLeft, locale))])];
       const said = [t.savedSpss(isolated(fileNameOf(dest), locale)), ...cut, ...weight];
-      setNotice({ lines: said.map((line) => () => line), files: [dest], ...(said.length > 1 && { warn: true }) });
+      setNotice({ lines: said.map((line) => () => line), files: [dest], ofSave: true, ...(said.length > 1 && { warn: true }) });
     } catch (e) {
-      setNotice({ lines: [() => explainError(e, locale)], wrong: true });
+      setNotice({ lines: [() => explainError(e, locale)], wrong: true, ofSave: true });
     } finally {
       setBusy(null);
     }

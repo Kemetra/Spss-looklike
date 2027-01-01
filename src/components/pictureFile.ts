@@ -1,4 +1,5 @@
-import { api, pickSaveFileDialog } from "../api/client";
+import { api } from "../api/client";
+import { placeToSave } from "../oneSave";
 import { cleanFileName } from "../views/outputExport";
 
 /** Drawings as files that stand on their own: lines that stay sharp at any size, and dots with a size on paper. */
@@ -268,7 +269,7 @@ export async function keepPicture(ask: string, name: string, kind: "svg" | "png"
   const first = `${cleanFileName(name.replace(/:\s/g, " - ")) || "drawing"}.${kind}`;
   const file = new Blob([picture as BlobPart], { type: kind === "svg" ? "image/svg+xml" : "image/png" });
   if (api.isTauri()) {
-    const dest = await pickSaveFileDialog(ask, first, kind);
+    const dest = await placeToSave(ask, first, kind);
     if (!dest) return null;
     await api.savePicture(dest, typeof picture === "string" ? picture : (await base64(file)).split(",")[1]);
     return dest;

@@ -1,6 +1,7 @@
 import { sayLabel, settingLabel } from "../i18n/ways";
 import type { AnalysisItem, EarlierResult, OutputItem } from "./outputs";
 import { inOrder, contentsOf, sameContents, type Made } from "./analysisChoices";
+import { changedSince } from "./decisions";
 import { settingsOf, type Setting } from "./planRecord";
 import { titleOfResult } from "./outputExport";
 
@@ -24,11 +25,12 @@ function labelsOf(all: Made[], locale: Locale): string[] {
   return all.map((_, i) => sayLabel(found.flatMap(({ setting, values }) => settingLabel(setting, values[i], locale) ?? []), locale));
 }
 
-/** Whether an earlier run of an entry was on the same data, prepared in the same way, with another choice. */
+/** Whether an earlier run of an entry was on the same data, prepared in the same way as far as it uses them, with another choice. */
 export function isOtherWay(earlier: Pick<EarlierResult, "result" | "made">, now: Ran): boolean {
   if (!earlier.made || !now.made || earlier.result.analysis !== now.result.analysis) return false;
-  const prepared = ({ work }: Made) => textOf(work.preparation);
-  return sameContents(contentsOf(earlier), contentsOf(now)) && prepared(earlier.made) === prepared(now.made) && differing([earlier.made, now.made]).length > 0;
+  // What was decided about columns that neither of them uses changed nothing for them.
+  const isAlike = changedSince(earlier.made, now.made.work).length === 0 && changedSince(now.made, earlier.made.work).length === 0;
+  return sameContents(contentsOf(earlier), contentsOf(now)) && isAlike && differing([earlier.made, now.made]).length > 0;
 }
 
 /** The ways in which the numbers of one entry were calculated on the same data, the first one first. `count` is 1 when there was no other. A way without short words leaves `named` empty. */
@@ -57,6 +59,7 @@ export function namesApart(items: OutputItem[], locale: Locale): Map<string, str
     same.set(title, [...(same.get(title) ?? []), i]);
   }
   const apart = new Map<string, string>();
+  const said = new Map<string, number>();
   for (const group of same.values()) {
     if (group.length < 2) continue;
     const made = group.map((i) => i.made);
@@ -69,7 +72,12 @@ export function namesApart(items: OutputItem[], locale: Locale): Map<string, str
       const isAlone = first[i] !== "" && first.filter((l) => l === first[i]).length === 1;
       const time = new Date(item.result.ranAt);
       const when = isAlone || Number.isNaN(time.getTime()) ? "" : `\u200e${time.toLocaleString("sv-SE")}\u200e`;
-      const label = sayLabel([first[i], when].filter(Boolean), locale);
+      const words = sayLabel([first[i], when].filter(Boolean), locale);
+      const name = `${titleOfResult(item.result, locale)}|${words}`;
+      const nth = (said.get(name) ?? 0) + 1;
+      said.set(name, nth);
+      // Two runs of the same choices can end in the same second.
+      const label = nth === 1 ? words : sayLabel([words, String(nth)].filter(Boolean), locale);
       if (label) apart.set(item.id, label);
     });
   }

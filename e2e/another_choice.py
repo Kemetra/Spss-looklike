@@ -123,6 +123,14 @@ def walk(me, work):
     save(word, good)
     expect(green).to_have_count(1)
     expect(red).to_have_count(0)
+    # The data for SPSS, from the File menu: refused, and then a file of results that goes well.
+    page.evaluate("(path) => (window.pick.save = path)", str(bad))
+    shell.file_menu(page, "spss")
+    expect(red).to_have_count(1)
+    expect(green).to_have_count(0)
+    save(word, good)
+    expect(green).to_have_count(1)
+    expect(red).to_have_count(0)
 
     # 5. Before and after are the same people: the answer about the men and women does not go along, and nothing runs until there is one.
     page.get_by_role("checkbox", name=re.compile(say("Update", "حدّث|تحديث"))).first.check()

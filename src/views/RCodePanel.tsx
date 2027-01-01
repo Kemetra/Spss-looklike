@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Copy, FileDown } from "lucide-react";
 import { Mixed } from "../components/Mixed";
-import { api, pickSaveFileDialog } from "../api/client";
+import { api } from "../api/client";
+import { placeToSave, useOneSave } from "../oneSave";
 import { ARABIC_RUN, RText } from "../components/RText";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
@@ -56,6 +57,7 @@ export const RCodePanel: React.FC<{ item: AnalysisItem; title: string; onClose: 
   const [done, setDone] = useState<string | { code: string; data: string } | null>(null);
   const [failed, setFailed] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
+  useOneSave(() => (setDone(null), setFailed(null)));
 
   useEffect(() => {
     if (!ask) return;
@@ -80,7 +82,7 @@ export const RCodePanel: React.FC<{ item: AnalysisItem; title: string; onClose: 
   };
 
   const save = async () => {
-    const dest = ask && (await pickSaveFileDialog(t.save, `${cleanFileName(title) || "analysis"}.R`, "R"));
+    const dest = ask && (await placeToSave(t.save, `${cleanFileName(title) || "analysis"}.R`, "R"));
     if (!dest) return;
     setSaving(true);
     setDone(null);

@@ -162,7 +162,7 @@ export function reportPoints({ items, words, chapter, prior, data, plans }: Stud
   // Two names that would read the same stay as they were written.
   const say = sayWithin(inScores, sayIn(words, locale));
   const said = (names: string[]) => names.map(say);
-  const titles = (some: AnalysisItem[]) => itemsIn(some, words, locale).map((i) => titleOf(i, locale));
+  const titles = (some: AnalysisItem[]) => itemsIn(some, words, locale, items).map((i) => titleOf(i, locale));
   // Numbers of published studies have no people of this one behind them.
   const own = vivaItems(items, chapter).filter((i) => i.result.analysis !== "published");
   const all = items.filter((i): i is AnalysisItem => i.kind === "analysis" && i.result.analysis !== "published");

@@ -111,6 +111,8 @@ def main():
 
                 # 2. Another group in the sentence: the result follows, and the form says the same.
                 take("group", "المدينة")
+                # Other groups can be the same people, so that is asked again before anything is calculated.
+                page.locator("input[name=da-paired]").first.check()
                 expect(page.locator(".details-body")).to_contain_text("طنطا", timeout=60000)
                 ready(f"3-{language}-other-group")
                 shell.choices(page)
@@ -118,6 +120,7 @@ def main():
 
                 # 3. The form gives the same tables as the sentence did.
                 page.locator("#da-group").select_option(label="النوع")
+                page.locator("input[name=da-paired]").first.check()
                 expect(slot("group")).to_contain_text("النوع")
                 expect(page.locator(".details-body")).not_to_contain_text("طنطا", timeout=60000)
                 ready(f"4-{language}-form")

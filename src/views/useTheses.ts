@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { STUDY_PACK, api, pickDirectoryDialog, pickSaveFileDialog } from "../api/client";
+import { STUDY_PACK, api, pickDirectoryDialog } from "../api/client";
+import { placeToSave, useOneSave } from "../oneSave";
 import type { TakenAlong } from "../components/MoveStudy";
 import { whyNotOpened } from "../components/SavedFiles";
 import { useI18n } from "../i18n";
@@ -18,7 +19,6 @@ import { isStep, type Step } from "./repeat";
 import { asKnown, environmentOf, filesOf, goneOf, isGone, type MissingFile } from "./studyMove";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
-import { useOneSave } from "../oneSave";
 
 const EXTENSION = "tsout";
 /** Kept as a question to the texts, so it follows a change of the language. */
@@ -107,7 +107,7 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
   const suggested = (analysis.source?.type === "file" ? analysis.data?.fileName : analysis.offer?.source.type === "file" ? analysis.offer.fileName : undefined)?.replace(/\.[^.]+$/, "") ?? t.defaultName;
   const saveNew = async (asked: boolean, first = path ?? `${suggested}.${EXTENSION}`): Promise<boolean> => {
     // Work that still waits on the start page belongs to this thesis as well.
-    const dest = await pickSaveFileDialog(t.save, first, EXTENSION, t.fileKind);
+    const dest = await placeToSave(t.save, first, EXTENSION, t.fileKind);
     return dest !== null && (await saveIn(dest, asked, "chosen"));
   };
   /** Also the way out when the place of the thesis is gone, such as a memory stick. */
@@ -306,16 +306,16 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
 
   /** A second file with everything in it, for another try at the same thesis. This one and the open one stay as they are. */
   const duplicate = async (from: string) => {
-    const dest = await pickSaveFileDialog(t.copyIt, copyOf(from), EXTENSION, t.fileKind);
+    const dest = await placeToSave(t.copyIt, copyOf(from), EXTENSION, t.fileKind);
     if (!dest || samePlace(dest, from)) return;
     // The open thesis would lose its file without a word.
     if (samePlace(dest, path)) return setNotice({ lines: [(w) => w.inUse(thesisName(dest))], warn: true });
     try {
       await api.saveOutputFile(dest, (await api.openOutputFile(from)) as OutputFile);
       rememberThesis(dest);
-      setNotice({ lines: [(w) => w.copied(thesisName(dest))], files: [dest] });
+      setNotice({ lines: [(w) => w.copied(thesisName(dest))], files: [dest], ofSave: true });
     } catch (e) {
-      setNotice({ lines: [() => explainOutputError(e, locale)], wrong: true });
+      setNotice({ lines: [() => explainOutputError(e, locale)], wrong: true, ofSave: true });
     }
   };
   const start = () => leave(empty);

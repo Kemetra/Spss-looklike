@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { Check, FileDown, FileSearch, History, RefreshCw, TriangleAlert } from "lucide-react";
-import { api, pickOpenFileDialog, pickSaveFileDialog } from "../api/client";
+import { api, pickOpenFileDialog } from "../api/client";
+import { placeToSave } from "../oneSave";
 import { Disclosure } from "../components/Disclosure";
 import { Mixed } from "../components/Mixed";
 import { PageHeader } from "../components/PageHeader";
@@ -108,7 +109,7 @@ export const ThesisView: React.FC<{
     if (!thesis || !path) return;
     const [, name, ext] = /^(.*)\.([^.]+)$/.exec(thesis.fileName) ?? ["", thesis.fileName, "docx"];
     const folder = path.endsWith(thesis.fileName) ? path.slice(0, -thesis.fileName.length) : "";
-    const dest = await pickSaveFileDialog(t.copyTitle, `${folder}${name} - ${t.copyName}.${ext}`, ext, t.fileKind);
+    const dest = await placeToSave(t.copyTitle, `${folder}${name} - ${t.copyName}.${ext}`, ext, t.fileKind);
     if (dest) await writeCopy(dest, edits);
   };
   const totals = STATES.map((state) => ({ state, count: tables.reduce((n, table) => n + table.counts[state], 0) }));

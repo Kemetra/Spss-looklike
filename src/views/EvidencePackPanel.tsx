@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FileDown } from "lucide-react";
-import { api, pickSaveFileDialog } from "../api/client";
+import { api } from "../api/client";
+import { placeToSave, useOneSave } from "../oneSave";
 import { Mixed } from "../components/Mixed";
 import { SavedFiles } from "../components/SavedFiles";
 import { useI18n } from "../i18n";
@@ -43,6 +44,7 @@ export const EvidencePackPanel: React.FC<{ items: OutputItem[]; chapter: Chapter
   const [at, setAt] = useState<number | null>(null);
   const [done, setDone] = useState<{ dest: string; codes: { item: AnalysisItem; why: NoCode | null }[] } | null>(null);
   const [failed, setFailed] = useState<unknown>(null);
+  useOneSave(() => (setDone(null), setFailed(null)));
   const run = useRef<object | null>(null);
   const { plans, old } = usePlansNow();
   const stale = useStale(items);
@@ -60,7 +62,7 @@ export const EvidencePackPanel: React.FC<{ items: OutputItem[]; chapter: Chapter
     setFailed(null);
     const mine = {};
     try {
-      const dest = await pickSaveFileDialog(t.title, `${t.fileName}.zip`, "zip", "ZIP");
+      const dest = await placeToSave(t.title, `${t.fileName}.zip`, "zip", "ZIP");
       if (!dest) return;
       run.current = mine;
       const codes = new Map<string, CodeOf>();

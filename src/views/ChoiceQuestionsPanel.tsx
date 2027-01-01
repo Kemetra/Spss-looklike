@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Copy, FileDown, Plus, Shuffle, X } from "lucide-react";
 import { api } from "../api/client";
 import { ReportBody } from "../components/ReportBody";
+import { useOneSave } from "../oneSave";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { planningText } from "../i18n/planning";
@@ -42,6 +43,7 @@ export const ChoiceQuestionsPanel: React.FC<{ planning: Planning }> = ({ plannin
   const look = useLook();
   const [done, setDone] = useState<string | string[]>("");
   const [failed, setFailed] = useState<unknown>(null);
+  useOneSave(() => (setDone(""), setFailed(null)));
   const plan = choice?.plan ?? null;
   const files = useThesisFiles();
   const report = useMemo(() => plan && questionsReport(plan, locale), [plan, locale]);

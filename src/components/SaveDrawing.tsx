@@ -2,6 +2,7 @@ import React, { useId, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
+import { useOneSave } from "../oneSave";
 import { forDocument, keepPicture, pngFile, sizedSvg } from "./pictureFile";
 import "../styles/figure-tools.css";
 import { usePassing } from "./usePassing";
@@ -25,6 +26,7 @@ export const SaveDrawing: React.FC<{ name: string; take: () => Promise<string>; 
   const [cm, setCm] = useState(lastWidth);
   const [letters, setLetters] = useState<number | null>(null);
   const [state, setState] = useState<"busy" | "failed" | { saved: string } | null>(null);
+  useOneSave(() => setState((now) => (now === "busy" ? now : null)));
   // The news of a saved file goes away by itself: it stands over the drawing.
   const news = useRef<HTMLSpanElement | null>(null);
   usePassing(news, state !== null && typeof state !== "string" && state, 10000, () => setState(null));

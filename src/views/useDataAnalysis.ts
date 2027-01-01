@@ -241,8 +241,10 @@ export function useDataAnalysis(outputs?: ResultSink) {
     // A smallest difference is in the units of one result, so it does not go to another.
     const other = (["kind", "outcome"] as const).some((k) => patch[k] !== undefined && patch[k] !== choices[k]);
     // Other groups can be the same people, so an answer about the groups before says nothing about them.
-    const regrouped = (["group", "second"] as const).some((k) => patch[k] !== undefined && patch[k] !== choices[k]);
-    const recrossed = regrouped || (patch.outcome !== undefined && patch.outcome !== choices.outcome);
+    // Where no groups were chosen yet, the answer came first and waits for them.
+    const hadGroups = Boolean(choices.group || choices.second);
+    const regrouped = hadGroups && (["group", "second"] as const).some((k) => patch[k] !== undefined && patch[k] !== choices[k]);
+    const recrossed = regrouped || Boolean(choices.outcome && patch.outcome !== undefined && patch.outcome !== choices.outcome);
     setChoices((prev) => ({ ...prev, ...(regrouped && { paired: null }), ...(recrossed && { askedTwice: null }), ...(other && { matters: "", event: "" }), ...(another && (same ? { levels: next.levels, manySamples: next.manySamples, level: next.level } : { ...OF_ONE_QUESTION, ...start })), ...patch }));
     setAiDraft(null);
     setError(null);

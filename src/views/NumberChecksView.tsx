@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FileDown, Play } from "lucide-react";
-import { api, pickSaveFileDialog } from "../api/client";
+import { api } from "../api/client";
+import { placeToSave, useOneSave } from "../oneSave";
 import { PageHeader } from "../components/PageHeader";
 import { SpssTrial } from "../components/SpssTrial";
 import { TableScroll } from "../components/TableScroll";
@@ -28,6 +29,7 @@ export const NumberChecksView: React.FC = () => {
   const [finishedAt, setFinishedAt] = useState<Date | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  useOneSave(() => setSaved(null));
   const left = useRef(false);
 
   useEffect(() => {
@@ -63,7 +65,7 @@ export const NumberChecksView: React.FC = () => {
   const summary = !finishedAt || !first ? "" : bad > 0 ? t.someDiffer(bad, TOTAL) : t.allAgree(TOTAL, first.rVersion, first.appVersion, when);
 
   const save = async () => {
-    const dest = await pickSaveFileDialog(t.save, `${t.title}.docx`, "docx");
+    const dest = await placeToSave(t.save, `${t.title}.docx`, "docx");
     if (!dest) return;
     setError(null);
     try {

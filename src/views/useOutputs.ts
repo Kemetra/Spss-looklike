@@ -62,8 +62,8 @@ function keptOf(was: AnalysisItem, now: Pick<AnalysisItem, "result" | "made">): 
   const back = earlier.find((e) => sameRun(e, now));
   const rest = earlier.filter((e) => e !== back);
   const isSame = sameAnswer(was.result, now.result);
-  // More columns in the same table, or an analysis that nobody asked for, lose nothing.
-  const isLost = !isSame && isOneQuestion(was, now);
+  // More columns in the same table, or an analysis that nobody asked for, lose nothing but an accepted draft.
+  const isLost = !isSame && (was.aiDraft !== null || isOneQuestion(was, now));
   const all = isLost ? [...rest, { result: was.result, made: was.made, ...draftOf(was), replacedAt: new Date().toISOString() }] : rest;
   // A draft is about its numbers, so it stays with the same ones.
   return { ...NO_DRAFT, ...(isSame ? draftOf(was) : back && draftOf(back)), earlier: all.length > 0 ? all : undefined };
@@ -138,8 +138,8 @@ export function useOutputs() {
         // A copy of the data never changes a result of the original, nor the other way round.
         if (live.kind === "analysis" && live.made?.entry && made?.entry && live.made.entry.id !== made.entry.id) return false;
         if (live.kind !== "analysis" || questionOf(live.result) === questionOf(result)) return true;
-        // A result that the person wrote about, or used on another page, never turns into another analysis.
-        if (live.why || isUsed(live.id)) return false;
+        // A result that the person wrote about, accepted a draft for, or used on another page, never turns into another analysis.
+        if (live.why || live.aiDraft || isUsed(live.id)) return false;
         // What it was calculated in before belongs to its own question.
         if (live.earlier?.length && !takesPlaceOf({ result, made }, live)) return false;
         // What they asked for stays when they go on to other columns. Another option of the same analysis still takes its place.
@@ -148,7 +148,7 @@ export function useOutputs() {
       const same = how === "beside" ? undefined : items.find((i) => i.kind === "analysis" && sameRun(i, { result, made }));
       if (same?.kind === "analysis") {
         // The same choices on the same data are there already. What the page tried on the way to them is not needed any more.
-        const passing = live && live.id !== same.id && how === "update" && !asked.current && live.kind === "analysis" && !live.why && !live.title && !live.earlier?.length && !isUsed(live.id) ? live.id : null;
+        const passing = live && live.id !== same.id && how === "update" && !asked.current && live.kind === "analysis" && !live.why && !live.aiDraft && !live.title && !live.earlier?.length && !isUsed(live.id) ? live.id : null;
         const moved = movedData(same.made, made);
         // An entry of an older version learns which of its answers only one person gave.
         const looked = (r: DataAnalysisResult) => r.saidByOne?.some((l) => l.key === "|") ?? false;
