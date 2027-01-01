@@ -56,7 +56,8 @@ describe("a result with an accepted draft", () => {
     act(() => o.current.setDraft("Draft of the table"));
     act(() => void o.current.add(b.result, "update", b.made));
     const all = o.current.items as AnalysisItem[];
-    expect(all.flatMap((i) => [i.aiDraft, ...(i.earlier ?? []).map((e) => e.aiDraft)])).toContain("Draft of the table");
+    expect(all.map((i) => [i.aiDraft, i.earlier?.length ?? 0])).toEqual([["Draft of the table", 0], [null, 0]]);
+    expect(vivaQuestions(all, null, "en").filter((q) => /data changed after/.test(q.ask))).toEqual([]);
   });
 });
 
@@ -83,6 +84,21 @@ describe("ranks in place of means, whose tables are others", () => {
     act(() => void o.current.add(ranks.result, "update", ranks.made));
     act(() => void o.current.add(MEANS.result, "update", MEANS.made));
     expect(seen(o).map((i) => i[0])).toEqual([false, true]);
+    // Going on from the ranks to other groups keeps them too.
+    act(() => void o.current.add(ranks.result, "update", ranks.made));
+    const next = by({ group: "V3" }, LATER, 0.6);
+    act(() => void o.current.add(next.result, "update", next.made));
+    expect(seen(o)).toHaveLength(3);
+  });
+
+  it("stay beside them also when the person goes on from the ranks at once", async () => {
+    const o = await list();
+    act(() => void o.current.add(MEANS.result, "new", MEANS.made));
+    act(() => o.current.setWhy(o.current.items[0].id, "My reason"));
+    act(() => void o.current.add(ranks.result, "update", ranks.made));
+    const next = by({ group: "V3" }, LATER, 0.6);
+    act(() => void o.current.add(next.result, "update", next.made));
+    expect(seen(o).map((i) => i[0])).toEqual([false, true, false]);
   });
 });
 

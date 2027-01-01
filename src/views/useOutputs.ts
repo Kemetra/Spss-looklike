@@ -149,7 +149,7 @@ export function useOutputs() {
         // A result that the person wrote about, or used on another page, never turns into another analysis.
         if (live.why || isUsed(live.id)) return false;
         // Nor does one with an accepted draft. Under another option of the same question it goes along, with the result that it is about.
-        if (live.aiDraft && !takesPlaceOf({ result, made }, live)) return false;
+        if (live.aiDraft && !isOneQuestion({ result, made }, live)) return false;
         // What it was calculated in before belongs to its own question.
         if (live.earlier?.length && !takesPlaceOf({ result, made }, live)) return false;
         // What they asked for stays when they go on to other columns. Another option of the same analysis still takes its place.
@@ -178,7 +178,8 @@ export function useOutputs() {
       }
       const item: OutputItem = { ...stamp(), kind: "analysis", result, made, aiDraft: null };
       edit((all) => [...all, item], how === "beside" ? liveId : item.id);
-      if (how !== "beside") asked.current = how !== "update";
+      // Another way to answer the question of the entry before it stays, like one that was asked for.
+      if (how !== "beside") asked.current = how !== "update" || (live?.kind === "analysis" && isOneQuestion({ result, made }, live));
       setSelectedId(item.id);
       return item.id;
     },
