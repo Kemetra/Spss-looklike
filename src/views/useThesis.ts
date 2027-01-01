@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { useOneSave } from "../oneSave";
 import { api } from "../api/client";
 import { keepPlace } from "../keepPlace";
 import type { PlanLine, ThesisEdit, ThesisFile } from "../types/dataAnalysis";
@@ -13,6 +14,7 @@ export function useThesis() {
   const [error, setError] = useState<unknown>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [copy, setCopy] = useState<{ path: string; count: number } | null>(null);
+  useOneSave(() => setCopy(null));
   const reading = useRef(false);
 
   const read = useCallback(async (file: string) => {

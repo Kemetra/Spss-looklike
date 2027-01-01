@@ -17,13 +17,16 @@ export const AiResult: React.FC<{
   source: AnalysisItem[];
   /** The draft that will go into the Word file, or null. */
   included: string | null;
+  /** Who wrote it, where that is known. */
+  includedBy?: DraftWriter;
   onInclude: (text: string | null, by?: DraftWriter) => void;
-}> = ({ settings, result, source, included, onInclude }) => {
+}> = ({ settings, result, source, included, includedBy, onInclude }) => {
   const { locale } = useI18n();
   const t = aiText[locale];
   const [task, setTask] = useState<AiTask | null>(null);
   const [explanation, setExplanation] = useState<AiSegment[] | null>(null);
-  const [draft, setDraft] = useState<{ text: string; unverified: string[]; by: DraftWriter } | null>(null);
+  // A draft that was accepted before goes into the files, so it is shown with its tick.
+  const [draft, setDraft] = useState<{ text: string; unverified: string[]; by?: DraftWriter } | null>(included === null ? null : { text: included, unverified: [], by: includedBy });
   const explained = useMemo(() => ownersIn((explanation ?? []).map((s) => s.text).join(""), source, locale), [explanation, source, locale]);
   // It follows what the person changes in the draft, without holding up the typing.
   const written = useDeferredValue(draft?.text ?? "");
@@ -48,7 +51,7 @@ export const AiResult: React.FC<{
 
   const edit = (text: string) => {
     if (!draft) return;
-    const by = { ...draft.by, edited: true };
+    const by = draft.by && { ...draft.by, edited: true };
     setDraft({ ...draft, text, by });
     if (included !== null) onInclude(text.trim() ? text : null, by);
   };
@@ -58,7 +61,7 @@ export const AiResult: React.FC<{
       <h2 className="sheet-title">{t.resultTitle}</h2>
       {task ? (
         <AiSend settings={settings} task={task} onReply={receive} onCancel={() => setTask(null)} />
-      ) : (
+      ) : settings.on && (
         <div className="row-wrap">
           {(["explain", "draft"] as const).map((kind) => (
             <button key={kind} type="button" className="btn" onClick={() => setTask({ task: kind, language: locale, result })}>

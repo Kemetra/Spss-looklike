@@ -1077,11 +1077,19 @@ const movePairs = (pairs: Choices["errors"], rename: (k: string) => string) =>
 
 export const moveChoices = (saved: SavedSession, data: DatasetSummary): Choices => choicesBy(saved.choices, keyMover(saved, data));
 
+/** An answer about the same people belongs to its columns. When one of them is gone, it says nothing about those that come next. */
+function peopleAsked(choices: Choices, now: (key: string) => string): Pick<Choices, "paired" | "askedTwice"> {
+  const isGone = (...keys: string[]) => keys.some((k) => k !== "" && now(k) === "");
+  const { group, second, outcome, paired, askedTwice } = choices;
+  return { paired: isGone(group, second) ? null : paired, askedTwice: isGone(group, second, outcome) ? null : askedTwice };
+}
+
 export function choicesBy(choices: Choices, newKey: (old: string) => string): Choices {
   const moved = <T,>(entries: Record<string, T>, rename: (k: string) => string) =>
     Object.fromEntries(Object.entries(entries).map(([k, v]) => [rename(k), v]).filter(([k]) => k !== "")) as Record<string, T>;
   return {
     ...choices,
+    ...peopleAsked(choices, newKey),
     outcome: newKey(choices.outcome),
     group: newKey(choices.group),
     second: newKey(choices.second),
@@ -1128,6 +1136,7 @@ export function keepKnown(choices: Choices, data: DatasetSummary): Choices {
   const all = (keys: string[]) => keys.filter((k) => known.has(k));
   return {
     ...choices,
+    ...peopleAsked(choices, keep),
     outcome: keep(choices.outcome),
     group: keep(choices.group),
     second: keep(choices.second),

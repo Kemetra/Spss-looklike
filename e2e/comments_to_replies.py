@@ -187,10 +187,14 @@ def main():
             # 4. The next one asks for something that is no change of the numbers, so it stays open.
             following.click()
             expect(page.locator(".ch-cannot")).to_contain_text("كبّر خط الجداول")
+            # Other groups: whether they are different people is asked again, and nothing runs before the answer.
+            expect(button("موافق، نفّذ التغييرات")).to_be_disabled()
+            page.locator("label:has(input[name=ch-once])", has_text="نعم").click()
             button("موافق، نفّذ التغييرات").click()
             expect(following).to_have_text("التعليق التالي (وهو الأخير)", timeout=120000)
             expect(page.locator(".callout-warn")).to_contain_text("بقي التعليق مفتوحًا")
             following.click()
+            page.locator("label:has(input[name=ch-once])", has_text="نعم").click()
             button("موافق، نفّذ التغييرات").click()
             button("اعرض الرد").click(timeout=120000)
             saved = draft()

@@ -45,6 +45,9 @@ import type { useTheses } from "./useTheses";
 import "../styles/blocks.css";
 import "../styles/ease.css";
 import { DraftBy } from "../components/DraftBy";
+import { WaysNote } from "../components/WaysNote";
+import { waysText } from "../i18n/ways";
+import { isOtherWay, wayBeside } from "./ways";
 import { OldMark, OldNumbers } from "../components/OldNumbers";
 import { PlanMark } from "../components/PlanMark";
 import { planRecordText } from "../i18n/planRecord";
@@ -68,6 +71,8 @@ const tableTitles = (item: OutputItem, locale: "ar" | "en"): string[] =>
       : [];
 
 const TITLE = "out-title";
+const EARLIER = "out-earlier";
+const dayAndTime = (at: string, locale: "ar" | "en") => new Date(at).toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
 /** The title of the result is a field, so changing it starts there. */
 const toTitle = () =>
   // A result that was only chosen now is on the page by then.
@@ -213,6 +218,21 @@ export const OutputsView: React.FC<{
     // The result is on the page by then.
     if (item && at >= 0) setTimeout(() => document.getElementById(tableId(item, at))?.scrollIntoView({ block: "start" }), 0);
   };
+
+  /** The latest numbers of this result from another choice, which a button here or on the page of the analysis opens. */
+  const lastWay = selected?.kind === "analysis" ? (selected.earlier ?? []).reduce((last, e, i) => (isOtherWay(e, selected) ? i : last), -1) : -1;
+  const { wayAsked } = outputs;
+  const earlierAsked = wayAsked !== null && wayAsked.id === selected?.id ? wayAsked.times : 0;
+  useEffect(() => {
+    if (earlierAsked === 0) return;
+    // After the page has gone to the top of the result.
+    const timer = setTimeout(() => {
+      const place = document.getElementById(EARLIER);
+      place?.scrollIntoView({ block: "start" });
+      place?.querySelector("button")?.focus({ preventScroll: true });
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [earlierAsked]);
 
   const open = useRef(selected?.id);
   // Another result begins at its top, also after a look at the end of the one before.
@@ -404,6 +424,7 @@ export const OutputsView: React.FC<{
           ) : (
             <>
               <OldNumbers item={selected} data={analysis.data} />
+              {!isTable(selected) && <WaysNote item={selected} onShow={() => outputs.showWay(selected.id)} />}
               {!isTable(selected) && <PlanMark item={selected} data={analysis.data} />}
               {report && isTable(selected) && (
                 <JoinedEntry
@@ -433,8 +454,16 @@ export const OutputsView: React.FC<{
                 <textarea className="textarea" rows={2} placeholder={chapterText[locale].whyHint} value={selected.why ?? ""} onChange={(e) => outputs.setWhy(selected.id, e.target.value)} />
               </label>}
               {selected.earlier?.map((e, i, all) => (
-                <Disclosure key={e.replacedAt} title={repeatText[locale].earlier(new Date(e.replacedAt).toLocaleString(locale === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { dateStyle: "medium", timeStyle: "short" }))}>
+                <Disclosure key={`${e.replacedAt} ${i} ${earlierAsked}`} id={i === lastWay ? EARLIER : undefined} defaultOpen={i === lastWay && earlierAsked > 0} title={isOtherWay(e, selected) ? waysText[locale].beside(...wayBeside(e, selected, locale), dayAndTime(e.result.ranAt, locale)) : repeatText[locale].earlier(dayAndTime(e.replacedAt, locale))}>
                   <Comparison before={e.result} after={selected.result} names={Object.assign({}, ...all.slice(i).map((x) => x.names))} />
+                  {e.aiDraft && (
+                    <div>
+                      <h4 className="sheet-meta">{waysText[locale].draft}</h4>
+                      <p className="sheet-meta">{t.aiDraft}</p>
+                      <DraftBy by={e.draftBy} />
+                      <p className="ai-text ai-reply">{e.aiDraft}</p>
+                    </div>
+                  )}
                 </Disclosure>
               ))}
               {selected.aiDraft && (

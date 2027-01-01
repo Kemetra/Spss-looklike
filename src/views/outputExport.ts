@@ -10,7 +10,7 @@ import { buildReport } from "./analysisReport";
 import { isOfPeople } from "./furtherReport";
 import { allHere, onlyMain } from "./mainTables";
 import { methodLines } from "./methodLines";
-import { usedOf, type OutputItem, type ScriptItem, type SpssItem } from "./outputs";
+import { usedOf, type AnalysisItem, type OutputItem, type ScriptItem, type SpssItem } from "./outputs";
 import { asHandedIn, withoutPeople } from "./publication";
 
 type Locale = "ar" | "en";
@@ -38,9 +38,15 @@ export function titleOfResult(result: DataAnalysisResult, locale: Locale): strin
   return (known[locale] ??= buildReport(result, locale).title);
 }
 
+const withApart = (title: string, { apart }: Pick<AnalysisItem, "apart">) => (apart ? `${title} (${apart})` : title);
+
+/** The accepted draft of an assistant under the sentences of a result, in every file: what it is, who wrote it, and its words. */
+export const draftLines = ({ aiDraft, draftBy }: Pick<AnalysisItem, "aiDraft" | "draftBy">, locale: Locale): string[] =>
+  aiDraft ? [outputsText[locale].aiDraft, ...(draftBy ? [sayDraft(draftBy, locale)] : []), ...aiDraft.split("\n").filter((line) => line.trim())] : [];
+
 export function titleOf(item: OutputItem, locale: Locale): string {
   if (item.title) return item.title;
-  if (item.kind === "analysis") return titleOfResult(item.result, locale);
+  if (item.kind === "analysis") return withApart(titleOfResult(item.result, locale), item);
   if (item.kind === "script") {
     const line = usedOf(item)?.title ?? firstLine(item.code);
     return `${outputsText[locale].script}${line && `: ${line}`}`;
@@ -151,14 +157,14 @@ export function reportsOf(items: OutputItem[], locale: Locale, look: Look, befor
     const built = asHandedIn(buildReport(item.result, locale, all));
     const report = numberTables(main ? onlyMain(built, item) : people ? built : withoutPeople(built), look, before);
     before += numberedIn(report);
-    const draft = item.aiDraft ? [outputsText[locale].aiDraft, ...(item.draftBy ? [sayDraft(item.draftBy, locale)] : []), ...item.aiDraft.split("\n").filter((line) => line.trim())] : [];
+    const heading = item.title ? { name: item.title, about: report.title } : report.heading && { ...report.heading, about: withApart(report.heading.about, item) };
     const sources = all && sourcesOf(item.result);
     return {
       ...report,
-      title: item.title || report.title,
+      title: item.title || withApart(report.title, item),
       // A result that the person has named keeps what it is about under its name.
-      ...(item.title ? { heading: { name: item.title, about: report.title } } : {}),
-      paragraphs: [...report.paragraphs, ...draft],
+      ...(heading ? { heading } : {}),
+      paragraphs: [...report.paragraphs, ...draftLines(item, locale)],
       ...(sources ? { sources: inOrder([...[...sources, ...partsOf(item.result).flatMap((p) => p.sources)].map((id) => SOURCES[id]), citeR(item.result.rVersion, item.result.ranAt.slice(0, 4))]) } : {}),
     };
   });

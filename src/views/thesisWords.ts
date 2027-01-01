@@ -6,6 +6,7 @@ import type { OutputItem } from "./outputs";
 import { namesOf, type Papers } from "./papers";
 import type { PriorBoard } from "./priorStudies";
 import type { Viva } from "./viva";
+import { namesApart } from "./ways";
 
 /** What one thesis says in its own way: the language of its files, its names in both languages, and the words of its supervisor. */
 export type Locale = "ar" | "en";
@@ -91,10 +92,13 @@ export function sayWithin(value: unknown, say: Say): Say {
 /** The same thing with every whole text of the person in the wanted language. Keys and marks stay. */
 export const translated = <T>(value: T, say: Say): T => (say === AS_IS ? value : (walkTexts(value, sayWithin(value, say)) as T));
 
-export function itemsIn(items: OutputItem[], words: ThesisWords, locale: Locale): OutputItem[] {
+/** `all`: the whole list, when `items` are some of it, so that each has the name that it has there. */
+export function itemsIn(items: OutputItem[], words: ThesisWords, locale: Locale, all: OutputItem[] = items): OutputItem[] {
   const say = sayIn(words, locale);
-  if (say === AS_IS) return items;
-  return items.map((item) => {
+  const names = namesApart(all, locale);
+  const told = names.size === 0 ? items : items.map((item) => (names.has(item.id) ? { ...item, apart: say(names.get(item.id)!) } : item));
+  if (say === AS_IS) return told;
+  return told.map((item) => {
     const title = item.title && say(item.title);
     if (item.kind === "text") return { ...item, title, text: say(item.text) };
     if (item.kind !== "analysis") return { ...item, title };

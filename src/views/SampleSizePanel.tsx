@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Calculator, FileDown } from "lucide-react";
 import { api } from "../api/client";
+import { useOneSave } from "../oneSave";
 import { ReportBody } from "../components/ReportBody";
 import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
@@ -20,6 +21,7 @@ export const SampleSizePanel: React.FC<{ planning: Planning }> = ({ planning }) 
   const look = useLook();
   const [saved, setSaved] = useState<string[] | null>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
+  useOneSave(() => (setSaved(null), setSaveError(null)));
   const { plan, problem } = readSample(sample);
   const files = useThesisFiles();
   const report = useMemo(() => (sampled ? sampleReport(sampled.plan, sampled.result, locale) : null), [sampled, locale]);

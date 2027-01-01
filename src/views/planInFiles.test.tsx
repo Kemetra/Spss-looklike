@@ -93,6 +93,54 @@ describe("a file of single results", () => {
     }
   });
 
+  it("has the line about a draft of an assistant, and who wrote it, from every page that saves it", async () => {
+    const item: OutputItem = { ...real(ran(GROUPS, AFTER)), aiDraft: "A draft.", draftBy: { service: "anthropic", model: "a-model", at: AFTER } as never };
+    const Page = within([], [item]);
+    render(
+      <Page>
+        <PublishView result={item.result} item={item} draft={item} fresh choice={newChoice("publication")} onChoice={() => {}} />
+      </Page>,
+    );
+    const said = () => (write.mock.calls.at(-1) as unknown as [string, { paragraphs: string[] }[]])[1][0].paragraphs.slice(-3);
+    fireEvent.click(screen.getByRole("button", { name: /Word/ }));
+    await waitFor(() => expect(write).toHaveBeenCalled());
+    const published = said();
+    expect(published[0]).toBe("Draft written with AI. Check it before you use it.");
+    expect(published[2]).toBe("A draft.");
+    const theses = { exporting: false, setExporting: () => {}, setNotice: () => {}, name: null } as unknown as ReturnType<typeof useTheses>;
+    const { result } = renderHook(() => useExport([item], theses), { wrapper: within([], [item]) });
+    await act(async () => result.current.one(item).find((a) => a.id === "docx")!.run!());
+    expect(said()).toEqual(published);
+  });
+
+  it("says only what came of the last save, wherever it was started", async () => {
+    const item = real(ran(GROUPS, AFTER));
+    let notice: Notice | null = null;
+    const setNotice = (next: Notice | null | ((now: Notice | null) => Notice | null)) => void (notice = typeof next === "function" ? next(notice) : next);
+    const theses = { exporting: false, setExporting: () => {}, setNotice, name: null } as unknown as ReturnType<typeof useTheses>;
+    const Page = within([], [item]);
+    render(
+      <Page>
+        <PublishView result={item.result} item={item} fresh choice={newChoice("publication")} onChoice={() => {}} />
+      </Page>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Word/ }));
+    expect(await screen.findByRole("status")).toHaveTextContent("a.docx");
+    // The next save, from Output, fails: the good news of before is about an older file.
+    write.mockRejectedValueOnce(new Error("output|disk|full"));
+    const { result } = renderHook(() => useExport([item], theses), { wrapper: within([], [item]) });
+    await act(async () => result.current.one(item).find((a) => a.id === "docx")!.run!());
+    expect(screen.queryByText(/a\.docx/)).toBeNull();
+    expect(notice).toMatchObject({ wrong: true, ofSave: true });
+    // A save that the person called off says nothing new, so what was said stays.
+    write.mockRejectedValueOnce(new Error("output|disk|full"));
+    fireEvent.click(screen.getByRole("button", { name: /Word/ }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    vi.mocked(client.pickSaveFileDialog).mockResolvedValueOnce(null);
+    await act(async () => result.current.one(item).find((a) => a.id === "docx")!.run!());
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+  });
+
   it("stays with a result that ran twice with the same outcome, where the output keeps the first", async () => {
     const plan = await locked([GROUPS]);
     const first = real(ran(RELATED, AFTER));

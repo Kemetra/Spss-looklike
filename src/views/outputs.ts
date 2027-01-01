@@ -27,8 +27,8 @@ interface Common {
 /** Who wrote the draft of the assistant that stands with a result. `edited`: the person changed its words. Missing in older drafts. */
 export type DraftWriter = AiWriter & { edited?: boolean };
 /** `made` is null for results of an older version. `why`: the person's reason for choosing this analysis. */
-export type AnalysisItem = Common & { kind: "analysis"; result: DataAnalysisResult; aiDraft: string | null; draftBy?: DraftWriter; made: Made | null; why?: string; earlier?: EarlierResult[] };
-/** What an entry held before it was repeated on changed data; oldest first. */
+export type AnalysisItem = Common & { kind: "analysis"; result: DataAnalysisResult; aiDraft: string | null; draftBy?: DraftWriter; made: Made | null; why?: string; earlier?: EarlierResult[]; /** What tells it from another result with the same title. Only the shown copy has it (`itemsIn`), and no file. */ apart?: string };
+/** What an entry held before it was repeated on changed data, or calculated with another choice; oldest first. */
 export interface EarlierResult {
   result: DataAnalysisResult;
   made: Made | null;
@@ -474,7 +474,9 @@ const aboutOf = ({ result: r, made }: Ran, columns = true): string => {
 };
 
 type Ran = Pick<AnalysisItem, "result" | "made">;
-/** Whether nothing is lost when the new result stands where the old one stood: only an option changed, or a table of separate columns got more of them. */
+/** Whether two results are about the same columns in the same analysis, whatever choices they were calculated with. */
+export const isOneQuestion = (a: Ran, b: Ran): boolean => aboutOf(a) === aboutOf(b) || questionOf(a.result) === questionOf(b.result);
+/** Whether nothing is lost when the new result stands where the old one stood: only an option changed, and the entry keeps the numbers from before, or a table of separate columns got more of them. */
 export function takesPlaceOf(next: Ran, old: Ran): boolean {
   if (aboutOf(next) === aboutOf(old)) return true;
   if (!next.made || !old.made || aboutOf(next, false) !== aboutOf(old, false)) return false;

@@ -270,6 +270,12 @@ function settingsIn(locale: Locale): Record<Setting, readonly [name: string, say
   };
 }
 
+/** One choice with its value: «Rotation: Varimax»; null when its value has no words. */
+export function saySetting(setting: Setting, value: unknown, locale: Locale): string | null {
+  const [name, say] = settingsIn(locale)[setting] ?? [];
+  return name && say ? `${name}: ${say(value)}` : null;
+}
+
 /** One way in which an analysis is not the one of its plan, as a part of a sentence. `called`: what the page calls a column. `isRun`: it is held against an earlier run of the study, and not against a plan. */
 export function sayDifference(d: Difference, locale: Locale, called: (name: string) => string = (name) => name, isRun = false): string {
   const L = (inEnglish: string, inArabic: string) => (locale === "ar" ? inArabic : inEnglish);

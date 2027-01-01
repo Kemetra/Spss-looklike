@@ -12,6 +12,7 @@ import { fileNowText, sayChanged } from "../i18n/fileNow";
 import { quoted, shortList } from "../i18n/mends";
 import { repeatText } from "../i18n/repeat";
 import { calledIn, fileColumnNames, orderOfSample, proposed, type SavedSession } from "./analysisChoices";
+import { namesApart } from "./ways";
 import { titleOf } from "./outputExport";
 import { isLinked, reconsidered, type Chapter, type Reconsidered } from "./chapter";
 import { changedSince } from "./decisions";
@@ -314,6 +315,8 @@ const Settle: React.FC<{ steps: Step[]; file: Reopened; repeat: Repeat; calledNo
   const without = own ? [...new Set(steps.flatMap((s) => axesWithout(s.made, repeat.todayOf(s.made), Object.keys(matched))))] : [];
   const asNow = chosenAsNow ?? without.length === 0;
   const possible = steps.filter((s) => columnsOf(s.made).every((n) => !gone.includes(n) || matched[n]));
+  // New entries get a title of their own, which has to tell two ways of one analysis apart. The file they come from is said anyway.
+  const apart = namesApart(possible.map((s) => ({ ...s, title: null, result: { ...s.result, dataName: undefined, fileName: "" } })), locale);
   const lost = steps.filter((s) => !possible.includes(s));
   const needsYes = Object.keys(matched).length > 0;
   return (
@@ -387,7 +390,7 @@ const Settle: React.FC<{ steps: Step[]; file: Reopened; repeat: Repeat; calledNo
           type="button"
           className="btn btn-primary"
           disabled={possible.length === 0 || (needsYes && !agreed)}
-          onClick={() => repeat.start({ steps: possible.map((step) => ({ step, title: titleOf(step, locale) })), renames: matched, inPlace, asNow: own && asNow })}
+          onClick={() => repeat.start({ steps: possible.map((step) => ({ step, title: titleOf({ ...step, apart: apart.get(step.id) }, locale) })), renames: matched, inPlace, asNow: own && asNow })}
         >
           <Play size={16} aria-hidden="true" />
           {repeat.asked ? t.startAgain(possible.length) : t.start(possible.length)}

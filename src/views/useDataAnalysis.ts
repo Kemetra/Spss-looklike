@@ -81,7 +81,8 @@ interface MainRun {
 export interface ResultSink {
   /** "beside": a new result that later updates do not belong to. An answer is the id of its entry. */
   onResult: (result: DataAnalysisResult, how: "new" | "again" | "update" | "beside", made: Made | null) => unknown;
-  onDraft: (text: string | null, by?: DraftWriter) => void;
+  /** `id`: the entry that holds the result; without it, the one that updates belong to. */
+  onDraft: (text: string | null, by?: DraftWriter, id?: string) => void;
   /** The person did something that they may want to return to. */
   onStep?: (what: StepKind, work: SavedSession, run?: Run) => void;
   /** Changes the list of the data files of the thesis, and gives the new one. */
@@ -239,7 +240,12 @@ export function useDataAnalysis(outputs?: ResultSink) {
     if (patch.kind) setPicking(false);
     // A smallest difference is in the units of one result, so it does not go to another.
     const other = (["kind", "outcome"] as const).some((k) => patch[k] !== undefined && patch[k] !== choices[k]);
-    setChoices((prev) => ({ ...prev, ...(other && { matters: "", event: "" }), ...(another && (same ? { levels: next.levels, manySamples: next.manySamples, level: next.level } : { ...OF_ONE_QUESTION, ...start })), ...patch }));
+    // Other groups can be the same people, so an answer about the groups before says nothing about them.
+    // Where no groups were chosen yet, the answer came first and waits for them.
+    const hadGroups = Boolean(choices.group || choices.second);
+    const regrouped = hadGroups && (["group", "second"] as const).some((k) => patch[k] !== undefined && patch[k] !== choices[k]);
+    const recrossed = regrouped || Boolean(choices.outcome && patch.outcome !== undefined && patch.outcome !== choices.outcome);
+    setChoices((prev) => ({ ...prev, ...(regrouped && { paired: null }), ...(recrossed && { askedTwice: null }), ...(other && { matters: "", event: "" }), ...(another && (same ? { levels: next.levels, manySamples: next.manySamples, level: next.level } : { ...OF_ONE_QUESTION, ...start })), ...patch }));
     setAiDraft(null);
     setError(null);
     setStopped(null);
@@ -1003,9 +1009,9 @@ export function useDataAnalysis(outputs?: ResultSink) {
     keep(session, setAutosaved);
   }, [snapshot, offer, keep]);
 
-  const acceptDraft = (text: string | null, by?: DraftWriter) => {
+  const acceptDraft = (text: string | null, by?: DraftWriter, id?: string) => {
     setAiDraft(text);
-    sink.current?.onDraft(text, by);
+    sink.current?.onDraft(text, by, id);
   };
 
   return {

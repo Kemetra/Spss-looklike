@@ -81,9 +81,12 @@ def main():
             shot("2-sample")
             shell.alone(page, "النتيجة فقط", "أظهر كل شيء")
 
-            # 2. A changed choice updates the result without pressing Run.
+            # 2. Changed choices update the result without pressing Run.
             shell.choices(page)
             page.locator("#da-group").select_option("V1")
+            # Other groups may be the same people, so nothing runs before that is answered.
+            expect(page.locator("input[name=da-paired]:checked")).to_have_count(0)
+            page.locator("input[name=da-paired]").first.check()
             expect(result).to_have_attribute("aria-busy", "true")
             result.screenshot(path=SHOTS / "3-updating.png")
             expect(result).to_have_attribute("aria-busy", "false", timeout=30000)
@@ -93,6 +96,7 @@ def main():
             shot("3-tables")
             page.get_by_label("حدّث النتيجة وحدها").uncheck()
             page.locator("#da-group").select_option("V3")
+            page.locator("input[name=da-paired]").first.check()
             expect(result).to_have_count(0)
             page.get_by_label("حدّث النتيجة وحدها").check()
 
