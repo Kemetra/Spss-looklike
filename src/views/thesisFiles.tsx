@@ -3,6 +3,7 @@ import React, { createContext, useContext, useMemo, useState } from "react";
 import { Languages } from "lucide-react";
 import { api, pickSaveFileDialog } from "../api/client";
 import { keepPlace } from "../keepPlace";
+import { newSave, useOneSave } from "../oneSave";
 import { InLanguage, useI18n } from "../i18n";
 import { useLook } from "../look";
 import { wordsText } from "../i18n/words";
@@ -84,6 +85,7 @@ export function useThesisFiles() {
     const [first, second] = locales;
     const dest = await pickSaveFileDialog(file.title, `${cleanFileName(file.name(first)) || "thesis"}.${file.ext}`, file.ext, file.kind);
     if (!dest) return null;
+    newSave();
     await file.write(dest, first, terms[first]);
     if (!second) return [dest];
     // The save window asked about the first name only.
@@ -99,6 +101,7 @@ export function useThesisSave() {
   const files = useThesisFiles();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<Saved>(null);
+  useOneSave(() => setSaved(null));
   const save = async (file: ThesisFile) => {
     const back = keepPlace();
     setSaving(true);

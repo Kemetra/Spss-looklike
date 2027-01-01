@@ -165,6 +165,7 @@ def main():
                 page.wait_for_timeout(300)
                 text = zipfile.ZipFile(word).read("word/document.xml").decode()
                 assert ("٩٫٩٩" in text) == wanted, f"draft in Word although ticked={wanted}"
+                assert ("مسودة كُتبت بالذكاء الاصطناعي" in text) == wanted, "the file says that an assistant wrote it"
 
             sent = json.dumps(seen, ensure_ascii=False)
             assert len(seen) == 3

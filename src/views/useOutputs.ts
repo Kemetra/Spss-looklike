@@ -16,7 +16,7 @@ import { NO_PAPERS, type Papers } from "./papers";
 import type { Desk } from "./comments";
 import { NO_BOARD, type PriorBoard } from "./priorStudies";
 import { NO_WORDS, type ThesisWords } from "./thesisWords";
-import { NOTHING_UNREAD, damagedIn, isFromNewerVersion, joinUnread, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, withoutRun, type AnalysisItem, type DraftWriter, type EarlierResult, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
+import { NOTHING_UNREAD, damagedIn, isFromNewerVersion, isOneQuestion, joinUnread, keptScript, keptSpss, questionOf, readOutputs, takesPlaceOf, withUnread, withoutRun, type AnalysisItem, type DraftWriter, type EarlierResult, type OutputFile, type OutputItem, type OutputsDraft } from "./outputs";
 import { joinScreens, type SavedScreen, type UsedScreen } from "./ownMethod";
 import { lock, testsNear, testsSeen, type LockedPlan, type PlanRecord } from "./planRecord";
 import { asApproved, asFinished, asStopped, progressOf, restFor, withDataAt, withNames, withPlaces, withPlanned, withResult } from "./planRest";
@@ -53,12 +53,38 @@ export const placeAt = ({ earlier }: { earlier?: EarlierResult[] }, at: string) 
 const NO_DRAFT = { aiDraft: null, draftBy: undefined };
 const draftOf = ({ aiDraft, draftBy }: { aiDraft: string | null; draftBy?: DraftWriter }) => ({ aiDraft, ...(aiDraft !== null && draftBy && { draftBy }) });
 
+/**
+ * What an entry keeps when its result makes room for another one of the same question: the numbers that stood there, with their
+ * draft. Numbers that come back bring their own draft, and are no earlier ones any more.
+ */
+function keptOf(was: AnalysisItem, now: Pick<AnalysisItem, "result" | "made">): Partial<AnalysisItem> {
+  const earlier = was.earlier ?? [];
+  const back = earlier.find((e) => sameRun(e, now));
+  const rest = earlier.filter((e) => e !== back);
+  const isSame = sameAnswer(was.result, now.result);
+  // More columns in the same table, or an analysis that nobody asked for, lose nothing.
+  const isLost = !isSame && isOneQuestion(was, now);
+  const all = isLost ? [...rest, { result: was.result, made: was.made, ...draftOf(was), replacedAt: new Date().toISOString() }] : rest;
+  // A draft is about its numbers, so it stays with the same ones.
+  return { ...NO_DRAFT, ...(isSame ? draftOf(was) : back && draftOf(back)), earlier: all.length > 0 ? all : undefined };
+}
+
 const stamp = () => ({ id: crypto.randomUUID(), title: null, addedAt: new Date().toISOString() });
 
 /** Every finished result, in one list that the person can arrange, save to a file and open again. */
 export function useOutputs() {
   const [list, setList] = useState<OutputsDraft>(EMPTY);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** The person wants to see the numbers that an entry had by another choice. Each press counts. */
+  const [wayAsked, setWayAsked] = useState<{ id: string; times: number } | null>(null);
+  const showWay = (id: string) => {
+    setSelectedId(id);
+    setWayAsked((last) => ({ id, times: (last?.id === id ? last.times : 0) + 1 }));
+  };
+  const select = useCallback((id: string | null) => {
+    setSelectedId(id);
+    setWayAsked(null);
+  }, []);
   const [removed, setRemoved] = useState<{ item: OutputItem; index: number }[] | null>(null);
   /** The person wants the results of the made-up answers to stay beside their own. */
   const [practiceKept, setPracticeKept] = useState(false);
@@ -114,13 +140,15 @@ export function useOutputs() {
         if (live.kind !== "analysis" || questionOf(live.result) === questionOf(result)) return true;
         // A result that the person wrote about, or used on another page, never turns into another analysis.
         if (live.why || isUsed(live.id)) return false;
+        // What it was calculated in before belongs to its own question.
+        if (live.earlier?.length && !takesPlaceOf({ result, made }, live)) return false;
         // What they asked for stays when they go on to other columns. Another option of the same analysis still takes its place.
         return !asked.current || takesPlaceOf({ result, made }, live);
       };
       const same = how === "beside" ? undefined : items.find((i) => i.kind === "analysis" && sameRun(i, { result, made }));
       if (same?.kind === "analysis") {
         // The same choices on the same data are there already. What the page tried on the way to them is not needed any more.
-        const passing = live && live.id !== same.id && how === "update" && !asked.current && live.kind === "analysis" && !live.why && !live.title && !isUsed(live.id) ? live.id : null;
+        const passing = live && live.id !== same.id && how === "update" && !asked.current && live.kind === "analysis" && !live.why && !live.title && !live.earlier?.length && !isUsed(live.id) ? live.id : null;
         const moved = movedData(same.made, made);
         // An entry of an older version learns which of its answers only one person gave.
         const looked = (r: DataAnalysisResult) => r.saidByOne?.some((l) => l.key === "|") ?? false;
@@ -134,7 +162,7 @@ export function useOutputs() {
       }
       if (live && inPlace()) {
         if (how === "again") asked.current = true;
-        edit((all) => all.map((i) => (i.id === liveId && i.kind === "analysis" ? { ...i, result, made, ...NO_DRAFT } : i)));
+        edit((all) => all.map((i) => (i.id === liveId && i.kind === "analysis" ? { ...i, result, made, ...keptOf(i, { result, made }) } : i)));
         setSelectedId(live.id);
         return live.id;
       }
@@ -212,8 +240,8 @@ export function useOutputs() {
   const renewTable = (id: string) => edit((all) => all.map((i) => (i.id === id && isTable(i) ? { ...i, result: resultOf(withNewNumbers(i.result.joined, all)), aiDraft: null } : i)));
 
   const setDraft = useCallback(
-    (aiDraft: string | null, draftBy?: DraftWriter) =>
-      edit((all) => all.map((i) => (i.id === now.current.liveId && i.kind === "analysis" ? { ...i, ...NO_DRAFT, ...draftOf({ aiDraft, draftBy }) } : i))),
+    (aiDraft: string | null, draftBy?: DraftWriter, id = now.current.liveId) =>
+      edit((all) => all.map((i) => (i.id === id && i.kind === "analysis" ? { ...i, ...NO_DRAFT, ...draftOf({ aiDraft, draftBy }) } : i))),
     [edit],
   );
 
@@ -567,7 +595,7 @@ export function useOutputs() {
     unread: list.unread.items.length,
     /** The parts that could be read only in part. They stay in the file as they came. */
     damaged: damagedIn(list.unread),
-    selected: list.items.find((i) => i.id === selectedId) ?? null, select: setSelectedId,
+    selected: list.items.find((i) => i.id === selectedId) ?? null, select, wayAsked, showWay,
     add, addRepeated, bringBack, putTable, renewTable, addScript, addSpss, setDraft, addText, lockPlan, placePlan, planRan, planNames, goOnPlan, endPlan, setText, setWhy, setChapter, changeChapter, setViva, setReported, setPapers, setComments, setPrior, setWords, setScreens, rename, move, remove, removeAll, undoRemove, moveWork, practice, keepPractice: () => setPracticeKept(true), changeShelf, renameData, removeData, undoRemoveData, forgetGlance, removedData: removedData && !list.shelf.all.some((e) => e.id === removedData.entry.id) ? removedData : null, startEmpty, asFile: (work: SavedSession | null = null, workId: string | null = null) => asFile(work, workId).doc, saveTo, openFrom, movePlace,
     /** Another number after another thesis was opened, so that a late answer does not reach the wrong one. */
     which: () => thesis.current,

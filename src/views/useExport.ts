@@ -33,7 +33,7 @@ export function useExport(items: OutputItem[], theses: ReturnType<typeof useThes
   const { exporting, setExporting, setNotice, name: thesis } = theses;
 
   const reports = (which: OutputItem[], l: "ar" | "en", ext: FileKind, people: boolean, main: boolean) => {
-    const made = reportsOf(itemsIn(which, files.words, l), l, lookFor(ext, look), tablesBefore(items, which[0].id, l), ext === "html", people, main);
+    const made = reportsOf(itemsIn(which, files.words, l, items), l, lookFor(ext, look), tablesBefore(items, which[0].id, l), ext === "html", people, main);
     return made.map((r, i) => withPlanLine(r, besideLine(which[i], { ...beside, called: sayIn(files.words, l) }, l, items)));
   };
 
@@ -47,9 +47,9 @@ export function useExport(items: OutputItem[], theses: ReturnType<typeof useThes
         ext,
         write: (dest, l, say) => saveReports(dest, reports(which, l, ext, people, main), lookFor(ext, look), figuresBefore(items, which[0].id, l), say),
       });
-      if (written) setNotice({ lines: [], files: written });
+      if (written) setNotice({ lines: [], files: written, ofSave: true });
     } catch (e) {
-      setNotice({ lines: [() => explainOutputError(e, locale)], wrong: true });
+      setNotice({ lines: [() => explainOutputError(e, locale)], wrong: true, ofSave: true });
     } finally {
       setExporting(false);
     }
@@ -117,6 +117,6 @@ export function useExport(items: OutputItem[], theses: ReturnType<typeof useThes
     /** The whole list with the tables that a results chapter keeps in its text, and how long both are. */
     main: () => acts(items, (l) => thesis ?? outputsText[l].defaultName, true),
     pages: (): Act => ({ id: "pages", label: t.countPages, hint: t.countPagesHint, icon: BookOpen, off: items.length === 0 ? thesesText[locale].noResults : exporting && t.exportWait, run: () => void count() }),
-    one: (item: OutputItem) => acts([item], (l) => titleOf(itemsIn([item], files.words, l)[0], l)),
+    one: (item: OutputItem) => acts([item], (l) => titleOf(itemsIn([item], files.words, l, items)[0], l)),
   };
 }

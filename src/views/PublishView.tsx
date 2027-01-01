@@ -9,12 +9,13 @@ import { useI18n } from "../i18n";
 import { explainError } from "../i18n/dataAnalysis";
 import { looksText } from "../i18n/looks";
 import { keepPlace } from "../keepPlace";
+import { useOneSave } from "../oneSave";
 import { LOOK_STYLES, changeLook, isNumbered, numberTables, useLook } from "../look";
 import type { AnalysisReport, DataAnalysisResult } from "../types/dataAnalysis";
 import { buildReport } from "./analysisReport";
 import { besideLine } from "./chapterPlan";
-import { hasAnswers } from "./outputExport";
-import type { OutputItem } from "./outputs";
+import { draftLines, hasAnswers } from "./outputExport";
+import type { AnalysisItem, OutputItem } from "./outputs";
 import { usePlansNow } from "./plansNow";
 import { plainTitle } from "./presentation";
 import { drawnOnPaper, onPaper } from "./paper";
@@ -39,7 +40,7 @@ export const PublishView: React.FC<{
   choice: PublishChoice;
   onChoice: (choice: PublishChoice) => void;
   /** The draft of the assistant that the person has accepted, which stands after the sentences. */
-  draft?: string | null;
+  draft?: Pick<AnalysisItem, "aiDraft" | "draftBy"> | null;
   /** The entry of the list that holds this result, which a plan is compared with. */
   item?: OutputItem | null;
   onSaved?: () => void;
@@ -50,6 +51,7 @@ export const PublishView: React.FC<{
   const files = useThesisFiles();
   const [open, setOpen] = useState<string | null>(null);
   const [state, setState] = useState<{ saving?: FileKind; saved?: string[]; error?: unknown }>({});
+  useOneSave(() => setState(({ saving }) => ({ saving })));
   const set = (part: Partial<PublishChoice>) => {
     onChoice({ ...choice, ...part });
     setState({});
@@ -57,7 +59,7 @@ export const PublishView: React.FC<{
   const inLanguage = (l: "ar" | "en", all = false) => {
     const say = sayIn(files.words, l);
     const report = asHandedIn(buildReport(translated(result, say), l, all));
-    return draft ? { ...report, paragraphs: [...report.paragraphs, say(draft)] } : report;
+    return draft ? { ...report, paragraphs: [...report.paragraphs, ...draftLines({ ...draft, aiDraft: draft.aiDraft && say(draft.aiDraft) }, l)] } : report;
   };
   const { items: all = [] } = usePlansNow();
   const beside = useBeside(useMemo(() => (item ? [item] : []), [item]));

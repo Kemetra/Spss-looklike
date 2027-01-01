@@ -18,6 +18,7 @@ import { isStep, type Step } from "./repeat";
 import { asKnown, environmentOf, filesOf, goneOf, isGone, type MissingFile } from "./studyMove";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
+import { useOneSave } from "../oneSave";
 
 const EXTENSION = "tsout";
 /** Kept as a question to the texts, so it follows a change of the language. */
@@ -38,6 +39,8 @@ export interface Notice {
   stays?: boolean;
   /** Something did not work, and the lines say what. */
   wrong?: boolean;
+  /** It says what came of saving results in a file, which the next such save makes old. */
+  ofSave?: boolean;
   /** The error is in the list of results. */
   failed?: "save" | "open";
 }
@@ -74,6 +77,7 @@ export function useTheses({ outputs, analysis, blocked, onSwitched }: {
     onSwitched();
   };
   const [notice, setNotice] = useState<Notice | null>(null);
+  useOneSave(() => setNotice((now) => (now?.ofSave ? null : now)));
   /** Results are being written in a file to hand in. */
   const [exporting, setExporting] = useState(false);
   const { path } = outputs;

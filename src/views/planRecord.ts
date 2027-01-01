@@ -249,6 +249,8 @@ function partsOf(request: Asked, of: Session) {
   };
 }
 type Parts = ReturnType<typeof partsOf>;
+/** The choices of a run that can differ while it is still about the same question. */
+export const settingsOf = ({ request, work }: Made): Map<Setting, unknown> => new Map([...partsOf(request, work).settings].map(([k, v]) => [k, tidy(v) || null]));
 
 const nameOf = (label: string, axes: Axis[]) => axes.find((a) => a.key === SCORE.exec(label)?.[0])?.name ?? label.split("\t")[1] ?? label;
 

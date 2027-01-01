@@ -1301,3 +1301,43 @@ it("keeps the place of a new result through a failure", async () => {
   await act(async () => slow.last().finish());
   expect(onResult.mock.calls.map(([r, how]) => [r.ranAt, how])).toEqual([["V1", "new"], ["V1+V3", "new"]]);
 });
+
+it("asks again whether two groups are the same people once the groups are others, and waits for the answer", async () => {
+  const data = file("t1", ["score", "gender", "time", "other"]);
+  const two = (texts: string[]) => ({ distinct: 2, answers: texts.map((text, i) => ({ value: i + 1, text, count: 4 })), labelled: true });
+  Object.assign(data.columns[1], two(["Man", "Woman"]));
+  Object.assign(data.columns[2], two(["Before", "After"]));
+  vi.spyOn(api, "openPreviewedDataset").mockResolvedValue(data);
+  const s = await opened();
+  act(() => s.current.change({ kind: "compare_groups", outcome: "V1", group: "V2", paired: false }));
+  await act(async () => s.current.run());
+  expect(run).toHaveBeenCalledTimes(1);
+  // The same groups, chosen again, and another result are still about these people.
+  act(() => s.current.change({ group: "V2" }));
+  act(() => s.current.change({ outcome: "V4" }));
+  await wait(700);
+  expect([run.mock.calls.length, s.current.choices.paired]).toEqual([2, false]);
+
+  act(() => s.current.change({ group: "V3" }));
+  expect([s.current.choices.paired, s.current.form?.request]).toEqual([null, null]);
+  await wait(3000);
+  expect(run).toHaveBeenCalledTimes(2);
+  act(() => s.current.change({ paired: false }));
+  await wait(700);
+  expect(run).toHaveBeenCalledTimes(3);
+  // A step that brings its own answer is not asked about.
+  act(() => s.current.change({ group: "V2", paired: false }));
+  expect(s.current.choices.paired).toBe(false);
+});
+
+it("asks no second time where the whole file was said to hold different people", () => {
+  const data: DatasetSummary = { ...file("t", ["score", "gender", "time"]), design: { rows: "people", unit: null } as unknown as DatasetSummary["design"] };
+  expect(readChoices(data, { ...NO_CHOICES, kind: "compare_groups", outcome: "V1", group: "V3", paired: null }).paired).toBe(false);
+});
+
+it("asks again whether a question was asked twice once one of the two is another", async () => {
+  const s = await opened();
+  act(() => s.current.change({ kind: "association", outcome: "V1", group: "V2", askedTwice: true }));
+  act(() => s.current.change({ outcome: "V3" }));
+  expect(s.current.choices.askedTwice).toBeNull();
+});

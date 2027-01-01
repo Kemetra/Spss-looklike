@@ -6,12 +6,14 @@ export const Disclosure: React.FC<{
   title: string;
   hint?: string;
   defaultOpen?: boolean;
+  /** For a button elsewhere that leads here. */
+  id?: string;
   children: React.ReactNode;
-}> = ({ title, hint, defaultOpen = false, children }) => {
+}> = ({ title, hint, defaultOpen = false, id, children }) => {
   const [open, setOpen] = useState(defaultOpen);
   const bodyId = useId();
   return (
-    <section className="disclosure">
+    <section className="disclosure" id={id}>
       <button
         type="button"
         className="disclosure-btn"

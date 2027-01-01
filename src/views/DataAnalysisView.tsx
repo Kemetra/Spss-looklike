@@ -17,7 +17,7 @@ import { rCodeText } from "../i18n/rCode";
 import { CataloguePanel, GuideFacts } from "./CataloguePanel";
 import { rememberKind, type Kind } from "./catalogue";
 import { GUIDE } from "./catalogueGuide";
-import { titleOf } from "./outputExport";
+import { draftLines, titleOf } from "./outputExport";
 import { asHandedIn, withPlanLine, withoutPeople } from "./publication";
 import { openEntry } from "./dataShelf";
 import type { useOutputs } from "./useOutputs";
@@ -115,6 +115,8 @@ import { fitOf } from "./studyDesign";
 import { resultForAi } from "./resultsForAi";
 import { isolated } from "../i18n/direction";
 import { SavedFiles } from "../components/SavedFiles";
+import { WaysNote } from "../components/WaysNote";
+import { useOneSave } from "../oneSave";
 import { StopCalculation, StoppedNote } from "../components/StopCalculation";
 
 const LOOK_ROWS = 8;
@@ -361,6 +363,17 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
   const named = (example: Choices): Choices => ({ ...example, constructs: example.constructs.map((c, i) => ({ ...c, name: t.sample.constructs[i] })) });
   const offering = offer !== null && !data && !look;
 
+  /** The entry of the list that holds the result on the page. */
+  const made = useMemo(() => entryOf(items, result, liveId), [items, result, liveId]);
+  /** The save that failed last, which another save makes old, wherever it starts. */
+  const notSaved = useRef<unknown>(null);
+  useOneSave(() => {
+    setSaved(false);
+    if (notSaved.current !== null) setError((now: unknown) => (now === notSaved.current ? null : now));
+    notSaved.current = null;
+  });
+  /** The list keeps the accepted draft of an assistant, also after the app was closed. */
+  const accepted = made?.aiDraft ? made : { aiDraft };
   const save = async () => {
     if (!result || !fresh) return;
     const inLanguage = (l: "ar" | "en") => buildReport(translated(result, sayIn(files.words, l)), l);
@@ -373,12 +386,13 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
         ext: "docx",
         write: (dest, l, say) => {
           const shown = numberTables(asHandedIn(withoutPeople(inLanguage(l))), tableLook);
-          const whole = aiDraft ? { ...shown, paragraphs: [...shown.paragraphs, sayIn(files.words, l)(aiDraft)] } : shown;
+          const whole = { ...shown, paragraphs: [...shown.paragraphs, ...draftLines({ ...accepted, aiDraft: accepted.aiDraft && sayIn(files.words, l)(accepted.aiDraft) }, l)] };
           return saveReports(dest, [made ? withPlanLine(whole, planLine(made, plans.standing, l, sayIn(files.words, l))) : whole], tableLook, 0, say);
         },
       });
       if (written) setSaved(written);
     } catch (e) {
+      notSaved.current = e;
       setError(e);
     } finally {
       setBusy(null);
@@ -414,8 +428,6 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
     </div>
   );
 
-  /** The result on the page, and everything that can be asked about it. */
-  const made = useMemo(() => entryOf(items, result, liveId), [items, result, liveId]);
   const tools: ResultTool<ToolTab>[] = result
     ? [
         ...(result.analysis === "regression" && result.factors && result.factors.length > 0
@@ -856,7 +868,18 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                 tools={tools}
                 current={resultTab}
                 onSelect={showView}
-                news={Array.isArray(saved) && <SavedFiles files={saved} />}
+                news={
+                  <>
+                    {Array.isArray(saved) && <SavedFiles files={saved} />}
+                    {fresh && <WaysNote
+                        item={made}
+                        onShow={() => {
+                          if (made) outputs.showWay(made.id);
+                          onShowOutputs();
+                        }}
+                      />}
+                  </>
+                }
                 status={updating ? t.auto.updating : saved ? t.saved : outputsText[locale].kept}
                 actions={
                   <>
@@ -886,15 +909,15 @@ export const DataAnalysisView: React.FC<{ session: ReturnType<typeof useDataAnal
                       settings={ai}
                       result={resultForAi({ result: asItem[0].result, made: made?.made ?? null }, locale)}
                       source={asItem}
-                      included={aiDraft}
+                      included={accepted.aiDraft}
                       onInclude={(text, by) => {
-                        setAiDraft(text, by);
+                        setAiDraft(text, by, made?.id);
                         setSaved(false);
                       }}
                     />
                   ) : null
                 }
-                draft={aiDraft}
+                draft={accepted}
                 item={made}
                 onSaved={() => setSaved(true)}
               />

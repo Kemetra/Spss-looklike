@@ -19,7 +19,7 @@ import { modelView } from "./modelView";
 import { keyNumbers, modelLines, partsOfReport, type KeyNumber, type ModelLine, type Part } from "./presentation";
 import { useTerms, useThesisNames } from "./thesisFiles";
 import { reportWith, sayIn, translated } from "./thesisWords";
-import type { OutputItem } from "./outputs";
+import type { AnalysisItem, OutputItem } from "./outputs";
 import { PublishView } from "./PublishView";
 import { usePublishChoice } from "./usePublishChoice";
 import "../styles/result.css";
@@ -412,7 +412,7 @@ export function ResultWorkspace<T extends string>({
   actions: React.ReactNode;
   next: React.ReactNode;
   under?: React.ReactNode;
-  draft?: string | null;
+  draft?: Pick<AnalysisItem, "aiDraft" | "draftBy"> | null;
   /** The entry of the list that holds this result. */
   item?: OutputItem | null;
   onSaved?: () => void;

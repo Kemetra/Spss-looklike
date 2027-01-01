@@ -202,6 +202,16 @@ Three independent looks at `main` (367f29a: new ideas, statistics, engineering) 
 | **Round 7, 10** A copy of the results for the supervisor to comment on | DEFERRED | Nothing yet. Pictures were made and shown | Kept as an idea for later by decision of the owner of 2026-12-31. Not to be built before the owner asks for it | – |
 | **R6.0** A part on the thesis map that shows what an answer rests on | DEFERRED | A trial version, not merged ([#277](https://github.com/Kemetra/Thesis-Studio/pull/277)). From it only a short warning is taken: beside the answer of a hypothesis, the map says when its linked result answers another question. It uses the check that the chapter page already has | Parked by decision of the owner of 2026-12-31. The warning speaks only where that check is certain, and does not say when a hypothesis is only tested in part | – |
 
+## The way through the app: what five people who walked it found
+
+Five independent looks at `main` (b4d88d2), each with the running app, asked how many presses a result takes, where a person gets stuck, and what could mislead. The first result took 17 presses and a second one 7. The owner agreed on 2027-01-01 to three parts, one after the other.
+
+| Item | State | What a person sees | Limits and what is left | Done when |
+|---|---|---|---|---|
+| **Way 1** Four repairs | IN PROGRESS | **Same people?** The answer belongs to its groups: when the groups, the second groups or the number change, it is asked again and nothing runs before it. **Another option** no longer takes the place of a result without a word: the earlier result stays under the new one, and a note says in which ways it was calculated. **Names:** two entries of Output never have the same one. **Draft:** every saved file says that an assistant wrote it, and it stays with its result after a restart. **Saving:** only what came of the last save is shown | **For earlier work:** a thesis saved before this repair can hold a comparison calculated as if two measurements of the same people were different people, or the other way round, if the groups were changed after the question was answered. The app does not search for them: look at each comparison whose groups were changed. The note about two ways is on the screen and not in saved files. **NOT RUN:** Microsoft Office, Windows by hand | `another_choice.py` in both languages, `ways.test.ts`; no number and no `ENGINE` change |
+| **Way 2** Output | ELIGIBLE | – | Change the choices of a result from Output, copy a table, a drawing or a sentence, and see which hypothesis a result answers | – |
+| **Way 3** A shorter start | ELIGIBLE | – | A road for somebody who has written hypotheses, reversed items named where they are found, the next empty place opens by itself, a wrong turn explains itself | – |
+
 ## Value & Complexity Guard
 
 | Increment | User Problem | Reused Pieces | Value Evidence | Risk / Simplest Alternative |
