@@ -137,7 +137,7 @@ export const ReportTable: React.FC<{ table: AnalysisReport["tables"][number]; id
       {along && !table.people && !table.onePerRow ? (
         <div className="da-table-top">
           {table.title && <TableTitle title={table.title} term={table.term} />}
-          <CopyPart what="table" of={table.title.replace(/[\u200e\u200f\u2066-\u2069]/g, "").replace("\n", " ")} copy={() => putWords(copiedTable(box.current!, along, look))} />
+          <CopyPart what="table" of={table.title.replace(/[\u200e\u200f\u2066-\u2069]/g, "").replace("\n", " ")} copy={() => putWords(copiedTable(box.current!, [...along.notes, ...along.warnings], look))} />
         </div>
       ) : (
         table.title && <TableTitle title={table.title} term={table.term} />

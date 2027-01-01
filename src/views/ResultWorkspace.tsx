@@ -181,7 +181,7 @@ const SummaryView: React.FC<{ report: AnalysisReport; result: DataAnalysisResult
         {lead && (
           <div className="summary-claim">
             <div className="summary-lead">{say(said[0])}</div>
-            {along && <CopyPart what="sentence" copy={() => putWords(Promise.resolve(copiedWords([setText(listInOrder(said[0], report.locale)), ...along.filter((l) => l !== said[0])], dir, look)))} />}
+            {along && <CopyPart what="sentence" copy={() => putWords(Promise.resolve(copiedWords([setText(listInOrder(said[0], report.locale)), ...along.warnings.filter((l) => l !== said[0])], dir, look)))} />}
             {claim && <ClaimMark claim={claim} />}
           </div>
         )}
@@ -214,7 +214,7 @@ export const WholeResult: React.FC<{ report: AnalysisReport; result: DataAnalysi
   const report = useMemo(() => reportWith(plain, terms), [plain, terms]);
   const { named, model, rest } = useModel(result, report);
   return (
-    <CopyWith.Provider value={useAlong(report, beside)}>
+    <CopyWith.Provider value={useAlong(report, notesUnder(report), beside)}>
       <ReportBody report={rest(plain)} tableId={tableId} top={<SummaryView report={report} result={named} model={model} />} />
     </CopyWith.Provider>
   );
@@ -447,7 +447,7 @@ export function ResultWorkspace<T extends string>({
   const listed = useMemo(() => (item ? [item] : []), [item]);
   const standing = useBeside(listed);
   const { items: all = [] } = usePlansNow();
-  const along = useAlong(report, item ? besideLine(item, { ...standing, called: sayIn(words, locale) }, locale, all) : "");
+  const along = useAlong(report, notesUnder(report), item ? besideLine(item, { ...standing, called: sayIn(words, locale) }, locale, all) : "");
   const views: { id: ResultView; label: string }[] = [
     { id: "result", label: tx("Summary", "الملخص") },
     { id: "details", label: tx("Scientific details", "التفاصيل العلمية") },

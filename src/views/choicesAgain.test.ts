@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copiedWords } from "../copied";
+import { copiedWords, plainRows } from "../copied";
 import type { Axis, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION, type Choices, type Made, type SavedSession } from "./analysisChoices";
 import { choicesAgain, hasChoices, isPreparedAlike } from "./choicesAgain";
@@ -30,7 +30,7 @@ describe("the choices of a result, opened again", () => {
     const then = made(work({ axes: [trust] }, asked));
     const now = work({ axes: [trust] }, { kind: "correlation" } as Partial<Choices>);
     expect(isPreparedAlike(then, now)).toBe(true);
-    expect(choicesAgain(then, now, file([trust]))).toBe(then.work.choices);
+    expect(choicesAgain(then, now, file([trust]))).toEqual(then.work.choices);
   });
 
   it("leave a gap where an axis is gone, or its key is another axis now", () => {
@@ -63,6 +63,25 @@ describe("the choices of a result, opened again", () => {
     expect(choicesAgain(then, now, file([])).noAnswer).toEqual({ "V2:99": true });
   });
 
+  it("take it along also where the result never used the column", () => {
+    const then = made(work({}, { ...asked, outcome: "V2" }));
+    const now = work({}, { noAnswer: { "V4:99": true } });
+    expect(isPreparedAlike(then, now)).toBe(true);
+    expect(choicesAgain(then, now, file([])).noAnswer).toEqual({ "V4:99": true });
+  });
+
+  it("leave a gap where the words of a column got other numbers, or the two people changed places", () => {
+    const coded = (low: number, high: number) => ({ codings: [{ columns: ["V2"], answers: [{ text: "low", value: low }, { text: "high", value: high }] }] }) as Partial<Preparation>;
+    const data = (...keys: string[]) => ({ ...file([]), columns: [...file([]).columns, ...keys.map((k) => column(k, k))] });
+    const numbers = made(work(coded(1, 2), { ...asked, outcome: "C2" }));
+    expect(choicesAgain(numbers, work(coded(1, 2), {}), data("C2")).outcome).toBe("C2");
+    expect(choicesAgain(numbers, work(coded(2, 1), {}), data("C2")).outcome).toBe("");
+    const pair = (first: string, second: string) => ({ joined: { unit: "V4", role: "V1", first, second } }) as unknown as Partial<Preparation>;
+    const person = made(work(pair("Male", "Female"), { ...asked, outcome: "V3a" }));
+    expect(choicesAgain(person, work(pair("Male", "Female"), {}), data("V3a")).outcome).toBe("V3a");
+    expect(choicesAgain(person, work(pair("Female", "Male"), {}), data("V3a")).outcome).toBe("");
+  });
+
   it("are there only for a question of its own", () => {
     const own = made(work({}, asked));
     expect(hasChoices(own)).toBe(true);
@@ -73,6 +92,12 @@ describe("the choices of a result, opened again", () => {
 });
 
 describe("words for another program", () => {
+  it("keep each number of a table under its own heading", () => {
+    document.body.innerHTML = `<table><tr><th rowspan="2">Name</th><th colspan="2">Interval</th></tr><tr><th>Lower</th><th>Upper</th></tr><tr><td>A</td><td>1</td><td>2</td></tr></table>`;
+    expect(plainRows([...document.querySelector("table")!.rows])).toEqual(["Name\tInterval\t", "\tLower\tUpper", "A\t1\t2"]);
+  });
+
+
   it("have their direction, and never become tags", () => {
     const look = { style: "apa" } as Parameters<typeof copiedWords>[2];
     const said = copiedWords(["العمر < 30 & \"كبير\"", "p < .05"], "rtl", look);

@@ -222,7 +222,7 @@ export const OutputsView: React.FC<{
   const prepared = changing && preparedNow(changing.made);
   const isOpen = Boolean(changing && prepared && analysis.data && isOpenData(changing.made, prepared, outputs.shelf, analysis.data));
   const isAlike = changing !== null && prepared !== null && isPreparedAlike(changing.made, prepared);
-  const askChange = changing && (() => (isOpen && isAlike ? onChange!(changing) : setAsking(changing.id)));
+  const askChange = changing && (() => (isOpen && isAlike && !analysis.hasUnrun ? onChange!(changing) : setAsking(changing.id)));
   /** The hypotheses of the chapter that rest on this result, by their names there. */
   const answers = useMemo(() => {
     const { chapter } = outputs;
@@ -451,8 +451,14 @@ export const OutputsView: React.FC<{
             <ChangeChoicesNotice
               file={isOpen ? null : (selected.kind === "analysis" && selected.result.dataName) || changing.made.work.fileName}
               prepared={!isAlike}
+              unrun={analysis.hasUnrun}
+              busy={analysis.busy !== null}
               onOpen={() => (setAsking(null), onChange!(changing))}
-              onCancel={() => setAsking(null)}
+              onCancel={() => {
+                setAsking(null);
+                // Back to the button that asked, once it can be pressed.
+                setTimeout(() => section.current?.querySelector<HTMLElement>("[data-change]")?.focus(), 0);
+              }}
             />
           )}
           {selected.kind === "analysis" && code.of === selected.id && <RCodePanel item={selected} title={shownTitle} onClose={() => code.show(null)} />}
@@ -485,7 +491,7 @@ export const OutputsView: React.FC<{
             <SpssOutputBody output={selected.output} tableId={(i) => tableId(selected, i)} />
           ) : (
             <>
-              <OldNumbers item={selected} data={analysis.data} onChange={asking === selected.id ? undefined : (askChange ?? undefined)} />
+              <OldNumbers item={selected} data={analysis.data} onChange={asking === selected.id ? undefined : (askChange ?? undefined)} busy={analysis.busy !== null} />
               {!isTable(selected) && <WaysNote item={selected} onShow={() => outputs.showWay(selected.id)} />}
               {!isTable(selected) && <PlanMark item={selected} data={analysis.data} />}
               {report && isTable(selected) && (

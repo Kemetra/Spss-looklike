@@ -840,7 +840,7 @@ const Titled: React.FC<{ title: string; figure: ReportFigure; atFull: <T>(read: 
         <InOrder>{title}</InOrder>
       </h3>
       <div className="fig-tools">
-        {along && !figure.people && <CopyPart what="drawing" of={plain} copy={() => putPicture(atFull((svg) => svgFile(svg, plain)).then((svg) => pngFile(svg, 16, 300, along, dir)))} />}
+        {along && !figure.people && <CopyPart what="drawing" of={plain} copy={() => putPicture(atFull((svg) => svgFile(svg, plain)).then((svg) => pngFile(svg, 16, 300, along.warnings, dir)))} />}
         <LargeDrawing name={title}>{() => <Drawing figure={figure} />}</LargeDrawing>
         {!figure.people && <SaveDrawing brief name={plain} letters={() => atFull((svg) => smallestLetters(svg))} take={() => atFull((svg) => svgFile(svg, plain))} />}
       </div>

@@ -8,11 +8,22 @@ import type { AnalysisReport } from "../types/dataAnalysis";
 import { usePassing } from "./usePassing";
 
 /** On a page where parts of a result can be copied: what goes along with each of them, such as a warning about the result. Null where nothing is copied. */
-export const CopyWith = createContext<string[] | null>(null);
+export interface Along {
+  /** With every part. */
+  warnings: string[];
+  /** With a table: what stands under the result, such as what its stars mean. */
+  notes: string[];
+}
+export const CopyWith = createContext<Along | null>(null);
 
 /** What goes along with every part of a result: its warnings, and `beside`, what a file says under it, such as that its numbers are old. */
-export const useAlong = (report: AnalysisReport, beside = "") =>
-  useMemo(() => [...(report.cautions ?? []), beside].filter(Boolean).map((l) => setText(listInOrder(l, report.locale))), [report, beside]);
+export const useAlong = (report: AnalysisReport, notes: string[], beside = ""): Along =>
+  useMemo(() => {
+    const said = (lines: string[]) => lines.filter(Boolean).map((l) => setText(listInOrder(l, report.locale)));
+    const warnings = said([...(report.cautions ?? []), beside]);
+    return { warnings, notes: said(notes).filter((n) => !warnings.includes(n)) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- The notes are a new list with the same words each time.
+  }, [report, beside, notes.join("\n")]);
 
 /** Copies one part of a result for Word. `of`: its name, where a page has several. */
 export const CopyPart: React.FC<{ what: "table" | "drawing" | "sentence"; of?: string; copy: () => Promise<void> }> = ({ what, of, copy }) => {

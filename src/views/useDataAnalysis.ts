@@ -36,7 +36,7 @@ import { carry, keptOf, measuringOf, timeOf, type Left, type Measuring } from ".
 import { insteadOf, lookForOlder, movedTo, readingOf, type Older } from "./newer";
 import { calledAs, otherNames } from "./otherNames";
 import type { AnalysisItem, DraftWriter } from "./outputs";
-import { choicesAgain } from "./choicesAgain";
+import { choicesAgain, isPreparedAlike } from "./choicesAgain";
 import { canDiffer } from "./engineRules";
 import { withoutToken, type Asked } from "./planRecord";
 import type { Renames } from "./repeat";
@@ -182,6 +182,8 @@ export function useDataAnalysis(outputs?: ResultSink) {
   const form = useMemo(() => (data ? readChoices(data, choices) : null), [data, choices]);
   const key = keyOf(form?.request ?? null);
   const fresh = shown !== null && shown.key === key;
+  /** Choices on the form that gave no result yet. */
+  const hasUnrun = data !== null && !fresh && !isBlank(choices);
   const updating = live && autoUpdate && key !== null && !fresh && key !== failed;
 
   const showResult = fresh || updating;
@@ -930,13 +932,24 @@ export function useDataAnalysis(outputs?: ResultSink) {
    * as it is, and the next run gives another one. Returns whether the result stands beside its choices.
    */
   const reopen = async ({ made, result, aiDraft }: Pick<AnalysisItem, "result" | "aiDraft"> & { made: Made }, isOpen: boolean): Promise<"shown" | "opened" | "waiting"> => {
+    // What R works on belongs to the choices that are on the page.
+    if (busy !== null) return "waiting";
+    later.current = null;
+    // Choices that did not run yet become a step of the history, so nothing of them is lost.
+    const unrun = hasUnrun ? snapshot() : null;
+    if (unrun) sink.current?.onStep?.("choices", unrun);
     const list = park();
     const entry = list.all.find((e) => e.id === made.entry?.id) ?? entryFor(list, made.work);
-    if (!isOpen && !(await openWork(made.work, entry?.id))) return "waiting";
+    if (!isOpen && !(await openWork(made.work, entry?.id))) {
+      later.current = { item: { made, result, aiDraft }, id: shelf().open };
+      return "waiting";
+    }
     const { data: now, source: from, preparation: today } = open.current;
     if (!now || !from) return "waiting";
-    const known = isOpen ? choicesNow.current : entry?.work.choices;
-    const next = choicesAgain(made, sessionOf(now, from, known ?? NO_CHOICES, today, false, autoUpdate), now);
+    // Another version of the file can have its columns in other places.
+    const known = isOpen ? choicesNow.current : entry && (isSameData(entry.work, now) ? entry.work.choices : moveChoices(entry.work, now));
+    const session = sessionOf(now, from, known ?? NO_CHOICES, today, false, autoUpdate);
+    const next = choicesAgain(made, session, now);
     startOver();
     setLook(null);
     setMeasuring(null);
@@ -950,7 +963,7 @@ export function useDataAnalysis(outputs?: ResultSink) {
     setSaved(false);
     const { request } = readChoices(now, next);
     // An older version can have given other numbers for the same question.
-    const isShown = request !== null && !canDiffer(result) && isSameData(made.work, now) && keyOf({ ...request, token: "" }) === keyOf({ ...made.request, token: "" });
+    const isShown = request !== null && !canDiffer(result) && isSameData(made.work, now) && isPreparedAlike(made, session) && keyOf({ ...request, token: "" }) === keyOf({ ...made.request, token: "" });
     setAiDraft(isShown ? aiDraft : null);
     if (isShown) {
       setShown({ key: keyOf(request)!, result });
@@ -958,6 +971,15 @@ export function useDataAnalysis(outputs?: ResultSink) {
     }
     return isShown ? "shown" : "opened";
   };
+  /** A result whose choices were asked for while its file could not be found. They open once the file is there. */
+  const later = useRef<{ item: Pick<AnalysisItem, "result" | "aiDraft"> & { made: Made }; id: string | null } | null>(null);
+  useEffect(() => {
+    const asked = later.current;
+    if (!asked || !data || busy !== null) return;
+    later.current = null;
+    if (shelf().open === asked.id) void reopen(asked.item, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Once, when the data are there.
+  }, [data, busy]);
   const openEntry = async (id: string) => {
     const entry = park().all.find((e) => e.id === id);
     return entry ? continueWith(entry.work, id, true) : false;
@@ -1075,6 +1097,6 @@ export function useDataAnalysis(outputs?: ResultSink) {
     },
     runExample, planned, runSteps, startOver,
     lookAt, turnRound, openAt, openLooked, openAsNewer, cancelLook, measuring, setMeasuring, measure, measureLooked, timeFrom, combine, openSheet, openSample, offer: offer ?? null, restore, refresh, nameByQuestions, continueWith, farPlace: farPlace(offer), foundBeside, park, openWork, reopen, reopened, openEntry, duplicate, switched, setSwitched, goBackTo, snapshot, forget, close, fileChanged, goneColumns, otherNamed, nameColumns, calledNow, autosaved,
-    preparation, prepare, prepareWith, saveThemes, lostSteps, tab, setTab, picking, setPicking,
+    preparation, prepare, prepareWith, saveThemes, lostSteps, tab, setTab, picking, setPicking, hasUnrun,
   };
 }

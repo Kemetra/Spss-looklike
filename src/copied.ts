@@ -41,6 +41,20 @@ function wordsIn(el: Element): string {
   return text.trim();
 }
 
+/** The rows with a tab between the columns. A heading over several columns leaves the others empty, so every number stays under its own. */
+export function plainRows(rows: HTMLTableRowElement[]): string[] {
+  const grid: string[][] = rows.map(() => []);
+  rows.forEach((row, y) => {
+    let x = 0;
+    for (const cell of row.cells) {
+      while (grid[y][x] !== undefined) x++;
+      for (let down = 0; down < cell.rowSpan && y + down < rows.length; down++)
+        for (let along = 0; along < cell.colSpan; along++) grid[y + down][x + along] = down + along === 0 ? wordsIn(cell).replace(/\n/g, " ") : "";
+    }
+  });
+  return grid.map((cells) => Array.from(cells, (c) => c ?? "").join("\t"));
+}
+
 const SIDES = ["top", "right", "bottom", "left"] as const;
 type Side = (typeof SIDES)[number];
 
@@ -108,7 +122,7 @@ export function copiedTable(shown: HTMLElement, along: string[], look: Look): Pr
     const words = `${font};font-size:${sizeOf(look)}pt`;
     return {
       html: `<div dir="${dir}">${name && paragraph(name, dir, `${words};font-weight:bold`)}${drawn}${under.map((l) => paragraph(l, dir, `${words};margin-top:4pt`)).join("")}</div>`,
-      text: [name, ...rows.map((row) => [...row.cells].map((c) => wordsIn(c).replace(/\n/g, " ")).join("\t")), ...under].filter(Boolean).join("\n"),
+      text: [name, ...plainRows(rows), ...under].filter(Boolean).join("\n"),
     };
   });
 }

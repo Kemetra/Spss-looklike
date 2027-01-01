@@ -1,7 +1,7 @@
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { NO_PREPARATION, choicesBy, inOrder, isSameData, keepKnown, keyMover, moveChoices, type Choices, type Made, type SavedSession } from "./analysisChoices";
 import { entryFor, type DataShelf } from "./dataShelf";
-import { axesNotSame, axesToday, changedSince, choicesToday } from "./decisions";
+import { axesNotSame, axesToday, changedSince, choicesToday, madeOtherwise } from "./decisions";
 import { followWords, moveWords } from "./followWords";
 
 /** Whether the data are prepared today exactly as they were for this result. */
@@ -17,15 +17,16 @@ export const isPreparedAlike = (made: Made, now: SavedSession): boolean => {
 export function choicesAgain(made: Made, now: SavedSession, data: DatasetSummary): Choices {
   const { work } = made;
   const same = isSameData(work, data);
-  if (same && isPreparedAlike(made, now)) return work.choices;
+  // Which numbers mean no answer is a fact about the data, and what the person said last counts.
+  const withSaid = (choices: Choices): Choices => ({ ...choices, noAnswer: { ...choices.noAnswer, ...now.choices.noAnswer } });
+  if (same && isPreparedAlike(made, now)) return withSaid(work.choices);
   const other = axesNotSame(work, now);
+  const isOther = madeOtherwise(work, now);
   const start = choicesToday(work.choices, same ? axesToday(made, now) : []);
-  const own = choicesBy(start, (key) => (other.has(/^S\d+/.exec(key)?.[0] ?? "") ? "" : key));
+  const own = choicesBy(start, (key) => (other.has(/^S\d+/.exec(key)?.[0] ?? "") || isOther(key) ? "" : key));
   const moved = same ? own : moveChoices({ ...work, choices: own }, data);
   const words = same ? (work.said ?? {}) : moveWords(work.said ?? {}, keyMover(work, data));
-  const next = keepKnown(followWords(moved, words, data), data);
-  // Which numbers mean no answer is a fact about the data, and what the person said last counts.
-  return { ...next, noAnswer: { ...next.noAnswer, ...now.choices.noAnswer } };
+  return withSaid(keepKnown(followWords(moved, words, data), data));
 }
 
 /** Whether the data of a result are the ones that are open now. */

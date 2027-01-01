@@ -67,7 +67,7 @@ export const JoinedEntry: React.FC<{
   const record = isTable(item) ? item.result.joined : null;
   const moved = useMemo(() => (record ? movedIn(record, items) : new Map<string, Moved>()), [record, items]);
   const road = useRef<HTMLDivElement | null>(null);
-  const along = useAlong(report, beside);
+  const along = useAlong(report, report.footnotes, beside);
   useEffect(() => {
     if (shown) road.current?.scrollIntoView?.({ block: "nearest" });
   }, [shown]);

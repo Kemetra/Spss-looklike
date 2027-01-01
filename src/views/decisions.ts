@@ -71,6 +71,22 @@ export function axesNotSame(work: SavedSession, now: SavedSession): Set<string> 
   return gone;
 }
 
+/**
+ * Columns of older work that the app made and that have the same key today but another meaning: with other numbers for the
+ * words, or of the other person of a pair.
+ */
+export function madeOtherwise(work: SavedSession, now: SavedSession): (key: string) => boolean {
+  const [then, today] = [byName(work), byName(now)];
+  const isPaired = text(then.pairs ?? null) !== text(today.pairs ?? null);
+  const isOneSided = Boolean(then.pairs) !== Boolean(today.pairs);
+  return (key) => {
+    if (isOneSided || (isPaired && /[abdg]$/.test(key))) return true;
+    if (!/^[A-Z]\d/.test(key) || key.startsWith("V") || key.startsWith("S")) return false;
+    const name = then.nameOf(key).slice(2);
+    return text(then.numbers(name)) !== text(today.numbers(name)) || text(then.written(name)) !== text(today.written(name));
+  };
+}
+
 const CHECKS: readonly string[] = ["reliability", "steadiness"];
 /** What a check of an axis is calculated from: a reversed item counts with its turned answers. */
 const checked = (axis: Axis, side = "") => axis.items.map((k) => `${axis.reversed.includes(k) ? `R${k.slice(1)}` : k}${side}`);

@@ -100,7 +100,7 @@ export const OldMark: React.FC<{ item: OutputItem; data?: DatasetSummary | null 
 };
 
 /** Says when a result is from before the answers, what the person decided about them, or the rules of the app changed; and calculates it again. */
-export const OldNumbers: React.FC<{ item: AnalysisItem; data: DatasetSummary | null; /** Opens its choices, where it has some. */ onChange?: () => void }> = ({ item, data, onChange }) => {
+export const OldNumbers: React.FC<{ item: AnalysisItem; data: DatasetSummary | null; /** Opens its choices, where it has some. */ onChange?: () => void; busy?: boolean }> = ({ item, data, onChange, busy }) => {
   const { locale } = useI18n();
   const t = fileNowText[locale];
   const { files, again, unsaid } = useDataToday();
@@ -130,7 +130,7 @@ export const OldNumbers: React.FC<{ item: AnalysisItem; data: DatasetSummary | n
           {isOld ? t.again : t.unsure.again}
         </button>
       )}
-      {onChange && isOld && <ChangeChoicesButton onPress={onChange} />}
+      {onChange && isOld && <ChangeChoicesButton onPress={onChange} disabled={busy} />}
     </div>
   );
 };
