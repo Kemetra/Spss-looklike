@@ -27,6 +27,7 @@ export const ThesisMapView: React.FC<{
   onChapter: (hypothesis?: string) => void;
   onData: () => void;
   onCheck: () => void;
+  onRows: () => void;
   onSettings: () => void;
   /** A question about the results, or a request for a change: the words say which. */
   onAsk: (text: string) => void;
@@ -42,7 +43,7 @@ export const ThesisMapView: React.FC<{
   empty: boolean;
   /** Leaves the example for a new thesis. */
   onOwn: () => void;
-}> = ({ map, change, session, outputs, empty, onOwn, rSetup, onShowResult, onCode, onChapter, onData, onCheck, onSettings, onAsk, onQuestion, onAnswer, onComments, answers, onAnswers }) => {
+}> = ({ map, change, session, outputs, empty, onOwn, rSetup, onShowResult, onCode, onChapter, onData, onCheck, onRows, onSettings, onAsk, onQuestion, onAnswer, onComments, answers, onAnswers }) => {
   const { locale } = useI18n();
   const { chapter, items } = outputs;
   const tested = chapter?.hypotheses.some((h) => h.results.some((l) => items.some((i) => i.id === l.itemId))) ?? false;
@@ -63,9 +64,9 @@ export const ThesisMapView: React.FC<{
       {change.draft ? (
         <ChangeView key={change.draft.id} session={change} draft={change.draft} chapter={chapter} items={items} comments={outputs.comments} data={session.data} preparation={session.preparation} busy={session.busy !== null} onData={onData} onSettings={onSettings} onQuestion={onQuestion} onAnswer={onAnswer} onComments={onComments} />
       ) : drawn ? (
-        <MapBoard key={drawn.id} session={map} map={drawn} items={items} busy={session.busy !== null} onCheck={onCheck} onNoAnswer={noAnswer} />
+        <MapBoard key={drawn.id} session={map} map={drawn} items={items} busy={session.busy !== null} onCheck={onCheck} onRows={onRows} onNoAnswer={noAnswer} />
       ) : chapter && tested && !map.again ? (
-        <MapResults chapter={chapter} items={items} data={session.data} open={outputs.shelf.open} map={map.map} change={change} busy={session.busy !== null} onShowResult={onShowResult} onCode={onCode} onChapter={onChapter} onData={onData} onAgain={map.restart} onAsk={onAsk} answers={answers} onAnswers={onAnswers} />
+        <MapResults chapter={chapter} items={items} data={session.data} open={outputs.shelf.open} map={map.map} change={change} busy={session.busy !== null} onShowResult={onShowResult} onCode={onCode} onChapter={onChapter} onData={onData} onRows={onRows} onAgain={map.restart} onAsk={onAsk} answers={answers} onAnswers={onAnswers} />
       ) : (
         <MapStart map={map} session={session} chapter={chapter} onBack={tested ? map.cancelRestart : null} onExample={empty && !map.plan ? () => void map.takeExample(locale) : null} onSettings={onSettings} onData={onData} onCheck={onCheck} />
       )}

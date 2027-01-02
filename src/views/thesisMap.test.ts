@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AiReply, AiStep } from "../types/ai";
 import type { ColumnOrigin, DataColumn, DatasetSummary, Preparation } from "../types/dataAnalysis";
 import { NO_CHOICES, NO_PREPARATION } from "./analysisChoices";
+import type { PlanSection } from "./planText";
 import { NO_ANSWERS, analysesIn, answered, directionOf, drawMap, formOf, isReady, keysOf, newStep, preparationOf, questionsOf, readForm, sameChoices, sourceOfPlan, sourceOfReply, type MapSource } from "./thesisMap";
 
 const AGREE = ["لا أوافق بشدة", "لا أوافق", "محايد", "أوافق", "أوافق بشدة"];
@@ -306,5 +307,13 @@ describe("an analysis after another one in the same form", () => {
   it("is the same analysis as one from an empty form", () => {
     expect(sameChoices({ ...NO_CHOICES, ...before, kind: "correlation" }, { ...NO_CHOICES, kind: "correlation", chosen: ["C4", "C3"] })).toBe(true);
     expect(sameChoices({ ...NO_CHOICES, ...before, kind: "correlation" }, { ...NO_CHOICES, kind: "correlation", chosen: ["C4", "C5"] })).toBe(false);
+  });
+});
+
+describe("a hypothesis that an assistant quotes from a table", () => {
+  it("gets the sentence of the plan and not the raw row", () => {
+    const sections: PlanSection[] = [{ id: 1, title: "Hypotheses", kind: "hypotheses", lines: ["QU | Quiet of the rooms | H1a", "LI | Light of the rooms | H1b", "H1a–b: Each aspect has a positive effect on focus."] }];
+    const reply: Extract<AiReply, { type: "map" }> = { type: "map", hypotheses: [{ paragraph: 1, quote: "QU | Quiet of the rooms | H1a", lacks: "" }], axes: [], steps: [], dropped: 0, lost: 0, note: "" };
+    expect(sourceOfReply(reply, sections, "plan.docx").hypotheses).toMatchObject([{ text: "Quiet of the rooms (QU): Each aspect has a positive effect on focus.", kind: "research" }]);
   });
 });

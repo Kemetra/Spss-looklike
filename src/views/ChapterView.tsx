@@ -13,7 +13,7 @@ import { chapterText, documentText } from "../i18n/chapter";
 import { chapterNeedsText } from "../i18n/chapterNeeds";
 import { useLook } from "../look";
 import type { DatasetSummary } from "../types/dataAnalysis";
-import { DESCRIBING, NEW_CHAPTER, isLinked, mixesVersions, newLink, parseHypotheses, suggest, withHypotheses, type Chapter, type Hypothesis } from "./chapter";
+import { DESCRIBING, NEW_CHAPTER, isLinked, linkTo, mixesVersions, newLink, parseHypotheses, suggest, withHypotheses, type Chapter, type Hypothesis } from "./chapter";
 import { BEFORE, entriesOf, isYes, type ChapterEntry } from "./chapterEntries";
 import { chapterForAi, useChapterFile } from "./chapterFile";
 import { describingLeft, yoursIn } from "./chapterNeeds";
@@ -58,7 +58,8 @@ export const ChapterView: React.FC<{
   onChooser: () => void;
   onMap: () => void;
   onData: () => void;
-}> = ({ outputs, data, change: request, busy, at, onShown, onShowResult, onBack, onChooser, onMap, onData }) => {
+  onRows: () => void;
+}> = ({ outputs, data, change: request, busy, at, onShown, onShowResult, onBack, onChooser, onMap, onData, onRows }) => {
   const { locale } = useI18n();
   const t = chapterText[locale];
   const { items } = outputs;
@@ -149,7 +150,7 @@ export const ChapterView: React.FC<{
     open(readyIn(all, items, data).length > 1 ? null : (all[chapter.hypotheses.length]?.h.id ?? null));
   };
   const linkAll = () => {
-    const next = { ...chapter, hypotheses: chapter.hypotheses.map((h) => ({ ...h, results: [...h.results, ...taken.filter((r) => r.h.id === h.id).map((r) => newLink(r.item.id))] })) };
+    const next = { ...chapter, hypotheses: chapter.hypotheses.map((h) => ({ ...h, results: [...h.results, ...taken.filter((r) => r.h.id === h.id).map((r) => linkTo(r.item.id, items, h.text))] })) };
     change(next);
     setPart(firstToDo(entriesOf(next, items, locale)));
   };
@@ -346,6 +347,7 @@ export const ChapterView: React.FC<{
                 onWrite={(h) => open(h.id, { write: true, page: true })}
                 onNotNeeded={request.notNeeded}
                 onData={onData}
+                onRows={onRows}
               />
             </ChapterPart>
           )}

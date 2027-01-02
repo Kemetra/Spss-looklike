@@ -1,6 +1,7 @@
 import React from "react";
 import { ArrowDown, ArrowUp, Check, CircleHelp, Link2, Play, Trash2 } from "lucide-react";
 import { LinkEditor } from "../components/LinkEditor";
+import { PlainDecision } from "../components/PlainDecision";
 import { Mixed, NameOption } from "../components/Mixed";
 import { OldNumbers } from "../components/OldNumbers";
 import { useI18n } from "../i18n";
@@ -9,7 +10,7 @@ import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { quoted } from "../i18n/mends";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
-import { isOpen, disagreements, kindOf, newLink, suggest, type Chapter, type Hypothesis, type HypothesisKind, type LinkedResult } from "./chapter";
+import { isOpen, disagreements, kindOf, linkTo, suggest, type Chapter, type Hypothesis, type HypothesisKind, type LinkedResult } from "./chapter";
 import { disagreeing, leftOutLine, limitsOf, plannedFor, rereadOf } from "./chapterCautions";
 import { decisionWithReasons, reasonsOf } from "./chapterReasons";
 import type { ChapterEntry } from "./chapterEntries";
@@ -56,7 +57,7 @@ export const HypothesisEditor: React.FC<{
   const again = rereadOf(h, chapter, items, locale);
   const fit = asked?.fit && (linked.length === 0 || !isKept(h)) ? asked.fit : null;
   const now = () => new Date().toISOString();
-  const link = (id: string) => id && onEdit({ results: [...h.results, newLink(id)] });
+  const link = (id: string) => id && onEdit({ results: [...h.results, linkTo(id, items, h.text)] });
   const isGone = (l: LinkedResult) => !items.some((i) => i.id === l.itemId);
   return (
     <>
@@ -208,6 +209,7 @@ export const HypothesisEditor: React.FC<{
           {linked.length === 0 ? t.noLink : `${d.decisionLabel}: ${decisionWithReasons(decision, reasonsOf(decision, linked, locale, d), d, false)}`}
         </p>
       )}
+      {linked.length > 0 && <PlainDecision decision={decision} linked={linked} />}
       {asksForNull(h.kind, h.text) && (
         <div className="callout callout-warn row-wrap ch-null" role="status">
           <span>{t.isItNull}</span>

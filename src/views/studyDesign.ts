@@ -1,4 +1,5 @@
 import type { AnalysisKind, Chance, DataAnalysisResult, DatasetSummary, Design, DesignRecord, Rows } from "../types/dataAnalysis";
+import { ROW_GUESSES } from "./engineRules";
 import list from "../../src-tauri/resources/analyses/needs.json";
 
 /**
@@ -68,7 +69,7 @@ export const NONE_OF_THESE = "same_for_place";
 /** Everything that the engine can say about rows that go together, the gravest first. */
 export const ROW_NOTES = [NO_EVIDENCE, NONE_OF_THESE, "places_ignored", "rows_counted", "rows_may_share"];
 /** What the engine says when the file looks as if rows go together. "rows_may_share" also stands where the person said so and few do. */
-export const GUESSES = ["matched_rows", "one_and_many", "rows_may_share"];
+export const GUESSES: readonly string[] = ROW_GUESSES;
 
 /** The columns in the key of a row or of a finding: "factor:V2|V2=3" is about V2. */
 const columnsIn = (key: string | null) => (key ?? "").split(/[|=:~]/);

@@ -971,7 +971,7 @@ pub struct ResultNote {
 /// The rules by which the numbers are calculated. It goes up when the same request can give another number
 /// than before. A result that was saved earlier keeps its numbers, so its words must not name the new
 /// rules. Results from before this field count as 1. It goes up as well when the same numbers can bring another verdict.
-pub const ENGINE: u32 = 15;
+pub const ENGINE: u32 = 16;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

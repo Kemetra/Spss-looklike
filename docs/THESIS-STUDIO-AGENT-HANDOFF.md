@@ -27,7 +27,7 @@ This page says where things stand, what must not break, and what to do next. It 
 | | |
 |---|---|
 | `main` | #273, then this page. See the newest runs with `gh api "repos/Kemetra/Thesis-Studio/actions/runs?branch=main"` |
-| Rules of calculation | `ENGINE` is 15; in `data_analysis.rs` and `engineRules.ts` |
+| Rules of calculation | `ENGINE` is 16; in `data_analysis.rs` and `engineRules.ts` |
 | Published release | None |
 | Open issues | None |
 
@@ -184,7 +184,7 @@ python3 scripts/compare_with_r/compare.py quick WORK # after any change to numbe
 
 | What you see | What is known |
 |---|---|
-| `first-journey` or `update (small)` stands still | Three times on 2026-12-28, cause unknown. Since #181 the log says "Stuck" and where |
+| `first-journey` or `update (small)` stands still | Three times on 2026-12-28, and three times on 2027-01-02 in `update (small)`. Of the last one the place is known: removing the app, with the whole machine gone. Cause unknown; the same removal passed in the other journeys of these runs. `holders.txt` among the pictures names the programs that hold the app's file, which its uninstaller ends. Since #181 the log says "Stuck" and where, but not when the whole machine stands still: then GitHub keeps no log. Since #284 each part of that journey is a step of its own, which shows the place, and says how much room is free |
 | "The address of R no longer leads to its installer" | The site of R was away or refused (429). Run it again |
 | `pages` fails only in `numbersInText`, `papers` or `thesisCheck` on time | A slow machine, once. Compare the time of the whole run first |
 | `pages` fails only in counts of sample results | GitHub tests the pull request with the newest `main`. Take `main` in |
@@ -231,3 +231,4 @@ A run may be repeated once to see whether a failure is by chance. A failure that
 | 2027-01-01 19:30 | The second part of the way through the app: the choices of an earlier result open again from Output, a table, a drawing or the main sentence is copied with its warnings, and a result names the hypothesis that it answers ([ledger](ROADMAP-AND-LEDGER.md#the-way-through-the-app-what-five-people-who-walked-it-found)). No number, default or saved format changed. Pasting into real Word, and the clipboard of a real Windows computer, are NOT RUN |
 | 2027-01-01 21:00 | The third part of the way through the app: a shorter start ([ledger](ROADMAP-AND-LEDGER.md#the-way-through-the-app-what-five-people-who-walked-it-found)). An axis is no longer made from the app's proposal before the question about items that may be worded the other way round is answered. No number, default or saved format changed. A trial with real newcomers is NOT RUN |
 | 2027-01-01 22:30 | Names for coded groups, such as 1 = Male ([ledger](ROADMAP-AND-LEDGER.md#the-way-through-the-app-what-five-people-who-walked-it-found)). A new kind of correction, `names`, is saved with the preparation of the data; the numbers stay, and no number, default or `ENGINE` changed. Versions of the app from before it cannot read a preparation with such names |
+| 2027-01-02 12:00 | Each hypothesis is decided by the line of its own factor, the map asks what rows with the same unit are, and every decision is explained in plain words ([ledger](ROADMAP-AND-LEDGER.md#the-right-test-for-each-hypothesis)). `ENGINE` is 16 by decision of the owner: no number changed, but a new result whose rows may belong together settles nothing until somebody says what they are. Saved results keep their decision. The real chapter with the new version is NOT RUN |

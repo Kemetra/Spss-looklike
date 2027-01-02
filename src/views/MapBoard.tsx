@@ -22,7 +22,7 @@ import { leftOut } from "./planText";
 import { guessRange, itemColumns, questionName } from "./questionnaire";
 import { NameQuestions } from "./NameQuestions";
 import { NumberQuestions } from "./StepQuestions";
-import { analysesIn, formOf, isReady, keysOf, type MapAxis, type MapRow, type MapStep } from "./thesisMap";
+import { analysesIn, formOf, isReady, keysOf, type MapAnswers, type MapAxis, type MapQuestions, type MapRow, type MapStep } from "./thesisMap";
 import type { OutputItem } from "./outputs";
 import type { MapSession, ThesisMap } from "./useThesisMap";
 
@@ -102,6 +102,57 @@ const AxisCard: React.FC<{ map: ThesisMap; axis: MapAxis; used: boolean; onItems
             <NameOption key={c.key} value={c.key}>{questionName(data, c)}</NameOption>
           ))}
         </select>
+      )}
+    </fieldset>
+  );
+};
+
+/** Several rows name one unit: whether its two people become one row, or have nothing to do with each other. It changes who is counted, so nothing runs without it. */
+const PairAnswer: React.FC<{ pair: NonNullable<MapQuestions["pair"]>; answers: MapAnswers; lost?: string[]; onChange: (change: Partial<MapAnswers>) => void; onOther: () => void }> = ({ pair, answers, lost, onChange, onOther }) => {
+  const { locale } = useI18n();
+  const t = thesisMapText[locale].map.pair;
+  const unit = quoted(pair.unit.name, locale);
+  const people = pair.roles.find((c) => c.key === pair.role)?.answers.map((a) => a.text);
+  return (
+    <fieldset className="tm-question">
+      <legend>{t.question(unit)}</legend>
+      {pair.two && <label className="da-check">
+        <input type="radio" name="tm-pair" checked={answers.rows === "mean"} disabled={pair.roles.length === 0} onChange={() => onChange({ rows: "mean", once: true })} />
+        <span>
+          {t.mean(unit)} <span className="sheet-meta">{pair.roles.length === 0 ? t.noRole : t.meanMore}</span>
+        </span>
+      </label>}
+      {answers.rows === "mean" && (
+        <label className="da-field">
+          <span className="field-label">{t.role}</span>
+          <select className="select" value={pair.role} onChange={(e) => onChange({ role: e.target.value })}>
+            <option value="">{t.choose}</option>
+            {pair.roles.map((c) => (
+              <NameOption key={c.key} value={c.key}>{c.name}</NameOption>
+            ))}
+          </select>
+        </label>
+      )}
+      {answers.rows === "mean" && people && <p className="sheet-meta">{t.people(people[0], people[1])}</p>}
+      <label className="da-check">
+        <input type="radio" name="tm-pair" checked={answers.rows === "apart"} onChange={() => onChange({ rows: "apart", once: true })} />
+        <span>
+          {t.apart} <span className="sheet-meta">{t.apartMore}</span>
+        </span>
+      </label>
+      <p className="sheet-meta">
+        {t.other}{" "}
+        <button type="button" className="link" onClick={onOther}>
+          {t.otherGo}
+        </button>
+      </p>
+      {lost && (
+        <div className="callout callout-warn" role="alert">
+          <div className="callout-lines">
+            <p>{t.lost}</p>
+            <ul>{lost.map((text) => <li key={text}><Mixed>{text}</Mixed></li>)}</ul>
+          </div>
+        </div>
       )}
     </fieldset>
   );
@@ -191,9 +242,11 @@ export const MapBoard: React.FC<{
   items: OutputItem[];
   busy: boolean;
   onCheck: () => void;
+  /** To the question of how the rows of the file go together. */
+  onRows: () => void;
   /** Prepares the data without these answers, and gives back what went wrong. */
   onNoAnswer: (answers: Unfit) => Promise<unknown>;
-}> = ({ session, map, items, busy, onCheck, onNoAnswer }) => {
+}> = ({ session, map, items, busy, onCheck, onRows, onNoAnswer }) => {
   const { locale } = useI18n();
   const { map: t, results } = thesisMapText[locale];
   const { kinds } = dataAnalysisText[locale];
@@ -440,11 +493,12 @@ export const MapBoard: React.FC<{
       )}
 
       {open && session.file && <NameQuestions session={session} map={map} file={session.file} />}
-      {open && questions && (questions.turn.length > 0 || questions.once || questions.twice.length > 0) && (
+      {open && questions && (questions.turn.length > 0 || questions.once || questions.pair || questions.twice.length > 0) && (
         <div className="tm-questions">
           {questions.turn.map(({ axis, item, answer }) => (
             <Answer key={`${axis.key}${item.key}`} name={`tm-turn-${axis.key}-${item.key}`} question={(data.found?.scores.some((s) => s.unturned.includes(item.key)) ? t.turnInFile : t.turn)(questionName(data, item), axis.name)} value={answer} yes={t.turnYes} no={t.turnNo} onChange={(v) => session.turn(item.key, v)} />
           ))}
+          {questions.pair && <PairAnswer pair={questions.pair} answers={answers} lost={map.lost} onChange={session.answer} onOther={onRows} />}
           {questions.once && (
             <Answer name="tm-once" question={t.once} value={answers.once} yes={t.onceYes} no={t.onceNo} onChange={(once) => session.answer({ once })}>
               {answers.once === false && <p className="sheet-meta">{t.onceNoNote}</p>}

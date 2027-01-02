@@ -2,7 +2,7 @@ import type { DatasetSummary } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
 import { partsOf, stepChoices } from "./assistantPlan";
 import { cutAround, headingOf, saysHow, sentencesOf, type PlanSection } from "./planText";
-import type { MapAxis, MapRow, MapStep } from "./thesisMap";
+import { sameChoices, type MapAxis, type MapRow, type MapStep } from "./thesisMap";
 
 /** Hypotheses about one outcome: each factor alone, or all of them together in one regression. The person decides, before any result. */
 
@@ -76,6 +76,17 @@ export function withShared(map: { data: DatasetSummary; axes: MapAxis[]; rows: M
     });
     return own.length > 0 ? { ...row, steps } : row;
   });
+}
+
+/** For each of these rows, the factors of one analysis that it alone asks about. What all of them hold constant belongs to none of them. */
+export function ownFactors(rows: MapRow[], step: MapStep): string[][] {
+  const asked = rows.map((r) => {
+    const mine = r.steps.find((s) => sameChoices(s.choices, step.choices));
+    return mine?.alone ? factorsOf({ ...mine, ...mine.alone }) : [];
+  });
+  const apart = asked.map((keys) => keys.filter((k) => !asked.every((others) => others.includes(k))));
+  // A factor that one of them has alone is its own question, so it is none that the others only hold constant.
+  return asked.some((keys, i) => keys.length > 0 && apart[i].length === 0) ? asked : apart;
 }
 
 const TOGETHER = new RegExp(

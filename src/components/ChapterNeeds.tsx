@@ -70,7 +70,7 @@ const Reason: React.FC<{ change: ChapterChange; onSave: (why: string) => void }>
 };
 
 /** How many lines the list has. */
-export const countNeeds = (found: Describing[], { untested, unfit, impossible, unsettled, direction, open, nothing, which, reread, reasons, words, methods }: Yours) => new Set(found.map((d) => d.kind)).size + untested.length + unfit.length + impossible.length + unsettled.length + Number(direction.length > 0) + Number(open.length > 0) + Number(nothing.length > 0) + Number(which.length > 0) + Number(reread.length > 0) + reasons.length + Number(words.length > 0) + methods.length;
+export const countNeeds = (found: Describing[], { untested, unfit, impossible, unsettled, rows, direction, open, nothing, which, reread, reasons, words, methods }: Yours) => new Set(found.map((d) => d.kind)).size + untested.length + unfit.length + impossible.length + unsettled.length + Number(rows.length > 0) + Number(direction.length > 0) + Number(open.length > 0) + Number(nothing.length > 0) + Number(which.length > 0) + Number(reread.length > 0) + reasons.length + Number(words.length > 0) + methods.length;
 
 /** What the chapter still needs: what the app can calculate after one approval, and what only the person can say. */
 export const ChapterNeeds: React.FC<{
@@ -94,13 +94,15 @@ export const ChapterNeeds: React.FC<{
   /** A method that the plan names is not needed any more. */
   onNotNeeded: (method: MethodId) => void;
   onData: () => void;
-}> = ({ id, bare = false, found, old, yours, nameOf, busy, onAdd, onChoose, onAsk, onReason, onWrite, onNotNeeded, onData }) => {
+  /** To the question of how the rows of the file go together. */
+  onRows: () => void;
+}> = ({ id, bare = false, found, old, yours, nameOf, busy, onAdd, onChoose, onAsk, onReason, onWrite, onNotNeeded, onData, onRows }) => {
   const { locale } = useI18n();
   const t = chapterNeedsText[locale];
   const title = useId();
   const lines = describingLines(found ?? [], locale);
-  const { untested, unfit, impossible, unsettled, direction, open, nothing, which, reread, reasons, words, methods } = yours;
-  const mine = untested.length + unfit.length + impossible.length + unsettled.length + direction.length + open.length + nothing.length + which.length + reread.length + reasons.length + words.length + methods.length > 0;
+  const { untested, unfit, impossible, unsettled, rows, direction, open, nothing, which, reread, reasons, words, methods } = yours;
+  const mine = untested.length + unfit.length + impossible.length + unsettled.length + rows.length + direction.length + open.length + nothing.length + which.length + reread.length + reasons.length + words.length + methods.length > 0;
   const unknown = found === null && !old;
   if (found === null && !unknown && !mine) return null;
   const names = (list: Hypothesis[]) => listed(list.map(nameOf), locale);
@@ -175,6 +177,15 @@ export const ChapterNeeds: React.FC<{
                   </span>
                 </ChangeLine>
               ))}
+              {rows.length > 0 && (
+                <ChangeLine icon={Split} title={t.rows(names(rows))} more={[t.rowsMore]}>
+                  <span>
+                    <button type="button" className="link" onClick={onRows}>
+                      {t.rowsGo}
+                    </button>
+                  </span>
+                </ChangeLine>
+              )}
               {direction.length > 0 && (
                 <ChangeLine icon={Compass} title={t.direction(names(direction))} more={[t.directionMore]}>
                   <span>

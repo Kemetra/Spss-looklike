@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ColumnOrigin, DataColumn, DatasetSummary } from "../types/dataAnalysis";
 import type { PlanSection } from "./planText";
-import { eachAlone, saysTogether, sharedOutcomes, withShared } from "./sharedOutcome";
+import { eachAlone, ownFactors, saysTogether, sharedOutcomes, withShared } from "./sharedOutcome";
 import { analysesIn, readForm, type MapRow, type MapStep } from "./thesisMap";
 
 const column = (key: string, name: string, origin: ColumnOrigin | null = null): DataColumn => ({
@@ -79,5 +79,18 @@ describe("what the plan says about it", () => {
     expect(said.text).toMatch(/^…long .*multiple regression.*tail…$/);
     expect(said.text.length).toBeLessThan(210);
     expect(saysTogether([section("Method", `${"long ".repeat(60)}multiple regression of both factors.`)])!.text).toMatch(/^…long .*multiple regression of both factors\.$/);
+  });
+});
+
+describe("what each hypothesis of a shared analysis asks about", () => {
+  it("is its own factor, without what all of them hold constant", () => {
+    const place = [row("rest", step("regression", "S4", ["S1", "S5"])), row("light", step("regression", "S4", ["S2", "S5"]))];
+    const shared = withShared(mapOf(...place), { S4: true });
+    expect(ownFactors(shared, shared[0].steps[0])).toEqual([["S1"], ["S2"]]);
+    expect(ownFactors(place.slice(0, 1), place[0].steps[0])).toEqual([[]]);
+  });
+  it("stays its own where another hypothesis asks about it too", () => {
+    const nested = withShared(mapOf(row("rest", step("regression", "S4", ["S1"])), row("both", step("regression", "S4", ["S1", "S2"]))), { S4: true });
+    expect(ownFactors(nested, nested[0].steps[0])).toEqual([["S1"], ["S1", "S2"]]);
   });
 });

@@ -55,7 +55,7 @@ import { ThesisMapView } from "./views/ThesisMapView";
 import { PlansContext, usePlans } from "./views/plansNow";
 import { allToday } from "./views/readToday";
 import { usePlan } from "./views/usePlan";
-import { forgetPlaces } from "./views/lastPlace";
+import { forgetPlaces, lastPlace } from "./views/lastPlace";
 import { useMapChange } from "./views/useMapChange";
 import { useThesisMap } from "./views/useThesisMap";
 import { answerCall } from "./views/claudeTools";
@@ -380,6 +380,12 @@ const WorkspaceApp: React.FC = () => {
       setTab("analyse");
     } else if (id === "data") setTab(dataSide);
     handleNavigate({ section: id === "analyse" ? "data" : id === "study" ? "research" : id });
+  };
+  /** The question of how the rows of the file go together. */
+  const sayRows = () => {
+    lastPlace.going = { id: "qn-design" };
+    openMenu("data");
+    setTab("prepare");
   };
   const openChooser = () => {
     openMenu("analyse");
@@ -737,6 +743,7 @@ const WorkspaceApp: React.FC = () => {
             onChapter={showChapter}
             onData={() => openMenu("data")}
             onCheck={() => { openMenu("data"); setTab("check"); }}
+            onRows={sayRows}
             onSettings={() => openMenu("settings")}
             empty={!theses.hasWork}
             onOwn={() => void theses.start()}
@@ -779,6 +786,7 @@ const WorkspaceApp: React.FC = () => {
             onChooser={openChooser}
             onMap={() => openMenu("map")}
             onData={() => openMenu("data")}
+            onRows={sayRows}
           />
         )}
         {activeSection === "viva" && <VivaView outputs={told} lines={thesis.lines} at={question} onGoTo={setQuestion} onShowResult={showResult} onBack={showWriting} />}

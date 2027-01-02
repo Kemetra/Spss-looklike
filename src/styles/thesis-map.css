@@ -268,3 +268,12 @@
 .cn-reason { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .cn-reason .da-field { flex: 1 1 14rem; }
 .cn-reason .input { display: block; width: 100%; margin-block-start: 4px; }
+
+/* What a decision means in everyday words: beside the chapter, and no text of it. */
+.plain-decision { display: grid; gap: 6px; padding: 14px 16px; border-radius: var(--r-md); background: var(--surface-subtle); line-height: 1.8; }
+.plain-decision h3 { margin: 0; font-size: 1rem; }
+.plain-decision p { margin: 0; }
+.plain-decision dl { display: grid; gap: 8px; margin: 0; }
+.plain-decision dl > div { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr); gap: 8px; }
+.plain-decision dt { font-weight: 600; }
+.plain-decision dd { margin: 0; }

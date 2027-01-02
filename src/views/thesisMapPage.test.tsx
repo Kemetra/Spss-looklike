@@ -53,7 +53,7 @@ const reply = (steps: AiStep[]): AiReply => ({
 const ask = vi.spyOn(api, "aiAsk");
 const ran = () => vi.mocked(api.runDataAnalysis).mock.calls.map(([r]) => r.analysis);
 let now: { session: ReturnType<typeof useDataAnalysis>; outputs: ReturnType<typeof useOutputs>; map: ReturnType<typeof useThesisMap>; plan: ReturnType<typeof usePlan>; change: ReturnType<typeof useMapChange>; comments: () => void };
-const on = { table: vi.fn(), code: vi.fn(), chapter: vi.fn(), data: vi.fn(), check: vi.fn(), settings: vi.fn(), question: vi.fn(), answers: vi.fn(), own: vi.fn() };
+const on = { table: vi.fn(), code: vi.fn(), chapter: vi.fn(), data: vi.fn(), check: vi.fn(), rows: vi.fn(), settings: vi.fn(), question: vi.fn(), answers: vi.fn(), own: vi.fn() };
 
 /** Whether the page knows the list of data files, as the app does. */
 let listed = false;
@@ -70,7 +70,7 @@ const Page = () => {
     setComment(undefined);
   };
   if (comment !== undefined) return <CommentsView outputs={outputs} data={session.data} preparation={session.preparation} session={change} at={comment} onAnswer={answer} onSettings={on.settings} onGoTo={on.data} onShowResult={on.table} onBack={() => setComment(undefined)} />;
-  return <ThesisMapView map={map} change={change} session={session} outputs={outputs} onShowResult={on.table} onCode={on.code} onChapter={on.chapter} onData={on.data} onCheck={on.check} onSettings={on.settings} onAsk={(text) => (isQuestion(text) ? on.question(text) : change.begin(text))} onQuestion={on.question} onAnswer={answer} onComments={setComment} answers={0} onAnswers={on.answers} empty={outputs.items.length === 0} onOwn={on.own} />;
+  return <ThesisMapView map={map} change={change} session={session} outputs={outputs} onShowResult={on.table} onCode={on.code} onChapter={on.chapter} onData={on.data} onCheck={on.check} onRows={on.rows} onSettings={on.settings} onAsk={(text) => (isQuestion(text) ? on.question(text) : change.begin(text))} onQuestion={on.question} onAnswer={answer} onComments={setComment} answers={0} onAnswers={on.answers} empty={outputs.items.length === 0} onOwn={on.own} />;
 };
 const press = async (name: string | RegExp) => {
   const button = await screen.findByRole("button", { name });

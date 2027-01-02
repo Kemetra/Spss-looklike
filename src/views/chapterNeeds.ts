@@ -3,6 +3,7 @@ import type { DataAnalysisRequest, DataColumn, DatasetSummary } from "../types/d
 import { NO_CHOICES, questionOf, type Choices } from "./analysisChoices";
 import { DESCRIBING, decide, isLinked, isTold, newLink, resolve, type Chapter, type ChapterChange, type Hypothesis } from "./chapter";
 import { rereadOf } from "./chapterCautions";
+import { rowsUnsaid } from "./engineRules";
 import { fileColumnOf, isAgreement, linkedSteps } from "./mapChange";
 import { asksForNull, asksWhichWay } from "./hypothesisWords";
 import type { OutputItem } from "./outputs";
@@ -206,6 +207,8 @@ export interface Yours {
   impossible: Hypothesis[];
   /** Their results name themselves why they leave the question open. */
   unsettled: Hypothesis[];
+  /** Those that are not settled because nobody has said whether rows of the file go together. */
+  rows: Hypothesis[];
   /** Their words name a direction that nobody has pointed out beside the result, so there is no decision. */
   direction: Hypothesis[];
   /** Nobody has said which test of a pair decides on them. */
@@ -228,11 +231,14 @@ export function yoursIn(chapter: Chapter, items: OutputItem[], locale: "ar" | "e
   const tested = all.filter((x) => x.linked.length > 0);
   const judged = tested.map((x) => ({ ...x, decision: decide(x.h.kind, x.linked, x.h.text) }));
   const withheld = judged.filter((x) => x.decision.kind === "withheld");
+  const unsettled = judged.filter((x) => x.decision.kind === "unsettled");
+  const rows = unsettled.filter((x) => x.linked.some((l) => rowsUnsaid(l.item.result)));
   return {
     untested: all.filter((x) => x.linked.length === 0).map((x) => x.h),
     unfit: withheld.filter((x) => x.decision.why !== "impossible").map((x) => x.h),
     impossible: withheld.filter((x) => x.decision.why !== "rows").map((x) => x.h),
-    unsettled: judged.filter((x) => x.decision.kind === "unsettled").map((x) => x.h),
+    unsettled: unsettled.filter((x) => !rows.includes(x)).map((x) => x.h),
+    rows: rows.map((x) => x.h),
     direction: judged.filter((x) => x.decision.kind === "undecided").map((x) => x.h),
     open: judged.filter((x) => x.decision.open === true).map((x) => x.h),
     nothing: chapter.hypotheses.filter((h) => asksForNull(h.kind, h.text)),

@@ -177,12 +177,102 @@ function saysSomething(text: string): boolean {
 /** The title of a table or a figure and the note under it. */
 const CAPTION = /^\s*(table|figure|note|source|(ال)?جدول|(ال)?شكل|ملاحظ[ةه]|ملحوظ[ةه]|المصدر)(\s*[(\d٠-٩][^:：]*)?\s*[:：.]/i;
 
+/** "H1a" alone in a cell of a table. */
+const CODE = /^\s*(?:H|ف)\s*([\d٠-٩]+(?:[.-][\d٠-٩]+)?)([a-z]?)\s*$/i;
+/** "H1a–e:" or "H2 to H5:", one sentence for several hypotheses. */
+const RANGE = /^\s*\(?(?:H|ف)\s*([\d٠-٩]+)([a-z]?)\s*(?:[-–—]|to|through|[إا]ل[ىي])\s*(?:(?:H|ف)\s*)?([\d٠-٩]*)([a-z]?)\)?\s*[:：.)–—-]\s*/i;
+const numberOf = (digits: string) => Number(digits.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)));
+/** What one sentence says of several hypotheses, and whether it speaks of the one with this code. */
+function rangeOf(line: string): { says: string; holds: (code: string) => boolean } | null {
+  const [label, from, first, to, last] = isRow(line) ? [] : (RANGE.exec(line) ?? []);
+  const says = label === undefined ? "" : line.slice(label.length).trim();
+  if (!saysSomething(says) || numbersIn(line) > 0) return null;
+  const [low, high] = [numberOf(from), to ? numberOf(to) : numberOf(from)];
+  const byLetter = !!first && !!last && low === high;
+  if (!byLetter && (high <= low || first || last)) return null;
+  return {
+    says,
+    holds: (code) => {
+      const [, n, letter] = CODE.exec(code) ?? [];
+      if (n === undefined) return false;
+      const at = numberOf(n);
+      const own = letter.toLowerCase();
+      return byLetter ? at === low && own >= first.toLowerCase() && own <= last.toLowerCase() && own !== "" : at >= low && at <= high && own === "";
+    },
+  };
+}
+const cellsOf = (row: string) => row.split(" | ").map((c) => c.trim());
+const codeAt = (row: string) => cellsOf(row).findIndex((c) => CODE.test(c));
+/** "First" in a column that counts the rows. */
+const COUNTS = /^\s*(?:first|second|third|fourth|fifth|sixth|seventh|(?:ال)?(?:[أا]ول[ىي]?|ثاني[ةه]?|ثالث[ةه]?|رابع[ةه]?|خامس[ةه]?|سادس[ةه]?|سابع[ةه]?))\s*$/i;
+/**
+ * What a row of a table is about, and the short form of it in a cell of its own. `beside`: the rows of its table with it. It is the first
+ * cell that no other row has: the outcome is often the same, and the test or the expected sign stands further on. Where only several cells
+ * together tell the rows apart, it is all of them.
+ */
+function nameIn(row: string, beside: string[]): string {
+  const rows = [...new Set([row, ...beside])].map(cellsOf);
+  const kinds = (i: number) => new Set(rows.map((r) => r[i])).size;
+  const at = rows[0].flatMap((c, i) => (/\p{L}/u.test(c) && !CODE.test(c) && !COUNTS.test(c) ? [i] : []));
+  // "AB1–AB4" are the items of a scale.
+  const plain = (c: string) => !/\d/.test(c) || wordsOf(c).length > 2;
+  const isShort = (c: string) => /^[A-Z]{2,6}$/.test(c);
+  const own = at.filter((i) => kinds(i) === rows.length).map((i) => rows[0][i]).filter(plain);
+  const full = own.filter((c) => !isShort(c));
+  const name = rows.length === 1 ? own.reduce((a, b) => (b.length > a.length ? b : a), "") : (full.find((c) => !/\d/.test(c)) ?? full[0] ?? own[0]);
+  if (!name) return at.filter((i) => kinds(i) > 1).map((i) => rows[0][i]).filter(plain).join(/[\u0621-\u064a]/.test(row) ? "، " : ", ");
+  const short = own.find((c) => isShort(c) && c !== name && !name.includes(c));
+  return short ? `${name} (${short})` : name;
+}
+/** The rows that are built like this one, each with the number of a hypothesis in the same place: its own table. */
+const likeIt = (row: string, sections: PlanSection[]) => {
+  const [at, size] = [codeAt(row), cellsOf(row).length];
+  return sections.flatMap((s) => s.lines).filter((r) => isRow(r) && cellsOf(r).length === size && codeAt(r) === at);
+};
+/**
+ * The hypothesis that a row of a table stands for, in the words of the plan: the sentence that has its number, or what one sentence says of
+ * several with the name of this one before it. Without such a sentence, its longest cell.
+ */
+export function statementOf(row: string, sections: PlanSection[]): string {
+  const cells = cellsOf(row);
+  const longest = cells.reduce((a, b) => (b.length > a.length ? b : a));
+  const code = cells.find((c) => CODE.test(c));
+  if (!code || CLAIMS.test(plainText(longest))) return longest;
+  const lines = ownSections(sections).filter((s) => !tellsResults(s)).flatMap((s) => s.lines);
+  const label = plainText(code).replace(/\s/g, "");
+  const own = lines.find((line) => labelOf(line) === label);
+  if (own) return own.replace(LABEL, "").trim();
+  const range = lines.flatMap((line) => rangeOf(line) ?? []).find((r) => r.holds(code));
+  const name = nameIn(row, likeIt(row, sections).filter((r) => !range || range.holds(cellsOf(r)[codeAt(r)])));
+  return range && name ? `${name}: ${range.says}` : name || longest;
+}
+/** A sentence about several hypotheses as each of them, where a table of the plan says what each is about. */
+function eachOf(line: string, sections: PlanSection[]): string[] {
+  const range = rangeOf(line);
+  if (!range) return [line];
+  // A list of sources can name a hypothesis too. The table that names the most of them is the one that is meant.
+  let rows = new Map<string, string>();
+  for (const first of sections.flatMap((s) => s.lines).filter((r) => isRow(r) && cellsOf(r).some(range.holds))) {
+    const table = new Map<string, string>();
+    const like = likeIt(first, sections).filter((r) => range.holds(cellsOf(r)[codeAt(r)]));
+    const names = like.map((r) => nameIn(r, like));
+    if (names.includes("") || new Set(names).size < new Set(like).size) continue;
+    for (const row of like) {
+      const code = cellsOf(row)[codeAt(row)];
+      const key = plainText(code).replace(/\s/g, "");
+      if (!table.has(key)) table.set(key, row);
+    }
+    if (table.size > rows.size) rows = table;
+  }
+  return rows.size < 2 ? [line] : [...rows].sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true })).map(([, row]) => statementOf(row, sections));
+}
+
 /** The lines of a section that may be hypotheses. Rows of a table count where there is nothing else, with their longest cell. */
-function claimsOf(section: PlanSection): { line: string; section: string }[] {
+function claimsOf(section: PlanSection, sections: PlanSection[]): { line: string; section: string }[] {
   const said = section.lines.flatMap((line, i) => (CAPTION.test(line) ? [] : [{ line, section: headingOf(section, i) }]));
   const plain = said.filter(({ line }) => !isRow(line));
-  if (plain.some(({ line }) => saysSomething(line))) return plain;
-  return said.map((x) => ({ ...x, line: x.line.split(" | ").reduce((a, b) => (b.length > a.length ? b : a)) }));
+  if (plain.some(({ line }) => saysSomething(line))) return plain.flatMap((x) => eachOf(x.line, sections).map((line) => ({ ...x, line })));
+  return said.map((x) => ({ ...x, line: isRow(x.line) ? statementOf(x.line, sections) : x.line }));
 }
 
 /** Every line that reads like a hypothesis; the questions of the study when the plan has no hypotheses. */
@@ -190,7 +280,7 @@ export function hypothesesIn(sections: PlanSection[]): FoundHypothesis[] {
   for (const kind of ["hypotheses", "questions"] as const) {
     const found = sections
       .filter((s) => s.kind === kind)
-      .flatMap(claimsOf)
+      .flatMap((s) => claimsOf(s, sections))
       .flatMap(({ line, section }) => parseHypotheses(line).filter((h) => saysSomething(h.text)).map((h) => ({ ...h, kind: kind === "questions" ? ("question" as const) : h.kind, section })));
     if (found.length > 0) return found.filter((h, i) => found.findIndex((o) => sameHypothesis(o.text, h.text)) === i);
   }

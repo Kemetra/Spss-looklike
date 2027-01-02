@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlanLine } from "../types/dataAnalysis";
-import { hypothesesIn, leftOut, linesOfText, sectionsOf, tickedFirst } from "./planText";
+import { hypothesesIn, leftOut, linesOfText, sectionsOf, statementOf, tickedFirst, type PlanSection } from "./planText";
 
 const line = (text: string, level: number | null = null, bold = false, table = false): PlanLine => ({ text, level, bold, table });
 const shape = (lines: PlanLine[]) => sectionsOf(lines).map((s) => [s.title, s.kind, s.lines.length]);
@@ -168,5 +168,44 @@ describe("a whole thesis instead of a plan", () => {
     const levels = ["النوع", "العمر", "الخبرة"].map((x) => line(`توجد فروق دالة إحصائيًا عند مستوى 0.05 في الرضا تبعًا لمتغير ${x}`));
     expect(read([line("الفرضيات", 1), line("جدول (1): فرضيات الدراسة"), ...levels]).found).toHaveLength(3);
     expect(read([line("الفرضيات", 1), line("م | الفرضية | الاختبار", null, false, true), line("1 | توجد علاقة بين المناخ والرضا | بيرسون", null, false, true)]).found).toEqual(["توجد علاقة بين المناخ والرضا"]);
+  });
+});
+
+describe("hypotheses in a table", () => {
+  const table = ["Code | Aspect | Items | Hypothesis", "QU | Quiet of the rooms | QU1–QU4 | H1a", "LI | Light of the rooms | LI1–LI3 | H1b", "AI | Fresh air | AI1–AI3 | H1c"];
+  const range = "H1a–c: Each aspect has a positive effect on focus (FO).";
+  const sections: PlanSection[] = [{ id: 1, title: "Hypotheses", kind: "hypotheses", lines: [...table, range] }];
+  const each = ["Quiet of the rooms (QU): Each aspect has a positive effect on focus (FO).", "Light of the rooms (LI): Each aspect has a positive effect on focus (FO).", "Fresh air (AI): Each aspect has a positive effect on focus (FO)."];
+  it("are what one sentence says of them, with the name of each", () => {
+    expect(hypothesesIn(sections).map((h) => h.text)).toEqual(each);
+    expect(statementOf(table[1], sections)).toBe(each[0]);
+  });
+  it("have a sentence of their own where the plan gives one", () => {
+    const own: PlanSection[] = [...sections, { id: 2, title: "Hypotheses in full", kind: "hypotheses", lines: ["H1b: Brighter rooms lead to more focus."] }];
+    expect(statementOf(table[2], own)).toBe("Brighter rooms lead to more focus.");
+    expect(statementOf("1 | Brighter rooms improve focus | H9", own)).toBe("Brighter rooms improve focus");
+  });
+  it("are read in Arabic too, and by numbers", () => {
+    const lines = ["الهدوء | H1", "الإضاءة | H2", "H1 إلى H2: يوجد أثر إيجابي لكل جانب في التركيز"];
+    expect(hypothesesIn([{ id: 1, title: "الفرضيات", kind: "hypotheses", lines }]).map((h) => h.text)).toEqual(["الهدوء: يوجد أثر إيجابي لكل جانب في التركيز", "الإضاءة: يوجد أثر إيجابي لكل جانب في التركيز"]);
+  });
+  it("take their name from what differs between the rows, and from their own table", () => {
+    const says = "H1–H2: There is an effect on beauty (see the table).";
+    const rows = ["H1 | Water | Garden beauty", "H2 | Plants | Garden beauty"];
+    const read = (lines: string[]) => hypothesesIn([{ id: 1, title: "Hypotheses", kind: "hypotheses", lines }]).map((h) => h.text);
+    const wanted = ["Water: There is an effect on beauty (see the table).", "Plants: There is an effect on beauty (see the table)."];
+    expect(read([says, ...rows])).toEqual(wanted);
+    expect(read(["Miller et al. | 2014 | H1", says, ...rows])).toEqual(wanted);
+    expect(read([says, "H1 | Garden beauty", "H2 | Garden beauty"])).toEqual([says]);
+    const crossed = "H1-3: Each has an effect.";
+    expect(read([crossed, "H1 | Water | Garden beauty", "H2 | Plants | Garden beauty", "H3 | Water | Visitor happiness"])).toEqual(["Water, Garden beauty", "Plants, Garden beauty", "Water, Visitor happiness"].map((n) => `${n}: Each has an effect.`));
+    const alone = ["H1 | Water | Garden beauty", "H2 | Plants | Garden beauty", "H3 | Water | Visitor happiness"];
+    expect(alone.map((r) => statementOf(r, [{ id: 1, title: "Hypotheses", kind: "hypotheses", lines: alone }]))).toEqual(["Water, Garden beauty", "Plants, Garden beauty", "Water, Visitor happiness"]);
+    for (const [a, b] of [["Regression with two factors", "Correlation by ranks"], ["W1–W4 | positive", "P1–P3 | no effect"]]) expect(read(["H1-2: Each has an effect on beauty.", `H1 | Water | ${a}`, `H2 | Plants | ${b}`])).toEqual(["Water", "Plants"].map((n) => `${n}: Each has an effect on beauty.`));
+    expect(read(["H1-3: Each has an effect on beauty.", "H1 | Water | Smith 2014 and others", "H2 | Plants | Miller and colleagues 2015", "H3 | Light | Smith 2014 and others"])).toEqual(["Water", "Plants", "Light"].map((n) => `${n}: Each has an effect on beauty.`));
+  });
+  it("keep a sentence about several where no table names them, and never show a raw row", () => {
+    expect(hypothesesIn([{ ...sections[0], lines: [range] }])).toHaveLength(1);
+    expect(statementOf(table[1], [{ ...sections[0], lines: table }])).toBe("Quiet of the rooms (QU)");
   });
 });

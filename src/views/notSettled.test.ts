@@ -12,7 +12,7 @@ import { buildChapter } from "./chapterReport";
 import { NOT_BESIDE } from "./chapterPlan";
 import { claimInterval } from "./claim";
 import { buildReport } from "./analysisReport";
-import { ENGINE, OPEN_NOTES, canDiffer, canLeaveOpen, numbersCanDiffer } from "./engineRules";
+import { ENGINE, OPEN_NOTES, ROW_GUESSES, canDiffer, canLeaveOpen, numbersCanDiffer } from "./engineRules";
 import { findingsOf, noEvidence } from "./findings";
 import { nextSteps } from "./nextSteps";
 import type { AnalysisItem } from "./outputs";
@@ -72,7 +72,7 @@ const keyFor = (name: string, columns: string) => {
 
 describe("a relationship that is not settled", () => {
   it("is what exactly seven notes leave, in one list for the rules and the reasons", () => {
-    expect([...LEAVES_OPEN].sort()).toEqual([...OPEN_NOTES].sort());
+    expect([...LEAVES_OPEN].sort()).toEqual([...OPEN_NOTES, ...ROW_GUESSES].sort());
     expect(new Set(CASES.map((c) => c.made.code))).toEqual(new Set(OPEN_NOTES));
   });
 

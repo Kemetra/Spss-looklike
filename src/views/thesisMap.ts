@@ -5,12 +5,13 @@ import { readChoices, type Choices } from "./analysisChoices";
 import { besideStep, needsOf, partsOf, proposedChoices, stepChoices } from "./assistantPlan";
 import { allOf, axesInText, fitted, freeName, isScale, meaningOf, withoutPart, type FoundAxis, type Unfit } from "./axesInText";
 import { parseHypotheses, type HypothesisKind } from "./chapter";
-import { headingOf, hypothesesIn, type PlanSection } from "./planText";
+import { headingOf, hypothesesIn, statementOf, type PlanSection } from "./planText";
 import { scoresToTake } from "./foundScores";
 import { guessRange, itemColumns, limitCoding, nextAxisKey, suggestAxes, suggestCodings } from "./questionnaire";
 import { candidatesOf, isSameName, type Named } from "./namesInText";
 import { readHypothesis, type ReadStep, type Why } from "./readHypothesis";
 import { statedSign } from "./statedDirection";
+import { designOfJoined } from "./studyDesign";
 
 /** From a plan to a drawing: each hypothesis with its columns and its analysis. Nothing here changes the open data. */
 
@@ -88,8 +89,12 @@ export interface MapAnswers {
   noAnswer: Choices["noAnswer"];
   /** By the two columns of a table of categories. */
   twice: Record<string, boolean>;
+  /** Where several rows name one unit: "mean" puts its two people in one row, with the mean of both. "apart": they have nothing to do with each other. */
+  rows: "mean" | "apart" | null;
+  /** The column that says which of the two people a row is. */
+  role: string;
 }
-export const NO_ANSWERS: MapAnswers = { once: null, roles: {}, noAnswer: {}, twice: {} };
+export const NO_ANSWERS: MapAnswers = { once: null, roles: {}, noAnswer: {}, twice: {}, rows: null, role: "" };
 
 export interface Drawing {
   /** The columns as they would be after the map is approved. */
@@ -116,8 +121,11 @@ export function sourceOfReply(reply: Extract<AiReply, { type: "map" }>, sections
     ...(by && { by }),
     file,
     hypotheses: reply.hypotheses.map(({ paragraph, quote, lacks }) => {
-      const [own] = parseHypotheses(quote.replace(/\s+/g, " "));
-      return { text: own?.text ?? quote, kind: own?.kind ?? "research", section: titles[paragraph - 1] ?? "", lacks };
+      const said = quote.replace(/\s+/g, " ");
+      // A row of a table is no sentence, and a thesis prints its hypotheses as sentences.
+      const text = said.includes(" | ") ? statementOf(said, sections) : said;
+      const [own] = parseHypotheses(text);
+      return { text: own?.text ?? text, kind: own?.kind ?? "research", section: titles[paragraph - 1] ?? "", lacks };
     }),
     axes: reply.axes,
     steps: reply.steps,
@@ -350,11 +358,33 @@ export interface MapQuestions {
   /** Items to turn round, with their axis. */
   turn: { axis: MapAxis; item: DataColumn; answer: boolean | null }[];
   once: boolean;
+  /** Several rows have the same unit, and nobody has said why. `roles`: the columns that could tell its two people apart; `role`: the likely one. */
+  pair: { unit: DataColumn; two: boolean; roles: DataColumn[]; role: string } | null;
   twice: { key: string; names: string[]; answer: boolean | null }[];
   askRole: DataColumn[];
   suspects: ReturnType<typeof readChoices>["suspects"];
   /** Questions without an answer. */
   open: number;
+}
+
+/** Whether the file looks as if two people answered for one unit, as long as nobody has said how the rows go together. */
+export function pairIn(data: DatasetSummary, answers: Pick<MapAnswers, "role">): MapQuestions["pair"] {
+  const sign = data.design || data.joined ? undefined : data.designSign;
+  const unit = data.columns.find((c) => c.key === sign?.unit);
+  if (!sign || !unit) return null;
+  const roles = data.columns.filter((c) => c.origin === null && c.key !== unit.key && c.answers.length === 2 && c.distinct === 2);
+  // Eight pupils of one school are no two people of it.
+  const two = unit.valid <= 2.1 * unit.distinct;
+  return { unit, two, roles, role: answers.role || (roles.some((c) => c.key === sign.role) ? sign.role! : "") };
+}
+
+/** The preparation with what the person said of rows that name one unit. The two people of a unit are put in one row after the scores of each were made. */
+export function withRows(wanted: Preparation, data: DatasetSummary, answers: MapAnswers): Preparation {
+  const pair = pairIn(data, answers);
+  if (!pair || answers.rows === null) return wanted;
+  if (answers.rows === "apart") return { ...wanted, design: { rows: "apart", unit: null } };
+  const people = pair.roles.find((c) => c.key === pair.role)?.answers.map((a) => a.text);
+  return people ? { ...wanted, joined: { unit: pair.unit.key, role: pair.role, first: people[0], second: people[1] }, design: designOfJoined(wanted.design, pair.unit.key) } : wanted;
 }
 
 /** What only the person can say, for the steps that are on the map now. */
@@ -376,14 +406,16 @@ export function questionsOf(map: Pick<Drawing, "data" | "axes" | "rows">, answer
   const askRole = once(forms.flatMap(({ s, form }) => form.askRole.filter((c) => !s.choices.roles[c.key])), (c) => c.key);
   // My data was told already how the rows of the whole file go together, and only there the answer can be changed.
   const told = map.data.design !== undefined;
-  const asksOnce = !told && forms.some(({ form }) => form.asGroups);
+  const pair = steps.length > 0 ? pairIn(map.data, answers) : null;
+  const asksOnce = !told && !pair && forms.some(({ form }) => form.asGroups);
   return {
     turn,
     once: asksOnce,
+    pair,
     twice,
     askRole,
     suspects: once(forms.flatMap(({ form }) => form.suspects), (s) => s.id),
-    open: turn.filter((q) => q.answer === null).length + Number(asksOnce && answers.once === null) + twice.filter((q) => q.answer === null).length + askRole.filter((c) => !answers.roles[c.key]).length,
+    open: turn.filter((q) => q.answer === null).length + Number(asksOnce && answers.once === null) + Number(pair !== null && (answers.rows === null || (answers.rows === "mean" && !pair.role))) + twice.filter((q) => q.answer === null).length + askRole.filter((c) => !answers.roles[c.key]).length,
   };
 }
 
