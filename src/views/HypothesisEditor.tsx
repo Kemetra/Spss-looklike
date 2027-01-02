@@ -9,7 +9,7 @@ import { dataAnalysisText } from "../i18n/dataAnalysis";
 import { quoted } from "../i18n/mends";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import type { Choices } from "./analysisChoices";
-import { isOpen, disagreements, kindOf, newLink, suggest, type Chapter, type Hypothesis, type HypothesisKind, type LinkedResult } from "./chapter";
+import { isOpen, disagreements, kindOf, linkTo, suggest, type Chapter, type Hypothesis, type HypothesisKind, type LinkedResult } from "./chapter";
 import { disagreeing, leftOutLine, limitsOf, plannedFor, rereadOf } from "./chapterCautions";
 import { decisionWithReasons, reasonsOf } from "./chapterReasons";
 import type { ChapterEntry } from "./chapterEntries";
@@ -56,7 +56,7 @@ export const HypothesisEditor: React.FC<{
   const again = rereadOf(h, chapter, items, locale);
   const fit = asked?.fit && (linked.length === 0 || !isKept(h)) ? asked.fit : null;
   const now = () => new Date().toISOString();
-  const link = (id: string) => id && onEdit({ results: [...h.results, newLink(id)] });
+  const link = (id: string) => id && onEdit({ results: [...h.results, linkTo(id, items, h.text)] });
   const isGone = (l: LinkedResult) => !items.some((i) => i.id === l.itemId);
   return (
     <>

@@ -12,8 +12,8 @@ import { saidBefore, withName, type Meaning } from "./mapNames";
 import { linesOfText, sameHypothesis, sectionsByHeading, sectionsOf, tickedFirst, type FoundHypothesis, type PlanSection } from "./planText";
 import { runPlan } from "./runPlan";
 import { compareMethods, isExtra, isUsual, keysOfChoices, methodsIn, type MethodId, type Named } from "./plannedMethods";
-import { eachAlone, saysTogether, sharedOutcomes, withShared } from "./sharedOutcome";
-import { NO_ANSWERS, analysesIn, answered, drawMap, isReady, keysOf, newRow, newStep, preparationOf, questionsOf, rowRead, sameChoices, sourceOfPlan, sourceOfReply, type Drawing, type MapAnswers, type MapAxis, type MapRow, type MapSource, type MapStep } from "./thesisMap";
+import { eachAlone, ownFactors, saysTogether, sharedOutcomes, withShared } from "./sharedOutcome";
+import { NO_ANSWERS, analysesIn, answered, drawMap, isReady, keysOf, newRow, newStep, preparationOf, questionsOf, rowRead, sameChoices, sourceOfPlan, sourceOfReply, withRows, type Drawing, type MapAnswers, type MapAxis, type MapRow, type MapSource, type MapStep } from "./thesisMap";
 import type { useDataAnalysis } from "./useDataAnalysis";
 import type { useOutputs } from "./useOutputs";
 
@@ -50,6 +50,8 @@ export interface ThesisMap extends Drawing {
   says: ReturnType<typeof saysTogether>;
   /** The methods that the plan names, with what the person took off. */
   named: Named[];
+  /** Hypotheses whose columns are gone once two people stand in one row. The map waits for another answer. */
+  lost?: string[];
   /** Rows that the person took out, to bring them back. */
   removed: { row: MapRow; at: number }[];
 }
@@ -222,11 +224,16 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
     stopping.current = false;
     setError(null);
     patch(id, (m) => ({ ...m, state: "running" }));
-    const wanted = preparationOf(map.base, map, words);
+    const wanted = withRows(preparationOf(map.base, map, words), map.data, answers);
     let first: DescribingStep[] = [];
     try {
+      const joins = !!wanted.joined && !map.base.joined;
+      const then = wanted !== map.base && (map.describe || joins) ? await api.tryPreparation(data!.token, wanted) : map.data;
+      // In one row for two people there is no column left that says who of them answered, so nothing can compare the two by it.
+      const gone = joins ? ready.filter((s) => !isReady(then, s, answers)) : [];
+      if (gone.length > 0) return patch(id, (m) => ({ ...m, state: "open", lost: m.rows.filter((r) => r.steps.some((s) => gone.some((g) => sameChoices(g.choices, s.choices)))).map((r) => r.text) }));
       // The items that are turned round have columns of their own only now.
-      if (map.describe) first = describing(map, wanted === map.base ? map.data : await api.tryPreparation(data!.token, wanted));
+      if (map.describe) first = describing(map, then);
     } catch (e) {
       setError(e);
       return patch(id, (m) => ({ ...m, state: "open" }));
@@ -252,7 +259,7 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
     });
     let lockedAs: string | null;
     try {
-      lockedAs = await outputs.lockPlan({ from: "map", by: source.by ?? null, request: "", hypotheses: map.rows.map(({ text, kind }) => ({ text, kind })), analyses: all.map(({ rows, request }) => ({ hypotheses: rows.map((r) => map.rows.indexOf(r)), request })), work: planned.work, toRun: { choices: all.map((p) => p.choices), inChapter: true } }, record, title);
+      lockedAs = await outputs.lockPlan({ from: "map", by: source.by ?? null, request: "", hypotheses: map.rows.map(({ text, kind }) => ({ text, kind })), analyses: all.map(({ rows, request }) => ({ hypotheses: rows.map((r) => map.rows.indexOf(r)), request })), work: planned.work, toRun: { choices: all.map((p) => p.choices), inChapter: true, own: all.map(({ rows, step }) => ownFactors(rows, step)) } }, record, title);
     } catch (e) {
       setError(e);
       return patch(id, (m) => ({ ...m, state: "open" }));
@@ -300,7 +307,7 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
     readPlan, pastePlan, readQuestionnaire, takeExample, tick, receive, drawAlone, redraw, sayName, approve,
     dropPlan: () => setPlan(null),
     dropQuestionnaire: () => setQuestionnaire(null),
-    answer: (change: Partial<MapAnswers>) => edit((m) => ({ answers: { ...m.answers, ...change } })),
+    answer: (change: Partial<MapAnswers>) => edit((m) => ({ answers: { ...m.answers, ...change }, lost: undefined })),
     setDescribe: (describe: boolean) => edit(() => ({ describe })),
     /** Whether a description that the plan names is made. */
     turnMethod: (id: MethodId, on: boolean) => edit((m) => ({ named: m.named.map((n) => (n.id === id ? { ...n, off: !on } : n)) })),

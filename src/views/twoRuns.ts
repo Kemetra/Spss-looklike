@@ -3,7 +3,7 @@ import { NO_PREPARATION, contentsOf, inOrder, sameContents, type Made, type Save
 import type { Chapter, Decision } from "./chapter";
 import { entriesOf } from "./chapterEntries";
 import type { Changed } from "./decisions";
-import { canProveImpossible, numbersCanDiffer, rulesOf } from "./engineRules";
+import { canProveImpossible, numbersCanDiffer, rowsUnsaid, rulesOf } from "./engineRules";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { columnsToday, differencesOf, labelIn, withAxesOf, withoutToken, type Difference, type LockedPlan } from "./planRecord";
 import { followUpBy, isStep, keysOf, numberOf, renamed, type Renames, type Step } from "./repeat";
@@ -509,7 +509,8 @@ const isOtherOrder = (a: AnalysisItem, b: AnalysisItem) => {
 function isNewlyOpen(a: DataAnalysisResult, b: DataAnalysisResult): boolean {
   const [older, newer] = [a, b].sort((x, y) => rulesOf(x) - rulesOf(y));
   // The older one need not have the note: some were first looked for later.
-  return rulesOf(older) < 15 && rulesOf(newer) >= 15 && evidenceIn(newer).startsWith("unsettled");
+  const isNew = (rules: number) => rulesOf(older) < rules && rulesOf(newer) >= rules;
+  return (isNew(15) || (isNew(16) && rowsUnsaid(newer))) && evidenceIn(newer).startsWith("unsettled");
 }
 /** What a result says of itself, also where nothing was kept of the choices behind it. */
 function recorded(a: DataAnalysisResult, b: DataAnalysisResult): Cause[] {

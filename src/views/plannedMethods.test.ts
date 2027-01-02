@@ -310,3 +310,31 @@ describe("the analyses that are there", () => {
     expect(readNamed("alpha")).toEqual([]);
   });
 });
+
+describe("a method that the plan refuses", () => {
+  const refused = [
+    "لا stepwise regression في أي نموذج",
+    "لا يتم استخدام الانحدار التدريجي",
+    "لا يجوز استخدام الانحدار التدريجي",
+    "No stepwise regression in any model",
+    "Stepwise regression is excluded",
+    "Stepwise selection | NO؛ every factor stays in the model",
+    "Stepwise regression | No",
+    "الانحدار التدريجي | لا",
+    "الانحدار التدريجي | غير مستخدم | السبب",
+  ];
+  it.each(refused)("is not promised: %s", (line) => expect(ids(line)).toEqual([]));
+  it("leaves the others of its sentence or its table", () => {
+    expect(ids("نستخدم الانحدار المتعدد، لا stepwise regression")).toEqual(["multiple"]);
+    expect(ids("Stepwise regression | No", "Multiple regression | Yes")).toEqual(["multiple"]);
+    expect(ids("One-way ANOVA | No difference between the groups")).toEqual(["anova"]);
+    expect(ids("اختبار ت للفروق التي لا ترتبط بالعمر")).toEqual(ids("اختبار ت للفروق"));
+  });
+  it("is no method of a plan that an earlier version saved as promised either", () => {
+    const old = (text: string) => compareMethods([{ id: "stepwise", text, section: "", off: false }], new Set(["multiple"]));
+    for (const text of refused) expect(old(text), text).toEqual([]);
+    expect(old("Stepwise multiple regression")).toMatchObject([{ id: "stepwise", state: "other" }]);
+    // The words that were kept can be cut in the middle of the name.
+    expect(old("…regression of all factors")).toHaveLength(1);
+  });
+});

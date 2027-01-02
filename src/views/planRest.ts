@@ -1,7 +1,7 @@
 import { samePlace } from "../recentTheses";
 import type { DatasetSummary } from "../types/dataAnalysis";
 import { NO_PREPARATION, fileColumnNames, inOrder, isObject, isSameData, isSameSample, keepKnown, moveChoices, readSession, type Choices, type Read, type SavedSession } from "./analysisChoices";
-import { newLink, withDescription, type Chapter } from "./chapter";
+import { linkTo, withDescription, type Chapter } from "./chapter";
 import { entryFor, isPrepared, type DataShelf } from "./dataShelf";
 import { ENGINE } from "./engineRules";
 import { followWords } from "./followWords";
@@ -28,12 +28,18 @@ export interface PlanRest {
   work: SavedSession;
   /** The place of the data in the list of data files. */
   entry: string | null;
-  /** For each analysis of the plan, in its order: the filled form, and the entry of its result once it ran. */
-  steps: { choices: Choices; result: string | null }[];
+  /** For each analysis of the plan, in its order: the filled form, and the entry of its result once it ran. `own`: for each hypothesis that it answers, the columns that only this one asks about. */
+  steps: { choices: Choices; result: string | null; own?: string[][] }[];
 }
 
 /** What is kept with a new plan. */
-export const restFor = (choices: Choices[], rest: Pick<PlanRest, "inChapter" | "places" | "work" | "entry">): PlanRest => ({ engine: ENGINE, names: {}, ...rest, steps: choices.map((c) => ({ choices: c, result: null })) });
+export const restFor = (choices: Choices[], rest: Pick<PlanRest, "inChapter" | "places" | "work" | "entry">, own: string[][][] = []): PlanRest => ({
+  engine: ENGINE,
+  names: {},
+  ...rest,
+  steps: choices.map((c, i) => ({ choices: c, result: null, ...(own[i]?.some((keys) => keys.length > 0) && { own: own[i] }) })),
+});
+const textsOf = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((x) => typeof x === "string") : []);
 
 const known = new WeakMap<PlanRecord, PlanRest | null>();
 /** What a plan still needs; null when it came to its end, or when this version cannot read it. */
@@ -50,10 +56,10 @@ function readRest(record: PlanRecord): PlanRest | null {
   if (!work) return null;
   const steps = rest.steps.map((step: unknown) => {
     const read = isObject(step) ? readSession({ ...work, choices: step.choices }) : null;
-    return read && { choices: read.choices, result: isObject(step) && typeof step.result === "string" ? step.result : null };
+    return read && isObject(step) && { choices: read.choices, result: typeof step.result === "string" ? step.result : null, ...(Array.isArray(step.own) && { own: step.own.map(textsOf) }) };
   });
-  if (!steps.every((s) => s !== null)) return null;
-  const places = (Array.isArray(rest.places) ? rest.places : []).map((ids: unknown) => (Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : []));
+  if (!steps.every((s) => s !== null && s !== false)) return null;
+  const places = (Array.isArray(rest.places) ? rest.places : []).map(textsOf);
   const names = Object.fromEntries(Object.entries(isObject(rest.names) ? rest.names : {}).filter((e): e is [string, string] => typeof e[1] === "string"));
   return { engine: typeof rest.engine === "number" ? rest.engine : 0, inChapter: rest.inChapter === true, places, names, ...(rest.stopped === true && { stopped: true }), work, entry: typeof rest.entry === "string" ? rest.entry : null, steps };
 }
@@ -199,6 +205,13 @@ export function wordsNow(chapter: Chapter, of: Progress): (string[] | null)[] {
   });
 }
 
+/** The columns of a result that one hypothesis of its analysis asks about. In the file of today they can have other keys, and the same places. */
+function ownNow({ plan, rest }: Pick<Progress, "plan" | "rest">, place: number, at: number, item: OutputItem | undefined): string[] {
+  const own = rest.steps[place]?.own?.[at] ?? [];
+  const [was, is] = [plan.analyses[place].request.variables, item?.kind === "analysis" ? item.made?.request.variables : undefined];
+  return is && is.length === was.length ? own.flatMap((key) => is[was.indexOf(key)] ?? []) : [];
+}
+
 /** The chapter with the result of a planned analysis beside each hypothesis that it answers. `isSame`: only where the words are still those of the plan, because the person did not see the others beside it. */
 export function withPlanned(chapter: Chapter, items: OutputItem[], of: Pick<Progress, "plan" | "rest">, place: number, itemId: string, isSame = false): Chapter {
   const { plan } = of;
@@ -214,10 +227,11 @@ export function withPlanned(chapter: Chapter, items: OutputItem[], of: Pick<Prog
     hypotheses: chapter.hypotheses.map((h) => {
       const n = about[places.findIndex((ids) => ids.includes(h.id))];
       if (n === undefined || h.results.some((l) => l.itemId === itemId) || (isSame && !sameHypothesis(h.text, plan.hypotheses[n].text))) return h;
-      if (!isMap) return { ...h, results: [...h.results, newLink(itemId)] };
+      const link = linkTo(itemId, items, h.text, ownNow(of, place, about.indexOf(n), itemOf(itemId)), h.kind !== "question" && about.length > 1);
+      if (!isMap) return { ...h, results: [...h.results, link] };
       // An older answer to the same question gives way. It stays in Output.
       const others = h.results.filter((l) => !isSameQuestion(itemOf(l.itemId), itemOf(itemId)));
-      return { ...h, results: [...others, { ...newLink(itemId), expected: directionOf(h.text, request.analysis) }] };
+      return { ...h, results: [...others, { ...link, expected: directionOf(h.text, request.analysis) }] };
     }),
   };
 }

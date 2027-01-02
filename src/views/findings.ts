@@ -17,7 +17,7 @@ import { pairDifferences, rolesIn, sayPairLink } from "./pairLinksReport";
 import { pairsOf, pairsTable, type PairFound } from "./pairs";
 import { withheldBy, withheldFrom, type Reason, type Withheld } from "./studyDesign";
 import { hasImpossibleSolution } from "./semReport";
-import { byOpenRules, isLeftOpen } from "./unsettled";
+import { openBy } from "./unsettled";
 import { inOneRow } from "./testsReport";
 import { words } from "./thesisNumbers";
 
@@ -1018,8 +1018,8 @@ export function findingsOf(given: DataAnalysisResult, locale: Locale): Finding[]
   return sayLevelIn(out.map((f) => {
     const withheld = withheldBy(isOut(f), impossible);
     if (withheld) return { ...f, withheld };
-    if (!isLeftOpen(result, f)) return f;
-    return byOpenRules(result) ? { ...f, withheld: "unsettled" as const } : { ...f, openToday: true as const };
+    const open = openBy(result, f);
+    return open === null ? f : open === "now" ? { ...f, withheld: "unsettled" as const } : { ...f, openToday: true as const };
   }), result);
 }
 
@@ -1085,6 +1085,36 @@ export const findingsNamed = (given: Finding[], text: string): Finding[] => {
   const { found, isNamed } = aboutText(given, text);
   return isNamed ? found : [];
 };
+const columnOf = (f: Finding) => /^(?:factor|whole):([^=]*)/.exec(f.key)?.[1];
+/** A name that stands without the outcome beside it has to be there almost as a whole: "leadership" alone is no "leadership support". */
+const MOSTLY = 2 / 3;
+/**
+ * The lines of a model that answer a hypothesis whose words do not name both the factor and the outcome as the columns are called, as when
+ * these have short codes. `own`: the columns that it is known to be about. null: its words decide, or nobody can tell which factor it means.
+ */
+export function ownLines(all: Finding[], text: string, own: string[] = []): string[] | null {
+  if (!all.some((f) => f.key === "model") || findingsNamed(all, text).length > 0) return null;
+  const lines = all.filter((f) => columnOf(f) !== undefined);
+  const columns = [...new Set(lines.map((f) => columnOf(f)!))];
+  const linesOf = (column: string) => {
+    const mine = lines.filter((f) => columnOf(f) === column);
+    const whole = mine.filter((f) => f.key.startsWith("whole:"));
+    return whole.length > 0 ? whole : mine;
+  };
+  const known = columns.filter((c) => own.includes(c));
+  const share = mentioned(text, lines.flatMap((f) => f.names));
+  // The test of a model with one factor has no direction, and the line of the factor has one.
+  const wanted = known.length > 0 ? known : columns.length === 1 ? columns : columns.filter((c) => linesOf(c).some((f) => share(f.names[0]) >= MOSTLY));
+  if (wanted.length === 0 || (columns.length > 1 && wanted.length === columns.length)) return null;
+  return wanted.flatMap(linesOf).map((f) => f.key);
+}
+/** Words that ask about all factors at once: "the dimensions together affect …". */
+const ALL_OF_THEM = /(?<!\p{L})(?:(?:ال|ب)?[أا]بعاد\S*|مجتمع[ةه]|مع[اً]+|كك?ل|جميع\S*|مجموع\S*)(?!\p{L})|\b(?:together|jointly|all|dimensions|combined|as a (?:whole|set)|overall)\b/iu;
+/** The factors of a model, when it has several. */
+export const severalFactors = (all: Finding[]): boolean => all.some((f) => f.key === "model") && new Set(all.flatMap((f) => columnOf(f) ?? [])).size > 1;
+/** Whether nobody can tell which of several factors a hypothesis is about, where other hypotheses share the model with it. The test of all factors together would answer each of them alike. */
+export const isUnclear = (all: Finding[], text: string, own: string[] = []): boolean =>
+  severalFactors(all) && ownLines(all, text, own) === null && findingsNamed(all, text).length === 0 && !ALL_OF_THEM.test(text.replace(VOWELS, ""));
 function aboutText(given: Finding[], text: string): { found: Finding[]; isNamed: boolean } {
   // A model can hold a mediator that also changes an arrow: the same three names, and two questions. The words tell which.
   const rest = withoutNames(text, given.flatMap((f) => f.names));

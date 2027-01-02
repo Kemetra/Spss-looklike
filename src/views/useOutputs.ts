@@ -41,7 +41,7 @@ export type PlanToLock = Pick<LockedPlan, "from" | "by" | "template" | "request"
   /** The proposal that was approved: the plan keeps its name. */
   id?: string;
   /** What is kept beside the plan until its analyses have run: the filled form of each of them. Without it, nothing goes on after a break. */
-  toRun?: { choices: Choices[]; inChapter: boolean; /** Which hypotheses of the chapter it is about, when that is known already. */ places?: string[][] };
+  toRun?: { choices: Choices[]; inChapter: boolean; /** Which hypotheses of the chapter it is about, when that is known already. */ places?: string[][]; /** For each analysis: the columns that each of its hypotheses alone asks about. */ own?: string[][][] };
   /** The unfinished plan that goes on in this one. */
   instead?: string;
 };
@@ -289,7 +289,7 @@ export function useOutputs() {
     const record = await lock({ ...plan, analyses, at: new Date().toISOString(), columns, preparation, data, seen: testsSeen(now.current.items, work), ...(near > 0 && { near }) }, null, id);
     if (thesis.current !== mine) return null;
     const note = addText(written(record.fingerprint), title);
-    const rest = toRun && restFor(toRun.choices, { inChapter: toRun.inChapter, places: toRun.places ?? [], work, entry: source.type === "file" ? entry : null });
+    const rest = toRun && restFor(toRun.choices, { inChapter: toRun.inChapter, places: toRun.places ?? [], work, entry: source.type === "file" ? entry : null }, toRun.own);
     put({ ...now.current, plans: [...now.current.plans.map((p) => (p.id === instead ? asFinished(p) : p)), { ...record, note, ...(rest && { rest }) }], unsaved: true });
     if (rest) setRuns(record.id, true);
     return record.id;

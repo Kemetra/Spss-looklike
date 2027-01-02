@@ -1,5 +1,5 @@
 import type { DataAnalysisResult } from "../types/dataAnalysis";
-import { rulesOf } from "./engineRules";
+import { ROW_GUESSES, rowsUnsaid, rulesOf } from "./engineRules";
 import type { Finding } from "./findings";
 
 /**
@@ -89,7 +89,9 @@ const inItsNumber: Reaches = (note, about, result) => {
 };
 
 /** The notes that leave the relationship open that they name. All others take weight from an answer and leave it as it is. */
+const unsaid: Reaches = (_, __, result) => rowsUnsaid(result);
 const LEAVE_OPEN: Record<string, Reaches> = {
+  ...Object.fromEntries(ROW_GUESSES.map((code) => [code, unsaid])),
   part_of_whole: ownNumber(bothOf),
   same_answers: ownNumber(bothOf),
   one_person_holds: ownNumber(inItsNumber),
@@ -103,10 +105,14 @@ const LEAVE_OPEN: Record<string, Reaches> = {
 export const LEAVES_OPEN: readonly string[] = Object.keys(LEAVE_OPEN);
 
 export const leavesOpen: Reaches = (note, f, result) => LEAVE_OPEN[note.code]?.(note, f, result) ?? false;
-/** Whether a note of a result leaves this finding open. */
-export const isLeftOpen = (result: DataAnalysisResult, f: About): boolean => result.notes.some((n) => leavesOpen(n, f, result));
+/** Whether a note of a result leaves this finding open: "now" by the rules that the result itself has, "today" only by newer ones. */
+export function openBy(result: DataAnalysisResult, f: About): "now" | "today" | null {
+  const open = result.notes.filter((n) => leavesOpen(n, f, result));
+  const rules = rulesOf(result);
+  return open.length === 0 ? null : open.some((n) => rules >= (ROW_GUESSES.includes(n.code) ? 16 : 15)) ? "now" : "today";
+}
 
 /** Results by older rules keep the verdict that they had. */
 export const byOpenRules = (result: Pick<DataAnalysisResult, "engine" | "joined">) => rulesOf(result) >= 15;
 /** The same by the rules of the result itself: whether what it says of this is not settled. */
-export const isUnsettled = (result: DataAnalysisResult, f: About): boolean => byOpenRules(result) && isLeftOpen(result, f);
+export const isUnsettled = (result: DataAnalysisResult, f: About): boolean => openBy(result, f) === "now";

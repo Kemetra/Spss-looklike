@@ -134,12 +134,20 @@ const NOT =
  * "I do not know how to run …" refuse no method. An answer too many does less harm than silence about a method that somebody wants.
  */
 const REFUSED_BEFORE = new RegExp(
-  "(?:(?<!\\p{L})[وف]?(?:لا داعي|(?:لا|لم|لن) [اتين]?(?:ستخدم|ريد|رغب|طبق|جر|عمل|ستعمل|حتاج|فضل)\\S*|(?:عدم|بدون|دون|من غير|بلا|ليس|ليست|بدلا? (?:من|عن)|عوضا عن|تجنب\\S*|احذف\\S*|حذف|ازل|ازاله|استبدل\\S*|استبدال|الغ|الغاء)(?!\\p{L}))" +
+  "(?:(?<!\\p{L})[وف]?(?:لا(?= )|لا داعي|(?:لا|لم|لن) [اتين]?(?:ستخدم|ريد|رغب|طبق|جر|عمل|ستعمل|حتاج|فضل|تم |جوز |سمح )\\S*|(?:عدم|بدون|دون|من غير|بلا|ليس|ليست|بدلا? (?:من|عن)|عوضا عن|تجنب\\S*|احذف\\S*|حذف|ازل|ازاله|استبدل\\S*|استبدال|الغ|الغاء)(?!\\p{L}))" +
     "|\\b(?:(?:do|does|did|is|are|was|were|could|would|should|must|wo|ca)n t|cannot|never|(?<!\\bwhy )not|neither|without|no need (?:for|to)|leave out|(?<!\\b(?:is|are|was|were|has|have) )no|skip|omit|drop|avoid\\w*|remov\\w*|delet\\w*|replac\\w*|instead of|rather than))" +
     "(?: (?:to|use|using|want|need|run|running|apply|do|doing|like|include|perform|the|a|an|any|s|test|استخدام|استخدم|تطبيق|اجراء|الي|ان|في|اي|(?:ال|ل|لل|ب)?اختبار\\S*|طريقه|اسلوب|تحليل|مقارنات|نموذج|معامل))* ?(?:ال|ل|لل|ب)?$",
   "u",
 );
-const REFUSED_BEHIND = /^(?: \S+){0,2} (?:(?:should|must|will|may|can) not be|(?:is|are) not (?:needed|wanted|allowed)|غير (?:مطلوب|مسموح|مناسب)|لا (?:اريد|نريد|نستخدم|استخدم|يستخدم|تستخدم))/;
+const REFUSED_BEHIND = /^(?: \S+){0,2} (?:(?:should|must|will|may|can) not be|(?:is|are) not (?:needed|wanted|allowed|used|planned)|(?:is|are|was|were) (?:excluded|prohibited|forbidden|avoided|rejected|ruled out)|غير (?:مطلوب|مسموح|مناسب|مستخدم)|(?:مستبعد|ممنوع|محظور|مرفوض)(?!\p{L})|لا (?:اريد|نريد|نستخدم|استخدم|يستخدم|تستخدم))/u;
+/** A cell that says no to what stands before it in its row: "NO; …", "لا", "not used". "No difference" says something else. */
+const SAYS_NO = /^\s*(?:(?:no|لا|✗|✘|❌)\s*(?:$|[;؛,،:.(–—-])|(?:not (?:used|allowed|planned|permitted|applied)|excluded|prohibited|forbidden|(?:غير (?:مستخدم|مسموح|مطلوب)|مستبعد|ممنوع|محظور|مرفوض)[ةه]?)(?!\p{L}))/iu;
+/** What a row of a table promises: its cells without those that a later cell says no to. A sentence stays as it is. */
+function keptOf(line: string): string {
+  const cells = line.split(" | ");
+  const no = cells.reduce((last, c, i) => (i > 0 && SAYS_NO.test(c) ? i : last), -1);
+  return no < 0 ? line : cells.slice(no + 1).join(" | ");
+}
 /** "Do not use LSD, Duncan or Dunnett" refuses all three. */
 const JOINED = /^(?: (?:and|or|nor|the|s|tests?|او|ولا|و|اختبار\S*|(?:و|ول|وب)اختبار\S*))* ?و?(?:ال)?$/;
 /** A name that belongs to a source or a theory: "Friedman (1962)", "نظرية سبيرمان". */
@@ -189,7 +197,7 @@ function namedIn(said: string, promised = true): { id: MethodId; at: number }[] 
   }
   if (promised && NOT.test(text)) return [];
   const names = METHOD_IDS.flatMap((id) => [...text.matchAll(EVERY.get(id)!)].map((m) => ({ id, from: m.index, to: m.index + m[0].length })));
-  const refused = promised ? [] : refusedOf(text, names);
+  const refused = refusedOf(text, names);
   const free = parts.map((p) => !names.some((n) => meet(n, p)));
   // What stands before the first method is said of all of them.
   const start = text.slice(0, parts[free.indexOf(false)]?.from ?? 0);
@@ -214,13 +222,22 @@ export function methodsIn(sections: PlanSection[]): Named[] {
   for (const s of sections)
     s.lines.forEach((line, i) => {
       if (!saysHow(s, i)) return;
-      for (const said of sentencesOf(line)) {
+      for (const said of sentencesOf(keptOf(line))) {
         if (TOLD.test(said)) continue;
         for (const { id, at } of namedIn(said)) if (!found.has(id)) found.set(id, { id, text: cutAround(said, at, LONGEST), section: headingOf(s, i), off: false });
       }
     });
   return METHOD_IDS.flatMap((id) => found.get(id) ?? []);
 }
+
+/** The methods of a plan without those that their own sentence refuses. An earlier version of the app kept some of these as promised. */
+const promisedOf = (named: Named[]): Named[] =>
+  named.filter(({ id, text }) => {
+    if (!methodOf(id).words.test(plainText(text))) return true;
+    const kept = plainText(keptOf(text));
+    const names = [...kept.matchAll(EVERY.get(id)!)].map((m) => ({ from: m.index, to: m.index + m[0].length }));
+    return names.length > refusedOf(kept, names).length;
+  });
 
 /** The methods that a person names in a request, each once. "If there is no LSD, then …" asks for it too, and "without LSD" does not. */
 export function askedFor(text: string): MethodId[] {
@@ -285,7 +302,7 @@ export interface Compared extends Named {
 
 /** Each named method beside the analyses that are there, by their keys. */
 export const compareMethods = (named: Named[], keys: ReadonlySet<string>): Compared[] =>
-  named.map((n) => {
+  promisedOf(named).map((n) => {
     const { near = [], extra, ...method } = methodOf(n.id);
     // A MANOVA has the analysis of variance of each result inside it. A plan often names that in the same sentence.
     const inside = (n.id === "anova" || n.id === "ancova") && methodOf("manova").words.test(plainText(n.text));

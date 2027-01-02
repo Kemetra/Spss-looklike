@@ -1,7 +1,7 @@
 import type { DataAnalysisResult, Preparation } from "../types/dataAnalysis";
 import { contentsOf, isObject, readPreparation, sameContents, type Contents } from "./analysisChoices";
 import { PERSON_TABLES } from "./furtherReport";
-import { findingsFor, findingsOf, fitting, type Finding } from "./findings";
+import { findingsFor, findingsOf, fitting, isUnclear, ownLines, severalFactors, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { readNamed, type Named } from "./plannedMethods";
 import { hasImpossibleSolution } from "./semReport";
@@ -208,6 +208,12 @@ export function parseHypotheses(text: string): { text: string; kind: HypothesisK
 }
 
 export const newLink = (itemId: string): LinkedResult => ({ itemId, findings: null, expected: null, skip: [] });
+/** The link of a hypothesis with a result that tests it. `own`: the columns of the result that it is known to be about. `shared`: other hypotheses have the same result, so where its factor cannot be told, none is chosen and the person is asked. */
+export function linkTo(itemId: string, items: OutputItem[], text: string, own?: string[], shared = false): LinkedResult {
+  const item = items.find((i) => i.id === itemId);
+  const all = item?.kind === "analysis" ? findingsOf(item.result, "en") : [];
+  return { ...newLink(itemId), findings: shared && isUnclear(all, text, own) ? [] : ownLines(all, text, own) };
+}
 /** Results that describe the data and test nothing. */
 export const DESCRIBING = ["descriptives", "item_table", "reliability"];
 
@@ -279,10 +285,10 @@ export const orderIn = (f: Finding, order: LinkedResult["order"]) =>
   order && f.groups?.all.some((g) => g.key === order.higher) && (order.lower === null || f.groups.all.some((g) => g.key === order.lower)) ? order : null;
 
 /**
- * Whether a result of a pair stands beside a hypothesis, and the person has not said which of its tests decides. A link that is
+ * Whether a result with several answers stands beside a hypothesis, and the person has not said which of its tests decides: those of a pair, or a model whose factors belong to several hypotheses. A link that is
  * clear for one person is no proof that it is stronger there, and words tell the one from the other too seldom to go by them.
  */
-export const isOpen = ({ link, all, chosen }: Linked) => ofPair(all) && (link.findings === null || chosen.length === 0);
+export const isOpen = ({ link, all, chosen }: Linked) => (ofPair(all) && (link.findings === null || chosen.length === 0)) || (link.findings?.length === 0 && severalFactors(all));
 /** The link with other tests ticked. A direction that was said of one test of a pair means something else for another: "stronger for the father" is no "they move in opposite directions". */
 export const withTests = (link: LinkedResult, all: Finding[], findings: string[]): LinkedResult => ({ ...link, findings, ...(ofPair(all) && { expected: null, order: null }) });
 const ofPair = (all: Finding[]) => all.some((f) => f.between);

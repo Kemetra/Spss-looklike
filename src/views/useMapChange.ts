@@ -6,7 +6,7 @@ import { fileColumnNames, isSameData, preparationBy, sameContents, type Choices,
 import { withChanceOf } from "./studyDesign";
 import { readPlan, withoutToken } from "./planRecord";
 import { FILE_IS_NEWER, isNewerFile, isStep, numberOf, reopen, repeatStep, requestWith, type Reopened, type Step } from "./repeat";
-import { NEW_CHAPTER, kindOf, newLink, withDescription, type ChapterChange, type Hypothesis, type LinkedResult } from "./chapter";
+import { NEW_CHAPTER, kindOf, linkTo, newLink, withDescription, type ChapterChange, type Hypothesis, type LinkedResult } from "./chapter";
 import { answered, reopened, replyTo } from "./commentReply";
 import { changesNow, readingOf, withReadings } from "./commentReading";
 import type { CommentCard } from "./comments";
@@ -354,10 +354,12 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
               };
             });
           }
-          const link = { ...newLink(itemId), expected: directionOf(test.text, test.choices.kind) };
-          const links = [...(made.get(target) ?? []), link];
-          made.set(target, links);
-          outputs.changeChapter((ch) => ({ ...ch, hypotheses: ch.hypotheses.map((h) => (h.id === target ? { ...h, results: links } : h)) }));
+                    outputs.changeChapter((ch, all) => {
+            const link = { ...linkTo(itemId, all, test.text), expected: directionOf(test.text, test.choices.kind) };
+            const links = [...(made.get(target) ?? []), link];
+            made.set(target, links);
+            return { ...ch, hypotheses: ch.hypotheses.map((h) => (h.id === target ? { ...h, results: links } : h)) };
+          });
         },
       },
     );
