@@ -430,7 +430,6 @@ jobs:
       # Only to find out why the machine stood still at the next part. It changes nothing and stops nothing.
       - name: Who holds the app
         if: matrix.to == 'small'
-        continue-on-error: true
         timeout-minutes: 3
         shell: pwsh
         run: ./e2e/windows/holders.ps1 -Path "$env:LOCALAPPDATA\Thesis Studio\thesis-studio.exe" -Out "$env:RUNNER_TEMP/update/holders.txt"

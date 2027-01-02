@@ -2,6 +2,8 @@
 # Manager), and without questions (/S) it ends all of them. Only looks. Runs only on a throw-away GitHub Windows machine.
 param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Out)
 $ErrorActionPreference = 'Stop'
+# It is no check, so it says what went wrong and ends well.
+trap { Write-Output "not known: $_"; exit 0 }
 Add-Type @'
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
 public static class Holders {
