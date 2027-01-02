@@ -184,7 +184,7 @@ python3 scripts/compare_with_r/compare.py quick WORK # after any change to numbe
 
 | What you see | What is known |
 |---|---|
-| `first-journey` or `update (small)` stands still | Three times on 2026-12-28, and three times on 2027-01-02 in the last part of `update (small)`, removing the app, where the whole machine was gone; cause unknown. The same removal passed in the other journeys of these runs. Since #181 the log says "Stuck" and where, but not when the whole machine stands still: then GitHub keeps no log. Since #284 each part of that journey is a step of its own, which shows the place, and says how much room is free |
+| `first-journey` or `update (small)` stands still | Three times on 2026-12-28, and three times on 2027-01-02 in `update (small)`. Of the last one the place is known: removing the app, with the whole machine gone. Cause unknown; the same removal passed in the other journeys of these runs. `holders.txt` among the pictures names the programs that hold the app's file, which its uninstaller ends. Since #181 the log says "Stuck" and where, but not when the whole machine stands still: then GitHub keeps no log. Since #284 each part of that journey is a step of its own, which shows the place, and says how much room is free |
 | "The address of R no longer leads to its installer" | The site of R was away or refused (429). Run it again |
 | `pages` fails only in `numbersInText`, `papers` or `thesisCheck` on time | A slow machine, once. Compare the time of the whole run first |
 | `pages` fails only in counts of sample results | GitHub tests the pull request with the newest `main`. Take `main` in |

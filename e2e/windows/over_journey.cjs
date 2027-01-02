@@ -81,14 +81,22 @@ giveUpAfter(6);
     remove: async () => {
       say("removing the app");
       // The uninstaller goes on in a copy of itself. Nothing here waits for what that copy holds on to, so that
-      // giveUpAfter can still speak: three times in a row the machine stood still at this place (2 January 2027).
+      // giveUpAfter can still speak: the machine stood still here on 2 January 2027.
       let ended = "not yet";
+      const left = () => {
+        try {
+          return fs.readdirSync(installed).join(", ");
+        } catch (e) {
+          return e.code;
+        }
+      };
       const gone = spawn(path.join(installed, "uninstall.exe"), ["/S"], { stdio: "ignore", detached: true, cwd: os.tmpdir() });
+      gone.unref();
       gone.on("exit", (code) => (ended = `with ${code}`));
       gone.on("error", (e) => (ended = e.message));
       for (let i = 1; i <= 240 && fs.existsSync(installed); i++) {
         await sleep(1000);
-        if (i % 5 === 0) say(`after ${i} seconds: the uninstaller ended ${ended}; left: ${fs.existsSync(installed) ? fs.readdirSync(installed).join(", ") : "nothing"}`);
+        if (i % 5 === 0) say(`after ${i} seconds: the uninstaller ended ${ended}; left: ${left()}`);
       }
       need(!fs.existsSync(app) && !fs.existsSync(installed), `Left behind: ${fs.existsSync(installed) && fs.readdirSync(installed)}`);
       say("removed, and nothing is left behind");

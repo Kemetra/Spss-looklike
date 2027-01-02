@@ -427,7 +427,15 @@ jobs:
           node over_journey.cjs ../../setup/Thesis-Studio-Setup.exe ../../setup/Thesis-Studio-Setup-Small.exe again "$env:RUNNER_TEMP/update/over"
           exit $LASTEXITCODE
 
-      # Before the app is removed, because the machine stood still there and then GitHub keeps nothing that is not uploaded yet.
+      # Only to find out why the machine stood still at the next part. It changes nothing and stops nothing.
+      - name: Who holds the app
+        if: matrix.to == 'small'
+        continue-on-error: true
+        timeout-minutes: 3
+        shell: pwsh
+        run: ./e2e/windows/holders.ps1 -Path "$env:LOCALAPPDATA\Thesis Studio\thesis-studio.exe" -Out "$env:RUNNER_TEMP/update/holders.txt"
+
+      # Before the app is removed: when the machine is gone, GitHub keeps nothing that is not uploaded yet.
       - uses: actions/upload-artifact@v4
         if: always()
         with:
