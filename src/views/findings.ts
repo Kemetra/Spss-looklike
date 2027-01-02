@@ -1109,7 +1109,7 @@ export function ownLines(all: Finding[], text: string, own: string[] = []): stri
   return wanted.flatMap(linesOf).map((f) => f.key);
 }
 /** Words that ask about all factors at once: "the dimensions together affect …". */
-const ALL_OF_THEM = /(?<!\p{L})(?:(?:ال|ب)?[أا]بعاد\S*|مجتمع[ةه]|مع[اً]+|كك?ل|جميع\S*|مجموع\S*)(?!\p{L})|\b(?:together|jointly|all|dimensions|combined|as a (?:whole|set)|overall)\b/iu;
+const ALL_OF_THEM = /(?<!\p{L})(?:(?:ال|ب)?[أا]بعاد\S*|مجتمع[ةه]|معا|كك?ل|جميع\S*|مجموع\S*)(?!\p{L})|\b(?:together|jointly|all|dimensions|combined|as a (?:whole|set)|overall)\b/iu;
 /** The factors of a model, when it has several. */
 export const severalFactors = (all: Finding[]): boolean => all.some((f) => f.key === "model") && new Set(all.flatMap((f) => columnOf(f) ?? [])).size > 1;
 /** Whether nobody can tell which of several factors a hypothesis is about, where other hypotheses share the model with it. The test of all factors together would answer each of them alike. */

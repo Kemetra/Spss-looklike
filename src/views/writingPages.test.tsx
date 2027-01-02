@@ -21,7 +21,7 @@ const none = () => {};
 
 const chapterPage = (chapter: Chapter | null, items = ITEMS) => {
   const outputs = { items, chapter, setChapter: none, shelf: { open: null } } as unknown as ReturnType<typeof useOutputs>;
-  return render(<ChapterView outputs={outputs} data={null} change={{} as ChangeSession} busy={false} at={null} onShown={none} onShowResult={none} onBack={none} onChooser={none} onMap={none} onData={none} />).container;
+  return render(<ChapterView outputs={outputs} data={null} change={{} as ChangeSession} busy={false} at={null} onShown={none} onShowResult={none} onBack={none} onChooser={none} onMap={none} onData={none} onRows={none} />).container;
 };
 const vivaPage = (items: OutputItem[], at: string | null) => {
   const outputs = { items, chapter: null, viva: {}, setViva: none } as unknown as ReturnType<typeof useOutputs>;

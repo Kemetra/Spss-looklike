@@ -131,9 +131,9 @@ const PairAnswer: React.FC<{ pair: NonNullable<MapQuestions["pair"]>; answers: M
               <NameOption key={c.key} value={c.key}>{c.name}</NameOption>
             ))}
           </select>
-          {people && <span className="sheet-meta">{t.people(people[0], people[1])}</span>}
         </label>
       )}
+      {answers.rows === "mean" && people && <p className="sheet-meta">{t.people(people[0], people[1])}</p>}
       <label className="da-check">
         <input type="radio" name="tm-pair" checked={answers.rows === "apart"} onChange={() => onChange({ rows: "apart", once: true })} />
         <span>
@@ -242,9 +242,11 @@ export const MapBoard: React.FC<{
   items: OutputItem[];
   busy: boolean;
   onCheck: () => void;
+  /** To the question of how the rows of the file go together. */
+  onRows: () => void;
   /** Prepares the data without these answers, and gives back what went wrong. */
   onNoAnswer: (answers: Unfit) => Promise<unknown>;
-}> = ({ session, map, items, busy, onCheck, onNoAnswer }) => {
+}> = ({ session, map, items, busy, onCheck, onRows, onNoAnswer }) => {
   const { locale } = useI18n();
   const { map: t, results } = thesisMapText[locale];
   const { kinds } = dataAnalysisText[locale];
@@ -496,7 +498,7 @@ export const MapBoard: React.FC<{
           {questions.turn.map(({ axis, item, answer }) => (
             <Answer key={`${axis.key}${item.key}`} name={`tm-turn-${axis.key}-${item.key}`} question={(data.found?.scores.some((s) => s.unturned.includes(item.key)) ? t.turnInFile : t.turn)(questionName(data, item), axis.name)} value={answer} yes={t.turnYes} no={t.turnNo} onChange={(v) => session.turn(item.key, v)} />
           ))}
-          {questions.pair && <PairAnswer pair={questions.pair} answers={answers} lost={map.lost} onChange={session.answer} onOther={onCheck} />}
+          {questions.pair && <PairAnswer pair={questions.pair} answers={answers} lost={map.lost} onChange={session.answer} onOther={onRows} />}
           {questions.once && (
             <Answer name="tm-once" question={t.once} value={answers.once} yes={t.onceYes} no={t.onceNo} onChange={(once) => session.answer({ once })}>
               {answers.once === false && <p className="sheet-meta">{t.onceNoNote}</p>}

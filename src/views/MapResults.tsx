@@ -8,6 +8,7 @@ import { LookFrame } from "../components/LookFrame";
 import { MiniResult } from "../components/MiniResult";
 import { InOrder, Mixed, PiecesInOrder } from "../components/Mixed";
 import { NumberRoad, PressNumber } from "../components/NumberRoad";
+import { PlainDecision } from "../components/PlainDecision";
 import { PageHeader } from "../components/PageHeader";
 import { RequestBar } from "../components/RequestBar";
 import { OldMark, useBeside } from "../components/OldNumbers";
@@ -57,12 +58,13 @@ export const MapResults: React.FC<{
   /** The page of the chapter, at one hypothesis or at its top. */
   onChapter: (hypothesis?: string) => void;
   onData: () => void;
+  onRows: () => void;
   onAgain: () => void;
   onAsk: (text: string) => void;
   /** How many questions were answered already. */
   answers: number;
   onAnswers: () => void;
-}> = ({ chapter, items, data, open, map, change, busy, onShowResult, onCode, onChapter, onData, onAgain, onAsk, answers, onAnswers }) => {
+}> = ({ chapter, items, data, open, map, change, busy, onShowResult, onCode, onChapter, onData, onRows, onAgain, onAsk, answers, onAnswers }) => {
   const { locale } = useI18n();
   const t = thesisMapText[locale].results;
   const c = mapChangeText[locale];
@@ -246,6 +248,7 @@ export const MapResults: React.FC<{
         {entry && (
           <section className="sheet tm-chapter" aria-label={t.chapter(entry.name)}>
             <p className="tm-muted">{t.chapter(entry.name)}</p>
+            {entry.linked.length > 0 && <PlainDecision decision={entry.decision} linked={entry.linked} />}
             <div className="tm-text">
               {texts.map((block, b) => {
                 // The sentence is ours: it goes the way of the page, also where it begins with a name that does not.
@@ -302,6 +305,7 @@ export const MapResults: React.FC<{
         onWrite={(h) => onChapter(h.id)}
         onNotNeeded={change.notNeeded}
         onData={onData}
+        onRows={onRows}
       />
       <div className="row-wrap">
         <button type="button" className="btn" onClick={() => onChapter()}>

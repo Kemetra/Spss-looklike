@@ -1,6 +1,7 @@
 import React from "react";
 import { ArrowDown, ArrowUp, Check, CircleHelp, Link2, Play, Trash2 } from "lucide-react";
 import { LinkEditor } from "../components/LinkEditor";
+import { PlainDecision } from "../components/PlainDecision";
 import { Mixed, NameOption } from "../components/Mixed";
 import { OldNumbers } from "../components/OldNumbers";
 import { useI18n } from "../i18n";
@@ -208,6 +209,7 @@ export const HypothesisEditor: React.FC<{
           {linked.length === 0 ? t.noLink : `${d.decisionLabel}: ${decisionWithReasons(decision, reasonsOf(decision, linked, locale, d), d, false)}`}
         </p>
       )}
+      {linked.length > 0 && <PlainDecision decision={decision} linked={linked} />}
       {asksForNull(h.kind, h.text) && (
         <div className="callout callout-warn row-wrap ch-null" role="status">
           <span>{t.isItNull}</span>

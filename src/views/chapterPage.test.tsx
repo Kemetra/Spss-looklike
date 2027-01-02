@@ -28,7 +28,7 @@ const Page = ({ items, first, at = null }: { items: OutputItem[]; first: Chapter
   const [chapter, setChapter] = useState(first);
   now = chapter;
   const outputs = { items, chapter, setChapter, shelf: { open: null } } as unknown as ReturnType<typeof useOutputs>;
-  return <ChapterView outputs={outputs} data={null} change={{} as ChangeSession} busy={false} at={at} onShown={on.shown} onShowResult={on.result} onBack={on.back} onChooser={on.chooser} onMap={on.map} onData={on.data} />;
+  return <ChapterView outputs={outputs} data={null} change={{} as ChangeSession} busy={false} at={at} onShown={on.shown} onShowResult={on.result} onBack={on.back} onChooser={on.chooser} onMap={on.map} onData={on.data} onRows={vi.fn()} />;
 };
 const part = (name: string) => screen.getAllByRole("article", { name })[0];
 const head = (name: string) => within(part(name)).getAllByRole("button")[0];
@@ -114,7 +114,7 @@ describe("the page of the results chapter", () => {
     const Card = () => {
       const [chapter, setChapter] = useState<Chapter | null>({ ...NEW_CHAPTER, hypotheses: [hypothesis("a", "Satisfaction differs by study year", ["welch"])] });
       now = chapter;
-      return <ChapterView outputs={{ items: [saved], chapter, setChapter, shelf: { open: null } } as unknown as ReturnType<typeof useOutputs>} data={data} change={{ test: ran } as unknown as ChangeSession} busy={false} at="a" onShown={on.shown} onShowResult={on.result} onBack={on.back} onChooser={on.chooser} onMap={on.map} onData={on.data} />;
+      return <ChapterView outputs={{ items: [saved], chapter, setChapter, shelf: { open: null } } as unknown as ReturnType<typeof useOutputs>} data={data} change={{ test: ran } as unknown as ChangeSession} busy={false} at="a" onShown={on.shown} onShowResult={on.result} onBack={on.back} onChooser={on.chooser} onMap={on.map} onData={on.data} onRows={vi.fn()} />;
     };
     render(<Card />);
     const card = () => screen.queryByRole("group", { name: "Check its result" });

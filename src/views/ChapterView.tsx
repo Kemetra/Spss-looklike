@@ -58,7 +58,8 @@ export const ChapterView: React.FC<{
   onChooser: () => void;
   onMap: () => void;
   onData: () => void;
-}> = ({ outputs, data, change: request, busy, at, onShown, onShowResult, onBack, onChooser, onMap, onData }) => {
+  onRows: () => void;
+}> = ({ outputs, data, change: request, busy, at, onShown, onShowResult, onBack, onChooser, onMap, onData, onRows }) => {
   const { locale } = useI18n();
   const t = chapterText[locale];
   const { items } = outputs;
@@ -346,6 +347,7 @@ export const ChapterView: React.FC<{
                 onWrite={(h) => open(h.id, { write: true, page: true })}
                 onNotNeeded={request.notNeeded}
                 onData={onData}
+                onRows={onRows}
               />
             </ChapterPart>
           )}
