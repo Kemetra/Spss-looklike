@@ -6,6 +6,7 @@
 // runs, but the log of the steps before it and the name of the step that stands.
 //
 // node over_journey.cjs FULL.exe SMALL.exe full|small|quiet|again|remove SHOTS
+const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -79,8 +80,16 @@ giveUpAfter(6);
     // Removing the app takes the R along that the full one had brought.
     remove: async () => {
       say("removing the app");
-      within(3, path.join(installed, "uninstall.exe"), ["/S"]);
-      for (let i = 0; i < 120 && fs.existsSync(installed); i++) await sleep(500);
+      // The uninstaller goes on in a copy of itself. Nothing here waits for what that copy holds on to, so that
+      // giveUpAfter can still speak: three times in a row the machine stood still at this place (2 January 2027).
+      let ended = "not yet";
+      const gone = spawn(path.join(installed, "uninstall.exe"), ["/S"], { stdio: "ignore", detached: true, cwd: os.tmpdir() });
+      gone.on("exit", (code) => (ended = `with ${code}`));
+      gone.on("error", (e) => (ended = e.message));
+      for (let i = 1; i <= 240 && fs.existsSync(installed); i++) {
+        await sleep(1000);
+        if (i % 5 === 0) say(`after ${i} seconds: the uninstaller ended ${ended}; left: ${fs.existsSync(installed) ? fs.readdirSync(installed).join(", ") : "nothing"}`);
+      }
       need(!fs.existsSync(app) && !fs.existsSync(installed), `Left behind: ${fs.existsSync(installed) && fs.readdirSync(installed)}`);
       say("removed, and nothing is left behind");
     },
