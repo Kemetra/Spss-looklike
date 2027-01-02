@@ -1088,16 +1088,26 @@ export const findingsNamed = (given: Finding[], text: string): Finding[] => {
 const columnOf = (f: Finding) => /^(?:factor|whole):([^=]*)/.exec(f.key)?.[1];
 /** A factor that is asked about alone has to be there almost as a whole: "support from friends" is no "organisational support". */
 const MOSTLY = 2 / 3;
-/** What is only held constant is no factor that the hypothesis asks about: "controlling for age, …". */
-const HELD = /(?<!\p{L})(?:(?:after |when |while )?(?:controlling|adjusting|accounting) for|(?:after |when |while )?holding|(?:مع|بعد|عند) (?:ضبط|تثبيت|عزل)|بتثبيت|بضبط)(?!\p{L})[^,،;؛.]*/giu;
-/** "Workload 2": the number is a part of the name. */
+/** What is only held constant is no factor that the hypothesis asks about: "controlling for age, …". Nor is what it leaves out: "…, not age". */
+const HELD = new RegExp(
+  [
+    String.raw`(?<!\p{L})(?:(?:after |when |while )?(?:controlling|adjusting|accounting) for|(?:after |when |while |by )?holding|regardless of|irrespective of|independently of|over and above|(?:مع|بعد|عند) (?:ضبط|تثبيت|عزل|استبعاد)|بتثبيت|بضبط|بغض النظر عن|بصرف النظر عن|وليس|لا بسبب)(?!\p{L})[^,،;؛.]*`,
+    String.raw`\b(?:when|with|while|if) [^,،;؛.]*?(?:held|kept) constant\b`,
+    String.raw`(?<=[,،]\s*)(?:and |but )?(?:not|rather than|ليس)(?!\p{L})[^,،;؛.]*`,
+  ].join("|"),
+  "giu",
+);
+const digits = (text: string) => text.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660));
+/** "Workload 2" is another column than "Workload 1", and no "workload in grade 2". */
+const hasNumbers = (text: string, name: string) => {
+  const [said, own] = [text, name].map((t) => ` ${digits(t).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `);
+  return [...own.matchAll(/(\S+) (?=(\p{N}+) )/gu)].every(([, before, number]) => said.includes(`${before} ${number} `));
+};
 const numbersOf = (text: string) => text.match(/\p{N}+/gu) ?? [];
 /** The names that a text surely has. One that only stands inside a longer one is not meant: "leadership" in "leadership style". */
-function surelyIn(text: string, names: string[]): Set<string> {
-  const asked = text.replace(HELD, " ");
-  const numbers = new Set(numbersOf(asked));
+function surelyIn(asked: string, names: string[]): Set<string> {
   const share = mentioned(asked, names);
-  const there = [...new Set(names)].filter((n) => share(n) >= MOSTLY && numbersOf(n).every((d) => numbers.has(d)));
+  const there = [...new Set(names)].filter((n) => share(n) >= MOSTLY && hasNumbers(asked, n));
   const size = (n: string) => words(n).length + numbersOf(n).length;
   return new Set(
     there.filter((name) => {
@@ -1112,23 +1122,19 @@ function surelyIn(text: string, names: string[]): Set<string> {
 }
 const FACTORS = String.raw`(?:factors|dimensions|aspects|predictors|components|(?:independent )?variables)`;
 const IN_ARABIC = String.raw`(?:[أا]بعاد|عوامل|محاور|جوانب|مكونات|متغيرات(?: المستقل[ةه])?)`;
-/** Words that ask about all factors at once: "the dimensions together affect …". "All teachers" and "overall performance" do not. */
+/** Words that ask about all factors at once: "the dimensions together affect …". "All teachers", "overall performance" and "personal factors" do not. */
 const ALL_OF_THEM = new RegExp(
   [
-    String.raw`^\W*(?:all (?:of )?)?(?:the )?(?:\w+ ){0,2}${FACTORS}\b(?! of)`,
-    String.raw`\b${FACTORS}(?: \S+){0,4} (?:together|jointly|combined|as a (?:whole|set))\b`,
-    String.raw`(?<!\p{L})(?:ال|لل|بال|وال)?${IN_ARABIC}(?: \S+){0,3} (?:مجتمع[ةه]|معا|كك?ل)(?!\p{L})`,
+    String.raw`^\W*(?:all(?: of)?(?: the| these)?|the|these) (?:(?:two|three|four|five|six|seven|\d+) )?${FACTORS}\b(?! of)`,
+    String.raw`\b(?:all|the|these) (?:(?:two|three|four|five|six|seven|\d+) )?${FACTORS}(?: \S+){0,4} (?:together|jointly|combined|as a (?:whole|set))\b`,
+    String.raw`(?<!\p{L})(?:ال|لل|بال|وال)${IN_ARABIC}(?: (?:ال)?(?:مستقل|ثلاث|اربع|[أا]ربع|خمس|ست|سبع)\S*)? (?:مجتمع[ةه]|معا|ككل)(?!\p{L})`,
+    String.raw`(?<!\p{L})(?:ل|ب)?${IN_ARABIC}(?: \S+){1,3} (?:مجتمع[ةه]|معا|ككل)(?!\p{L})`,
     String.raw`(?<!(?:في|على|علي) )(?<!\p{L})(?:ل|ب)?(?:جميع|كل|كاف[ةه]) (?:ال)?${IN_ARABIC}(?!\p{L})`,
-    String.raw`(?<!\p{L})ب[أا]بعاد(?:ه|ها|هم)(?!\p{L})`,
   ].join("|"),
   "iu",
 );
-/**
- * The lines of a model that answer a hypothesis. `own`: the columns that it is known to be about, which say more than any words. Without
- * them its words have to name the factor, or ask about all of them together. null: its words name them all, or nobody can tell.
- */
-export function ownLines(all: Finding[], text: string, own: string[] = []): string[] | null {
-  if (!all.some((f) => f.key === "model")) return null;
+/** The columns of a model, those that a hypothesis is known to be about, and those that its words surely name. What it only holds constant is neither. */
+function factorsIn(all: Finding[], text: string, own: string[]) {
   const lines = all.filter((f) => columnOf(f) !== undefined);
   const columns = [...new Set(lines.map((f) => columnOf(f)!))];
   const linesOf = (column: string) => {
@@ -1136,24 +1142,38 @@ export function ownLines(all: Finding[], text: string, own: string[] = []): stri
     const whole = mine.filter((f) => f.key.startsWith("whole:"));
     return whole.length > 0 ? whole : mine;
   };
+  // The line of one group has the name of the group: "male teachers" is no question about it.
+  const nameOf = (c: string) => linesOf(c).find((f) => !f.key.includes("="))?.names[0];
+  const names = lines.filter((f) => !f.key.includes("=")).flatMap((f) => f.names);
+  const namedIn = (said: string) => {
+    const sure = surelyIn(said, names);
+    return columns.filter((c) => sure.has(nameOf(c) ?? ""));
+  };
+  const named = namedIn(text.replace(HELD, " "));
+  const held = namedIn((text.match(HELD) ?? []).join(" , ")).filter((c) => !named.includes(c));
   const known = columns.filter((c) => own.includes(c));
-  const sure = surelyIn(text, lines.flatMap((f) => f.names));
+  const asked = known.filter((c) => !held.includes(c));
+  return { columns, linesOf, named, known: asked.length > 0 ? asked : known };
+}
+/**
+ * The lines of a model that answer a hypothesis. `own`: the columns that it is known to be about, which say more than any words. Without
+ * them its words have to name the factor, or ask about all of them together. null: its words name them all, or nobody can tell.
+ */
+export function ownLines(all: Finding[], text: string, own: string[] = []): string[] | null {
+  if (!all.some((f) => f.key === "model")) return null;
+  const { columns, linesOf, named, known } = factorsIn(all, text, own);
+  const keys = (of: string[]) => of.flatMap(linesOf).map((f) => f.key);
   // The test of a model with one factor has no direction, and the line of the factor has one.
-  const wanted = known.length > 0 ? known : columns.length === 1 ? columns : columns.filter((c) => linesOf(c).some((f) => sure.has(f.names[0])));
-  // The test of them all together has no line of a factor.
-  if (known.length !== 1 && columns.length > 1 && (known.length === 0 || known.length === columns.length) && ALL_OF_THEM.test(text.replace(VOWELS, ""))) return ["model"];
-  if (wanted.length === 0 || (columns.length > 1 && wanted.length === columns.length && known.length === 0)) return null;
-  return wanted.flatMap(linesOf).map((f) => f.key);
+  if (columns.length === 1) return keys(columns);
+  if (known.length > 0 && known.length < columns.length) return keys(known);
+  if (known.length === 0 && named.length > 0) return named.length < columns.length ? keys(named) : null;
+  if (ALL_OF_THEM.test(text.replace(VOWELS, ""))) return ["model"];
+  return known.length > 0 ? keys(known) : null;
 }
 /** The factors of a model, when it has several. */
 export const severalFactors = (all: Finding[]): boolean => all.some((f) => f.key === "model") && new Set(all.flatMap((f) => columnOf(f) ?? [])).size > 1;
-/** Whether nobody can tell which of several factors a hypothesis is about, where other hypotheses share the model with it. The test of all factors together would answer each of them alike. */
-export const isUnclear = (all: Finding[], text: string, own: string[] = []): boolean => {
-  if (!severalFactors(all) || ownLines(all, text, own) !== null) return false;
-  const columns = new Set(all.flatMap((f) => columnOf(f) ?? []));
-  const isNamed = (c: string) => own.includes(c) || surelyIn(text, all.flatMap((f) => f.names)).has(all.find((f) => columnOf(f) === c)!.names[0]);
-  return ![...columns].every(isNamed);
-};
+/** Whether nobody can tell which of several factors a hypothesis is about. */
+export const isUnclear = (all: Finding[], text: string, own: string[] = []): boolean => severalFactors(all) && ownLines(all, text, own) === null && factorsIn(all, text, own).named.length === 0;
 function aboutText(given: Finding[], text: string): { found: Finding[]; isNamed: boolean } {
   // A model can hold a mediator that also changes an arrow: the same three names, and two questions. The words tell which.
   const rest = withoutNames(text, given.flatMap((f) => f.names));

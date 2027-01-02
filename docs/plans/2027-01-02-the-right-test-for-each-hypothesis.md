@@ -18,7 +18,7 @@ On 2027-01-02: no "supported" while rows may belong together and nobody has said
 
 So `ENGINE` is 16. Every number is as before; only what may be concluded changes. A link between a hypothesis and a result that was saved earlier keeps its test.
 
-What the map knows of a hypothesis says more than its words. Without it, half of a name is not enough, a longer name wins over a shorter one inside it, and a factor that is "controlled for" is not meant. Where several hypotheses take the test of all factors together, their words must ask for all factors. A hypothesis that is linked by hand to a model follows the same rule.
+What the map knows of a hypothesis says more than its words. Without it, half of a name is not enough, a longer name wins over a shorter one inside it, and a factor that is "controlled for" is not meant. Where several hypotheses take the test of all factors together, their words must ask for all factors. A factor that is surely named wins over such words, and what the words hold constant is left out also where the map knows both columns. A hypothesis that is linked by hand to a model follows the same rule.
 
 ## Limits
 

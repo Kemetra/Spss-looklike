@@ -52,10 +52,10 @@ describe("a hypothesis whose factor nobody can tell", () => {
     expect(judge("H1c applies to this study")).toEqual({ kind: "untested", good: 0, total: 0, open: true });
   });
   it("is no factor because of half a name, a longer name around it, or words about all of something else", () => {
-    const named = (a: string, b: string, text: string) => {
+    const named = (a: string, b: string, text: string, own?: string[], asks?: boolean) => {
       const [ease, other] = ["factor:V17", "factor:V18"].map((k) => findingsOf(results.regression, "en").find((f) => f.key === k)!.names[0]);
       const result = JSON.parse(JSON.stringify(results.regression).replaceAll(ease, "@1").replaceAll(other, "@2").replaceAll("@1", a).replaceAll("@2", b).replaceAll(results.regression.outcome!, "Performance")) as DataAnalysisResult;
-      return linkTo("r", [{ id: "r", kind: "analysis", result } as unknown as AnalysisItem], text).findings;
+      return linkTo("r", [{ id: "r", kind: "analysis", result } as unknown as AnalysisItem], text, own, asks).findings;
     };
     for (const text of ["Support from friends affects performance", "Encouragement affects the performance of all teachers", "Encouragement affects overall performance", "تشجيع الأصدقاء يؤثر في أداء جميع المعلمين", "تؤثر المكافأة في جميع أبعاد الأداء"]) expect(named("Organisational support", "Peer care", text), text).toEqual([]);
     expect(named("Leadership", "Leadership style", "Leadership style affects performance")).toEqual(["factor:V18"]);
@@ -63,6 +63,19 @@ describe("a hypothesis whose factor nobody can tell", () => {
     expect(named("الدعم", "الدعم الاجتماعي", "يؤثر الدعم الاجتماعي في Performance")).toEqual(["factor:V18"]);
     expect(named("Workload 1", "Workload 2", "Workload 2 affects performance")).toEqual(["factor:V18"]);
     expect(named("Organisational support", "Peer care", "Controlling for organisational support, peer care affects performance")).toEqual(["factor:V18"]);
+    expect(named("Environmental factors", "Personal factors", "Personal factors affect performance")).toEqual(["factor:V18"]);
+    for (const text of ["Social factors affect performance", "Some work aspects affect performance", "Encouragement affects the performance of male teachers"]) expect(named("Work environment", "Pay", text), text).toEqual([]);
+    for (const text of ["تؤثر الحوافز بأبعادها في Performance", "تؤثر جميع أبعاد الحوافز في Performance"]) expect(named("القيادة التحويلية", "الحوافز", text), text).toEqual(["factor:V18"]);
+    expect(named("القيادة التحويلية", "الحوافز", "يؤثر تشجيع الأصدقاء في Performance بأبعاده")).toEqual([]);
+    expect(named("العوامل النفسية", "العوامل الاجتماعية", "تؤثر العوامل الاجتماعية في كل مدرسة في Performance")).toEqual(["factor:V18"]);
+    for (const text of ["Peer care affects performance when organisational support is held constant", "Peer care affects performance regardless of organisational support", "Peer care, not organisational support, affects performance"]) expect(named("Organisational support", "Peer care", text), text).toEqual(["factor:V18"]);
+    expect(named("الدعم التنظيمي", "رعاية الزملاء", "تؤثر رعاية الزملاء في Performance بعد استبعاد أثر الدعم التنظيمي")).toEqual(["factor:V18"]);
+    expect(named("Workload 1", "Workload 2", "Workload 2 affects performance in grade 1")).toEqual(["factor:V18"]);
+    expect(named("عبء 1", "عبء 2", "يؤثر عبء ٢ في Performance")).toEqual(["factor:V18"]);
+    // What is known, without what the words hold constant; and an analysis of its own, where half a name makes a factor likely.
+    expect(named("Organisational support", "Peer care", "Peer care affects performance, controlling for organisational support", ["V17", "V18"])).toEqual(["factor:V18"]);
+    expect(named("Organisational support", "Peer care", "Support from friends affects performance", [], false)).toEqual([]);
+    expect(named("Organisational support", "Peer care", "Good schools perform", [], false)).toEqual(["model"]);
     expect(named("الدعم التنظيمي", "رعاية الزملاء", "مع ضبط الدعم التنظيمي، تؤثر رعاية الزملاء في Performance")).toEqual(["factor:V18"]);
   });
   it("keeps the test of all factors where its words ask for them all, or where it has the model alone", () => {

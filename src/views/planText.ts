@@ -203,11 +203,13 @@ function rangeOf(line: string): { says: string; holds: (code: string) => boolean
 }
 const cellsOf = (row: string) => row.split(" | ").map((c) => c.trim());
 const codeAt = (row: string) => cellsOf(row).findIndex((c) => CODE.test(c));
-/** What a row of a table is about: its longest name that the rows beside it do not share, and the short form of it in a cell of its own. */
+/**
+ * What a row of a table is about, and the short form of it in a cell of its own. `beside`: the rows of its table with it. A column that says
+ * the same in two rows, such as the outcome, tells none of them from the others.
+ */
 function nameIn(row: string, beside: string[]): string {
-  const others = beside.filter((r) => r !== row).map(cellsOf);
-  // The same outcome in every row tells none of them from the others.
-  const cells = cellsOf(row).filter((c, i) => /\p{L}/u.test(c) && !CODE.test(c) && !others.some((o) => o[i] === c));
+  const rows = [...new Set([row, ...beside])].map(cellsOf);
+  const cells = rows[0].filter((c, i) => /\p{L}/u.test(c) && !CODE.test(c) && new Set(rows.map((r) => r[i])).size === rows.length);
   // "AB1–AB4" are the items of a scale.
   const names = cells.filter((c) => !/\d/.test(c) || wordsOf(c).length > 2);
   const name = names.reduce((a, b) => (b.length > a.length ? b : a), "");
@@ -232,8 +234,8 @@ export function statementOf(row: string, sections: PlanSection[]): string {
   const label = plainText(code).replace(/\s/g, "");
   const own = lines.find((line) => labelOf(line) === label);
   if (own) return own.replace(LABEL, "").trim();
-  const name = nameIn(row, likeIt(row, sections));
   const range = lines.flatMap((line) => rangeOf(line) ?? []).find((r) => r.holds(code));
+  const name = nameIn(row, likeIt(row, sections).filter((r) => !range || range.holds(cellsOf(r)[codeAt(r)])));
   return range && name ? `${name}: ${range.says}` : name || longest;
 }
 /** A sentence about several hypotheses as each of them, where a table of the plan says what each is about. */
@@ -244,11 +246,12 @@ function eachOf(line: string, sections: PlanSection[]): string[] {
   let rows = new Map<string, string>();
   for (const first of sections.flatMap((s) => s.lines).filter((r) => isRow(r) && cellsOf(r).some(range.holds))) {
     const table = new Map<string, string>();
-    const like = likeIt(first, sections);
+    const like = likeIt(first, sections).filter((r) => range.holds(cellsOf(r)[codeAt(r)]));
+    if (like.some((r) => !nameIn(r, like))) continue;
     for (const row of like) {
       const code = cellsOf(row)[codeAt(row)];
       const key = plainText(code).replace(/\s/g, "");
-      if (range.holds(code) && !table.has(key) && nameIn(row, like)) table.set(key, row);
+      if (!table.has(key)) table.set(key, row);
     }
     if (table.size > rows.size) rows = table;
   }

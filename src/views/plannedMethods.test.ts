@@ -331,6 +331,7 @@ describe("a method that the plan refuses", () => {
     // What is taken away or answered with no here is something else than the method.
     for (const [line, id] of [["Weak items will be deleted using exploratory factor analysis.", "factors"], ["Missing values will be replaced, ANOVA will compare the groups.", "anova"], ["For the multiple regression, outliers were excluded.", "multiple"], ["Pearson correlation: outliers are excluded first.", "pearson"], ["One-way ANOVA | H1 | No", "anova"], ["معامل ارتباط بيرسون | العلاقة بين المتغيرين | لا", "pearson"]]) expect(ids(line), line).toContain(id);
     expect(ids("Method | Question | Needs normal data", "Mann-Whitney | H1 | No")).toHaveLength(1);
+    expect(ids("Test | Assumptions allowed | Used", "One-way ANOVA | No | Yes")).toContain("anova");
     expect(ids("Method | Question | Used", "Mann-Whitney | H1 | No")).toEqual([]);
     expect(ids("نمذجة المعادلات البنائية مستبعدة")).toEqual([]);
     expect(ids("اختبار ت للفروق التي لا ترتبط بالعمر")).toEqual(ids("اختبار ت للفروق"));

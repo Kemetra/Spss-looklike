@@ -151,6 +151,7 @@ const REFUSED_BEHIND = new RegExp(
 const SAYS_NO = /^\s*(?:(?:no|لا|✗|✘|❌)\s*[;؛,،:.(–—-]|(?:not (?:used|allowed|planned|permitted|applied)|excluded|prohibited|forbidden|(?:غير (?:مستخدم|مسموح|مطلوب)|مستبعد|ممنوع|محظور|مرفوض)[ةه]?)(?!\p{L}))/iu;
 /** A cell with nothing but a no. It answers what the head of its column asks. */
 const BARE_NO = /^\s*(?:no|لا|✗|✘|❌)\s*$/i;
+const YES = /^\s*(?:yes|نعم|✓|✔)\s*$/i;
 /** A table of two columns without a head: each method, and whether it is used. */
 const YES_OR_NO = /^\s*(?:yes|no|نعم|لا|✓|✔|✗|✘|❌)\s*$/i;
 const ASKS_USE = /\b(?:used?|planned|allowed|included?|permitted|applied)\b|(?:[تي]?ستخدم|استخدام|مسموح|مطبق|معتمد)/i;
@@ -160,7 +161,8 @@ function keptOf(line: string, head: string | null): string {
   const heads = head?.split(" | ") ?? [];
   const isNo = (c: string, i: number) => i > 0 && (SAYS_NO.test(c) || (BARE_NO.test(c) && heads.length === cells.length && (ASKS_USE.test(heads[i]) || (cells.length === 2 && YES_OR_NO.test(heads[i])))));
   const no = cells.reduce((last, c, i) => (isNo(c, i) ? i : last), -1);
-  return no < 0 ? line : cells.slice(no + 1).join(" | ");
+  // "Needs normal data: no, used: yes": the last answer counts.
+  return no < 0 || cells.slice(no + 1).some((c) => YES.test(c)) ? line : cells.slice(no + 1).join(" | ");
 }
 /** The first row of the table that a line stands in. */
 function headOf(lines: string[], i: number): string | null {
