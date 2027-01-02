@@ -1110,19 +1110,32 @@ const wordsToFind = (name: string) => {
   const own = all.filter((w) => !FILLERS.has(w));
   return own.length > 0 ? own : all;
 };
+/** Where a name stands in a text, its words one after the other: "social support and organisational climate" has no "organisational support". */
+function placesOf(name: string, said: string[][]): { from: number; to: number }[] {
+  const wanted = wordsToFind(name);
+  const isFiller = (at: number) => said[at]?.some((w) => FILLERS.has(w)) === true;
+  return said.flatMap((_, from) => {
+    let at = from;
+    for (const [n, w] of wanted.entries()) {
+      while (n > 0 && isFiller(at) && !said[at].some((s) => exactly(s, w))) at++;
+      if (!said[at]?.some((s) => exactly(s, w))) return [];
+      at++;
+    }
+    return wanted.length > 0 ? [{ from, to: at }] : [];
+  });
+}
 /** The names that a text has as a whole: "perceived support from friends" is no "perceived organisational support". One that only stands inside a longer one is not meant: "leadership" in "leadership style". */
-function surelyIn(asked: string, names: string[]): Set<string> {
+function surelyIn(asked: string, names: string[]): Map<string, { from: number; to: number }[]> {
   const said = words(asked).map(forms);
-  const times = (w: string) => said.filter((all) => all.some((s) => exactly(s, w))).length;
-  const there = [...new Set(names)].filter((n) => wordsToFind(n).length > 0 && wordsToFind(n).every((w) => times(w) > 0) && hasNumbers(asked, n));
-  return new Set(
-    there.filter((name) => {
-      const own = wordsToFind(name);
-      const longer = there.filter((o) => words(o).length > words(name).length && own.every((w) => words(o).some((x) => exactly(x, w))));
-      // Its words are there once more than the longer names need them.
-      return own.every((w) => times(w) > longer.filter((o) => words(o).some((x) => exactly(x, w))).length) || longer.length === 0;
-    }),
-  );
+  const all = [...new Set(names)].filter((n) => hasNumbers(asked, n)).map((name) => ({ name, at: placesOf(name, said) }));
+  const inLonger = (p: { from: number; to: number }) => all.some((o) => o.at.some((x) => x.from <= p.from && x.to >= p.to && x.to - x.from > p.to - p.from));
+  return new Map(all.map(({ name, at }) => [name, at.filter((p) => !inLonger(p))] as const).filter(([, at]) => at.length > 0));
+}
+/** Whether names stand side by side, as in "both support and care". Apart, one may change what the other does. */
+function sideBySide(text: string, places: { from: number; to: number }[]): boolean {
+  const said = words(text);
+  const sorted = [...places].sort((a, b) => a.from - b.from);
+  return sorted.every((p, i) => i === 0 || said.slice(sorted[i - 1].to, p.from).every((w) => ["and", "both", "و", "كل", "وكل", "من", "mean", "متوسط", "ومتوسط"].includes(w)));
 }
 const FACTORS = String.raw`(?:factors|dimensions|aspects|predictors|components|(?:independent )?variables)`;
 const IN_ARABIC = String.raw`(?:[أا]بعاد|عوامل|محاور|جوانب|مكونات|متغيرات(?: المستقل[ةه])?)`;
@@ -1141,9 +1154,9 @@ const ALL_OF_THEM = new RegExp(
 const ASIDE = [
   /\(?\s*(?:[αp]|[أا]لفا)\s*[≤<=≥]+\s*[\d٠-٩]*[.,٫]?[\d٠-٩]+\s*\)?/giu,
   /\bat (?:the |an? )?(?:[\d.]+ )?(?:significance )?level(?: of significance)?(?: of)?(?: [\d.]+)?/gi,
-  /(?<!\p{L})(?:عند )?مستو[ىي] (?:ال)?(?:دلال[ةه]|معنوي[ةه])(?!\p{L})/gu,
+  /(?<!\p{L})(?:عند )?مستو[ىي] (?:(?:ال)?(?:دلال[ةه]|معنوي[ةه])(?!\p{L})|\(?\s*[0٠][.,٫][\d٠-٩]+\s*\)?)/gu,
   /\b(?:in|of) (?:this|the) (?:study|sample)\b|(?<!\p{L})في (?:هذه|عين[ةه]) الدراس[ةه](?!\p{L})/giu,
-  /(?<!\p{L})(?:among|لد[ىي]|من وجه[ةه] نظر) (?!(?:the )?(?:wom[ae]n|m[ae]n|fe?males?|girls?|boys?|(?:ال)?(?:[إا]ناث|ذكور|نساء|رجال|طالبات))(?!\p{L}))[\p{L}-]+(?: [\p{L}-]+)?/giu,
+  /(?<!\p{L})(?:among|لد[ىي]|من وجه[ةه] نظر) (?!(?:[\p{L}-]+ )?(?:wom[ae]n|m[ae]n|fe?males?|girls?|boys?|(?:ال)?(?:[إا]ناث|ذكور|نساء|رجال|طالبات))(?!\p{L}))[\p{L}-]+(?: [\p{L}-]+)?/giu,
   /\(\s*[A-Z]{2,6}\s*\)/g,
   /\b(?:does|do|did|is|are|has|have) not\b/gi,
 ];
@@ -1165,7 +1178,7 @@ const ASKS_MORE = new RegExp(
 const PLAIN = new Set(
   words(`
     a an the of on in to for by with between and both is are was were be there has have had will would can does do did this that it its we expect expected hypothesis hypothesize hypothesise
-    affect affects affected effect effects impact impacts influence influences influenced predict predicts predicted explain explains contribute contributes relate relates related relation relationship association associated correlate correlates correlated correlation
+    affect affects affected effect effects impact impacts influence influences influenced predict predicts predicted predictor predictors explain explains contribute contributes relate relates related relation relationship association associated correlate correlates correlated correlation
     increase increases raise raises improve improves enhance enhances reduce reduces decrease decreases lower lowers lead leads role
     significant significantly statistical statistically significance positive positively negative negatively direct directly higher high low no
     each every all these factors factor dimensions dimension aspects aspect components component variables variable independent dependent together jointly combined as whole set mean average score scores total scale
@@ -1173,18 +1186,21 @@ const PLAIN = new Set(
     يؤثر تؤثر يوثر توثر اثر آثار تأثير تأثيرا يتأثر تتأثر علاقة العلاقة ارتباط ارتباطية يرتبط ترتبط بين كلا يسهم تسهم يساهم تساهم يفسر تفسر يتنبأ تتنبأ ينبئ تنبئ التنبؤ يؤدي تؤدي دور
     يزيد تزيد يرفع ترفع يحسن تحسن يعزز تعزز يقلل تقلل يخفض تخفض زيادة رفع تحسين خفض كلما زاد زادت ارتفع ارتفعت انخفض انخفضت
     ايجابي ايجابية ايجابيا سلبي سلبية سلبيا موجب موجبة سالب سالبة طردي طردية عكسي عكسية مباشر مباشرة لا
-    كل جميع كافة ابعاد الابعاد ابعاده ابعادها عوامل العوامل عامل محاور المحاور محور جوانب الجوانب جانب مكونات المكونات متغير متغيرات المتغيرات المستقلة المستقل التابع مجتمعة معا ككل
+    كل جميع كافة لبعد ابعاد الابعاد ابعاده ابعادها عوامل العوامل عامل محاور المحاور محور جوانب الجوانب جانب مكونات المكونات متغير متغيرات المتغيرات المستقلة المستقل التابع مجتمعة معا ككل
     في على علي من الى متوسط درجة درجات مجموع كلي كلية الكلية
   `),
 );
 /** "The two factors" are all of them only in a model of two. */
 const HOW_MANY = ["", "", "two", "three ثلاثة الثلاثة", "four اربعة الاربعة", "five خمسة الخمسة", "six ستة الستة", "seven سبعة السبعة"];
+/** Whether a text asks more than a plain claim, apart from the names: "interaction" can be the name of a column. */
+function asksMore(text: string, names: string[]): boolean {
+  const ours = names.flatMap(wordsToFind);
+  const besides = text.replace(VOWELS, "").split(/\s+/).filter((part) => !words(part).some((w) => ours.some((n) => forms(w).some((f) => exactly(f, n)))));
+  return ASKS_MORE.test(besides.join(" "));
+}
 /** Whether a text says nothing but a plain claim about these names. Each word of a name counts as often as the names need it: "job level" stays a question beside "job performance". */
 function isPlainClaim(text: string, names: string[], size: number): boolean {
   const left = names.flatMap(wordsToFind);
-  // "Interaction" can be the name of a column.
-  const besides = text.replace(VOWELS, "").split(/\s+/).filter((part) => !words(part).some((w) => left.some((n) => forms(w).some((f) => exactly(f, n)))));
-  if (ASKS_MORE.test(besides.join(" "))) return false;
   const many = new Set(words(HOW_MANY[size] ?? ""));
   return words(ASIDE.reduce((rest, out) => rest.replace(out, " "), text)).every((w) => {
     const at = left.findIndex((n) => forms(w).some((f) => exactly(f, n)));
@@ -1192,6 +1208,8 @@ function isPlainClaim(text: string, names: string[], size: number): boolean {
     return at >= 0 || /^[\p{N}.]+$/u.test(w) || forms(w).some((f) => PLAIN.has(f) || many.has(f));
   });
 }
+/** The parts of `HELD` that say what is not meant. */
+const LEAVES_OUT = /^(?:and |but )?(?:not|rather than|ليس|وليس|لا بسبب)(?!\p{L})/iu;
 /** The columns of a model, those that a hypothesis is known to be about, those that its words name, and whether its words say nothing else. */
 function factorsIn(all: Finding[], text: string, own: string[]) {
   const lines = all.filter((f) => columnOf(f) !== undefined);
@@ -1208,14 +1226,23 @@ function factorsIn(all: Finding[], text: string, own: string[]) {
     const sure = surelyIn(said, names);
     return columns.filter((c) => sure.has(nameOf(c) ?? ""));
   };
-  const said = text.replace(HELD, " ");
+  // "Not directly" leaves no factor out.
+  const said = text.replace(HELD, (part) => (LEAVES_OUT.test(part) && namedIn(part).length === 0 ? part : " "));
   const named = namedIn(said);
   const held = namedIn((text.match(HELD) ?? []).join(" , ")).filter((c) => !named.includes(c));
   // A claim about a factor says on what. Without the outcome it may be about the relationship of two factors.
   const outcomes = surelyIn(said, lines.flatMap((f) => f.names.slice(1)));
-  const isPlain = (named.length === 0 || outcomes.size > 0) && isPlainClaim(said, [...named.map((c) => nameOf(c)!), ...outcomes], columns.length);
+  const places = surelyIn(said, names);
+  const isPlain =
+    (named.length === 0 || outcomes.size > 0) &&
+    sideBySide(said, named.flatMap((c) => places.get(nameOf(c)!) ?? [])) &&
+    !asksMore(text, names) &&
+    isPlainClaim(said, [...named.map((c) => nameOf(c)!), ...outcomes.keys()], columns.length);
+  const ofAll = ALL_OF_THEM.exec(text.replace(VOWELS, ""))?.[0];
+  // "The dimensions of performance are related" asks about the outcome alone.
+  const asksAll = ofAll !== undefined && surelyIn(ofAll, [...outcomes.keys()]).size === 0;
   const known = columns.filter((c) => own.includes(c));
-  return { columns, linesOf, named, isPlain, known: known.length > 1 ? known.filter((c) => !held.includes(c)) : known, allHeld: known.length > 1 && known.every((c) => held.includes(c)) };
+  return { columns, linesOf, named, isPlain, asksAll, known: known.length > 1 ? known.filter((c) => !held.includes(c)) : known, allHeld: known.length > 1 && known.every((c) => held.includes(c)) };
 }
 /** "Together", said of factors that the text names one by one. */
 const JOINTLY = /\b(?:together|jointly|combined)\b|(?<!\p{L})(?:مجتمع[ةه]|معا)(?!\p{L})/iu;
@@ -1226,16 +1253,16 @@ const JOINTLY = /\b(?:together|jointly|combined)\b|(?<!\p{L})(?:مجتمع[ةه]
  */
 export function ownLines(all: Finding[], text: string, own: string[] = []): string[] | null {
   if (!all.some((f) => f.key === "model")) return null;
-  const { columns, linesOf, named, known, allHeld, isPlain } = factorsIn(all, text, own);
+  const { columns, linesOf, named, known, allHeld, isPlain, asksAll } = factorsIn(all, text, own);
   const keys = (of: string[]) => of.flatMap(linesOf).map((f) => f.key);
   const bare = text.replace(VOWELS, "");
   if (columns.length === 0) return null;
   // The test of a model with one factor has no direction, and the line of the factor has one.
   if (columns.length === 1) return keys(columns);
   if (allHeld) return [];
-  if (known.length > 0) return known.length === columns.length && ALL_OF_THEM.test(bare) ? ["model"] : keys(known);
+  if (known.length > 0) return known.length === columns.length && asksAll ? ["model"] : keys(known);
   if (isPlain && named.length > 0) return named.length === columns.length && JOINTLY.test(bare) ? ["model"] : keys(named);
-  if (isPlain && ALL_OF_THEM.test(bare)) return ["model"];
+  if (isPlain && asksAll) return ["model"];
   return findingsNamed(all, text).some((f) => f.key !== "model" && columnOf(f) === undefined) ? null : [];
 }
 /** The factors of a model, when it has several. */
