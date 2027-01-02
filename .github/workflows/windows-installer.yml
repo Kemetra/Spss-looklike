@@ -389,14 +389,50 @@ jobs:
           node update_journey.cjs ../../setup/older-setup.exe ../../setup/${{ matrix.to == 'small' && 'Thesis-Studio-Setup-Small.exe' || 'Thesis-Studio-Setup.exe' }} "$env:RUNNER_TEMP/update"
           exit $LASTEXITCODE
 
-      - name: Install the full one and the small one over each other
+      # Four to five minutes together. One step for each part, so that it can be seen where the machine stands still.
+      - name: Install the full one over the small one
         if: matrix.to == 'small'
-        # Four to five minutes.
-        timeout-minutes: 17
+        timeout-minutes: 7
         shell: pwsh
         run: |
           Set-Location e2e/windows
-          node over_journey.cjs ../../setup/Thesis-Studio-Setup.exe ../../setup/Thesis-Studio-Setup-Small.exe "$env:RUNNER_TEMP/update/over"
+          node over_journey.cjs ../../setup/Thesis-Studio-Setup.exe ../../setup/Thesis-Studio-Setup-Small.exe full "$env:RUNNER_TEMP/update/over"
+          exit $LASTEXITCODE
+
+      - name: Install the small one over the full one
+        if: matrix.to == 'small'
+        timeout-minutes: 7
+        shell: pwsh
+        run: |
+          Set-Location e2e/windows
+          node over_journey.cjs ../../setup/Thesis-Studio-Setup.exe ../../setup/Thesis-Studio-Setup-Small.exe small "$env:RUNNER_TEMP/update/over"
+          exit $LASTEXITCODE
+
+      - name: Install the small one again without questions
+        if: matrix.to == 'small'
+        timeout-minutes: 7
+        shell: pwsh
+        run: |
+          Set-Location e2e/windows
+          node over_journey.cjs ../../setup/Thesis-Studio-Setup.exe ../../setup/Thesis-Studio-Setup-Small.exe quiet "$env:RUNNER_TEMP/update/over"
+          exit $LASTEXITCODE
+
+      - name: Install both again where R is gone
+        if: matrix.to == 'small'
+        timeout-minutes: 7
+        shell: pwsh
+        run: |
+          Set-Location e2e/windows
+          node over_journey.cjs ../../setup/Thesis-Studio-Setup.exe ../../setup/Thesis-Studio-Setup-Small.exe again "$env:RUNNER_TEMP/update/over"
+          exit $LASTEXITCODE
+
+      - name: Remove the app
+        if: matrix.to == 'small'
+        timeout-minutes: 7
+        shell: pwsh
+        run: |
+          Set-Location e2e/windows
+          node over_journey.cjs ../../setup/Thesis-Studio-Setup.exe ../../setup/Thesis-Studio-Setup-Small.exe remove "$env:RUNNER_TEMP/update/over"
           exit $LASTEXITCODE
 
       - uses: actions/upload-artifact@v4
