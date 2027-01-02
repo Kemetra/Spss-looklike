@@ -19,8 +19,12 @@ const kept = path.join(os.tmpdir(), "over-journey-work.json");
 const gigabytes = (bytes) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 /** What is free on the machine: without room it can stand still. */
 function room() {
-  const { bavail, bsize } = fs.statfsSync(installed);
-  say(`free: ${gigabytes(bavail * bsize)} on the disk, ${gigabytes(os.freemem())} of memory`);
+  try {
+    const { bavail, bsize } = fs.statfsSync(installed);
+    say(`free: ${gigabytes(bavail * bsize)} on the disk, ${gigabytes(os.freemem())} of memory`);
+  } catch (e) {
+    say(`what is free is not known: ${e.message}`);
+  }
 }
 
 /** Opens the app, looks at its R and at the work in it, and closes it. */

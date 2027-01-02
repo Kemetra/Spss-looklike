@@ -390,9 +390,10 @@ jobs:
           exit $LASTEXITCODE
 
       # Four to five minutes together. One step for each part, so that it can be seen where the machine stands still.
+      # A window that is stuck says so after 8 minutes.
       - name: Install the full one over the small one
         if: matrix.to == 'small'
-        timeout-minutes: 7
+        timeout-minutes: 12
         shell: pwsh
         run: |
           Set-Location e2e/windows
@@ -401,7 +402,7 @@ jobs:
 
       - name: Install the small one over the full one
         if: matrix.to == 'small'
-        timeout-minutes: 7
+        timeout-minutes: 12
         shell: pwsh
         run: |
           Set-Location e2e/windows
@@ -419,7 +420,7 @@ jobs:
 
       - name: Install both again where R is gone
         if: matrix.to == 'small'
-        timeout-minutes: 7
+        timeout-minutes: 12
         shell: pwsh
         run: |
           Set-Location e2e/windows
