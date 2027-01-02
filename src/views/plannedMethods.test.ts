@@ -328,11 +328,16 @@ describe("a method that the plan refuses", () => {
     expect(ids("نستخدم الانحدار المتعدد، لا stepwise regression")).toEqual(["multiple"]);
     expect(ids("Stepwise regression | No", "Multiple regression | Yes")).toEqual(["multiple"]);
     expect(ids("One-way ANOVA | No difference between the groups")).toEqual(["anova"]);
+    // What is taken away or answered with no here is something else than the method.
+    for (const [line, id] of [["Weak items will be deleted using exploratory factor analysis.", "factors"], ["Missing values will be replaced, ANOVA will compare the groups.", "anova"], ["For the multiple regression, outliers were excluded.", "multiple"], ["Pearson correlation: outliers are excluded first.", "pearson"], ["One-way ANOVA | H1 | No", "anova"], ["معامل ارتباط بيرسون | العلاقة بين المتغيرين | لا", "pearson"]]) expect(ids(line), line).toContain(id);
+    expect(ids("Method | Question | Needs normal data", "Mann-Whitney | H1 | No")).toHaveLength(1);
+    expect(ids("Method | Question | Used", "Mann-Whitney | H1 | No")).toEqual([]);
+    expect(ids("نمذجة المعادلات البنائية مستبعدة")).toEqual([]);
     expect(ids("اختبار ت للفروق التي لا ترتبط بالعمر")).toEqual(ids("اختبار ت للفروق"));
   });
   it("is no method of a plan that an earlier version saved as promised either", () => {
     const old = (text: string) => compareMethods([{ id: "stepwise", text, section: "", off: false }], new Set(["multiple"]));
-    for (const text of refused) expect(old(text), text).toEqual([]);
+    for (const text of refused.filter((r) => !/\| (?:No|لا)$/.test(r))) expect(old(text), text).toEqual([]);
     expect(old("Stepwise multiple regression")).toMatchObject([{ id: "stepwise", state: "other" }]);
     // The words that were kept can be cut in the middle of the name.
     expect(old("…regression of all factors")).toHaveLength(1);

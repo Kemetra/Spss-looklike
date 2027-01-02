@@ -139,14 +139,35 @@ const REFUSED_BEFORE = new RegExp(
     "(?: (?:to|use|using|want|need|run|running|apply|do|doing|like|include|perform|the|a|an|any|s|test|استخدام|استخدم|تطبيق|اجراء|الي|ان|في|اي|(?:ال|ل|لل|ب)?اختبار\\S*|طريقه|اسلوب|تحليل|مقارنات|نموذج|معامل))* ?(?:ال|ل|لل|ب)?$",
   "u",
 );
-const REFUSED_BEHIND = /^(?: \S+){0,2} (?:(?:should|must|will|may|can) not be|(?:is|are) not (?:needed|wanted|allowed|used|planned)|(?:is|are|was|were) (?:excluded|prohibited|forbidden|avoided|rejected|ruled out)|غير (?:مطلوب|مسموح|مناسب|مستخدم)|(?:مستبعد|ممنوع|محظور|مرفوض)(?!\p{L})|لا (?:اريد|نريد|نستخدم|استخدم|يستخدم|تستخدم))/u;
-/** A cell that says no to what stands before it in its row: "NO; …", "لا", "not used". "No difference" says something else. */
-const SAYS_NO = /^\s*(?:(?:no|لا|✗|✘|❌)\s*(?:$|[;؛,،:.(–—-])|(?:not (?:used|allowed|planned|permitted|applied)|excluded|prohibited|forbidden|(?:غير (?:مستخدم|مسموح|مطلوب)|مستبعد|ممنوع|محظور|مرفوض)[ةه]?)(?!\p{L}))/iu;
-/** What a row of a table promises: its cells without those that a later cell says no to. A sentence stays as it is. */
-function keptOf(line: string): string {
+/** In a plan these words speak of answers and items: "weak items will be deleted using factor analysis". Only a request takes a method away with them. */
+const TAKES_AWAY = /(?<!\p{L})(?:remov|delet|replac|omit|drop|skip|leave out|احذف|حذف|ازل|ازاله|استبد|الغ)/u;
+const REFUSED_BEHIND = new RegExp(
+  "^(?: \\S+){0,2} (?:(?:should|must|will|may|can) not be|(?:is|are) not (?:needed|wanted|allowed)|غير (?:مطلوب|مسموح|مناسب)|لا (?:اريد|نريد|نستخدم|استخدم|يستخدم|تستخدم))" +
+    // "In the t test, outliers were excluded" excludes no test, so nothing but the rest of the name stands between.
+    "|^(?: (?:regression|selection|entry|tests?|analysis|methods?|models?|procedures?|approach))? (?:(?:is|are) not (?:used|planned)|(?:is|are|was|were) (?:excluded|prohibited|forbidden|avoided|rejected|ruled out)|(?:غير مستخدم|مستبعد|ممنوع|محظور|مرفوض)[هة]?(?!\\p{L}))",
+  "u",
+);
+/** A cell that says itself that what stands before it in its row is not done: "NO; …", "not used". "No difference" says something else. */
+const SAYS_NO = /^\s*(?:(?:no|لا|✗|✘|❌)\s*[;؛,،:.(–—-]|(?:not (?:used|allowed|planned|permitted|applied)|excluded|prohibited|forbidden|(?:غير (?:مستخدم|مسموح|مطلوب)|مستبعد|ممنوع|محظور|مرفوض)[ةه]?)(?!\p{L}))/iu;
+/** A cell with nothing but a no. It answers what the head of its column asks. */
+const BARE_NO = /^\s*(?:no|لا|✗|✘|❌)\s*$/i;
+/** A table of two columns without a head: each method, and whether it is used. */
+const YES_OR_NO = /^\s*(?:yes|no|نعم|لا|✓|✔|✗|✘|❌)\s*$/i;
+const ASKS_USE = /\b(?:used?|planned|allowed|included?|permitted|applied)\b|(?:[تي]?ستخدم|استخدام|مسموح|مطبق|معتمد)/i;
+/** What a row of a table promises: its cells without those that a later cell says no to. A sentence stays as it is. `head`: the first row of the table. */
+function keptOf(line: string, head: string | null): string {
   const cells = line.split(" | ");
-  const no = cells.reduce((last, c, i) => (i > 0 && SAYS_NO.test(c) ? i : last), -1);
+  const heads = head?.split(" | ") ?? [];
+  const isNo = (c: string, i: number) => i > 0 && (SAYS_NO.test(c) || (BARE_NO.test(c) && heads.length === cells.length && (ASKS_USE.test(heads[i]) || (cells.length === 2 && YES_OR_NO.test(heads[i])))));
+  const no = cells.reduce((last, c, i) => (isNo(c, i) ? i : last), -1);
   return no < 0 ? line : cells.slice(no + 1).join(" | ");
+}
+/** The first row of the table that a line stands in. */
+function headOf(lines: string[], i: number): string | null {
+  const isRow = (line: string | undefined) => line?.includes(" | ") === true;
+  if (!isRow(lines[i])) return null;
+  while (isRow(lines[i - 1])) i--;
+  return lines[i];
 }
 /** "Do not use LSD, Duncan or Dunnett" refuses all three. */
 const JOINED = /^(?: (?:and|or|nor|the|s|tests?|او|ولا|و|اختبار\S*|(?:و|ول|وب)اختبار\S*))* ?و?(?:ال)?$/;
@@ -166,12 +187,16 @@ interface Span {
 }
 const meet = (a: Span, b: Span) => a.from < b.to && b.from < a.to;
 
-/** The names that a request refuses, with those that it lists beside them. */
-function refusedOf<N extends Span>(text: string, names: N[]): N[] {
+/** The names that a text refuses, with those that it lists beside them. */
+function refusedOf<N extends Span>(text: string, names: N[], inPlan = false): N[] {
+  const before = (said: string) => {
+    const no = REFUSED_BEFORE.exec(said)?.[0];
+    return no !== undefined && !(inPlan && TAKES_AWAY.test(no));
+  };
   const refused: N[] = [];
   for (const name of [...names].sort((a, b) => a.from - b.from)) {
     const listed = refused.some((r) => meet(r, name) || (r.to <= name.from && JOINED.test(text.slice(r.to, name.from))));
-    if (listed || REFUSED_BEFORE.test(text.slice(0, name.from)) || REFUSED_BEHIND.test(text.slice(name.to))) refused.push(name);
+    if (listed || before(text.slice(0, name.from)) || REFUSED_BEHIND.test(text.slice(name.to))) refused.push(name);
   }
   return refused;
 }
@@ -197,7 +222,7 @@ function namedIn(said: string, promised = true): { id: MethodId; at: number }[] 
   }
   if (promised && NOT.test(text)) return [];
   const names = METHOD_IDS.flatMap((id) => [...text.matchAll(EVERY.get(id)!)].map((m) => ({ id, from: m.index, to: m.index + m[0].length })));
-  const refused = refusedOf(text, names);
+  const refused = refusedOf(text, names, promised);
   const free = parts.map((p) => !names.some((n) => meet(n, p)));
   // What stands before the first method is said of all of them.
   const start = text.slice(0, parts[free.indexOf(false)]?.from ?? 0);
@@ -222,7 +247,7 @@ export function methodsIn(sections: PlanSection[]): Named[] {
   for (const s of sections)
     s.lines.forEach((line, i) => {
       if (!saysHow(s, i)) return;
-      for (const said of sentencesOf(keptOf(line))) {
+      for (const said of sentencesOf(keptOf(line, headOf(s.lines, i)))) {
         if (TOLD.test(said)) continue;
         for (const { id, at } of namedIn(said)) if (!found.has(id)) found.set(id, { id, text: cutAround(said, at, LONGEST), section: headingOf(s, i), off: false });
       }
@@ -234,9 +259,9 @@ export function methodsIn(sections: PlanSection[]): Named[] {
 const promisedOf = (named: Named[]): Named[] =>
   named.filter(({ id, text }) => {
     if (!methodOf(id).words.test(plainText(text))) return true;
-    const kept = plainText(keptOf(text));
+    const kept = plainText(keptOf(text, null));
     const names = [...kept.matchAll(EVERY.get(id)!)].map((m) => ({ from: m.index, to: m.index + m[0].length }));
-    return names.length > refusedOf(kept, names).length;
+    return names.length > refusedOf(kept, names, true).length;
   });
 
 /** The methods that a person names in a request, each once. "If there is no LSD, then …" asks for it too, and "without LSD" does not. */

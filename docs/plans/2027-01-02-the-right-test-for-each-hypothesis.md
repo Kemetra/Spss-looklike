@@ -18,8 +18,12 @@ On 2027-01-02: no "supported" while rows may belong together and nobody has said
 
 So `ENGINE` is 16. Every number is as before; only what may be concluded changes. A link between a hypothesis and a result that was saved earlier keeps its test.
 
+What the map knows of a hypothesis says more than its words. Without it, half of a name is not enough, a longer name wins over a shorter one inside it, and a factor that is "controlled for" is not meant. Where several hypotheses take the test of all factors together, their words must ask for all factors. A hypothesis that is linked by hand to a model follows the same rule.
+
 ## Limits
 
+- Several hypotheses on one table of correlations are still found by the names in their words alone.
+- Where one unit has more than two rows, such as pupils of a school, the map does not offer to join them, and leads to My data.
 - The map joins two people with the mean of their two scores. Other ways, such as a difference or two columns, are on My data.
 - Units without both people are left out and counted. When the plan keeps them, the analysis has to be made on My data.
 - The level of each axis is described for each of the two people, and not for their mean.

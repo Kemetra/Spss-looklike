@@ -89,4 +89,8 @@ describe("what each hypothesis of a shared analysis asks about", () => {
     expect(ownFactors(shared, shared[0].steps[0])).toEqual([["S1"], ["S2"]]);
     expect(ownFactors(place.slice(0, 1), place[0].steps[0])).toEqual([[]]);
   });
+  it("stays its own where another hypothesis asks about it too", () => {
+    const nested = withShared(mapOf(row("rest", step("regression", "S4", ["S1"])), row("both", step("regression", "S4", ["S1", "S2"]))), { S4: true });
+    expect(ownFactors(nested, nested[0].steps[0])).toEqual([["S1"], ["S1", "S2"]]);
+  });
 });

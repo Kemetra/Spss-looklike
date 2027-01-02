@@ -89,7 +89,7 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
   const edit = (change: (map: ThesisMap) => Partial<ThesisMap>) =>
     map?.state === "open" &&
     patch(map.id, (m) => {
-      const next = { ...m, ...change(m) };
+      const next = { ...m, lost: undefined, ...change(m) };
       // Another hypothesis or another item can change which factors stand together.
       return Object.keys(next.together).length > 0 ? { ...next, rows: withShared(next, next.together) } : next;
     });
@@ -307,7 +307,7 @@ export function useThesisMap(session: ReturnType<typeof useDataAnalysis>, output
     readPlan, pastePlan, readQuestionnaire, takeExample, tick, receive, drawAlone, redraw, sayName, approve,
     dropPlan: () => setPlan(null),
     dropQuestionnaire: () => setQuestionnaire(null),
-    answer: (change: Partial<MapAnswers>) => edit((m) => ({ answers: { ...m.answers, ...change }, lost: undefined })),
+    answer: (change: Partial<MapAnswers>) => edit((m) => ({ answers: { ...m.answers, ...change } })),
     setDescribe: (describe: boolean) => edit(() => ({ describe })),
     /** Whether a description that the plan names is made. */
     turnMethod: (id: MethodId, on: boolean) => edit((m) => ({ named: m.named.map((n) => (n.id === id ? { ...n, off: !on } : n)) })),

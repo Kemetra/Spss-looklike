@@ -189,6 +189,15 @@ describe("hypotheses in a table", () => {
     const lines = ["الهدوء | H1", "الإضاءة | H2", "H1 إلى H2: يوجد أثر إيجابي لكل جانب في التركيز"];
     expect(hypothesesIn([{ id: 1, title: "الفرضيات", kind: "hypotheses", lines }]).map((h) => h.text)).toEqual(["الهدوء: يوجد أثر إيجابي لكل جانب في التركيز", "الإضاءة: يوجد أثر إيجابي لكل جانب في التركيز"]);
   });
+  it("take their name from what differs between the rows, and from their own table", () => {
+    const says = "H1–H2: There is an effect on beauty (see the table).";
+    const rows = ["H1 | Water | Garden beauty", "H2 | Plants | Garden beauty"];
+    const read = (lines: string[]) => hypothesesIn([{ id: 1, title: "Hypotheses", kind: "hypotheses", lines }]).map((h) => h.text);
+    const wanted = ["Water: There is an effect on beauty (see the table).", "Plants: There is an effect on beauty (see the table)."];
+    expect(read([says, ...rows])).toEqual(wanted);
+    expect(read(["Miller et al. | 2014 | H1", says, ...rows])).toEqual(wanted);
+    expect(read([says, "H1 | Garden beauty", "H2 | Garden beauty"])).toEqual([says]);
+  });
   it("keep a sentence about several where no table names them, and never show a raw row", () => {
     expect(hypothesesIn([{ ...sections[0], lines: [range] }])).toHaveLength(1);
     expect(statementOf(table[1], [{ ...sections[0], lines: table }])).toBe("Quiet of the rooms (QU)");

@@ -21,9 +21,9 @@ describe("the line of a model that answers a hypothesis", () => {
   it("is found where the words name the factor and not the outcome", () => {
     expect(lines("regression", "Mean ease: each aspect has a positive effect on SAT")).toEqual(["factor:V17"]);
   });
-  it("is left to the words where they name both, all factors or none", () => {
-    expect(lines("regression", "Mean ease has an effect on mean satisfaction", ["V18"])).toBeNull();
-    expect(lines("regression", "The aspects together have an effect")).toBeNull();
+  it("is the known one also where the words sound like another, and that of the model where they ask for all", () => {
+    expect(lines("regression", "Mean ease has an effect on mean satisfaction", ["V18"])).toEqual(["factor:V18"]);
+    expect(lines("regression", "The aspects together have an effect")).toEqual(["model"]);
     expect(lines("correlation", "Anything", ["V2"])).toBeNull();
   });
   it("goes with the link that a new result gets", () => {
@@ -44,12 +44,26 @@ describe("the line of a model that answers a hypothesis", () => {
 
 describe("a hypothesis whose factor nobody can tell", () => {
   const item = { id: "r", kind: "analysis", result: results.regression } as unknown as AnalysisItem;
-  const judge = (text: string, shared = true) => {
-    const link = linkTo("r", [item], text, undefined, shared);
+  const judge = (text: string, asks = true) => {
+    const link = linkTo("r", [item], text, undefined, asks);
     return decide("research", resolve([link], [item], text, "en", "research"), text);
   };
   it("waits for the person instead of taking the test of all factors", () => {
     expect(judge("H1c applies to this study")).toEqual({ kind: "untested", good: 0, total: 0, open: true });
+  });
+  it("is no factor because of half a name, a longer name around it, or words about all of something else", () => {
+    const named = (a: string, b: string, text: string) => {
+      const [ease, other] = ["factor:V17", "factor:V18"].map((k) => findingsOf(results.regression, "en").find((f) => f.key === k)!.names[0]);
+      const result = JSON.parse(JSON.stringify(results.regression).replaceAll(ease, "@1").replaceAll(other, "@2").replaceAll("@1", a).replaceAll("@2", b).replaceAll(results.regression.outcome!, "Performance")) as DataAnalysisResult;
+      return linkTo("r", [{ id: "r", kind: "analysis", result } as unknown as AnalysisItem], text).findings;
+    };
+    for (const text of ["Support from friends affects performance", "Encouragement affects the performance of all teachers", "Encouragement affects overall performance", "تشجيع الأصدقاء يؤثر في أداء جميع المعلمين", "تؤثر المكافأة في جميع أبعاد الأداء"]) expect(named("Organisational support", "Peer care", text), text).toEqual([]);
+    expect(named("Leadership", "Leadership style", "Leadership style affects performance")).toEqual(["factor:V18"]);
+    expect(named("Leadership", "Leadership style", "Leadership affects performance")).toEqual(["factor:V17"]);
+    expect(named("الدعم", "الدعم الاجتماعي", "يؤثر الدعم الاجتماعي في Performance")).toEqual(["factor:V18"]);
+    expect(named("Workload 1", "Workload 2", "Workload 2 affects performance")).toEqual(["factor:V18"]);
+    expect(named("Organisational support", "Peer care", "Controlling for organisational support, peer care affects performance")).toEqual(["factor:V18"]);
+    expect(named("الدعم التنظيمي", "رعاية الزملاء", "مع ضبط الدعم التنظيمي، تؤثر رعاية الزملاء في Performance")).toEqual(["factor:V18"]);
   });
   it("keeps the test of all factors where its words ask for them all, or where it has the model alone", () => {
     expect(judge("The aspects together have an effect").open).toBeUndefined();

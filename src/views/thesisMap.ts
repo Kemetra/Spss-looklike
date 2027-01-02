@@ -359,7 +359,7 @@ export interface MapQuestions {
   turn: { axis: MapAxis; item: DataColumn; answer: boolean | null }[];
   once: boolean;
   /** Several rows have the same unit, and nobody has said why. `roles`: the columns that could tell its two people apart; `role`: the likely one. */
-  pair: { unit: DataColumn; roles: DataColumn[]; role: string } | null;
+  pair: { unit: DataColumn; two: boolean; roles: DataColumn[]; role: string } | null;
   twice: { key: string; names: string[]; answer: boolean | null }[];
   askRole: DataColumn[];
   suspects: ReturnType<typeof readChoices>["suspects"];
@@ -373,7 +373,9 @@ export function pairIn(data: DatasetSummary, answers: Pick<MapAnswers, "role">):
   const unit = data.columns.find((c) => c.key === sign?.unit);
   if (!sign || !unit) return null;
   const roles = data.columns.filter((c) => c.origin === null && c.key !== unit.key && c.answers.length === 2 && c.distinct === 2);
-  return { unit, roles, role: answers.role || (roles.some((c) => c.key === sign.role) ? sign.role! : "") };
+  // Eight pupils of one school are no two people of it.
+  const two = unit.valid <= 2.1 * unit.distinct;
+  return { unit, two, roles, role: answers.role || (roles.some((c) => c.key === sign.role) ? sign.role! : "") };
 }
 
 /** The preparation with what the person said of rows that name one unit. The two people of a unit are put in one row after the scores of each were made. */

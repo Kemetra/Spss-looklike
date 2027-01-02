@@ -355,7 +355,7 @@ export function useMapChange(session: ReturnType<typeof useDataAnalysis>, output
             });
           }
                     outputs.changeChapter((ch, all) => {
-            const link = { ...linkTo(itemId, all, test.text), expected: directionOf(test.text, test.choices.kind) };
+            const link = { ...linkTo(itemId, all, test.text, undefined, ch.hypotheses.some((h) => h.id !== target && h.results.some((l) => l.itemId === itemId))), expected: directionOf(test.text, test.choices.kind) };
             const links = [...(made.get(target) ?? []), link];
             made.set(target, links);
             return { ...ch, hypotheses: ch.hypotheses.map((h) => (h.id === target ? { ...h, results: links } : h)) };

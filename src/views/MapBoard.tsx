@@ -116,12 +116,12 @@ const PairAnswer: React.FC<{ pair: NonNullable<MapQuestions["pair"]>; answers: M
   return (
     <fieldset className="tm-question">
       <legend>{t.question(unit)}</legend>
-      <label className="da-check">
+      {pair.two && <label className="da-check">
         <input type="radio" name="tm-pair" checked={answers.rows === "mean"} disabled={pair.roles.length === 0} onChange={() => onChange({ rows: "mean", once: true })} />
         <span>
           {t.mean(unit)} <span className="sheet-meta">{pair.roles.length === 0 ? t.noRole : t.meanMore}</span>
         </span>
-      </label>
+      </label>}
       {answers.rows === "mean" && (
         <label className="da-field">
           <span className="field-label">{t.role}</span>

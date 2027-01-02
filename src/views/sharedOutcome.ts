@@ -84,7 +84,9 @@ export function ownFactors(rows: MapRow[], step: MapStep): string[][] {
     const mine = r.steps.find((s) => sameChoices(s.choices, step.choices));
     return mine?.alone ? factorsOf({ ...mine, ...mine.alone }) : [];
   });
-  return asked.map((keys) => keys.filter((k) => !asked.every((others) => others.includes(k))));
+  const apart = asked.map((keys) => keys.filter((k) => !asked.every((others) => others.includes(k))));
+  // A factor that one of them has alone is its own question, so it is none that the others only hold constant.
+  return asked.some((keys, i) => keys.length > 0 && apart[i].length === 0) ? asked : apart;
 }
 
 const TOGETHER = new RegExp(

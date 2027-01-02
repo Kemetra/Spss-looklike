@@ -202,15 +202,23 @@ function rangeOf(line: string): { says: string; holds: (code: string) => boolean
   };
 }
 const cellsOf = (row: string) => row.split(" | ").map((c) => c.trim());
-/** What a row of a table is about: its longest name, and the short form of it that stands in a cell of its own. */
-function nameIn(row: string): string {
-  const cells = cellsOf(row).filter((c) => /\p{L}/u.test(c) && !CODE.test(c));
-  // "FR1–FR4" are the items of a scale.
+const codeAt = (row: string) => cellsOf(row).findIndex((c) => CODE.test(c));
+/** What a row of a table is about: its longest name that the rows beside it do not share, and the short form of it in a cell of its own. */
+function nameIn(row: string, beside: string[]): string {
+  const others = beside.filter((r) => r !== row).map(cellsOf);
+  // The same outcome in every row tells none of them from the others.
+  const cells = cellsOf(row).filter((c, i) => /\p{L}/u.test(c) && !CODE.test(c) && !others.some((o) => o[i] === c));
+  // "AB1–AB4" are the items of a scale.
   const names = cells.filter((c) => !/\d/.test(c) || wordsOf(c).length > 2);
   const name = names.reduce((a, b) => (b.length > a.length ? b : a), "");
   const short = names.find((c) => /^[A-Z]{2,6}$/.test(c) && c !== name && !name.includes(c));
   return short ? `${name} (${short})` : name;
 }
+/** The rows that are built like this one, each with the number of a hypothesis in the same place: its own table. */
+const likeIt = (row: string, sections: PlanSection[]) => {
+  const [at, size] = [codeAt(row), cellsOf(row).length];
+  return sections.flatMap((s) => s.lines).filter((r) => isRow(r) && cellsOf(r).length === size && codeAt(r) === at);
+};
 /**
  * The hypothesis that a row of a table stands for, in the words of the plan: the sentence that has its number, or what one sentence says of
  * several with the name of this one before it. Without such a sentence, its longest cell.
@@ -224,7 +232,7 @@ export function statementOf(row: string, sections: PlanSection[]): string {
   const label = plainText(code).replace(/\s/g, "");
   const own = lines.find((line) => labelOf(line) === label);
   if (own) return own.replace(LABEL, "").trim();
-  const name = nameIn(row);
+  const name = nameIn(row, likeIt(row, sections));
   const range = lines.flatMap((line) => rangeOf(line) ?? []).find((r) => r.holds(code));
   return range && name ? `${name}: ${range.says}` : name || longest;
 }
@@ -232,11 +240,17 @@ export function statementOf(row: string, sections: PlanSection[]): string {
 function eachOf(line: string, sections: PlanSection[]): string[] {
   const range = rangeOf(line);
   if (!range) return [line];
-  const rows = new Map<string, string>();
-  for (const row of sections.flatMap((s) => s.lines).filter(isRow)) {
-    const code = cellsOf(row).find(range.holds);
-    const key = code && plainText(code).replace(/\s/g, "");
-    if (key && !rows.has(key) && nameIn(row)) rows.set(key, row);
+  // A list of sources can name a hypothesis too. The table that names the most of them is the one that is meant.
+  let rows = new Map<string, string>();
+  for (const first of sections.flatMap((s) => s.lines).filter((r) => isRow(r) && cellsOf(r).some(range.holds))) {
+    const table = new Map<string, string>();
+    const like = likeIt(first, sections);
+    for (const row of like) {
+      const code = cellsOf(row)[codeAt(row)];
+      const key = plainText(code).replace(/\s/g, "");
+      if (range.holds(code) && !table.has(key) && nameIn(row, like)) table.set(key, row);
+    }
+    if (table.size > rows.size) rows = table;
   }
   return rows.size < 2 ? [line] : [...rows].sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true })).map(([, row]) => statementOf(row, sections));
 }
