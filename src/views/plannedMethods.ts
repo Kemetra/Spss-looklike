@@ -162,7 +162,7 @@ function keptOf(line: string, head: string | null): string {
   const isNo = (c: string, i: number) => i > 0 && (SAYS_NO.test(c) || (BARE_NO.test(c) && heads.length === cells.length && (ASKS_USE.test(heads[i]) || (cells.length === 2 && YES_OR_NO.test(heads[i])))));
   const no = cells.reduce((last, c, i) => (isNo(c, i) ? i : last), -1);
   // "Needs normal data: no, used: yes": the last answer counts.
-  return no < 0 || cells.slice(no + 1).some((c) => YES.test(c)) ? line : cells.slice(no + 1).join(" | ");
+  return no < 0 || cells.some((c, i) => i > no && YES.test(c) && ASKS_USE.test(heads[i] ?? "")) ? line : cells.slice(no + 1).join(" | ");
 }
 /** The first row of the table that a line stands in. */
 function headOf(lines: string[], i: number): string | null {

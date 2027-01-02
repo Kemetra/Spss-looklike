@@ -18,7 +18,9 @@ On 2027-01-02: no "supported" while rows may belong together and nobody has said
 
 So `ENGINE` is 16. Every number is as before; only what may be concluded changes. A link between a hypothesis and a result that was saved earlier keeps its test.
 
-What the map knows of a hypothesis says more than its words. Without it, half of a name is not enough, a longer name wins over a shorter one inside it, and a factor that is "controlled for" is not meant. Where several hypotheses take the test of all factors together, their words must ask for all factors. A factor that is surely named wins over such words, and what the words hold constant is left out also where the map knows both columns. A hypothesis that is linked by hand to a model follows the same rule.
+What the map knows of a hypothesis says more than its words. Without it, as with a result that is linked by hand, the words choose a factor only where they name it as a whole and make a plain claim. The app has a list of the words that a plain claim is made of (`PLAIN` in `findings.ts`). Any other word, such as a second factor, a condition or an unusual way to name a control, makes it ask the person. This is on purpose: no list can hold every way to say "controlled for", and one question too many is better than a wrong "supported". The test of all factors together counts only where such a plain sentence asks for all of them.
+
+An analysis that was made for one hypothesis alone answers it as a whole, unless a part of a name makes one factor likely; then the app asks. A row of a table gets its name from the first cell that no other row has, or from several cells where only these tell the rows apart.
 
 ## Limits
 

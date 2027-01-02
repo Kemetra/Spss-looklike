@@ -1,7 +1,7 @@
 import type { DataAnalysisResult, Preparation } from "../types/dataAnalysis";
 import { contentsOf, isObject, readPreparation, sameContents, type Contents } from "./analysisChoices";
 import { PERSON_TABLES } from "./furtherReport";
-import { findingsFor, findingsOf, findingsNamed, fitting, isUnclear, ownLines, severalFactors, type Finding } from "./findings";
+import { findingsFor, findingsOf, findingsNamed, fitting, ownLines, severalFactors, type Finding } from "./findings";
 import type { AnalysisItem, OutputItem } from "./outputs";
 import { readNamed, type Named } from "./plannedMethods";
 import { hasImpossibleSolution } from "./semReport";
@@ -212,9 +212,10 @@ export const newLink = (itemId: string): LinkedResult => ({ itemId, findings: nu
 export function linkTo(itemId: string, items: OutputItem[], text: string, own?: string[], asks = true): LinkedResult {
   const item = items.find((i) => i.id === itemId);
   const all = item?.kind === "analysis" ? findingsOf(item.result, "en") : [];
+  const lines = ownLines(all, text, own);
   // The whole of its own analysis answers it, unless a part of a name makes one of the factors likely.
-  const open = (): string[] => (asks || findingsNamed(all, text).length > 0 ? [] : ["model"]);
-  return { ...newLink(itemId), findings: isUnclear(all, text, own) ? open() : ownLines(all, text, own) };
+  const isWhole = lines?.length === 0 && !asks && !own?.length && findingsNamed(all, text).length === 0;
+  return { ...newLink(itemId), findings: isWhole ? ["model"] : lines };
 }
 /** Results that describe the data and test nothing. */
 export const DESCRIBING = ["descriptives", "item_table", "reliability"];

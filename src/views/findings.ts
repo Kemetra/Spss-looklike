@@ -1086,14 +1086,13 @@ export const findingsNamed = (given: Finding[], text: string): Finding[] => {
   return isNamed ? found : [];
 };
 const columnOf = (f: Finding) => /^(?:factor|whole):([^=]*)/.exec(f.key)?.[1];
-/** A factor that is asked about alone has to be there almost as a whole: "support from friends" is no "organisational support". */
-const MOSTLY = 2 / 3;
 /** What is only held constant is no factor that the hypothesis asks about: "controlling for age, …". Nor is what it leaves out: "…, not age". */
 const HELD = new RegExp(
   [
-    String.raw`(?<!\p{L})(?:(?:after |when |while )?(?:controlling|adjusting|accounting) for|(?:after |when |while |by )?holding|regardless of|irrespective of|independently of|over and above|(?:مع|بعد|عند) (?:ضبط|تثبيت|عزل|استبعاد)|بتثبيت|بضبط|بغض النظر عن|بصرف النظر عن|وليس|لا بسبب)(?!\p{L})[^,،;؛.]*`,
+    String.raw`(?<!\p{L})(?:(?:after |when |while )?(?:controlling|adjusting|accounting) for|(?:after |when |while |by )?holding|regardless of|irrespective of|independently of|over and above|beyond|(?:مع|بعد|عند) (?:ال)?(?:ضبط|تثبيت|ثبات|عزل|استبعاد|تحكم)|بتثبيت|بضبط|بثبات|بغض النظر عن|بصرف النظر عن|وليس(?! فقط)|لا بسبب)(?!\p{L})[^,،;؛.]*`,
     String.raw`\b(?:when|with|while|if) [^,،;؛.]*?(?:held|kept) constant\b`,
-    String.raw`(?<=[,،]\s*)(?:and |but )?(?:not|rather than|ليس)(?!\p{L})[^,،;؛.]*`,
+    String.raw`\bwith [^,،;؛.]*? as (?:an? )?(?:covariate|control|control variable)s?\b`,
+    String.raw`(?<=[,،]\s*)(?:and |but )?(?:not(?! only)|rather than|ليس(?! فقط))(?!\p{L})[^,،;؛.]*`,
   ].join("|"),
   "giu",
 );
@@ -1104,10 +1103,10 @@ const hasNumbers = (text: string, name: string) => {
   return [...own.matchAll(/(\S+) (?=(\p{N}+) )/gu)].every(([, before, number]) => said.includes(`${before} ${number} `));
 };
 const numbersOf = (text: string) => text.match(/\p{N}+/gu) ?? [];
-/** The names that a text surely has. One that only stands inside a longer one is not meant: "leadership" in "leadership style". */
+/** The names that a text has as a whole: "perceived support from friends" is no "perceived organisational support". One that only stands inside a longer one is not meant: "leadership" in "leadership style". */
 function surelyIn(asked: string, names: string[]): Set<string> {
   const share = mentioned(asked, names);
-  const there = [...new Set(names)].filter((n) => share(n) >= MOSTLY && hasNumbers(asked, n));
+  const there = [...new Set(names)].filter((n) => share(n) === 1 && hasNumbers(asked, n));
   const size = (n: string) => words(n).length + numbersOf(n).length;
   return new Set(
     there.filter((name) => {
@@ -1126,14 +1125,41 @@ const IN_ARABIC = String.raw`(?:[أا]بعاد|عوامل|محاور|جوانب|
 const ALL_OF_THEM = new RegExp(
   [
     String.raw`^\W*(?:all(?: of)?(?: the| these)?|the|these) (?:(?:two|three|four|five|six|seven|\d+) )?${FACTORS}\b(?! of)`,
-    String.raw`\b(?:all|the|these) (?:(?:two|three|four|five|six|seven|\d+) )?${FACTORS}(?: \S+){0,4} (?:together|jointly|combined|as a (?:whole|set))\b`,
-    String.raw`(?<!\p{L})(?:ال|لل|بال|وال)${IN_ARABIC}(?: (?:ال)?(?:مستقل|ثلاث|اربع|[أا]ربع|خمس|ست|سبع)\S*)? (?:مجتمع[ةه]|معا|ككل)(?!\p{L})`,
-    String.raw`(?<!\p{L})(?:ل|ب)?${IN_ARABIC}(?: \S+){1,3} (?:مجتمع[ةه]|معا|ككل)(?!\p{L})`,
+    String.raw`(?<!(?:on|in|with) )\b(?:all|the|these) (?:(?:two|three|four|five|six|seven|\d+) )?${FACTORS}(?: \S+){0,4} (?:together|jointly|combined|as a (?:whole|set))\b`,
+    String.raw`(?<!(?:في|على|علي) )(?<!\p{L})(?:ال|لل|بال|وال)${IN_ARABIC}(?: (?:ال)?(?:مستقل|ثلاث|اربع|[أا]ربع|خمس|ست|سبع)\S*)? (?:مجتمع[ةه]|معا|ككل)(?!\p{L})`,
+    String.raw`(?<!(?:في|على|علي) )(?<!\p{L})(?:ل|ب)?${IN_ARABIC}(?: \S+){1,3} (?:مجتمع[ةه]|معا|ككل)(?!\p{L})`,
     String.raw`(?<!(?:في|على|علي) )(?<!\p{L})(?:ل|ب)?(?:جميع|كل|كاف[ةه]) (?:ال)?${IN_ARABIC}(?!\p{L})`,
   ].join("|"),
   "iu",
 );
-/** The columns of a model, those that a hypothesis is known to be about, and those that its words surely name. What it only holds constant is neither. */
+/** Who was asked, and who says it. It names no factor. */
+const AMONG = /(?<!\p{L})(?:among|لد[ىي]|من وجه[ةه] نظر)(?!\p{L})[^,،;؛.]*/giu;
+/**
+ * The words that a plain claim is made of. What a text says besides them and the names may be a second factor, a condition or a control, in
+ * words that no list can hold. Nothing is chosen for such a text: the person is asked.
+ */
+const PLAIN = new Set(
+  words(`
+    a an the of on in to for by with between and or both is are was were be there has have had will would can does do did this that it its their study sample hypothesis we expect
+    affect affects affected affecting effect effects impact impacts influence influences influenced predict predicts predicted predictor predictors explain explains contribute contributes relate relates related relation relationship association associated correlate correlates correlated correlation
+    increase increases raise raises improve improves reduce reduces decrease decreases lower lowers lead leads role
+    significant significantly statistical statistically significance level positive positively negative negatively direct directly strong strongly higher high low better more less no
+    each every all these factors factor dimensions dimension aspects aspect components component variables variable independent dependent two three four five six seven together jointly combined as whole set mean average score scores total scale
+    يوجد توجد هناك له لها لهما لهم هذه هذا ذو ذات دال دالة دلالة احصائية احصائيا معنوية معنويا عند مستوى مستويات الدلالة المعنوية
+    يؤثر تؤثر يوثر توثر اثر أثر آثار تأثير تأثيرا تاثيرا يتأثر تتأثر علاقة العلاقة ارتباط ارتباطية يرتبط ترتبط بين كلا يسهم تسهم يساهم تساهم يفسر تفسر يتنبأ تتنبأ ينبئ تنبئ التنبؤ يؤدي تؤدي دور
+    يزيد تزيد يرفع ترفع يحسن تحسن يعزز تعزز يقلل تقلل يخفض تخفض زيادة رفع تحسين خفض
+    ايجابي ايجابية ايجابيا إيجابي إيجابية إيجابيا سلبي سلبية سلبيا موجب موجبة سالب سالبة طردي طردية عكسي عكسية مباشر مباشرة قوي قوية مرتفع منخفض لا
+    كل جميع كافة ابعاد الابعاد ابعاده ابعادها بعد البعد عوامل العوامل عامل محاور المحاور محور جوانب الجوانب جانب مكونات المكونات متغير متغيرات المتغيرات المستقلة المستقل التابع مجتمعة معا ككل الثلاثة الاربعة الخمسة الستة السبعة
+    في على علي من الى إلى عن متوسط درجة درجات مجموع كلي كلية الكلية الدراسة العينة عينة
+  `),
+);
+/** An outcome in other words than its column: "… has an effect on SAT". Up to four words at the end, without one that joins or sets apart. */
+const ON_WHAT = /(?<=(?<!\p{L})(?:effect|impact|influence|[أا]ثر|ت[أا]ثير|[يت][ؤو]ثر)(?!\p{L})[^,،;؛.]*) (?:on|في|عل[ىي])(?: (?!(?:and|or|than|through|via|by|with|without|when|while|if|but|not|only|of|for|beyond|من|مع|عند|بعد|دون|عبر|بين|حسب|[أا]كثر|[أا]و|لا|كل|جميع)(?!\p{L})|و|ب)[\p{L}\p{N}]+){1,4}\W*$/iu;
+/** "FO" behind the name that it stands for. */
+const SHORT = /\(\s*[A-Z]{2,6}\s*\)/g;
+/** "Does not affect" speaks of the same factor. "Not" elsewhere leaves something out. */
+const NEGATED = /\b(?:does|do|did|is|are|has|have) not\b/gi;
+/** The columns of a model, those that a hypothesis is known to be about, those that its words name, and whether its words say nothing else. */
 function factorsIn(all: Finding[], text: string, own: string[]) {
   const lines = all.filter((f) => columnOf(f) !== undefined);
   const columns = [...new Set(lines.map((f) => columnOf(f)!))];
@@ -1149,31 +1175,39 @@ function factorsIn(all: Finding[], text: string, own: string[]) {
     const sure = surelyIn(said, names);
     return columns.filter((c) => sure.has(nameOf(c) ?? ""));
   };
-  const named = namedIn(text.replace(HELD, " "));
+  const said = text.replace(HELD, " ");
+  const named = namedIn(said);
   const held = namedIn((text.match(HELD) ?? []).join(" , ")).filter((c) => !named.includes(c));
+  const outcomes = new Set(lines.flatMap((f) => f.names.slice(1)));
+  const ours = [...named.map((c) => nameOf(c)!), ...outcomes].flatMap(words);
+  const left = [AMONG, NEGATED, SHORT, /[.؛;،,\s]+$/].reduce((rest, out) => rest.replace(out, " ").trimEnd(), said);
+  const isPlain = words(named.length > 0 ? left.replace(ON_WHAT, " ") : left).every((w) => /^[\p{N}.]+$/u.test(w) || forms(w).some((f) => PLAIN.has(f) || ours.some((n) => same(f, n))));
   const known = columns.filter((c) => own.includes(c));
-  const asked = known.filter((c) => !held.includes(c));
-  return { columns, linesOf, named, known: asked.length > 0 ? asked : known };
+  return { columns, linesOf, named, isPlain, known: known.length > 1 ? known.filter((c) => !held.includes(c)) : known, allHeld: known.length > 1 && known.every((c) => held.includes(c)) };
 }
+/** "Together", said of factors that the text names one by one. */
+const JOINTLY = /\b(?:together|jointly|combined)\b|(?<!\p{L})(?:مجتمع[ةه]|معا)(?!\p{L})/iu;
 /**
  * The lines of a model that answer a hypothesis. `own`: the columns that it is known to be about, which say more than any words. Without
- * them its words have to name the factor, or ask about all of them together. null: its words name them all, or nobody can tell.
+ * them its words have to name the factor, or ask about all of them together, and say nothing else. None: nobody can tell, so the person is
+ * asked. null: a result without several factors, or one that also answers other questions, such as whether a relationship changes.
  */
 export function ownLines(all: Finding[], text: string, own: string[] = []): string[] | null {
   if (!all.some((f) => f.key === "model")) return null;
-  const { columns, linesOf, named, known } = factorsIn(all, text, own);
+  const { columns, linesOf, named, known, allHeld, isPlain } = factorsIn(all, text, own);
   const keys = (of: string[]) => of.flatMap(linesOf).map((f) => f.key);
+  const bare = text.replace(VOWELS, "");
+  if (columns.length === 0) return null;
   // The test of a model with one factor has no direction, and the line of the factor has one.
   if (columns.length === 1) return keys(columns);
-  if (known.length > 0 && known.length < columns.length) return keys(known);
-  if (known.length === 0 && named.length > 0) return named.length < columns.length ? keys(named) : null;
-  if (ALL_OF_THEM.test(text.replace(VOWELS, ""))) return ["model"];
-  return known.length > 0 ? keys(known) : null;
+  if (allHeld) return [];
+  if (known.length > 0) return known.length === columns.length && ALL_OF_THEM.test(bare) ? ["model"] : keys(known);
+  if (isPlain && named.length > 0) return named.length === columns.length && JOINTLY.test(bare) ? ["model"] : keys(named);
+  if (isPlain && ALL_OF_THEM.test(bare)) return ["model"];
+  return findingsNamed(all, text).some((f) => f.key !== "model" && columnOf(f) === undefined) ? null : [];
 }
 /** The factors of a model, when it has several. */
 export const severalFactors = (all: Finding[]): boolean => all.some((f) => f.key === "model") && new Set(all.flatMap((f) => columnOf(f) ?? [])).size > 1;
-/** Whether nobody can tell which of several factors a hypothesis is about. */
-export const isUnclear = (all: Finding[], text: string, own: string[] = []): boolean => severalFactors(all) && ownLines(all, text, own) === null && factorsIn(all, text, own).named.length === 0;
 function aboutText(given: Finding[], text: string): { found: Finding[]; isNamed: boolean } {
   // A model can hold a mediator that also changes an arrow: the same three names, and two questions. The words tell which.
   const rest = withoutNames(text, given.flatMap((f) => f.names));

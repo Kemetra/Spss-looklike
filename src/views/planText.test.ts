@@ -198,7 +198,10 @@ describe("hypotheses in a table", () => {
     expect(read(["Miller et al. | 2014 | H1", says, ...rows])).toEqual(wanted);
     expect(read([says, "H1 | Garden beauty", "H2 | Garden beauty"])).toEqual([says]);
     const crossed = "H1-3: Each has an effect.";
-    expect(read([crossed, "H1 | Water | Garden beauty", "H2 | Plants | Garden beauty", "H3 | Water | Visitor happiness"])).toEqual(["Each has an effect."]);
+    expect(read([crossed, "H1 | Water | Garden beauty", "H2 | Plants | Garden beauty", "H3 | Water | Visitor happiness"])).toEqual(["Water, Garden beauty", "Plants, Garden beauty", "Water, Visitor happiness"].map((n) => `${n}: Each has an effect.`));
+    const alone = ["H1 | Water | Garden beauty", "H2 | Plants | Garden beauty", "H3 | Water | Visitor happiness"];
+    expect(alone.map((r) => statementOf(r, [{ id: 1, title: "Hypotheses", kind: "hypotheses", lines: alone }]))).toEqual(["Water, Garden beauty", "Plants, Garden beauty", "Water, Visitor happiness"]);
+    for (const [a, b] of [["Regression with two factors", "Correlation by ranks"], ["W1–W4 | positive", "P1–P3 | no effect"]]) expect(read(["H1-2: Each has an effect on beauty.", `H1 | Water | ${a}`, `H2 | Plants | ${b}`])).toEqual(["Water", "Plants"].map((n) => `${n}: Each has an effect on beauty.`));
     expect(read(["H1-3: Each has an effect on beauty.", "H1 | Water | Smith 2014 and others", "H2 | Plants | Miller and colleagues 2015", "H3 | Light | Smith 2014 and others"])).toEqual(["Water", "Plants", "Light"].map((n) => `${n}: Each has an effect on beauty.`));
   });
   it("keep a sentence about several where no table names them, and never show a raw row", () => {

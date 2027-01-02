@@ -204,16 +204,22 @@ function rangeOf(line: string): { says: string; holds: (code: string) => boolean
 const cellsOf = (row: string) => row.split(" | ").map((c) => c.trim());
 const codeAt = (row: string) => cellsOf(row).findIndex((c) => CODE.test(c));
 /**
- * What a row of a table is about, and the short form of it in a cell of its own. `beside`: the rows of its table with it. A column that says
- * the same in two rows, such as the outcome, tells none of them from the others.
+ * What a row of a table is about, and the short form of it in a cell of its own. `beside`: the rows of its table with it. It is the first
+ * cell that no other row has: the outcome is often the same, and the test or the expected sign stands further on. Where only several cells
+ * together tell the rows apart, it is all of them.
  */
 function nameIn(row: string, beside: string[]): string {
   const rows = [...new Set([row, ...beside])].map(cellsOf);
-  const cells = rows[0].filter((c, i) => /\p{L}/u.test(c) && !CODE.test(c) && new Set(rows.map((r) => r[i])).size === rows.length);
+  const kinds = (i: number) => new Set(rows.map((r) => r[i])).size;
+  const at = rows[0].flatMap((c, i) => (/\p{L}/u.test(c) && !CODE.test(c) ? [i] : []));
   // "AB1–AB4" are the items of a scale.
-  const names = cells.filter((c) => !/\d/.test(c) || wordsOf(c).length > 2);
-  const name = names.reduce((a, b) => (b.length > a.length ? b : a), "");
-  const short = names.find((c) => /^[A-Z]{2,6}$/.test(c) && c !== name && !name.includes(c));
+  const plain = (c: string) => !/\d/.test(c) || wordsOf(c).length > 2;
+  const isShort = (c: string) => /^[A-Z]{2,6}$/.test(c);
+  const own = at.filter((i) => kinds(i) === rows.length).map((i) => rows[0][i]).filter(plain);
+  const full = own.filter((c) => !isShort(c));
+  const name = rows.length === 1 ? own.reduce((a, b) => (b.length > a.length ? b : a), "") : (full.find((c) => !/\d/.test(c)) ?? full[0] ?? own[0]);
+  if (!name) return at.filter((i) => kinds(i) > 1).map((i) => rows[0][i]).filter(plain).join(/[\u0621-\u064a]/.test(row) ? "، " : ", ");
+  const short = own.find((c) => isShort(c) && c !== name && !name.includes(c));
   return short ? `${name} (${short})` : name;
 }
 /** The rows that are built like this one, each with the number of a hypothesis in the same place: its own table. */
@@ -247,7 +253,8 @@ function eachOf(line: string, sections: PlanSection[]): string[] {
   for (const first of sections.flatMap((s) => s.lines).filter((r) => isRow(r) && cellsOf(r).some(range.holds))) {
     const table = new Map<string, string>();
     const like = likeIt(first, sections).filter((r) => range.holds(cellsOf(r)[codeAt(r)]));
-    if (like.some((r) => !nameIn(r, like))) continue;
+    const names = like.map((r) => nameIn(r, like));
+    if (names.includes("") || new Set(names).size < new Set(like).size) continue;
     for (const row of like) {
       const code = cellsOf(row)[codeAt(row)];
       const key = plainText(code).replace(/\s/g, "");
