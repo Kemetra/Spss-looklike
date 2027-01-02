@@ -215,7 +215,7 @@ export function linkTo(itemId: string, items: OutputItem[], text: string, own?: 
   const lines = ownLines(all, text, own);
   // The whole of its own analysis answers it, unless a part of a name makes one of the factors likely.
   const isWhole = lines?.length === 0 && !asks && !own?.length && findingsNamed(all, text).length === 0;
-  return { ...newLink(itemId), findings: isWhole ? ["model"] : lines };
+  return { ...newLink(itemId), findings: isWhole ? (all.some((f) => f.key === "model" && f.main) ? ["model"] : null) : lines };
 }
 /** Results that describe the data and test nothing. */
 export const DESCRIBING = ["descriptives", "item_table", "reliability"];

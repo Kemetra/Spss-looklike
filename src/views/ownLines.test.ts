@@ -18,8 +18,8 @@ describe("the line of a model that answers a hypothesis", () => {
     expect(lines("regression", "Quiet rooms help", ["V17"])).toEqual(["factor:V17"]);
     expect(lines("whole_factor", "Programmes matter", ["V4"])).toEqual(["whole:V4"]);
   });
-  it("is found where the words name the factor and not the outcome", () => {
-    expect(lines("regression", "Mean ease: each aspect has a positive effect on SAT")).toEqual(["factor:V17"]);
+  it("is found where the words name the factor and the outcome", () => {
+    expect(lines("regression", "Mean ease: each aspect has a positive effect on mean satisfaction (SAT)")).toEqual(["factor:V17"]);
   });
   it("is the known one also where the words sound like another, and that of the model where they ask for all", () => {
     expect(lines("regression", "Mean ease has an effect on mean satisfaction", ["V18"])).toEqual(["factor:V18"]);
@@ -28,7 +28,7 @@ describe("the line of a model that answers a hypothesis", () => {
   });
   it("goes with the link that a new result gets", () => {
     const item = { id: "r", kind: "analysis", result: results.regression } as unknown as AnalysisItem;
-    expect(linkTo("r", [item], "Mean ease: a positive effect on SAT").findings).toEqual(["factor:V17"]);
+    expect(linkTo("r", [item], "Mean ease: a positive effect on satisfaction").findings).toEqual(["factor:V17"]);
     expect(linkTo("gone", [item], "x").findings).toBeNull();
   });
   it("goes to each hypothesis of an approved map that shares one model, also when the columns moved", async () => {
@@ -85,19 +85,28 @@ describe("a hypothesis whose factor nobody can tell", () => {
       return linkTo("r", [{ id: "r", kind: "analysis", result } as unknown as AnalysisItem], text, own, asks).findings;
     };
     const [en, ar] = [["Perceived organisational support", "Peer care"], ["الدعم التنظيمي", "رعاية الزملاء"]] as const;
-    const asked = ["Perceived support from colleagues affects job performance", "Perceived organisational support and gender affect job performance", "Perceived organisational support and salary affect job performance", "Encouragement affects all the dimensions of job performance together", "The factors affecting job performance include encouragement", "Perceived organisational support, not only peer care, affects job performance", "Peer care moderates the effect of perceived organisational support on job performance", "Peer care affects job performance more than perceived organisational support", "Perceived organisational support has an effect on job performance and morale", "Perceived organisational support has an effect on job performance through morale", "Encouragement has an effect on peer care and job performance"];
+    const asked = ["Perceived support from colleagues affects job performance", "Perceived organisational support and gender affect job performance", "Perceived organisational support and salary affect job performance", "Encouragement affects all the dimensions of job performance together", "The factors affecting job performance include encouragement", "Perceived organisational support, not only peer care, affects job performance", "Peer care moderates the effect of perceived organisational support on job performance", "Peer care affects job performance more than perceived organisational support", "Perceived organisational support has an effect on job performance and morale", "Perceived organisational support has an effect on job performance through morale", "Encouragement has an effect on peer care and job performance",
+      ...["is indirect", "is mediated", "differs", "is weak", "under stress"].map((x) => `The effect of perceived organisational support on job performance ${x}`),
+      "Perceived organisational support has an effect on burnout", "Perceived organisational support and level of study affect job performance", "Perceived organisational support and job level affect job performance", "Perceived organisational support affects the relationship between peer care and job performance", "Perceived organisational support affects peer care", "Perceived organisational support affects job performance, but not for women", "Perceived organisational support affects job performance more among women than among men", "Perceived organisational support affects job performance among women"];
     for (const text of asked) expect(named(...en, text), text).toEqual([]);
-    for (const text of ["يؤثر الدعم الأسري في الأداء الوظيفي", "يؤثر الدعم التنظيمي والنوع في الأداء الوظيفي", "يؤثر التشجيع في أبعاد الأداء الوظيفي مجتمعة", "يؤثر التشجيع في الأبعاد مجتمعة", "توجد علاقة بين التشجيع و جميع أبعاد الأداء", "يرفع التشجيع جميع أبعاد الأداء الوظيفي", "يؤثر الدعم التنظيمي، وليس فقط رعاية الزملاء، في الأداء الوظيفي"]) expect(named(...ar, text), text).toEqual([]);
+    for (const text of ["يؤثر الدعم الأسري في الأداء الوظيفي", "يؤثر الدعم التنظيمي والنوع في الأداء الوظيفي", "يؤثر التشجيع في أبعاد الأداء الوظيفي مجتمعة", "يؤثر التشجيع في الأبعاد مجتمعة", "توجد علاقة بين التشجيع و جميع أبعاد الأداء", "يرفع التشجيع جميع أبعاد الأداء الوظيفي", "يؤثر الدعم التنظيمي، وليس فقط رعاية الزملاء، في الأداء الوظيفي",
+      ...["من خلال الرضا الوظيفي كمتغير وسيط", "بوجود الثقة كمتغير معدل", "حسب النوع", "عبر الرضا", "وضغط العمل", "إذا كان الراتب مرتفعا", "لدى الإناث", "لدى الإناث أكثر من الذكور", "في ظل ضغط العمل"].map((x) => `يؤثر الدعم التنظيمي في الأداء الوظيفي ${x}`),
+      ...["يختلف باختلاف سنوات الخبرة", "غير مباشر", "ضعيف", "أكبر لدى الإناث"].map((x) => `أثر الدعم التنظيمي في الأداء الوظيفي ${x}`),
+      "يؤثر الدعم التنظيمي والدراسة عن بعد في الأداء الوظيفي", "يؤثر الدعم التنظيمي ومستوى الدراسة في الأداء الوظيفي", "يؤثر الدعم التنظيمي في العلاقة بين رعاية الزملاء والأداء الوظيفي", "لرعاية الزملاء دور في العلاقة بين الدعم التنظيمي والأداء الوظيفي", "يؤثر الدعم التنظيمي في رعاية الزملاء"]) expect(named(...ar, text), text).toEqual([]);
     expect(named("Transformational leadership style", "Transactional leadership style", "Democratic leadership style affects job performance")).toEqual([]);
     // Plain claims, with a control in its usual words.
-    for (const text of ["There is a statistically significant positive effect of peer care on job performance", "Peer care does not affect job performance", "Peer care affects job performance among nurses", "Peer care affects job performance with perceived organisational support as a covariate", "Peer care affects job performance beyond perceived organisational support"]) expect(named(...en, text), text).toEqual(["factor:V18"]);
-    for (const text of ["يوجد أثر ذو دلالة إحصائية عند مستوى دلالة 0.05 لرعاية الزملاء في الأداء الوظيفي", "توجد علاقة إيجابية بين رعاية الزملاء والأداء الوظيفي لدى المعلمين", "تؤثر رعاية الزملاء في الأداء الوظيفي مع التحكم في الدعم التنظيمي", "تؤثر رعاية الزملاء في الأداء الوظيفي عند ثبات الدعم التنظيمي", "تؤثر رعاية الزملاء في الأداء الوظيفي بثبات الدعم التنظيمي"]) expect(named(...ar, text), text).toEqual(["factor:V18"]);
+    for (const text of ["There is a statistically significant positive effect of peer care on job performance", "Peer care does not affect job performance", "Peer care affects job performance among nurses", "Peer care affects job performance with perceived organisational support as a covariate", "Peer care affects job performance beyond perceived organisational support", "We hypothesise that peer care enhances job performance", "Peer care has a significant effect on job performance at the 0.05 level"]) expect(named(...en, text), text).toEqual(["factor:V18"]);
+    for (const text of ["يوجد أثر ذو دلالة إحصائية عند مستوى دلالة 0.05 لرعاية الزملاء في الأداء الوظيفي", "توجد علاقة إيجابية بين رعاية الزملاء والأداء الوظيفي لدى المعلمين", "تؤثر رعاية الزملاء في الأداء الوظيفي مع التحكم في الدعم التنظيمي", "تؤثر رعاية الزملاء في الأداء الوظيفي عند ثبات الدعم التنظيمي", "تؤثر رعاية الزملاء في الأداء الوظيفي بثبات الدعم التنظيمي", "يوجد تأثير معنوي لرعاية الزملاء في الأداء الوظيفي عند مستوى دلالة (α ≤ 0.05)", "كلما زادت رعاية الزملاء ارتفع الأداء الوظيفي"]) expect(named(...ar, text), text).toEqual(["factor:V18"]);
     expect(named(...en, "Perceived organisational support and peer care affect job performance")).toEqual(["factor:V17", "factor:V18"]);
     expect(named(...en, "Perceived organisational support and peer care together affect job performance")).toEqual(["factor:V17", "factor:V18"]);
     const two = findingsOf(results.regression, "en").filter((f) => !f.key.startsWith("factor:V1="));
     const [first, second] = ["factor:V17", "factor:V18"].map((k) => two.find((f) => f.key === k)!.names[0]);
-    expect(ownLines(two, `${first} and ${second} together have an effect`)).toEqual(["model"]);
+    expect(ownLines(two, `${first} and ${second} together have an effect on satisfaction`)).toEqual(["model"]);
     expect(named(...ar, "تؤثر الأبعاد مجتمعة في الأداء الوظيفي")).toEqual(["model"]);
+    expect(named("الأمان الوظيفي", "رعاية الزملاء", "تؤثر الأمانة الوظيفية في الأداء الوظيفي")).toEqual([]);
+    expect(named("Work pressure", "Peer care", "Workload pressure affects job performance")).toEqual([]);
+    const waiting = { id: "r", kind: "analysis", result: results.waiting_groups } as unknown as AnalysisItem;
+    expect(linkTo("r", [waiting], "Something else matters", [], false).findings).not.toEqual(["model"]);
     // Both are known, and no comma tells where the control ends.
     expect(named(...en, "After controlling for perceived organisational support peer care affects job performance", ["V17", "V18"])).toEqual([]);
     expect(named(...ar, "بعد ضبط الدعم التنظيمي تؤثر رعاية الزملاء في الأداء الوظيفي", ["V17", "V18"])).toEqual([]);

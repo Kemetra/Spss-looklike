@@ -1092,7 +1092,7 @@ const HELD = new RegExp(
     String.raw`(?<!\p{L})(?:(?:after |when |while )?(?:controlling|adjusting|accounting) for|(?:after |when |while |by )?holding|regardless of|irrespective of|independently of|over and above|beyond|(?:مع|بعد|عند) (?:ال)?(?:ضبط|تثبيت|ثبات|عزل|استبعاد|تحكم)|بتثبيت|بضبط|بثبات|بغض النظر عن|بصرف النظر عن|وليس(?! فقط)|لا بسبب)(?!\p{L})[^,،;؛.]*`,
     String.raw`\b(?:when|with|while|if) [^,،;؛.]*?(?:held|kept) constant\b`,
     String.raw`\bwith [^,،;؛.]*? as (?:an? )?(?:covariate|control|control variable)s?\b`,
-    String.raw`(?<=[,،]\s*)(?:and |but )?(?:not(?! only)|rather than|ليس(?! فقط))(?!\p{L})[^,،;؛.]*`,
+    String.raw`(?<=[,،]\s*)(?:and |but )?(?:not(?! (?:only|for|in|among|when|if|with|on|at|under))|rather than|ليس(?! (?:فقط|في|لد[ىي]|عند|مع|على)))(?!\p{L})[^,،;؛.]*`,
   ].join("|"),
   "giu",
 );
@@ -1102,20 +1102,25 @@ const hasNumbers = (text: string, name: string) => {
   const [said, own] = [text, name].map((t) => ` ${digits(t).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `);
   return [...own.matchAll(/(\S+) (?=(\p{N}+) )/gu)].every(([, before, number]) => said.includes(`${before} ${number} `));
 };
-const numbersOf = (text: string) => text.match(/\p{N}+/gu) ?? [];
+/** One word in the spelling of two texts. "Security" and "honesty" can start alike in Arabic, so the start of a word is not enough where a factor is chosen. */
+const exactly = (a: string, b: string) => a === b || [a, b].map((w) => single(w).replace(/(?<=[a-z]{3})(?<!s)s$/, "")).every((w, _, both) => w === both[0]);
+/** The words of a name that have to be there. */
+const wordsToFind = (name: string) => {
+  const all = words(name);
+  const own = all.filter((w) => !FILLERS.has(w));
+  return own.length > 0 ? own : all;
+};
 /** The names that a text has as a whole: "perceived support from friends" is no "perceived organisational support". One that only stands inside a longer one is not meant: "leadership" in "leadership style". */
 function surelyIn(asked: string, names: string[]): Set<string> {
-  const share = mentioned(asked, names);
-  const there = [...new Set(names)].filter((n) => share(n) === 1 && hasNumbers(asked, n));
-  const size = (n: string) => words(n).length + numbersOf(n).length;
+  const said = words(asked).map(forms);
+  const times = (w: string) => said.filter((all) => all.some((s) => exactly(s, w))).length;
+  const there = [...new Set(names)].filter((n) => wordsToFind(n).length > 0 && wordsToFind(n).every((w) => times(w) > 0) && hasNumbers(asked, n));
   return new Set(
     there.filter((name) => {
-      const longer = there.filter((o) => size(o) > size(name) && share(o) === 1 && words(name).every((w) => words(o).some((x) => same(x, w))));
-      if (longer.length === 0) return true;
-      const inside = new Set(longer.flatMap(words));
+      const own = wordsToFind(name);
+      const longer = there.filter((o) => words(o).length > words(name).length && own.every((w) => words(o).some((x) => exactly(x, w))));
       // Its words are there once more than the longer names need them.
-      const own = words(asked).flatMap(forms);
-      return words(name).every((w) => own.filter((s) => s === w).length > [...inside].filter((x) => same(x, w)).length);
+      return own.every((w) => times(w) > longer.filter((o) => words(o).some((x) => exactly(x, w))).length) || longer.length === 0;
     }),
   );
 }
@@ -1124,7 +1129,7 @@ const IN_ARABIC = String.raw`(?:[أا]بعاد|عوامل|محاور|جوانب|
 /** Words that ask about all factors at once: "the dimensions together affect …". "All teachers", "overall performance" and "personal factors" do not. */
 const ALL_OF_THEM = new RegExp(
   [
-    String.raw`^\W*(?:all(?: of)?(?: the| these)?|the|these) (?:(?:two|three|four|five|six|seven|\d+) )?${FACTORS}\b(?! of)`,
+    String.raw`^[^\p{L}]*(?:all(?: of)?(?: the| these)?|the|these) (?:(?:two|three|four|five|six|seven|\d+) )?${FACTORS}\b(?! of)`,
     String.raw`(?<!(?:on|in|with) )\b(?:all|the|these) (?:(?:two|three|four|five|six|seven|\d+) )?${FACTORS}(?: \S+){0,4} (?:together|jointly|combined|as a (?:whole|set))\b`,
     String.raw`(?<!(?:في|على|علي) )(?<!\p{L})(?:ال|لل|بال|وال)${IN_ARABIC}(?: (?:ال)?(?:مستقل|ثلاث|اربع|[أا]ربع|خمس|ست|سبع)\S*)? (?:مجتمع[ةه]|معا|ككل)(?!\p{L})`,
     String.raw`(?<!(?:في|على|علي) )(?<!\p{L})(?:ل|ب)?${IN_ARABIC}(?: \S+){1,3} (?:مجتمع[ةه]|معا|ككل)(?!\p{L})`,
@@ -1132,33 +1137,61 @@ const ALL_OF_THEM = new RegExp(
   ].join("|"),
   "iu",
 );
-/** Who was asked, and who says it. It names no factor. */
-const AMONG = /(?<!\p{L})(?:among|لد[ىي]|من وجه[ةه] نظر)(?!\p{L})[^,،;؛.]*/giu;
+/** Parts of a claim that name no factor: the level of the test, this study, who was asked, and the short form behind a name. Two words at most for who was asked: what follows may be a condition. */
+const ASIDE = [
+  /\(?\s*(?:[αp]|[أا]لفا)\s*[≤<=≥]+\s*[\d٠-٩]*[.,٫]?[\d٠-٩]+\s*\)?/giu,
+  /\bat (?:the |an? )?(?:[\d.]+ )?(?:significance )?level(?: of significance)?(?: of)?(?: [\d.]+)?/gi,
+  /(?<!\p{L})(?:عند )?مستو[ىي] (?:ال)?(?:دلال[ةه]|معنوي[ةه])(?!\p{L})/gu,
+  /\b(?:in|of) (?:this|the) (?:study|sample)\b|(?<!\p{L})في (?:هذه|عين[ةه]) الدراس[ةه](?!\p{L})/giu,
+  /(?<!\p{L})(?:among|لد[ىي]|من وجه[ةه] نظر) (?!(?:the )?(?:wom[ae]n|m[ae]n|fe?males?|girls?|boys?|(?:ال)?(?:[إا]ناث|ذكور|نساء|رجال|طالبات))(?!\p{L}))[\p{L}-]+(?: [\p{L}-]+)?/giu,
+  /\(\s*[A-Z]{2,6}\s*\)/g,
+  /\b(?:does|do|did|is|are|has|have) not\b/gi,
+];
+/** Another question than whether a factor has an effect: a route, a condition, a comparison, or an effect on a relationship. */
+const ASKS_MORE = new RegExp(
+  [
+    String.raw`mediat|moderat|interact|\bindirect|\b(?:through|via|than|only|differs?|different|depends?|depending|whether|unless|stronger|weaker)\b`,
+    String.raw`\b(?:on|in|affects?|influences?|changes?) (?:the )?(?:relation\w*|association|correlation|effect|impact|influence)\b`,
+    String.raw`وسيط|وساط[ةه]|معدل|[يت]عدل|[يت]توسط|غير مباشر|من خلال|باختلاف|[يت]ختلف`,
+    String.raw`(?<!\p{L})(?:عبر|حسب|فقط|[أا]كثر|[أا]كبر|[أا]قل|[أا]عل[ىي]|[أا]قو[ىي]|[أا]ضعف)(?!\p{L})`,
+    String.raw`(?<!\p{L})(?:في|على|علي) (?:ال)?(?:علاق[ةه]|ارتباط|[أا]ثر|ت[أا]ثير)(?!\p{L})`,
+  ].join("|"),
+  "iu",
+);
 /**
  * The words that a plain claim is made of. What a text says besides them and the names may be a second factor, a condition or a control, in
- * words that no list can hold. Nothing is chosen for such a text: the person is asked.
+ * words that no list can hold. Nothing is chosen for such a text: the person is asked. A word that can be a factor, such as "study", stays out.
  */
 const PLAIN = new Set(
   words(`
-    a an the of on in to for by with between and or both is are was were be there has have had will would can does do did this that it its their study sample hypothesis we expect
-    affect affects affected affecting effect effects impact impacts influence influences influenced predict predicts predicted predictor predictors explain explains contribute contributes relate relates related relation relationship association associated correlate correlates correlated correlation
-    increase increases raise raises improve improves reduce reduces decrease decreases lower lowers lead leads role
-    significant significantly statistical statistically significance level positive positively negative negatively direct directly strong strongly higher high low better more less no
-    each every all these factors factor dimensions dimension aspects aspect components component variables variable independent dependent two three four five six seven together jointly combined as whole set mean average score scores total scale
-    يوجد توجد هناك له لها لهما لهم هذه هذا ذو ذات دال دالة دلالة احصائية احصائيا معنوية معنويا عند مستوى مستويات الدلالة المعنوية
-    يؤثر تؤثر يوثر توثر اثر أثر آثار تأثير تأثيرا تاثيرا يتأثر تتأثر علاقة العلاقة ارتباط ارتباطية يرتبط ترتبط بين كلا يسهم تسهم يساهم تساهم يفسر تفسر يتنبأ تتنبأ ينبئ تنبئ التنبؤ يؤدي تؤدي دور
-    يزيد تزيد يرفع ترفع يحسن تحسن يعزز تعزز يقلل تقلل يخفض تخفض زيادة رفع تحسين خفض
-    ايجابي ايجابية ايجابيا إيجابي إيجابية إيجابيا سلبي سلبية سلبيا موجب موجبة سالب سالبة طردي طردية عكسي عكسية مباشر مباشرة قوي قوية مرتفع منخفض لا
-    كل جميع كافة ابعاد الابعاد ابعاده ابعادها بعد البعد عوامل العوامل عامل محاور المحاور محور جوانب الجوانب جانب مكونات المكونات متغير متغيرات المتغيرات المستقلة المستقل التابع مجتمعة معا ككل الثلاثة الاربعة الخمسة الستة السبعة
-    في على علي من الى إلى عن متوسط درجة درجات مجموع كلي كلية الكلية الدراسة العينة عينة
+    a an the of on in to for by with between and both is are was were be there has have had will would can does do did this that it its we expect expected hypothesis hypothesize hypothesise
+    affect affects affected effect effects impact impacts influence influences influenced predict predicts predicted explain explains contribute contributes relate relates related relation relationship association associated correlate correlates correlated correlation
+    increase increases raise raises improve improves enhance enhances reduce reduces decrease decreases lower lowers lead leads role
+    significant significantly statistical statistically significance positive positively negative negatively direct directly higher high low no
+    each every all these factors factor dimensions dimension aspects aspect components component variables variable independent dependent together jointly combined as whole set mean average score scores total scale
+    يوجد توجد هناك له لها لهما لهم هذه هذا ذو ذات دال دالة دلالة احصائية احصائيا معنوية معنويا معنوي عند الدلالة المعنوية المتوقع ان يكون
+    يؤثر تؤثر يوثر توثر اثر آثار تأثير تأثيرا يتأثر تتأثر علاقة العلاقة ارتباط ارتباطية يرتبط ترتبط بين كلا يسهم تسهم يساهم تساهم يفسر تفسر يتنبأ تتنبأ ينبئ تنبئ التنبؤ يؤدي تؤدي دور
+    يزيد تزيد يرفع ترفع يحسن تحسن يعزز تعزز يقلل تقلل يخفض تخفض زيادة رفع تحسين خفض كلما زاد زادت ارتفع ارتفعت انخفض انخفضت
+    ايجابي ايجابية ايجابيا سلبي سلبية سلبيا موجب موجبة سالب سالبة طردي طردية عكسي عكسية مباشر مباشرة لا
+    كل جميع كافة ابعاد الابعاد ابعاده ابعادها عوامل العوامل عامل محاور المحاور محور جوانب الجوانب جانب مكونات المكونات متغير متغيرات المتغيرات المستقلة المستقل التابع مجتمعة معا ككل
+    في على علي من الى متوسط درجة درجات مجموع كلي كلية الكلية
   `),
 );
-/** An outcome in other words than its column: "… has an effect on SAT". Up to four words at the end, without one that joins or sets apart. */
-const ON_WHAT = /(?<=(?<!\p{L})(?:effect|impact|influence|[أا]ثر|ت[أا]ثير|[يت][ؤو]ثر)(?!\p{L})[^,،;؛.]*) (?:on|في|عل[ىي])(?: (?!(?:and|or|than|through|via|by|with|without|when|while|if|but|not|only|of|for|beyond|من|مع|عند|بعد|دون|عبر|بين|حسب|[أا]كثر|[أا]و|لا|كل|جميع)(?!\p{L})|و|ب)[\p{L}\p{N}]+){1,4}\W*$/iu;
-/** "FO" behind the name that it stands for. */
-const SHORT = /\(\s*[A-Z]{2,6}\s*\)/g;
-/** "Does not affect" speaks of the same factor. "Not" elsewhere leaves something out. */
-const NEGATED = /\b(?:does|do|did|is|are|has|have) not\b/gi;
+/** "The two factors" are all of them only in a model of two. */
+const HOW_MANY = ["", "", "two", "three ثلاثة الثلاثة", "four اربعة الاربعة", "five خمسة الخمسة", "six ستة الستة", "seven سبعة السبعة"];
+/** Whether a text says nothing but a plain claim about these names. Each word of a name counts as often as the names need it: "job level" stays a question beside "job performance". */
+function isPlainClaim(text: string, names: string[], size: number): boolean {
+  const left = names.flatMap(wordsToFind);
+  // "Interaction" can be the name of a column.
+  const besides = text.replace(VOWELS, "").split(/\s+/).filter((part) => !words(part).some((w) => left.some((n) => forms(w).some((f) => exactly(f, n)))));
+  if (ASKS_MORE.test(besides.join(" "))) return false;
+  const many = new Set(words(HOW_MANY[size] ?? ""));
+  return words(ASIDE.reduce((rest, out) => rest.replace(out, " "), text)).every((w) => {
+    const at = left.findIndex((n) => forms(w).some((f) => exactly(f, n)));
+    if (at >= 0) left.splice(at, 1);
+    return at >= 0 || /^[\p{N}.]+$/u.test(w) || forms(w).some((f) => PLAIN.has(f) || many.has(f));
+  });
+}
 /** The columns of a model, those that a hypothesis is known to be about, those that its words name, and whether its words say nothing else. */
 function factorsIn(all: Finding[], text: string, own: string[]) {
   const lines = all.filter((f) => columnOf(f) !== undefined);
@@ -1178,10 +1211,9 @@ function factorsIn(all: Finding[], text: string, own: string[]) {
   const said = text.replace(HELD, " ");
   const named = namedIn(said);
   const held = namedIn((text.match(HELD) ?? []).join(" , ")).filter((c) => !named.includes(c));
-  const outcomes = new Set(lines.flatMap((f) => f.names.slice(1)));
-  const ours = [...named.map((c) => nameOf(c)!), ...outcomes].flatMap(words);
-  const left = [AMONG, NEGATED, SHORT, /[.؛;،,\s]+$/].reduce((rest, out) => rest.replace(out, " ").trimEnd(), said);
-  const isPlain = words(named.length > 0 ? left.replace(ON_WHAT, " ") : left).every((w) => /^[\p{N}.]+$/u.test(w) || forms(w).some((f) => PLAIN.has(f) || ours.some((n) => same(f, n))));
+  // A claim about a factor says on what. Without the outcome it may be about the relationship of two factors.
+  const outcomes = surelyIn(said, lines.flatMap((f) => f.names.slice(1)));
+  const isPlain = (named.length === 0 || outcomes.size > 0) && isPlainClaim(said, [...named.map((c) => nameOf(c)!), ...outcomes], columns.length);
   const known = columns.filter((c) => own.includes(c));
   return { columns, linesOf, named, isPlain, known: known.length > 1 ? known.filter((c) => !held.includes(c)) : known, allHeld: known.length > 1 && known.every((c) => held.includes(c)) };
 }

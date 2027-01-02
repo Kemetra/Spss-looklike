@@ -203,6 +203,8 @@ function rangeOf(line: string): { says: string; holds: (code: string) => boolean
 }
 const cellsOf = (row: string) => row.split(" | ").map((c) => c.trim());
 const codeAt = (row: string) => cellsOf(row).findIndex((c) => CODE.test(c));
+/** "First" in a column that counts the rows. */
+const COUNTS = /^\s*(?:first|second|third|fourth|fifth|sixth|seventh|(?:ال)?(?:[أا]ول[ىي]?|ثاني[ةه]?|ثالث[ةه]?|رابع[ةه]?|خامس[ةه]?|سادس[ةه]?|سابع[ةه]?))\s*$/i;
 /**
  * What a row of a table is about, and the short form of it in a cell of its own. `beside`: the rows of its table with it. It is the first
  * cell that no other row has: the outcome is often the same, and the test or the expected sign stands further on. Where only several cells
@@ -211,7 +213,7 @@ const codeAt = (row: string) => cellsOf(row).findIndex((c) => CODE.test(c));
 function nameIn(row: string, beside: string[]): string {
   const rows = [...new Set([row, ...beside])].map(cellsOf);
   const kinds = (i: number) => new Set(rows.map((r) => r[i])).size;
-  const at = rows[0].flatMap((c, i) => (/\p{L}/u.test(c) && !CODE.test(c) ? [i] : []));
+  const at = rows[0].flatMap((c, i) => (/\p{L}/u.test(c) && !CODE.test(c) && !COUNTS.test(c) ? [i] : []));
   // "AB1–AB4" are the items of a scale.
   const plain = (c: string) => !/\d/.test(c) || wordsOf(c).length > 2;
   const isShort = (c: string) => /^[A-Z]{2,6}$/.test(c);
